@@ -1,0 +1,358 @@
+import { validateExternalPlugin, type ValdevraCatalogPluginEntry, type ValdevraStandardPlugin } from '@cmsvaldevra/sdk';
+import {
+  CORE_PRO_DEFAULTS,
+  CORE_PRO_PLUGIN_ID,
+  coreProPlugin,
+  coreProUnifiedSchema,
+} from '@/src/modules/core-pro';
+import { coreContentPlugin } from '@/src/modules/core-content';
+import { coreAdminPlugin } from '@/src/modules/core-admin';
+import { valdevraSeoProPlugin } from '@/src/plugins/valdevra-seo-pro';
+import { valdevraAnalyticsWidgetPlugin } from '@/src/plugins/valdevra-analytics-widget';
+import { valdevraReadingTimePlugin } from '@/src/plugins/valdevra-reading-time';
+import { valdevraTocPlugin } from '@/src/plugins/valdevra-table-of-contents';
+import { valdevraAnnouncementBarPlugin } from '@/src/plugins/valdevra-announcement-bar';
+import { valdevraNewsletterPlugin } from '@/src/plugins/valdevra-newsletter-cta';
+import { valdevraAuthorBioPlugin } from '@/src/plugins/valdevra-author-bio';
+import { valdevraSocialSharePlugin } from '@/src/plugins/valdevra-social-share';
+import { valdevraSchemaJsonLdPlugin } from '@/src/plugins/valdevra-schema-jsonld';
+import { valdevraContentGuardPlugin } from '@/src/plugins/valdevra-content-guard';
+import { valdevraReviewScorePlugin } from '@/src/plugins/valdevra-review-score';
+import { valdevraVideoStudioPlugin } from '@/src/plugins/valdevra-video-studio';
+import { valdevraAffiliateProPlugin } from '@/src/plugins/valdevra-affiliate-pro';
+import { valdevraSpecsMatrixPlugin } from '@/src/plugins/valdevra-specs-matrix';
+import { valdevraCommerceProPlugin } from '@/src/plugins/valdevra-commerce-pro';
+import { valdevraContactLeadsPlugin } from '@/src/plugins/valdevra-contact-leads';
+import { valdevraBookingSchedulerPlugin } from '@/src/plugins/valdevra-booking-scheduler';
+import { valdevraLiveSupportPlugin } from '@/src/plugins/valdevra-live-support';
+import { valdevraInvoiceQuotePlugin } from '@/src/plugins/valdevra-invoice-quote';
+import { valdevraPricingTablesPlugin } from '@/src/plugins/valdevra-pricing-tables';
+import { valdevraTrustBadgesPlugin } from '@/src/plugins/valdevra-trust-badges';
+import { valdevraCountdownTimerPlugin } from '@/src/plugins/valdevra-countdown-timer';
+import { valdevraPromoPopupPlugin } from '@/src/plugins/valdevra-promo-popup';
+import { valdevraTestimonialsProPlugin } from '@/src/plugins/valdevra-testimonials-pro';
+import { valdevraFaqAccordionPlugin } from '@/src/plugins/valdevra-faq-accordion';
+import { valdevraTeamDirectoryPlugin } from '@/src/plugins/valdevra-team-directory';
+import { valdevraBusinessHoursPlugin } from '@/src/plugins/valdevra-business-hours';
+import { valdevraCookieConsentPlugin } from '@/src/plugins/valdevra-cookie-consent';
+import { valdevraRedirectManagerPlugin } from '@/src/plugins/valdevra-redirect-manager';
+import { valdevraMaintenanceModePlugin } from '@/src/plugins/valdevra-maintenance-mode';
+import { valdevraAccessibilityKitPlugin } from '@/src/plugins/valdevra-accessibility-kit';
+
+export {
+  coreProPlugin,
+  coreContentPlugin,
+  coreAdminPlugin,
+  valdevraSeoProPlugin,
+  valdevraAnalyticsWidgetPlugin,
+  valdevraReadingTimePlugin,
+  valdevraTocPlugin,
+  valdevraAnnouncementBarPlugin,
+  valdevraNewsletterPlugin,
+  valdevraAuthorBioPlugin,
+  valdevraSocialSharePlugin,
+  valdevraSchemaJsonLdPlugin,
+  valdevraContentGuardPlugin,
+  valdevraReviewScorePlugin,
+  valdevraVideoStudioPlugin,
+  valdevraAffiliateProPlugin,
+  valdevraSpecsMatrixPlugin,
+  valdevraCommerceProPlugin,
+  valdevraContactLeadsPlugin,
+  valdevraBookingSchedulerPlugin,
+  valdevraLiveSupportPlugin,
+  valdevraInvoiceQuotePlugin,
+  valdevraPricingTablesPlugin,
+  valdevraTrustBadgesPlugin,
+  valdevraCountdownTimerPlugin,
+  valdevraPromoPopupPlugin,
+  valdevraTestimonialsProPlugin,
+  valdevraFaqAccordionPlugin,
+  valdevraTeamDirectoryPlugin,
+  valdevraBusinessHoursPlugin,
+  valdevraCookieConsentPlugin,
+  valdevraRedirectManagerPlugin,
+  valdevraMaintenanceModePlugin,
+  valdevraAccessibilityKitPlugin,
+};
+
+const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
+  {
+    id: coreProPlugin.manifest.id,
+    category: 'Core',
+    tags: ['core-pro', 'content', 'blocks', 'governance', 'rbac', 'security', 'cache'],
+    isCore: true,
+    settingsConfig: {
+      id: CORE_PRO_PLUGIN_ID,
+      title: 'ValdevraCMS Core Pro Settings',
+      description:
+        'All-in-one configuration for Content & Block Engine, Admin Governance, Security Isolation, and Runtime Performance.',
+      schema: coreProUnifiedSchema,
+      defaults: CORE_PRO_DEFAULTS,
+    },
+    plugin: coreProPlugin,
+  },
+  {
+    id: valdevraSeoProPlugin.manifest.id,
+    category: 'SEO & Growth',
+    tags: ['seo', 'meta', 'opengraph', 'audit'],
+    settingsConfig: valdevraSeoProPlugin.settingsConfig,
+    plugin: valdevraSeoProPlugin,
+  },
+  {
+    id: valdevraAnalyticsWidgetPlugin.manifest.id,
+    category: 'Analytics',
+    tags: ['traffic', 'metrics', 'dashboard'],
+    settingsConfig: valdevraAnalyticsWidgetPlugin.settingsConfig,
+    plugin: valdevraAnalyticsWidgetPlugin,
+  },
+  {
+    id: valdevraReadingTimePlugin.manifest.id,
+    category: 'Content & Editorial',
+    tags: ['reading-time', 'words', 'editor'],
+    settingsConfig: valdevraReadingTimePlugin.settingsConfig,
+    plugin: valdevraReadingTimePlugin,
+  },
+  {
+    id: valdevraTocPlugin.manifest.id,
+    category: 'Content & Editorial',
+    tags: ['toc', 'headings', 'sidebar'],
+    settingsConfig: valdevraTocPlugin.settingsConfig,
+    plugin: valdevraTocPlugin,
+  },
+  {
+    id: valdevraAnnouncementBarPlugin.manifest.id,
+    category: 'Site Utilities',
+    tags: ['banner', 'header', 'notices'],
+    settingsConfig: valdevraAnnouncementBarPlugin.settingsConfig,
+    plugin: valdevraAnnouncementBarPlugin,
+  },
+  {
+    id: valdevraNewsletterPlugin.manifest.id,
+    category: 'Marketing & Growth',
+    tags: ['newsletter', 'blocks', 'subscribers'],
+    settingsConfig: valdevraNewsletterPlugin.settingsConfig,
+    plugin: valdevraNewsletterPlugin,
+  },
+  {
+    id: valdevraAuthorBioPlugin.manifest.id,
+    category: 'Content & Editorial',
+    tags: ['author', 'attribution', 'editorial'],
+    settingsConfig: valdevraAuthorBioPlugin.settingsConfig,
+    plugin: valdevraAuthorBioPlugin,
+  },
+  {
+    id: valdevraSocialSharePlugin.manifest.id,
+    category: 'Marketing & Growth',
+    tags: ['social', 'sharing', 'links'],
+    settingsConfig: valdevraSocialSharePlugin.settingsConfig,
+    plugin: valdevraSocialSharePlugin,
+  },
+  {
+    id: valdevraSchemaJsonLdPlugin.manifest.id,
+    category: 'SEO & Growth',
+    tags: ['json-ld', 'schema.org', 'structured-data'],
+    settingsConfig: valdevraSchemaJsonLdPlugin.settingsConfig,
+    plugin: valdevraSchemaJsonLdPlugin,
+  },
+  {
+    id: valdevraContentGuardPlugin.manifest.id,
+    category: 'Security & Compliance',
+    tags: ['guardrails', 'callout', 'compliance'],
+    settingsConfig: valdevraContentGuardPlugin.settingsConfig,
+    plugin: valdevraContentGuardPlugin,
+  },
+  {
+    id: valdevraReviewScorePlugin.manifest.id,
+    category: 'Reviews & Commerce',
+    tags: ['review', 'scorecard', 'ratings', 'criteria', 'verdict', 'blocks'],
+    settingsConfig: valdevraReviewScorePlugin.settingsConfig,
+    plugin: valdevraReviewScorePlugin,
+  },
+  {
+    id: valdevraVideoStudioPlugin.manifest.id,
+    category: 'Media & Video',
+    tags: ['video', 'youtube', 'vimeo', 'cover', 'lightbox', 'blocks'],
+    settingsConfig: valdevraVideoStudioPlugin.settingsConfig,
+    plugin: valdevraVideoStudioPlugin,
+  },
+  {
+    id: valdevraAffiliateProPlugin.manifest.id,
+    category: 'Reviews & Commerce',
+    tags: ['affiliate', 'deals', 'pricing', 'coupons', 'retailers', 'blocks'],
+    settingsConfig: valdevraAffiliateProPlugin.settingsConfig,
+    plugin: valdevraAffiliateProPlugin,
+  },
+  {
+    id: valdevraSpecsMatrixPlugin.manifest.id,
+    category: 'Content & Editorial',
+    tags: ['specifications', 'pros-cons', 'comparison', 'technical', 'blocks'],
+    settingsConfig: valdevraSpecsMatrixPlugin.settingsConfig,
+    plugin: valdevraSpecsMatrixPlugin,
+  },
+  {
+    id: valdevraCommerceProPlugin.manifest.id,
+    category: 'Reviews & Commerce',
+    tags: ['store', 'cart', 'checkout', 'orders', 'wishlist', 'coupons', 'blocks'],
+    settingsConfig: valdevraCommerceProPlugin.settingsConfig,
+    plugin: valdevraCommerceProPlugin,
+  },
+  {
+    id: valdevraContactLeadsPlugin.manifest.id,
+    category: 'Leads & CRM',
+    tags: ['contact', 'leads', 'crm', 'inbox', 'forms', 'consent', 'blocks'],
+    settingsConfig: valdevraContactLeadsPlugin.settingsConfig,
+    plugin: valdevraContactLeadsPlugin,
+  },
+  {
+    id: valdevraBookingSchedulerPlugin.manifest.id,
+    category: 'Business Operations',
+    tags: ['booking', 'appointments', 'calendar', 'scheduling', 'services', 'blocks'],
+    settingsConfig: valdevraBookingSchedulerPlugin.settingsConfig,
+    plugin: valdevraBookingSchedulerPlugin,
+  },
+  {
+    id: valdevraLiveSupportPlugin.manifest.id,
+    category: 'Customer Support',
+    tags: ['chat', 'support', 'helpdesk', 'tickets', 'whatsapp', 'widget', 'blocks'],
+    settingsConfig: valdevraLiveSupportPlugin.settingsConfig,
+    plugin: valdevraLiveSupportPlugin,
+  },
+  {
+    id: valdevraInvoiceQuotePlugin.manifest.id,
+    category: 'Business Operations',
+    tags: ['quote', 'estimator', 'calculator', 'invoice', 'pricing', 'pipeline', 'blocks'],
+    settingsConfig: valdevraInvoiceQuotePlugin.settingsConfig,
+    plugin: valdevraInvoiceQuotePlugin,
+  },
+  {
+    id: valdevraPricingTablesPlugin.manifest.id,
+    category: 'Sales & Conversion',
+    tags: ['pricing', 'plans', 'tiers', 'saas', 'subscriptions', 'billing', 'blocks'],
+    settingsConfig: valdevraPricingTablesPlugin.settingsConfig,
+    plugin: valdevraPricingTablesPlugin,
+  },
+  {
+    id: valdevraTrustBadgesPlugin.manifest.id,
+    category: 'Sales & Conversion',
+    tags: ['trust', 'badges', 'guarantee', 'ssl', 'payments', 'conversion', 'blocks'],
+    settingsConfig: valdevraTrustBadgesPlugin.settingsConfig,
+    plugin: valdevraTrustBadgesPlugin,
+  },
+  {
+    id: valdevraCountdownTimerPlugin.manifest.id,
+    category: 'Marketing & Growth',
+    tags: ['countdown', 'flash-sale', 'urgency', 'promo', 'timer', 'coupons', 'blocks'],
+    settingsConfig: valdevraCountdownTimerPlugin.settingsConfig,
+    plugin: valdevraCountdownTimerPlugin,
+  },
+  {
+    id: valdevraPromoPopupPlugin.manifest.id,
+    category: 'Marketing & Growth',
+    tags: ['popup', 'modal', 'offer', 'campaign', 'lead-magnet', 'conversion', 'blocks'],
+    settingsConfig: valdevraPromoPopupPlugin.settingsConfig,
+    plugin: valdevraPromoPopupPlugin,
+  },
+  {
+    id: valdevraTestimonialsProPlugin.manifest.id,
+    category: 'Social Proof',
+    tags: ['testimonials', 'reviews', 'quotes', 'social-proof', 'customers', 'blocks'],
+    settingsConfig: valdevraTestimonialsProPlugin.settingsConfig,
+    plugin: valdevraTestimonialsProPlugin,
+  },
+  {
+    id: valdevraFaqAccordionPlugin.manifest.id,
+    category: 'Customer Support',
+    tags: ['faq', 'accordion', 'help-center', 'knowledge-base', 'search', 'blocks'],
+    settingsConfig: valdevraFaqAccordionPlugin.settingsConfig,
+    plugin: valdevraFaqAccordionPlugin,
+  },
+  {
+    id: valdevraTeamDirectoryPlugin.manifest.id,
+    category: 'Company Profile',
+    tags: ['team', 'staff', 'directory', 'departments', 'about', 'leadership', 'blocks'],
+    settingsConfig: valdevraTeamDirectoryPlugin.settingsConfig,
+    plugin: valdevraTeamDirectoryPlugin,
+  },
+  {
+    id: valdevraBusinessHoursPlugin.manifest.id,
+    category: 'Company Profile',
+    tags: ['hours', 'locations', 'storefront', 'address', 'open-now', 'contact', 'blocks'],
+    settingsConfig: valdevraBusinessHoursPlugin.settingsConfig,
+    plugin: valdevraBusinessHoursPlugin,
+  },
+  {
+    id: valdevraCookieConsentPlugin.manifest.id,
+    category: 'Security & Compliance',
+    tags: ['cookies', 'gdpr', 'privacy', 'consent', 'banner', 'compliance'],
+    settingsConfig: valdevraCookieConsentPlugin.settingsConfig,
+    plugin: valdevraCookieConsentPlugin,
+  },
+  {
+    id: valdevraRedirectManagerPlugin.manifest.id,
+    category: 'Site Utilities',
+    tags: ['redirects', '301', '302', 'urls', 'seo', 'routing', 'migration'],
+    settingsConfig: valdevraRedirectManagerPlugin.settingsConfig,
+    plugin: valdevraRedirectManagerPlugin,
+  },
+  {
+    id: valdevraMaintenanceModePlugin.manifest.id,
+    category: 'Site Utilities',
+    tags: ['maintenance', 'coming-soon', 'launch', 'offline', 'splash'],
+    settingsConfig: valdevraMaintenanceModePlugin.settingsConfig,
+    plugin: valdevraMaintenanceModePlugin,
+  },
+  {
+    id: valdevraAccessibilityKitPlugin.manifest.id,
+    category: 'Security & Compliance',
+    tags: ['accessibility', 'a11y', 'wcag', 'contrast', 'text-size', 'toolbar'],
+    settingsConfig: valdevraAccessibilityKitPlugin.settingsConfig,
+    plugin: valdevraAccessibilityKitPlugin,
+  },
+];
+
+function discoverDropInPlugins(existingIds: Set<string>): ValdevraCatalogPluginEntry[] {
+  const discovered: ValdevraCatalogPluginEntry[] = [];
+
+  try {
+    const modules = import.meta.glob('../plugins/*/index.tsx', { eager: true }) as Record<
+      string,
+      {
+        default?: ValdevraStandardPlugin;
+        catalogMeta?: { category?: string; tags?: string[] };
+      }
+    >;
+    for (const mod of Object.values(modules)) {
+      const candidate = mod?.default;
+      if (!candidate || !candidate.manifest?.id || existingIds.has(candidate.manifest.id)) {
+        continue;
+      }
+      const report = validateExternalPlugin(candidate);
+      if (!report.valid) {
+        continue;
+      }
+      existingIds.add(candidate.manifest.id);
+      discovered.push({
+        id: candidate.manifest.id,
+        category: mod.catalogMeta?.category ?? 'Auto-Discovered',
+        tags: mod.catalogMeta?.tags ?? ['auto-discovered', 'sdk'],
+        ...(candidate.settingsConfig ? { settingsConfig: candidate.settingsConfig } : {}),
+        plugin: candidate,
+      });
+    }
+  } catch {
+    // Non-Vite Node runners rely on curated exports + FS discovery API
+  }
+
+  return discovered;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Immutable Default Plugin Catalog Database                                   */
+/* -------------------------------------------------------------------------- */
+const seenPluginIds = new Set(CURATED_PLUGIN_CATALOG.map((p) => p.id));
+
+export const PLUGIN_CATALOG_DATABASE: readonly ValdevraCatalogPluginEntry[] = Object.freeze([
+  ...CURATED_PLUGIN_CATALOG,
+  ...discoverDropInPlugins(seenPluginIds),
+]);

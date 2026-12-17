@@ -1,0 +1,36 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "types": ["vite/client", "node"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "jsx": "react-jsx",
+    "incremental": true,
+    "baseUrl": ".",
+    "paths": {
+      "@cmsvaldevra/sdk": ["./src/sdk/index.ts"],
+      "@valdevra/types": ["./packages/types/src/index.ts"],
+      "@valdevra/core": ["./packages/core/src/index.ts"],
+      "@valdevra/core/adapters": ["./packages/core/src/adapters.ts"],
+      "@valdevra/core/react": ["./packages/react/src/index.tsx"],
+      "@valdevra/react": ["./packages/react/src/index.tsx"],
+      "@valdevra/react/server": ["./packages/react/src/server.tsx"],
+      "@valdevra/server": ["./packages/server/src/index.ts"],
+      "@valdevra/server/adapters": ["./packages/server/src/adapters.ts"],
+      "@valdevra/cli": ["./packages/cli/src/index.ts"],
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "dist"]
+}

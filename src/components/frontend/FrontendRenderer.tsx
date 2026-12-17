@@ -1,0 +1,281 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ValdevraErrorBoundary,
+  getLocalizedContent,
+  type ValdevraLocale,
+  type ValdevraThemeTemplateProps,
+} from '@cmsvaldevra/sdk';
+import {
+  useValdevraPathname,
+  useValdevraRouter,
+  useValdevraSearch,
+} from '@/src/core/navigation';
+import { matchPluginRoute, parseQueryString } from '@/src/core/routing';
+import { useValdevraStore } from '@/src/core/store';
+import { sanitizeHtml, sanitizeMetaText, sanitizeUrl } from '@/src/core/security/sanitizer';
+import { valdevraCoreTheme } from '@/src/themes/valdevra-core-theme';
+
+export function FrontendRenderer() {
+  const pathname = useValdevraPathname() || '/';
+  const search = useValdevraSearch();
+  const router = useValdevraRouter();
+  const { kernel, snapshot } = useValdevraStore();
+  const [userLocale, setUserLocale] = useState<ValdevraLocale | null>(null);
+  const previousPathnameRef = useRef<string | null>(null);
+
+  const queryParams = useMemo<Record<string, string>>(
+    () => parseQueryString(search),
+    [search]
+  );
+
+  const rawLocale: ValdevraLocale = userLocale ?? snapshot?.siteSettings.defaultLocale ?? 'en';
+  const locale: ValdevraLocale = (kernel?.isCorePluginActive('valdevra-core-i18n-pro')
+    ? (kernel.hooks.applyFilters('i18n:resolveLocale', rawLocale) as ValdevraLocale)
+    : rawLocale) ?? rawLocale;
+  const i18nSvc = kernel?.isCorePluginActive('valdevra-core-i18n-pro')
+    ? kernel.getRegisteredService<{ getDirection?: (loc: string) => 'ltr' | 'rtl' }>(
+        'core:i18n-matrix'
+      )
+    : undefined;
+  const frontendDir = i18nSvc?.getDirection ? i18nSvc.getDirection(locale) : 'ltr';
+
+  useEffect(() => {
+    if (!kernel || !snapshot?.booted) return;
+    const previousPathname = previousPathnameRef.current;
+    previousPathnameRef.current = pathname;
+    const referrer =
+      previousPathname ?? (typeof document !== 'undefined' ? document.referrer : '');
+    void kernel.hooks.doAction('frontend:routeChanged', {
+      pathname,
+      referrer,
+      previousPathname: previousPathname ?? undefined,
+    });
+  }, [kernel, pathname, snapshot?.booted]);
+
+  const matchedEntry = snapshot?.entries.find(
+    (e) => e.slug === pathname && e.status === 'published'
+  );
+
+  useEffect(() => {
+    if (!kernel || !snapshot) return;
+    const localizedEntry = matchedEntry ? getLocalizedContent(matchedEntry, locale) : null;
+    const baseMeta = {
+      title: localizedEntry?.title ?? snapshot.siteSettings.siteTitle,
+      description:
+        (localizedEntry && typeof localizedEntry.fields.excerpt === 'string'
+          ? localizedEntry.fields.excerpt
+          : snapshot.siteSettings.tagline) ?? '',
+      tags: [] as { name: string; content: string }[],
+    };
+    const filtered = kernel.hooks.applyFilters('frontend:renderMeta', baseMeta, {
+      entry: matchedEntry,
+      pathname,
+      locale,
+    });
+    if (typeof document !== 'undefined') {
+      document.title = sanitizeMetaText(filtered.title);
+      const activeNames = new Set(filtered.tags.map((t) => t.name));
+      document.querySelectorAll('meta[data-valdevra-meta="true"]').forEach((node) => {
+        const tagName = node.getAttribute('name') || node.getAttribute('property');
+        if (tagName && tagName !== 'description' && !activeNames.has(tagName)) {
+          node.remove();
+        }
+      });
+
+      const existingMetaTags = Array.from(document.head.querySelectorAll('meta'));
+      const findMetaElement = (name: string, isOgProperty: boolean): HTMLMetaElement | null => {
+        for (const node of existingMetaTags) {
+          if (node.getAttribute('name') === name) return node;
+          if (isOgProperty && node.getAttribute('property') === name) return node;
+        }
+        return null;
+      };
+
+      const setMetaTag = (name: string, content: string, managed = false) => {
+        const safeName = sanitizeMetaText(name).trim();
+        if (!safeName || !content) return;
+        const isOgProperty = safeName.startsWith('og:') || safeName.startsWith('article:');
+        let el = findMetaElement(safeName, isOgProperty);
+        if (!el) {
+          el = document.createElement('meta');
+          el.setAttribute('name', safeName);
+          document.head.appendChild(el);
+          existingMetaTags.push(el);
+        }
+        if (isOgProperty) {
+          el.setAttribute('property', safeName);
+        }
+        if (managed) {
+          el.setAttribute('data-valdevra-meta', 'true');
+        }
+        el.setAttribute('content', sanitizeMetaText(content));
+      };
+      setMetaTag('description', filtered.description, false);
+      for (const tag of filtered.tags) {
+        setMetaTag(tag.name, tag.content, true);
+      }
+    }
+  }, [kernel, locale, matchedEntry, pathname, snapshot]);
+
+  if (!kernel || !snapshot || !snapshot.booted) {
+    return (
+      <div
+        data-valdevra-surface="frontend"
+        className="min-h-screen bg-stone-50 flex items-center justify-center text-sm text-stone-600"
+      >
+        Loading Valdevra Site...
+      </div>
+    );
+  }
+
+  const activeTheme = kernel.getActiveTheme() ?? valdevraCoreTheme;
+  const fallbackTheme = kernel.getThemeById('valdevra-core-theme') ?? valdevraCoreTheme;
+  const tokenStyles = kernel.getFrontendTokenStyles();
+  const customizer = snapshot.themeCustomizers[activeTheme.manifest.id] ?? {};
+
+  if (snapshot.siteSettings.maintenanceMode) {
+    return (
+      <div
+        data-valdevra-surface="frontend"
+        style={{
+          ...tokenStyles,
+          backgroundColor: 'var(--valdevra-bg)',
+          color: 'var(--valdevra-text)',
+          fontFamily: 'var(--valdevra-font-body)',
+        }}
+        className="min-h-screen flex items-center justify-center px-6 py-16"
+      >
+        <div
+          className="max-w-lg w-full border p-8 space-y-4 text-center"
+          style={{
+            borderColor: 'var(--valdevra-border)',
+            backgroundColor: 'var(--valdevra-surface)',
+            borderRadius: 'var(--valdevra-radius-card)',
+          }}
+        >
+          <p className="font-mono text-xs uppercase tracking-widest" style={{ color: 'var(--valdevra-accent)' }}>
+            Scheduled Maintenance
+          </p>
+          <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
+            {snapshot.siteSettings.siteTitle}
+          </h1>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
+            {snapshot.siteSettings.tagline} — Our editorial workspace is currently undergoing scheduled updates and will return shortly.
+          </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => router.push('/admin')}
+              className="inline-flex items-center justify-center px-4 py-2 text-xs font-semibold"
+              style={{
+                backgroundColor: 'var(--valdevra-accent)',
+                color: 'var(--valdevra-accent-text)',
+                borderRadius: 'var(--valdevra-radius-button)',
+              }}
+            >
+              Admin Console
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const matchedPublicPlugin = matchPluginRoute(snapshot.publicRoutes, pathname);
+
+  const templateProps: ValdevraThemeTemplateProps = {
+    theme: activeTheme,
+    customizer,
+    siteSettings: snapshot.siteSettings,
+    menus: snapshot.menus,
+    entries: snapshot.entries,
+    entry: matchedEntry,
+    contentTypes: snapshot.contentTypes,
+    media: snapshot.media,
+    blocks: snapshot.blocks,
+    pathname,
+    locale,
+    searchQuery: queryParams.q,
+    onNavigate: (href) => {
+      router.push(href);
+    },
+    onChangeLocale: setUserLocale,
+    sanitizeHtml,
+    sanitizeUrl,
+  };
+
+  const Shell = activeTheme.templates.Shell ?? fallbackTheme.templates.Shell;
+  const Home = activeTheme.templates.Home ?? fallbackTheme.templates.Home;
+  const Single = activeTheme.templates.Single ?? fallbackTheme.templates.Single;
+  const Page = activeTheme.templates.Page ?? fallbackTheme.templates.Page;
+  const Archive = activeTheme.templates.Archive ?? fallbackTheme.templates.Archive;
+  const SearchView = activeTheme.templates.Search ?? fallbackTheme.templates.Search ?? Archive;
+  const NotFound = activeTheme.templates.NotFound ?? fallbackTheme.templates.NotFound;
+
+  let pageNode: React.ReactNode;
+  if (matchedPublicPlugin) {
+    const { route: publicPluginRoute, params } = matchedPublicPlugin;
+    if (publicPluginRoute.permission && !kernel.can(publicPluginRoute.permission)) {
+      pageNode = (
+        <div className="mx-auto max-w-xl py-16 text-center space-y-2">
+          <h1 className="text-2xl font-bold">Access Restricted</h1>
+          <p className="text-sm opacity-75">
+            This route requires permission <code>{publicPluginRoute.permission}</code>.
+          </p>
+        </div>
+      );
+    } else {
+      const PluginRouteComp = publicPluginRoute.Component;
+      pageNode = (
+        <ValdevraErrorBoundary
+          key={pathname}
+          sourceLabel={`Public Route "${publicPluginRoute.path}"`}
+          pluginId={publicPluginRoute.registeredBy}
+          onDisablePlugin={(id) => kernel.deactivatePlugin(id)}
+          onError={(err) => {
+            kernel.metrics.increment('cms.ui.errors');
+            const src = publicPluginRoute.registeredBy ?? `public-route:${publicPluginRoute.path}`;
+            kernel.addLog('error', src, `Public route "${publicPluginRoute.path}" crashed.`, err.message);
+            if (publicPluginRoute.registeredBy) {
+              kernel.recordPluginRuntimeError(publicPluginRoute.registeredBy, err.message, err.stack);
+            }
+          }}
+        >
+          <PluginRouteComp pathname={pathname} params={params} query={queryParams} />
+        </ValdevraErrorBoundary>
+      );
+    }
+  } else if (pathname === '/') {
+    pageNode = <Home {...templateProps} />;
+  } else if (pathname === '/search') {
+    pageNode = <SearchView key={queryParams.q ?? ''} {...templateProps} />;
+  } else if (pathname.startsWith('/archive')) {
+    pageNode = <Archive {...templateProps} />;
+  } else if (matchedEntry) {
+    pageNode = matchedEntry.typeId === 'page' ? <Page {...templateProps} /> : <Single {...templateProps} />;
+  } else {
+    pageNode = <NotFound {...templateProps} />;
+  }
+
+  const FallbackShell = fallbackTheme.templates.Shell;
+
+  return (
+    <div data-valdevra-surface="frontend" dir={frontendDir} style={tokenStyles}>
+      <ValdevraErrorBoundary
+        key={`${activeTheme.manifest.id}:${pathname}`}
+        sourceLabel={`Theme "${activeTheme.manifest.id}"`}
+        onError={(err) => {
+          kernel.metrics.increment('cms.ui.errors');
+          kernel.addLog('error', activeTheme.manifest.id, 'Theme template crashed; falling back.', err.message);
+        }}
+        fallback={
+          <FallbackShell {...templateProps} theme={fallbackTheme}>
+            <fallbackTheme.templates.Home {...templateProps} theme={fallbackTheme} />
+          </FallbackShell>
+        }
+      >
+        <Shell {...templateProps}>{pageNode}</Shell>
+      </ValdevraErrorBoundary>
+    </div>
+  );
+}

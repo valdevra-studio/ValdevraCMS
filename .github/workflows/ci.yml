@@ -1,0 +1,61 @@
+name: ValdevraCMS CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run Vitest suite
+        run: npm test
+
+      - name: Run Node test suites
+        run: >
+          npx tsx --test
+          src/core/__tests__/kernel.test.ts
+          src/core/__tests__/routing.test.ts
+          src/core/__tests__/valdevra-js-core.test.ts
+          src/core/__tests__/valdevra-server-migration.test.ts
+          packages/valdevra/valdevra.test.ts
+          packages/valdevra/aiServerRuntime.test.ts
+          packages/cli/src/cli.test.ts
+          packages/core/src/core.test.ts
+          packages/types/src/types.test.ts
+          packages/server/src/server.test.ts
+          packages/react/src/react.test.tsx
+
+      - name: Valdevra CLI Doctor & Audit
+        run: |
+          npm run valdevra -- doctor
+          npm run valdevra -- audit
+
+      - name: Production build
+        run: npm run build

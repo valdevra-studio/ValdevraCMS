@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-plus-jakarta: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-manrope: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-outfit: 'Outfit', ui-sans-serif, system-ui, sans-serif;
+  --font-playfair: 'Playfair Display', ui-serif, Georgia, serif;
+  --font-newsreader: 'Newsreader', ui-serif, Georgia, serif;
+  --font-jetbrains-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@theme {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-playfair), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+/* Strict Surface CSS Isolation: Admin tokens never collide with Frontend theme tokens */
+[data-valdevra-surface="admin"] {
+  isolation: isolate;
+  color-scheme: light;
+}
+
+[data-valdevra-surface="frontend"] {
+  isolation: isolate;
+}
+
+@keyframes valdevra-bar-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes valdevra-cta-sheen {
+  0% {
+    transform: translateX(-130%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+[data-valdevra-surface="frontend"] .valdevra-shimmer-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+  animation: valdevra-bar-shimmer 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+[data-valdevra-surface="frontend"] .valdevra-cta-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-valdevra-surface="frontend"] .valdevra-cta-sheen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-130%) skewX(-18deg);
+  pointer-events: none;
+}
+
+[data-valdevra-surface="frontend"] .valdevra-cta-sheen:hover::after {
+  animation: valdevra-cta-sheen 0.75s cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-valdevra-surface="frontend"] .valdevra-shimmer-track::after,
+  [data-valdevra-surface="frontend"] .valdevra-cta-sheen:hover::after {
+    animation: none;
+  }
+}

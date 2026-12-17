@@ -1,0 +1,479 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Code2,
+  Download,
+  ExternalLink,
+  Plug,
+  Settings,
+  ShieldCheck,
+  Store,
+  Trash2,
+  Upload,
+  Wand2,
+  XCircle,
+} from 'lucide-react';
+import type {
+  ValdevraComplianceReport,
+  ValdevraTheme,
+} from '@cmsvaldevra/sdk';
+import {
+  getRequiredPluginIdsForTheme,
+  getThemeRecipe,
+} from '@/src/catalog/themeRecipes';
+import { checkThemeCompliance } from '@/src/core/compliance';
+import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
+import { parseQueryString } from '@/src/core/routing';
+import { useValdevraStore } from '@/src/core/store';
+import { ThemeSettingsStudio } from './ExtensionSettingsStudio';
+import { InstallExternalModal } from './InstallExternalModal';
+
+export function ThemesManagerView() {
+  const { kernel, snapshot } = useValdevraStore();
+  const navSearch = useValdevraSearch();
+  const urlTheme = parseQueryString(navSearch).theme || null;
+  const [drawerThemeId, setDrawerThemeId] = useState<string | null>(urlTheme);
+  const [prevUrlTheme, setPrevUrlTheme] = useState<string | null>(urlTheme);
+  const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [recipeBusy, setRecipeBusy] = useState<'install' | 'demo' | null>(null);
+  const [bannerDismissedFor, setBannerDismissedFor] = useState<string | null>(null);
+
+  if (urlTheme !== prevUrlTheme) {
+    setPrevUrlTheme(urlTheme);
+    if (urlTheme) {
+      setDrawerThemeId(urlTheme);
+    }
+  }
+
+  useEffect(() => {
+    if (!drawerThemeId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerThemeId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerThemeId]);
+
+  const catalogEntries = useMemo(() => (kernel ? kernel.getThemeCatalog() : []), [kernel]);
+
+  if (!kernel || !snapshot) return null;
+
+  const canManage = kernel.can('settings:write');
+  const userThemeIds = kernel.getUserThemeIds();
+  const externalThemeSet = new Set(snapshot.externalThemePackageIds ?? []);
+
+  const handleExportExternalTheme = (themeId: string) => {
+    if (typeof window === 'undefined') return;
+    const pkg = kernel.exportExternalPackage('theme', themeId);
+    if (!pkg) return;
+    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${themeId}.valdevra.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const resolveTheme = (themeId: string): ValdevraTheme | undefined =>
+    kernel.getThemeById(themeId) ?? kernel.getCatalogThemeEntry(themeId)?.theme;
+
+  const userThemes = userThemeIds
+    .map((id) => resolveTheme(id))
+    .filter((t): t is ValdevraTheme => Boolean(t));
+
+  const drawerTheme = drawerThemeId ? resolveTheme(drawerThemeId) : undefined;
+
+  const navigateView = (path: string) => {
+    navigateWithValdevra(path);
+  };
+
+  const handleRunCheck = (theme: ValdevraTheme) => {
+    setComplianceReport(checkThemeCompliance(theme));
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Themes</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Manage personal account themes and click each theme&apos;s settings icon to customize its tokens and layout.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
+          <button
+            type="button"
+            disabled={!canManage}
+            onClick={() => setUploadOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40"
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            Upload Theme
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateView('/admin/api?tab=theme-api')}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Theme API
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateView('/admin/catalog?tab=themes')}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Store className="h-3.5 w-3.5" aria-hidden="true" />
+            Open Theme Catalog ({catalogEntries.length})
+          </button>
+        </div>
+      </div>
+
+      {complianceReport ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                SDK Contract Report: <code className="font-mono">{complianceReport.targetId}</code>
+              </h2>
+              <p className="text-xs text-slate-500">
+                Status:{' '}
+                <span className={complianceReport.valid ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700'}>
+                  {complianceReport.valid ? 'COMPLIANT' : 'FAILED'}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setComplianceReport(null)}
+              className="rounded border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Dismiss
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {complianceReport.items.map((item) => (
+              <div key={item.id} className="flex items-start gap-2 text-xs">
+                {item.status === 'pass' ? (
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden="true" />
+                )}
+                <div>
+                  <p className="font-medium text-slate-900">{item.label}</p>
+                  <p className="text-slate-600">{item.detail}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Recommended Plugins & Demo Setup Notification for Active Theme */}
+      {(() => {
+        const activeThemeObj = resolveTheme(snapshot.activeThemeId);
+        const recipe = getThemeRecipe(snapshot.activeThemeId);
+        const requiredIds = getRequiredPluginIdsForTheme(snapshot.activeThemeId);
+        if (!recipe || requiredIds.length === 0 || bannerDismissedFor === snapshot.activeThemeId) {
+          return null;
+        }
+        const enabledSet = new Set(snapshot.enabledPlugins);
+        const linkedActive = (snapshot.themeLinkedPlugins?.[snapshot.activeThemeId] ?? []).filter(
+          (id) => enabledSet.has(id)
+        );
+        const missingIds = requiredIds.filter((id) => !linkedActive.includes(id));
+        if (missingIds.length === 0) return null;
+
+        return (
+          <div
+            role="status"
+            className="rounded-lg border border-amber-200 bg-amber-50/80 p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+          >
+            <div className="space-y-1 min-w-0">
+              <p className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                <Plug className="h-4 w-4 text-amber-700 shrink-0" aria-hidden="true" />
+                <span>
+                  {activeThemeObj?.manifest.name ?? snapshot.activeThemeId} recommends{' '}
+                  <strong className="tabular-nums">{missingIds.length}</strong> catalog{' '}
+                  {missingIds.length === 1 ? 'plugin' : 'plugins'}
+                </span>
+              </p>
+              <p className="text-xs text-slate-700 leading-relaxed max-w-3xl">
+                {recipe.summary}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={!canManage || recipeBusy !== null}
+                onClick={async () => {
+                  setRecipeBusy('install');
+                  try {
+                    await kernel.installRecommendedPluginsForTheme(
+                      snapshot.activeThemeId,
+                      missingIds
+                    );
+                  } finally {
+                    setRecipeBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              >
+                <Plug className="h-3.5 w-3.5" aria-hidden="true" />
+                {recipeBusy === 'install'
+                  ? 'Installing...'
+                  : `Install & Activate (${missingIds.length})`}
+              </button>
+              <button
+                type="button"
+                disabled={!canManage || recipeBusy !== null}
+                onClick={async () => {
+                  setRecipeBusy('demo');
+                  try {
+                    await kernel.installRecommendedPluginsForTheme(
+                      snapshot.activeThemeId,
+                      requiredIds
+                    );
+                    await kernel.applyThemeDemoConfig(
+                      snapshot.activeThemeId,
+                      recipe.demoThemeCustomizer,
+                      recipe.demoPluginSettings
+                    );
+                  } finally {
+                    setRecipeBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              >
+                <Wand2 className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
+                {recipeBusy === 'demo' ? 'Applying Demo...' : 'Install & Apply Demo'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBannerDismissedFor(snapshot.activeThemeId)}
+                className="rounded-md px-2 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="space-y-4">
+        <div className="text-xs text-slate-600">
+          <strong className="tabular-nums text-slate-900">{userThemes.length}</strong> themes in your account · Active:{' '}
+          <code className="font-mono text-slate-900">{snapshot.activeThemeId}</code>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {userThemes.map((theme) => {
+            const isActive = snapshot.activeThemeId === theme.manifest.id;
+            const catalogMeta = kernel.getCatalogThemeEntry(theme.manifest.id);
+            const isCore = theme.manifest.id === 'valdevra-core-theme' || Boolean(catalogMeta?.isCore);
+
+            return (
+              <div
+                key={theme.manifest.id}
+                className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-900">{theme.manifest.name}</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        <span className="font-mono">v{theme.manifest.version}</span> ·{' '}
+                        {catalogMeta?.category ?? 'Theme'} ·{' '}
+                        {isActive ? (
+                          <span className="font-semibold text-emerald-700">Active Theme</span>
+                        ) : isCore ? (
+                          'Core Fallback'
+                        ) : (
+                          'Ready'
+                        )}
+                        {externalThemeSet.has(theme.manifest.id) ? (
+                          <>
+                            {' · '}
+                            <span className="font-mono font-semibold text-sky-700">External</span>
+                          </>
+                        ) : null}
+                      </p>
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="flex items-center gap-1 rounded border border-slate-200 p-1 shrink-0"
+                    >
+                      <span
+                        className="h-4 w-4 rounded-sm border border-black/10"
+                        style={{ backgroundColor: theme.tokens.colors.background }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-sm border border-black/10"
+                        style={{ backgroundColor: theme.tokens.colors.accent }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-sm border border-black/10"
+                        style={{ backgroundColor: theme.tokens.colors.text }}
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-sm text-slate-600">{theme.manifest.description}</p>
+                  <p className="text-xs text-slate-500">
+                    Author: {theme.manifest.author} · Dark mode: {theme.manifest.supports.darkMode ? 'Yes' : 'No'}
+                    {(() => {
+                      const enabledSet = new Set(snapshot.enabledPlugins);
+                      const count = (snapshot.themeLinkedPlugins?.[theme.manifest.id] ?? []).filter(
+                        (id) => enabledSet.has(id)
+                      ).length;
+                      return count > 0
+                        ? ` · ${count} linked plugin${count === 1 ? '' : 's'} in settings`
+                        : '';
+                    })()}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isActive ? (
+                      <button
+                        type="button"
+                        disabled={!canManage}
+                        aria-label={`Activate ${theme.manifest.name}`}
+                        onClick={() => void kernel.switchTheme(theme.manifest.id)}
+                        className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                      >
+                        Activate Theme
+                      </button>
+                    ) : (
+                      <a
+                        href="/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                      >
+                        Preview Live
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    )}
+
+                    <button
+                      type="button"
+                      aria-label={`Settings for ${theme.manifest.name}`}
+                      title={`Configure ${theme.manifest.name} settings`}
+                      onClick={() => setDrawerThemeId(theme.manifest.id)}
+                      className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                    >
+                      <Settings className="h-4 w-4" aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={`Verify ${theme.manifest.name}`}
+                      onClick={() => handleRunCheck(theme)}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Verify
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {externalThemeSet.has(theme.manifest.id) ? (
+                      <button
+                        type="button"
+                        aria-label={`Export ${theme.manifest.name} package`}
+                        title={`Export ${theme.manifest.name} as .valdevra.json`}
+                        onClick={() => handleExportExternalTheme(theme.manifest.id)}
+                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                    {!isCore && !isActive ? (
+                      <button
+                        type="button"
+                        disabled={!canManage}
+                        aria-label={`Remove ${theme.manifest.name} from account`}
+                        onClick={() =>
+                          void (externalThemeSet.has(theme.manifest.id)
+                            ? kernel.removeExternalPackage('theme', theme.manifest.id)
+                            : kernel.removeThemeFromAccount(theme.manifest.id))
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {externalThemeSet.has(theme.manifest.id) ? 'Uninstall' : 'Remove'}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Per-Theme Settings Drawer */}
+      {drawerTheme ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${drawerTheme.manifest.name} settings`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setDrawerThemeId(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
+        >
+          <div className="relative w-full max-w-3xl bg-white h-full flex flex-col overflow-hidden shadow-xl border-l border-slate-200">
+            <ThemeSettingsStudio
+              key={drawerTheme.manifest.id}
+              theme={drawerTheme}
+              values={snapshot.themeCustomizers[drawerTheme.manifest.id] ?? {}}
+              canManage={canManage}
+              isActive={snapshot.activeThemeId === drawerTheme.manifest.id}
+              inAccount={userThemeIds.includes(drawerTheme.manifest.id)}
+              onActivate={() => kernel.switchTheme(drawerTheme.manifest.id)}
+              onRunSdkCheck={() => handleRunCheck(drawerTheme)}
+              onClose={() => setDrawerThemeId(null)}
+              onQuickApply={async (next, message) => {
+                if (!canManage) return;
+                await kernel.updateThemeCustomizer(drawerTheme.manifest.id, next);
+                if (message) {
+                  kernel.notify({
+                    title: message.title,
+                    description: message.description,
+                    variant: 'success',
+                  });
+                }
+              }}
+              onSave={async (next) => {
+                if (!canManage) return;
+                await kernel.updateThemeCustomizer(drawerTheme.manifest.id, next);
+                kernel.notify({
+                  title: 'Theme settings saved',
+                  description: `Updated configuration for ${drawerTheme.manifest.name}.`,
+                  variant: 'success',
+                });
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+      <InstallExternalModal
+        open={uploadOpen}
+        expectedKind="theme"
+        onClose={() => setUploadOpen(false)}
+      />
+    </div>
+  );
+}
