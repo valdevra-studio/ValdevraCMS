@@ -11,19 +11,19 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: {
-        '@cmsvaldevra/sdk': path.resolve(import.meta.dirname, './src/sdk/index.ts'),
-        '@valdevra/types': path.resolve(import.meta.dirname, './packages/types/src/index.ts'),
-        '@valdevra/core/adapters': path.resolve(import.meta.dirname, './packages/core/src/adapters.ts'),
-        '@valdevra/core/react': path.resolve(import.meta.dirname, './packages/react/src/index.tsx'),
-        '@valdevra/core': path.resolve(import.meta.dirname, './packages/core/src/index.ts'),
-        '@valdevra/react/server': path.resolve(import.meta.dirname, './packages/react/src/server.tsx'),
-        '@valdevra/react': path.resolve(import.meta.dirname, './packages/react/src/index.tsx'),
-        '@valdevra/server/adapters': path.resolve(import.meta.dirname, './packages/server/src/adapters.ts'),
-        '@valdevra/server': path.resolve(import.meta.dirname, './packages/server/src/index.ts'),
-        '@valdevra/cli': path.resolve(import.meta.dirname, './packages/cli/src/index.ts'),
-        '@': path.resolve(import.meta.dirname, '.'),
-      },
+      alias: [
+        { find: '@cmsvaldevra/sdk', replacement: path.resolve(import.meta.dirname, './src/sdk/index.ts') },
+        { find: '@valdevra/types', replacement: path.resolve(import.meta.dirname, './packages/types/src/index.ts') },
+        { find: '@valdevra/core/react', replacement: path.resolve(import.meta.dirname, './packages/react/src/index.tsx') },
+        { find: /^@valdevra\/core\/(.+)$/, replacement: path.resolve(import.meta.dirname, './packages/core/src/$1.ts') },
+        { find: '@valdevra/core', replacement: path.resolve(import.meta.dirname, './packages/core/src/index.ts') },
+        { find: '@valdevra/react/server', replacement: path.resolve(import.meta.dirname, './packages/react/src/server.tsx') },
+        { find: '@valdevra/react', replacement: path.resolve(import.meta.dirname, './packages/react/src/index.tsx') },
+        { find: '@valdevra/server/adapters', replacement: path.resolve(import.meta.dirname, './packages/server/src/adapters.ts') },
+        { find: '@valdevra/server', replacement: path.resolve(import.meta.dirname, './packages/server/src/index.ts') },
+        { find: '@valdevra/cli', replacement: path.resolve(import.meta.dirname, './packages/cli/src/index.ts') },
+        { find: '@', replacement: path.resolve(import.meta.dirname, '.') },
+      ],
     },
     build: {
       chunkSizeWarningLimit: 750,
@@ -53,7 +53,7 @@ export default defineConfig(({ command }) => {
               },
               {
                 name: 'valdevra-framework',
-                test: /[/\\]packages[/\\]/,
+                test: /[/\\](?:packages|src[/\\]valdevra)[/\\]/,
                 priority: 30,
               },
               {

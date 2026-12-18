@@ -1,9 +1,17 @@
 export {
+  createValdevraDevServer,
+  inspectValdevraCache,
   inspectValdevraProject,
+  lintValdevraProject,
   runValdevraCli,
   type InspectTarget,
   type InspectedRouteItem,
   type InspectedSymbolItem,
+  type ValdevraCacheReport,
   type ValdevraCliIO,
+  type ValdevraDevServerHandle,
+  type ValdevraDevServerOptions,
   type ValdevraInspectReport,
-} from '../../valdevra/cli.ts';
+  type ValdevraLintIssue,
+  type ValdevraLintReport,
+} from '../../../src/valdevra/cli.ts';

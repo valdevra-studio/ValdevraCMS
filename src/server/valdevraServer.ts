@@ -74,7 +74,7 @@ export async function createCmsValdevraServerRuntime() {
       defineModule({
         id: 'cms-server-core',
         version: VALDEVRA_RELEASE,
-        sdkVersion: '^1.0.0',
+        sdkVersion: '^1.1.0',
         provides: [CMS_SERVER_META_TOKEN, CMS_SERVER_METRICS_TOKEN],
         onInit(ctx) {
           ctx.container.registerValue(CMS_SERVER_META_TOKEN, {

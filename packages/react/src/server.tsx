@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { renderSsrDocument } from '../../valdevra/ssr.ts';
+import { renderSsrDocument } from '../../../src/valdevra/ssr.ts';
 
 export * from './index.tsx';
 export {
@@ -20,7 +20,7 @@ export {
   type RscRenderStreamResult,
   type RscServerActionDefinition,
   type CreateRscHandlerOptions,
-} from '../../valdevra/rsc.ts';
+} from '../../../src/valdevra/rsc.ts';
 
 export function renderReactElementToSsrDocument(options: {
   element: ReactElement;

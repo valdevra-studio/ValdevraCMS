@@ -1,0 +1,2023 @@
+import {
+  compress as compressMiddleware,
+  timeout as timeoutMiddleware,
+  type CompressOptions,
+  type MiddlewareFn,
+  type NamedMiddleware,
+  type SupportedCompressionEncoding,
+  type ValdevraRequest,
+} from './middleware.ts';
+import type { EndpointDefinition, EndpointUploadedFile, PageDefinition } from './ssr.ts';
+import { compileAppRoutes } from './ssr.ts';
+import { generateOpenApiSpec } from './openapi.ts';
+import { adaptSchema } from './adapters.ts';
+import { ValdevraHttpError } from './telemetry.ts';
+import { ValdevraValidationError } from './validator.ts';
+import { validateUploadFile, type UploadValidationResult } from './security.ts';
+import {
+  estimateCacheEntryBytes,
+  type CacheInspectEntry,
+  type CacheInspectReport,
+} from './store.ts';
+
+export interface CookieSerializeOptions {
+  domain?: string;
+  path?: string;
+  maxAge?: number;
+  expires?: Date;
+  httpOnly?: boolean;
+  secure?: boolean;
+  sameSite?: 'Strict' | 'Lax' | 'None';
+  partitioned?: boolean;
+}
+
+export function parseCookies(cookieHeader: string | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+
+  const pairs = cookieHeader.split(';');
+  for (const rawPair of pairs) {
+    const idx = rawPair.indexOf('=');
+    if (idx <= 0) continue;
+    const key = rawPair.slice(0, idx).trim();
+    const val = rawPair.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+export function serializeCookie(
+  name: string,
+  value: string,
+  options: CookieSerializeOptions = {}
+): string {
+  if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name)) {
+    throw new Error(`Invalid cookie name "${name}"`);
+  }
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+  parts.push(`Path=${options.path ?? '/'}`);
+  if (options.domain) parts.push(`Domain=${options.domain}`);
+  if (options.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(options.maxAge)}`);
+  if (options.expires) parts.push(`Expires=${options.expires.toUTCString()}`);
+  if (options.httpOnly ?? true) parts.push('HttpOnly');
+  if (options.secure) parts.push('Secure');
+  if (options.sameSite) parts.push(`SameSite=${options.sameSite}`);
+  if (options.partitioned) parts.push('Partitioned');
+  return parts.join('; ');
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(input: string): Uint8Array | null {
+  try {
+    const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((input.length + 3) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+async function importHmacKey(secret: string): Promise<CryptoKey> {
+  const enc = new TextEncoder().encode(secret);
+  return globalThis.crypto.subtle.importKey(
+    'raw',
+    enc,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+export async function signValue(value: string, secret: string): Promise<string> {
+  const key = await importHmacKey(secret);
+  const sigBuf = await globalThis.crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value));
+  return `${value}.${toBase64Url(new Uint8Array(sigBuf))}`;
+}
+
+export async function verifySignedValue(signed: string, secret: string): Promise<string | null> {
+  const dotIdx = signed.lastIndexOf('.');
+  if (dotIdx <= 0) return null;
+  const payload = signed.slice(0, dotIdx);
+  const sigStr = signed.slice(dotIdx + 1);
+  const providedSig = fromBase64Url(sigStr);
+  if (!providedSig) return null;
+
+  const key = await importHmacKey(secret);
+  const expectedBuf = await globalThis.crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(payload)
+  );
+  const expectedSig = new Uint8Array(expectedBuf);
+  return timingSafeEqualBytes(providedSig, expectedSig) ? payload : null;
+}
+
+function generateEphemeralSecret(): string {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return toBase64Url(bytes);
+}
+
+export interface SessionManagerOptions {
+  secret?: string;
+  cookieName?: string;
+  ttlSec?: number;
+  crossOriginPreview?: boolean;
+}
+
+export interface SessionEnvelope<TClaims> {
+  claims: TClaims;
+  iat: number;
+  exp: number;
+}
+
+export function createSessionManager<TClaims extends Record<string, unknown>>(
+  options: SessionManagerOptions = {}
+) {
+  const secret = options.secret?.trim() || generateEphemeralSecret();
+  const cookieName = options.cookieName ?? 'valdevra_session';
+  const ttlSec = options.ttlSec ?? 3600;
+  const crossOrigin = options.crossOriginPreview ?? false;
+
+  async function issueToken(claims: TClaims, nowMs = Date.now()): Promise<string> {
+    const iat = Math.floor(nowMs / 1000);
+    const envelope: SessionEnvelope<TClaims> = {
+      claims,
+      iat,
+      exp: iat + ttlSec,
+    };
+    const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(envelope)));
+    return signValue(encoded, secret);
+  }
+
+  async function verifyToken(token: string, nowMs = Date.now()): Promise<SessionEnvelope<TClaims> | null> {
+    const rawPayload = await verifySignedValue(token, secret);
+    if (!rawPayload) return null;
+    const bytes = fromBase64Url(rawPayload);
+    if (!bytes) return null;
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(bytes)) as SessionEnvelope<TClaims>;
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        typeof parsed.exp !== 'number' ||
+        parsed.claims === undefined
+      ) {
+        return null;
+      }
+      const nowSec = Math.floor(nowMs / 1000);
+      if (nowSec >= parsed.exp) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  async function issueSetCookieHeader(claims: TClaims, nowMs = Date.now()): Promise<string> {
+    const token = await issueToken(claims, nowMs);
+    return serializeCookie(cookieName, token, {
+      httpOnly: true,
+      secure: crossOrigin,
+      sameSite: crossOrigin ? 'None' : 'Lax',
+      partitioned: crossOrigin,
+      maxAge: ttlSec,
+      path: '/',
+    });
+  }
+
+  async function readFromCookieHeader(
+    cookieHeader: string | null | undefined,
+    nowMs = Date.now()
+  ): Promise<SessionEnvelope<TClaims> | null> {
+    const cookies = parseCookies(cookieHeader);
+    const token = cookies[cookieName];
+    if (!token) return null;
+    return verifyToken(token, nowMs);
+  }
+
+  function clearCookieHeader(): string {
+    return serializeCookie(cookieName, '', {
+      httpOnly: true,
+      secure: crossOrigin,
+      sameSite: crossOrigin ? 'None' : 'Lax',
+      partitioned: crossOrigin,
+      maxAge: 0,
+      expires: new Date(0),
+      path: '/',
+    });
+  }
+
+  return {
+    cookieName,
+    ttlSec,
+    issueToken,
+    verifyToken,
+    issueSetCookieHeader,
+    readFromCookieHeader,
+    clearCookieHeader,
+  };
+}
+
+export function cookieCsrfGuard(options: { customHeader?: string } = {}): NamedMiddleware {
+  const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
+  const customHeader = (options.customHeader ?? 'x-requested-with').toLowerCase();
+
+  return {
+    name: 'cookieCsrfGuard',
+    handler: async (ctx, next) => {
+      if (safeMethods.has(ctx.req.method)) {
+        await next();
+        return;
+      }
+
+      const headers = ctx.req.headers ?? {};
+      const origin = headers['origin'];
+      const host = headers['x-forwarded-host'] || headers['host'];
+      const hasCustomHeader = Boolean(headers[customHeader]);
+
+      if (origin && host) {
+        try {
+          const parsedOrigin = new URL(origin);
+          if (parsedOrigin.host === host) {
+            await next();
+            return;
+          }
+        } catch {
+          ctx.res.status = 403;
+          ctx.res.body = { error: 'Invalid Origin header' };
+          return;
+        }
+      }
+
+      if (!origin && hasCustomHeader) {
+        await next();
+        return;
+      }
+
+      ctx.res.status = 403;
+      ctx.res.body = {
+        error: 'Cross-site request blocked: Origin mismatch or missing custom CSRF header',
+      };
+    },
+  };
+}
+
+export function computeWeakEtag(payload: unknown): string {
+  const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload ?? null);
+  let hash = 2166136261;
+  for (let i = 0; i < serialized.length; i++) {
+    hash ^= serialized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `W/"${serialized.length}-${(hash >>> 0).toString(16)}"`;
+}
+
+export interface ResponseCacheOptions {
+  ttlMs?: number;
+  staleWhileRevalidateMs?: number;
+  maxEntries?: number;
+  maxMemoryBytes?: number;
+  varyHeaders?: string[];
+  tags?: string[] | ((req: ValdevraRequest) => string[]);
+  ignoreQuery?: boolean;
+  allowCookies?: boolean;
+  allowAuthorization?: boolean;
+  respectCacheControl?: boolean;
+  cacheControl?: string;
+  keyFn?: (req: ValdevraRequest) => string;
+  now?: () => number;
+}
+
+export interface ResponseCacheStats {
+  entries: number;
+  maxEntries: number;
+  memoryBytes: number;
+  maxMemoryBytes: number | null;
+  hits: number;
+  staleHits: number;
+  misses: number;
+  bypasses: number;
+  evictions: number;
+  tagInvalidations: number;
+  revalidations: number;
+  revalidationErrors: number;
+  inflightRevalidations: number;
+}
+
+export interface ResponseCacheMiddleware extends NamedMiddleware {
+  invalidate(key: string): boolean;
+  invalidatePrefix(prefix: string): number;
+  invalidateTag(tag: string): number;
+  pruneExpired(nowMs?: number): number;
+  clear(): void;
+  waitForRevalidations(): Promise<void>;
+  getStats(): ResponseCacheStats;
+  inspect(limit?: number): CacheInspectReport;
+}
+
+interface CachedHttpEntry {
+  cacheKey: string;
+  baseKey: string;
+  varyHeaders: string[];
+  varyFingerprint: string;
+  status: number;
+  headers: Record<string, string>;
+  body: unknown;
+  etag: string;
+  tags: string[];
+  approxBytes: number;
+  storedAt: number;
+}
+
+function parseCacheControlDirectives(header: string | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!header) return out;
+  for (const part of header.toLowerCase().split(',')) {
+    const token = part.trim();
+    if (token) out.add(token);
+  }
+  return out;
+}
+
+function normalizeRequestHeaders(headers: Record<string, string> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headers) return out;
+  for (const [k, v] of Object.entries(headers)) {
+    if (v !== undefined) out[k.toLowerCase()] = String(v);
+  }
+  return out;
+}
+
+function computeVaryFingerprint(
+  reqHeaders: Record<string, string>,
+  varyHeaders: readonly string[]
+): string {
+  if (varyHeaders.length === 0) return '';
+  const sorted = Array.from(new Set(varyHeaders.map((h) => h.trim().toLowerCase()).filter(Boolean))).sort();
+  return sorted.map((h) => `${h}=${reqHeaders[h] ?? ''}`).join('&');
+}
+
+function isResponseCacheable(
+  status: number,
+  headers: Record<string, string>,
+  respectCacheControl: boolean
+): boolean {
+  if (status < 200 || status >= 300 || status === 206) return false;
+  if (headers['set-cookie']) return false;
+  const varyRaw = (headers['vary'] ?? '').trim();
+  if (varyRaw === '*') return false;
+  if (respectCacheControl) {
+    const cc = parseCacheControlDirectives(headers['cache-control']);
+    if (cc.has('no-store') || cc.has('private') || cc.has('no-cache') || cc.has('max-age=0')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function responseCache(options: ResponseCacheOptions = {}): ResponseCacheMiddleware {
+  const ttlMs = options.ttlMs ?? 15_000;
+  const swrMs = Math.max(0, options.staleWhileRevalidateMs ?? 0);
+  const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? 100));
+  const maxMemoryBytes =
+    options.maxMemoryBytes !== undefined && options.maxMemoryBytes > 0
+      ? Math.floor(options.maxMemoryBytes)
+      : null;
+  const configuredVary = (options.varyHeaders ?? []).map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const respectCacheControl = options.respectCacheControl ?? true;
+  const getNow = options.now ?? (() => Date.now());
+
+  const store = new Map<string, CachedHttpEntry>();
+  const baseVariants = new Map<string, Set<string>>();
+  const tagIndex = new Map<string, Set<string>>();
+  const inflight = new Map<string, Promise<void>>();
+  const pendingRevalidations = new Set<Promise<void>>();
+  const keyEpochs = new Map<string, number>();
+
+  let totalBytes = 0;
+  let hits = 0;
+  let staleHits = 0;
+  let misses = 0;
+  let bypasses = 0;
+  let evictions = 0;
+  let tagInvalidations = 0;
+  let revalidations = 0;
+  let revalidationErrors = 0;
+
+  const defaultKeyFn = (req: ValdevraRequest) => {
+    const normalizedMethod = req.method === 'HEAD' ? 'GET' : req.method;
+    const rawPath = req.path;
+    const qIdx = rawPath.indexOf('?');
+    const basePath = qIdx >= 0 ? rawPath.slice(0, qIdx) : rawPath;
+    if (options.ignoreQuery) {
+      return `${normalizedMethod}:${basePath}`;
+    }
+    const mergedQuery: Record<string, string> = {};
+    if (qIdx >= 0) {
+      const sp = new URLSearchParams(rawPath.slice(qIdx + 1));
+      for (const [k, v] of sp.entries()) mergedQuery[k] = v;
+    }
+    const reqQuery = req.query ?? {};
+    for (const [k, v] of Object.entries(reqQuery)) {
+      if (v !== undefined) mergedQuery[k] = String(v);
+    }
+    const queryKeys = Object.keys(mergedQuery).sort();
+    if (queryKeys.length === 0) {
+      return `${normalizedMethod}:${basePath}`;
+    }
+    const qs = queryKeys
+      .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(mergedQuery[k] ?? '')}`)
+      .join('&');
+    return `${normalizedMethod}:${basePath}?${qs}`;
+  };
+
+  function removeEntry(cacheKey: string): boolean {
+    const existing = store.get(cacheKey);
+    if (!existing) return false;
+    totalBytes = Math.max(0, totalBytes - existing.approxBytes);
+    store.delete(cacheKey);
+
+    const variantBucket = baseVariants.get(existing.baseKey);
+    if (variantBucket) {
+      variantBucket.delete(cacheKey);
+      if (variantBucket.size === 0) baseVariants.delete(existing.baseKey);
+    }
+
+    for (const tag of existing.tags) {
+      const bucket = tagIndex.get(tag);
+      if (!bucket) continue;
+      bucket.delete(cacheKey);
+      if (bucket.size === 0) tagIndex.delete(tag);
+    }
+    keyEpochs.set(cacheKey, (keyEpochs.get(cacheKey) ?? 0) + 1);
+    return true;
+  }
+
+  function pruneExpired(nowMs = getNow()): number {
+    let removed = 0;
+    for (const [k, entry] of Array.from(store.entries())) {
+      const ageMs = nowMs - entry.storedAt;
+      if (ageMs > ttlMs + swrMs) {
+        if (removeEntry(k)) removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  function findMatchingEntry(
+    baseKey: string,
+    reqHeaders: Record<string, string>
+  ): CachedHttpEntry | undefined {
+    const candidates = baseVariants.get(baseKey);
+    if (!candidates || candidates.size === 0) return undefined;
+    for (const candidateKey of candidates) {
+      const entry = store.get(candidateKey);
+      if (!entry) continue;
+      const incomingFingerprint = computeVaryFingerprint(reqHeaders, entry.varyHeaders);
+      if (incomingFingerprint === entry.varyFingerprint) {
+        return entry;
+      }
+    }
+    return undefined;
+  }
+
+  function storeResponse(
+    baseKey: string,
+    req: ValdevraRequest,
+    reqHeaders: Record<string, string>,
+    status: number,
+    resHeaders: Record<string, string>,
+    body: unknown,
+    nowMs: number
+  ): { etag: string; stored: boolean } {
+    const normalizedResHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(resHeaders)) {
+      if (v !== undefined) normalizedResHeaders[k.toLowerCase()] = String(v);
+    }
+    const responseVary = (normalizedResHeaders['vary'] ?? '')
+      .split(',')
+      .map((v) => v.trim().toLowerCase())
+      .filter((v) => Boolean(v) && v !== '*');
+    const varyHeaders = Array.from(new Set([...configuredVary, ...responseVary])).sort();
+    const varyFingerprint = computeVaryFingerprint(reqHeaders, varyHeaders);
+    const fullCacheKey = varyFingerprint ? `${baseKey}::vary[${varyFingerprint}]` : baseKey;
+
+    const etag = normalizedResHeaders['etag'] || computeWeakEtag(body);
+    const resolvedTags =
+      typeof options.tags === 'function'
+        ? options.tags(req)
+        : Array.isArray(options.tags)
+        ? options.tags
+        : [];
+    const tags = Array.from(new Set(resolvedTags.map((t) => t.trim()).filter(Boolean)));
+
+    const cachedHeaders: Record<string, string> = {
+      ...normalizedResHeaders,
+      etag,
+      'cache-control': options.cacheControl ?? `public, max-age=${Math.max(0, Math.floor(ttlMs / 1000))}`,
+    };
+    if (varyHeaders.length > 0 && !cachedHeaders['vary']) {
+      cachedHeaders['vary'] = varyHeaders.join(', ');
+    }
+
+    const approxBytes = fullCacheKey.length * 2 + estimateCacheEntryBytes(body) + 128;
+    if (maxMemoryBytes !== null && approxBytes > maxMemoryBytes) {
+      removeEntry(fullCacheKey);
+      evictions += 1;
+      return { etag, stored: false };
+    }
+
+    if (store.has(fullCacheKey)) {
+      removeEntry(fullCacheKey);
+    }
+
+    if (store.size >= maxEntries || (maxMemoryBytes !== null && totalBytes + approxBytes > maxMemoryBytes)) {
+      pruneExpired(nowMs);
+    }
+
+    while (
+      store.size >= maxEntries ||
+      (maxMemoryBytes !== null && store.size > 0 && totalBytes + approxBytes > maxMemoryBytes)
+    ) {
+      const oldestKey = store.keys().next().value;
+      if (oldestKey === undefined) break;
+      removeEntry(oldestKey);
+      evictions += 1;
+    }
+
+    const entry: CachedHttpEntry = {
+      cacheKey: fullCacheKey,
+      baseKey,
+      varyHeaders,
+      varyFingerprint,
+      status,
+      headers: cachedHeaders,
+      body,
+      etag,
+      tags,
+      approxBytes,
+      storedAt: nowMs,
+    };
+
+    store.set(fullCacheKey, entry);
+    totalBytes += approxBytes;
+
+    let vBucket = baseVariants.get(baseKey);
+    if (!vBucket) {
+      vBucket = new Set();
+      baseVariants.set(baseKey, vBucket);
+    }
+    vBucket.add(fullCacheKey);
+
+    for (const tag of tags) {
+      let tBucket = tagIndex.get(tag);
+      if (!tBucket) {
+        tBucket = new Set();
+        tagIndex.set(tag, tBucket);
+      }
+      tBucket.add(fullCacheKey);
+    }
+
+    return { etag, stored: true };
+  }
+
+  return {
+    name: 'responseCache',
+    handler: async (ctx, next) => {
+      const method = ctx.req.method.toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        ctx.res.headers['x-valdevra-cache'] = 'BYPASS';
+        await next();
+        return;
+      }
+
+      const reqHeaders = normalizeRequestHeaders(ctx.req.headers);
+      const reqCc = parseCacheControlDirectives(reqHeaders['cache-control']);
+      const hasAuth = !options.allowAuthorization && Boolean(reqHeaders['authorization']);
+      const hasCookie = !options.allowCookies && Boolean(reqHeaders['cookie']);
+      if (hasAuth || hasCookie || (respectCacheControl && reqCc.has('no-store'))) {
+        ctx.res.headers['x-valdevra-cache'] = 'BYPASS';
+        await next();
+        return;
+      }
+
+      const forceRevalidate =
+        respectCacheControl && (reqCc.has('no-cache') || reqCc.has('max-age=0'));
+      const baseKey = (options.keyFn ?? defaultKeyFn)(ctx.req);
+      const now = getNow();
+      const existing = forceRevalidate ? undefined : findMatchingEntry(baseKey, reqHeaders);
+
+      if (existing) {
+        const ageMs = Math.max(0, now - existing.storedAt);
+        const ageSec = Math.floor(ageMs / 1000);
+
+        if (ageMs <= ttlMs) {
+          // LRU promote
+          store.delete(existing.cacheKey);
+          store.set(existing.cacheKey, existing);
+          hits += 1;
+
+          ctx.res.status = existing.status;
+          ctx.res.headers = {
+            ...existing.headers,
+            etag: existing.etag,
+            age: String(ageSec),
+            'cache-control':
+              options.cacheControl ?? `public, max-age=${Math.max(0, Math.floor((ttlMs - ageMs) / 1000))}`,
+            'x-valdevra-cache': 'HIT',
+          };
+          if (method === 'HEAD' || reqHeaders['if-none-match'] === existing.etag) {
+            if (reqHeaders['if-none-match'] === existing.etag) ctx.res.status = 304;
+            ctx.res.body = null;
+          } else {
+            ctx.res.body = existing.body;
+          }
+          return;
+        }
+
+        if (swrMs > 0 && ageMs <= ttlMs + swrMs) {
+          store.delete(existing.cacheKey);
+          store.set(existing.cacheKey, existing);
+          staleHits += 1;
+
+          const staleStatus = existing.status;
+          const staleHeaders: Record<string, string> = {
+            ...existing.headers,
+            etag: existing.etag,
+            age: String(ageSec),
+            'x-valdevra-cache': 'STALE',
+          };
+          const staleBody = existing.body;
+
+          // Capture a fresh downstream response in the background without racing caller ctx.res
+          const bgStartEpoch = keyEpochs.get(existing.cacheKey) ?? 0;
+          if (!inflight.has(existing.cacheKey)) {
+            let bgTask!: Promise<void>;
+            bgTask = Promise.resolve()
+              .then(() => Promise.resolve())
+              .then(async () => {
+                const savedRes = ctx.res;
+                const bgRes = { status: 200, headers: {} as Record<string, string>, body: null as unknown };
+                ctx.res = bgRes;
+                try {
+                  await next();
+                  const bgHeaders = normalizeRequestHeaders(bgRes.headers);
+                  if (
+                    (keyEpochs.get(existing.cacheKey) ?? 0) === bgStartEpoch &&
+                    isResponseCacheable(bgRes.status, bgHeaders, respectCacheControl)
+                  ) {
+                    storeResponse(baseKey, ctx.req, reqHeaders, bgRes.status, bgHeaders, bgRes.body, getNow());
+                  }
+                  revalidations += 1;
+                } catch {
+                  revalidationErrors += 1;
+                } finally {
+                  ctx.res = savedRes;
+                  if (inflight.get(existing.cacheKey) === bgTask) {
+                    inflight.delete(existing.cacheKey);
+                  }
+                }
+              });
+            inflight.set(existing.cacheKey, bgTask);
+            pendingRevalidations.add(bgTask);
+            void bgTask.finally(() => pendingRevalidations.delete(bgTask));
+          }
+
+          ctx.res.status = staleStatus;
+          ctx.res.headers = staleHeaders;
+          ctx.res.body = method === 'HEAD' ? null : staleBody;
+          return;
+        }
+
+        removeEntry(existing.cacheKey);
+      }
+
+      misses += 1;
+      await next();
+
+      const resHeaders = normalizeRequestHeaders(ctx.res.headers);
+      if (isResponseCacheable(ctx.res.status, resHeaders, respectCacheControl)) {
+        const { etag } = storeResponse(baseKey, ctx.req, reqHeaders, ctx.res.status, resHeaders, ctx.res.body, getNow());
+        ctx.res.headers['etag'] = etag;
+        ctx.res.headers['cache-control'] =
+          options.cacheControl ?? `public, max-age=${Math.max(0, Math.floor(ttlMs / 1000))}`;
+        ctx.res.headers['x-valdevra-cache'] = 'MISS';
+        if (resHeaders['vary']) ctx.res.headers['vary'] = resHeaders['vary'];
+
+        if (reqHeaders['if-none-match'] === etag) {
+          ctx.res.status = 304;
+          ctx.res.body = null;
+        } else if (method === 'HEAD') {
+          ctx.res.body = null;
+        }
+      } else {
+        bypasses += 1;
+        ctx.res.headers['x-valdevra-cache'] = 'BYPASS';
+      }
+    },
+    invalidate(key: string): boolean {
+      let removed = false;
+      if (removeEntry(key)) removed = true;
+      const variants = baseVariants.get(key);
+      if (variants) {
+        for (const vk of Array.from(variants)) {
+          if (removeEntry(vk)) removed = true;
+        }
+      }
+      return removed;
+    },
+    invalidatePrefix(prefix: string): number {
+      let count = 0;
+      for (const entry of Array.from(store.values())) {
+        if (entry.baseKey.startsWith(prefix) || entry.cacheKey.startsWith(prefix)) {
+          if (removeEntry(entry.cacheKey)) count += 1;
+        }
+      }
+      return count;
+    },
+    invalidateTag(tag: string): number {
+      const bucket = tagIndex.get(tag);
+      if (!bucket) return 0;
+      const keys = Array.from(bucket);
+      let count = 0;
+      for (const k of keys) {
+        if (removeEntry(k)) count += 1;
+      }
+      tagInvalidations += count;
+      return count;
+    },
+    pruneExpired,
+    clear(): void {
+      for (const k of store.keys()) {
+        keyEpochs.set(k, (keyEpochs.get(k) ?? 0) + 1);
+      }
+      store.clear();
+      baseVariants.clear();
+      tagIndex.clear();
+      inflight.clear();
+      totalBytes = 0;
+    },
+    async waitForRevalidations(): Promise<void> {
+      while (pendingRevalidations.size > 0) {
+        await Promise.all([...pendingRevalidations]);
+      }
+    },
+    getStats(): ResponseCacheStats {
+      return {
+        entries: store.size,
+        maxEntries,
+        memoryBytes: totalBytes,
+        maxMemoryBytes,
+        hits,
+        staleHits,
+        misses,
+        bypasses,
+        evictions,
+        tagInvalidations,
+        revalidations,
+        revalidationErrors,
+        inflightRevalidations: inflight.size,
+      };
+    },
+    inspect(limit = 50): CacheInspectReport {
+      const now = getNow();
+      const entriesList: CacheInspectEntry[] = [];
+      for (const entry of store.values()) {
+        if (entriesList.length >= limit) break;
+        const ageMs = Math.max(0, now - entry.storedAt);
+        entriesList.push({
+          key: entry.cacheKey,
+          namespace: 'http',
+          tags: [...entry.tags],
+          approxBytes: entry.approxBytes,
+          ageMs,
+          expiresAt: new Date(entry.storedAt + ttlMs).toISOString(),
+          stale: ageMs > ttlMs,
+        });
+      }
+      const topTags = Array.from(tagIndex.entries())
+        .map(([tag, setBucket]) => ({ tag, count: setBucket.size }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 20);
+      return {
+        kind: 'response',
+        stats: this.getStats() as unknown as Record<string, unknown>,
+        namespaces: { http: store.size },
+        topTags,
+        entries: entriesList,
+      };
+    },
+  };
+}
+
+export interface StaticAssetCachePolicyOptions {
+  immutableMaxAgeSec?: number;
+  mutableMaxAgeSec?: number;
+  sMaxAgeSec?: number;
+  staleWhileRevalidateSec?: number;
+  isImmutable?: boolean;
+  lastModified?: Date | string;
+}
+
+export interface StaticAssetCachePolicy {
+  immutable: boolean;
+  cacheControl: string;
+  vary: string;
+  etag: string;
+  lastModified?: string;
+}
+
+export function isImmutableAssetPath(assetPath: string): boolean {
+  const clean = assetPath.split('?')[0].toLowerCase();
+  const base = clean.slice(clean.lastIndexOf('/') + 1);
+  if (
+    base.endsWith('.html') ||
+    base === 'manifest.json' ||
+    base === 'asset-manifest.json' ||
+    base === 'sw.js' ||
+    base === 'service-worker.js' ||
+    base === 'robots.txt' ||
+    base === 'sitemap.xml'
+  ) {
+    return false;
+  }
+  return /[.-][0-9a-z_-]{6,32}\.(?:m?js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|avif|wasm)$/i.test(
+    base
+  );
+}
+
+export function resolveStaticAssetCachePolicy(
+  assetPath: string,
+  contentOrEtagInput: string | Uint8Array,
+  options: StaticAssetCachePolicyOptions = {}
+): StaticAssetCachePolicy {
+  const immutable = options.isImmutable ?? isImmutableAssetPath(assetPath);
+  const immutableMaxAgeSec = Math.max(60, Math.floor(options.immutableMaxAgeSec ?? 31_536_000));
+  const mutableMaxAgeSec = Math.max(0, Math.floor(options.mutableMaxAgeSec ?? 0));
+
+  let cacheControl: string;
+  if (immutable) {
+    cacheControl = `public, max-age=${immutableMaxAgeSec}, immutable`;
+  } else {
+    const parts = [`public`, `max-age=${mutableMaxAgeSec}`];
+    if (mutableMaxAgeSec === 0) parts.push('must-revalidate');
+    if (options.sMaxAgeSec !== undefined && options.sMaxAgeSec > 0) {
+      parts.push(`s-maxage=${Math.floor(options.sMaxAgeSec)}`);
+    }
+    if (options.staleWhileRevalidateSec !== undefined && options.staleWhileRevalidateSec > 0) {
+      parts.push(`stale-while-revalidate=${Math.floor(options.staleWhileRevalidateSec)}`);
+    }
+    cacheControl = parts.join(', ');
+  }
+
+  let etag: string;
+  if (typeof contentOrEtagInput === 'string') {
+    etag = contentOrEtagInput.startsWith('W/"') || contentOrEtagInput.startsWith('"')
+      ? contentOrEtagInput
+      : computeWeakEtag(contentOrEtagInput);
+  } else {
+    let hash = 2166136261;
+    for (let i = 0; i < contentOrEtagInput.byteLength; i++) {
+      hash ^= contentOrEtagInput[i];
+      hash = Math.imul(hash, 16777619);
+    }
+    etag = `W/"${contentOrEtagInput.byteLength}-${(hash >>> 0).toString(16)}"`;
+  }
+
+  const lastModified =
+    options.lastModified instanceof Date
+      ? options.lastModified.toUTCString()
+      : options.lastModified;
+
+  return {
+    immutable,
+    cacheControl,
+    vary: 'Accept-Encoding',
+    etag,
+    ...(lastModified ? { lastModified } : {}),
+  };
+}
+
+export function createStaticAssetResponse(
+  request: Request,
+  assetPath: string,
+  body: string | Uint8Array,
+  options: StaticAssetCachePolicyOptions & { contentType?: string } = {}
+): Response {
+  const policy = resolveStaticAssetCachePolicy(assetPath, body, options);
+  const headers = new Headers();
+  headers.set('content-type', options.contentType ?? 'application/octet-stream');
+  headers.set('cache-control', policy.cacheControl);
+  headers.set('etag', policy.etag);
+  headers.set('vary', policy.vary);
+  headers.set('x-content-type-options', 'nosniff');
+  if (policy.lastModified) {
+    headers.set('last-modified', policy.lastModified);
+  }
+
+  const ifNoneMatch = request.headers.get('if-none-match');
+  if (ifNoneMatch && ifNoneMatch.split(',').some((t) => t.trim() === policy.etag || t.trim() === '*')) {
+    return new Response(null, { status: 304, headers });
+  }
+
+  if (request.method.toUpperCase() === 'HEAD') {
+    return new Response(null, { status: 200, headers });
+  }
+
+  const payload: BodyInit =
+    typeof body === 'string'
+      ? body
+      : body.buffer instanceof ArrayBuffer
+      ? (body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer)
+      : new Uint8Array(body).buffer;
+
+  return new Response(payload, { status: 200, headers });
+}
+
+function matchPathPattern(
+  pattern: string,
+  pathname: string
+): Record<string, string> | null {
+  const normPattern = pattern === '/' ? '/' : pattern.replace(/\/+$/, '') || '/';
+  const normPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '') || '/';
+  const pSegs = normPattern === '/' ? [] : normPattern.slice(1).split('/');
+  const uSegs = normPath === '/' ? [] : normPath.slice(1).split('/');
+
+  const hasWildcard = pSegs.length > 0 && pSegs[pSegs.length - 1].startsWith('*');
+  if (!hasWildcard && pSegs.length !== uSegs.length) return null;
+  if (hasWildcard && uSegs.length < pSegs.length - 1) return null;
+
+  const params: Record<string, string> = {};
+  for (let i = 0; i < pSegs.length; i++) {
+    const seg = pSegs[i];
+    if (seg.startsWith('*')) {
+      const restName = seg.slice(1) || 'wildcard';
+      try {
+        params[restName] = uSegs.slice(i).map((s) => decodeURIComponent(s)).join('/');
+      } catch {
+        return null;
+      }
+      return params;
+    }
+    if (seg.startsWith(':')) {
+      try {
+        params[seg.slice(1)] = decodeURIComponent(uSegs[i]);
+      } catch {
+        return null;
+      }
+    } else if (seg !== uSegs[i]) {
+      return null;
+    }
+  }
+  return params;
+}
+
+export interface IsrEngineAdapter {
+  resolve(
+    request: Request,
+    options?: { method?: string; headers?: Record<string, string> }
+  ): Promise<{
+    status: number;
+    cacheStatus: string;
+    html: string;
+    headers: Record<string, string>;
+  }>;
+}
+
+export interface ParsedUploadedFile extends EndpointUploadedFile {
+  validation: UploadValidationResult;
+}
+
+export interface ParseRequestBodyOptions {
+  maxBodyBytes?: number;
+  maxFields?: number;
+  maxFiles?: number;
+  maxFileBytes?: number;
+  validateUploads?: boolean;
+  allowedUploadMimes?: string[];
+}
+
+export type ParsedRequestBodyKind =
+  | 'empty'
+  | 'json'
+  | 'urlencoded'
+  | 'multipart'
+  | 'text'
+  | 'binary';
+
+export interface ParsedRequestBodyResult {
+  kind: ParsedRequestBodyKind;
+  contentType: string;
+  body: unknown;
+  fields: Record<string, unknown>;
+  files: ParsedUploadedFile[];
+  byteLength: number;
+}
+
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function appendFieldValue(target: Record<string, unknown>, key: string, value: unknown): void {
+  if (UNSAFE_OBJECT_KEYS.has(key)) return;
+  if (Object.prototype.hasOwnProperty.call(target, key)) {
+    const existing = target[key];
+    if (Array.isArray(existing)) {
+      existing.push(value);
+    } else {
+      target[key] = [existing, value];
+    }
+  } else {
+    target[key] = value;
+  }
+}
+
+export async function parseRequestBody(
+  request: Request,
+  options: ParseRequestBodyOptions = {}
+): Promise<ParsedRequestBodyResult> {
+  const maxBodyBytes = Math.max(1, options.maxBodyBytes ?? 1_048_576);
+  const maxFields = Math.max(1, options.maxFields ?? 200);
+  const maxFiles = Math.max(0, options.maxFiles ?? 20);
+  const maxFileBytes = Math.max(1, options.maxFileBytes ?? maxBodyBytes);
+  const validateUploads = options.validateUploads ?? true;
+
+  const rawContentType = request.headers.get('content-type') ?? '';
+  const contentType = rawContentType.split(';')[0].trim().toLowerCase();
+
+  const declaredLenRaw = request.headers.get('content-length');
+  if (declaredLenRaw !== null) {
+    const declaredLen = Number(declaredLenRaw);
+    if (Number.isFinite(declaredLen) && declaredLen > maxBodyBytes) {
+      throw new ValdevraHttpError(413, 'Payload Too Large', {
+        code: 'PAYLOAD_TOO_LARGE',
+        expose: true,
+        details: { maxBodyBytes, declaredBytes: declaredLen },
+      });
+    }
+  }
+
+  if (request.body === null) {
+    return {
+      kind: 'empty',
+      contentType,
+      body: undefined,
+      fields: {},
+      files: [],
+      byteLength: 0,
+    };
+  }
+
+  const rawBuffer = await request.arrayBuffer();
+  const rawBytes = new Uint8Array(rawBuffer);
+  if (rawBytes.byteLength > maxBodyBytes) {
+    throw new ValdevraHttpError(413, 'Payload Too Large', {
+      code: 'PAYLOAD_TOO_LARGE',
+      expose: true,
+      details: { maxBodyBytes, byteLength: rawBytes.byteLength },
+    });
+  }
+
+  if (rawBytes.byteLength === 0) {
+    return {
+      kind: 'empty',
+      contentType,
+      body: undefined,
+      fields: {},
+      files: [],
+      byteLength: 0,
+    };
+  }
+
+  if (contentType === 'multipart/form-data') {
+    let formData: FormData;
+    try {
+      formData = await new Response(rawBytes, { headers: request.headers }).formData();
+    } catch {
+      throw new ValdevraHttpError(400, 'Invalid multipart/form-data request body', {
+        code: 'INVALID_MULTIPART',
+        expose: true,
+      });
+    }
+
+    const fields: Record<string, unknown> = {};
+    const files: ParsedUploadedFile[] = [];
+    let fieldCount = 0;
+
+    for (const [key, value] of formData.entries()) {
+      if (typeof value === 'string') {
+        fieldCount += 1;
+        if (fieldCount > maxFields) {
+          throw new ValdevraHttpError(413, `Multipart field limit exceeded (max ${maxFields})`, {
+            code: 'TOO_MANY_FIELDS',
+            expose: true,
+          });
+        }
+        appendFieldValue(fields, key, value);
+        continue;
+      }
+
+      if (files.length >= maxFiles) {
+        throw new ValdevraHttpError(413, `Uploaded file count limit exceeded (max ${maxFiles})`, {
+          code: 'TOO_MANY_FILES',
+          expose: true,
+        });
+      }
+
+      const fileBytes = new Uint8Array(await value.arrayBuffer());
+      if (fileBytes.byteLength > maxFileBytes) {
+        throw new ValdevraHttpError(413, 'Uploaded file exceeds maxFileBytes', {
+          code: 'UPLOAD_TOO_LARGE',
+          expose: true,
+          details: { field: key, maxFileBytes, byteLength: fileBytes.byteLength },
+        });
+      }
+
+      const rawName =
+        typeof (value as { name?: unknown }).name === 'string' &&
+        (value as { name: string }).name.trim().length > 0
+          ? (value as { name: string }).name
+          : 'upload.bin';
+      const declaredMime = value.type ? value.type : undefined;
+      const validation = validateUploadFile({
+        filename: rawName,
+        bytes: fileBytes,
+        declaredMime,
+        maxBytes: maxFileBytes,
+        allowedMimes: options.allowedUploadMimes,
+      });
+
+      if (validateUploads && !validation.valid) {
+        throw new ValdevraHttpError(400, validation.errors[0] ?? 'Invalid uploaded file', {
+          code: 'INVALID_UPLOAD',
+          expose: true,
+          details: {
+            field: key,
+            filename: validation.sanitizedFilename,
+            errors: validation.errors,
+          },
+        });
+      }
+
+      const lastModified =
+        typeof (value as { lastModified?: unknown }).lastModified === 'number'
+          ? (value as { lastModified: number }).lastModified
+          : Date.now();
+      const effectiveMime =
+        validation.detectedMime ?? validation.declaredMime ?? 'application/octet-stream';
+
+      const fileRecord: ParsedUploadedFile = {
+        fieldName: key,
+        name: validation.sanitizedFilename,
+        originalName: rawName,
+        sanitizedName: validation.sanitizedFilename,
+        size: fileBytes.byteLength,
+        type: effectiveMime,
+        lastModified,
+        detectedMime: validation.detectedMime,
+        bytes: fileBytes,
+        validation,
+      };
+      files.push(fileRecord);
+      appendFieldValue(fields, key, {
+        name: fileRecord.name,
+        originalName: fileRecord.originalName,
+        size: fileRecord.size,
+        type: fileRecord.type,
+        lastModified: fileRecord.lastModified,
+      });
+    }
+
+    return {
+      kind: 'multipart',
+      contentType,
+      body: fields,
+      fields,
+      files,
+      byteLength: rawBytes.byteLength,
+    };
+  }
+
+  if (contentType === 'application/x-www-form-urlencoded') {
+    const text = new TextDecoder().decode(rawBytes);
+    const params = new URLSearchParams(text);
+    const fields: Record<string, unknown> = {};
+    let count = 0;
+    for (const [key, val] of params.entries()) {
+      count += 1;
+      if (count > maxFields) {
+        throw new ValdevraHttpError(413, `Form field limit exceeded (max ${maxFields})`, {
+          code: 'TOO_MANY_FIELDS',
+          expose: true,
+        });
+      }
+      appendFieldValue(fields, key, val);
+    }
+    return {
+      kind: 'urlencoded',
+      contentType,
+      body: fields,
+      fields,
+      files: [],
+      byteLength: rawBytes.byteLength,
+    };
+  }
+
+  if (
+    !contentType ||
+    contentType === 'application/json' ||
+    contentType.endsWith('+json')
+  ) {
+    const text = new TextDecoder().decode(rawBytes);
+    if (!text.trim()) {
+      return {
+        kind: 'empty',
+        contentType: contentType || 'application/json',
+        body: undefined,
+        fields: {},
+        files: [],
+        byteLength: rawBytes.byteLength,
+      };
+    }
+    try {
+      const parsed = JSON.parse(text);
+      return {
+        kind: 'json',
+        contentType: contentType || 'application/json',
+        body: parsed,
+        fields: {},
+        files: [],
+        byteLength: rawBytes.byteLength,
+      };
+    } catch {
+      throw new ValdevraHttpError(400, 'Invalid JSON request body', {
+        code: 'INVALID_JSON',
+        expose: true,
+      });
+    }
+  }
+
+  if (contentType.startsWith('text/')) {
+    const text = new TextDecoder().decode(rawBytes);
+    return {
+      kind: 'text',
+      contentType,
+      body: text,
+      fields: {},
+      files: [],
+      byteLength: rawBytes.byteLength,
+    };
+  }
+
+  return {
+    kind: 'binary',
+    contentType,
+    body: rawBytes,
+    fields: {},
+    files: [],
+    byteLength: rawBytes.byteLength,
+  };
+}
+
+interface QualityRange {
+  token: string;
+  q: number;
+  order: number;
+  paramCount: number;
+}
+
+function parseQualityHeader(header: string): QualityRange[] {
+  const ranges: QualityRange[] = [];
+  const items = header.split(',');
+  for (let idx = 0; idx < items.length; idx++) {
+    const raw = items[idx].trim();
+    if (!raw) continue;
+    const segments = raw.split(';');
+    const token = segments[0].trim().toLowerCase();
+    if (!token) continue;
+    let q = 1;
+    let paramCount = 0;
+    for (let j = 1; j < segments.length; j++) {
+      const eq = segments[j].indexOf('=');
+      if (eq <= 0) continue;
+      const k = segments[j].slice(0, eq).trim().toLowerCase();
+      const v = segments[j].slice(eq + 1).trim();
+      if (k === 'q') {
+        const parsed = Number.parseFloat(v);
+        if (Number.isFinite(parsed)) {
+          q = Math.max(0, Math.min(1, parsed));
+        }
+      } else {
+        paramCount += 1;
+      }
+    }
+    ranges.push({ token, q, order: idx, paramCount });
+  }
+  return ranges;
+}
+
+export function negotiateAccept<T extends string>(
+  acceptHeader: string | null | undefined,
+  supportedTypes: readonly T[]
+): T | null {
+  if (supportedTypes.length === 0) return null;
+  if (!acceptHeader || !acceptHeader.trim()) return supportedTypes[0];
+
+  const ranges = parseQualityHeader(acceptHeader);
+  if (ranges.length === 0) return supportedTypes[0];
+
+  let bestMatch: T | null = null;
+  let bestQ = 0;
+  let bestSpecificity = -1;
+  let bestClientOrder = Number.MAX_SAFE_INTEGER;
+
+  for (const candidate of supportedTypes) {
+    const norm = candidate.split(';')[0].trim().toLowerCase();
+    const slashIdx = norm.indexOf('/');
+    const candType = slashIdx > 0 ? norm.slice(0, slashIdx) : norm;
+
+    let matchedSpec = -1;
+    let matchedQ = 0;
+    let matchedOrder = Number.MAX_SAFE_INTEGER;
+
+    for (const r of ranges) {
+      let spec = -1;
+      if (r.token === norm) {
+        spec = 300 + r.paramCount;
+      } else if (r.token === `${candType}/*`) {
+        spec = 200 + r.paramCount;
+      } else if (r.token === '*/*') {
+        spec = 100 + r.paramCount;
+      }
+      if (spec < 0) continue;
+      if (spec > matchedSpec || (spec === matchedSpec && r.q > matchedQ)) {
+        matchedSpec = spec;
+        matchedQ = r.q;
+        matchedOrder = r.order;
+      }
+    }
+
+    if (matchedSpec < 0 || matchedQ <= 0) continue;
+
+    if (
+      matchedQ > bestQ ||
+      (matchedQ === bestQ && matchedSpec > bestSpecificity) ||
+      (matchedQ === bestQ && matchedSpec === bestSpecificity && matchedOrder < bestClientOrder)
+    ) {
+      bestMatch = candidate;
+      bestQ = matchedQ;
+      bestSpecificity = matchedSpec;
+      bestClientOrder = matchedOrder;
+    }
+  }
+
+  return bestMatch;
+}
+
+export function negotiateEncoding(
+  acceptEncodingHeader: string | null | undefined,
+  supportedEncodings: readonly SupportedCompressionEncoding[] = ['gzip', 'deflate']
+): SupportedCompressionEncoding | null {
+  if (!acceptEncodingHeader || !acceptEncodingHeader.trim() || supportedEncodings.length === 0) {
+    return null;
+  }
+  const ranges = parseQualityHeader(acceptEncodingHeader);
+  const exactMap = new Map<string, number>();
+  let wildcardQ: number | undefined;
+  for (const r of ranges) {
+    if (r.token === '*') {
+      wildcardQ = r.q;
+    } else {
+      exactMap.set(r.token, r.q);
+    }
+  }
+
+  let bestEnc: SupportedCompressionEncoding | null = null;
+  let bestQ = 0;
+  for (const enc of supportedEncodings) {
+    const q = exactMap.has(enc) ? exactMap.get(enc)! : (wildcardQ ?? 0);
+    if (q > 0 && q > bestQ) {
+      bestQ = q;
+      bestEnc = enc;
+    }
+  }
+  return bestEnc;
+}
+
+export function negotiateLanguage<T extends string>(
+  acceptLanguageHeader: string | null | undefined,
+  supportedLocales: readonly T[]
+): T | null {
+  if (supportedLocales.length === 0) return null;
+  if (!acceptLanguageHeader || !acceptLanguageHeader.trim()) return supportedLocales[0];
+
+  const ranges = parseQualityHeader(acceptLanguageHeader);
+  if (ranges.length === 0) return supportedLocales[0];
+
+  let bestLocale: T | null = null;
+  let bestQ = 0;
+  let bestSpecificity = -1;
+
+  for (const locale of supportedLocales) {
+    const norm = locale.trim().toLowerCase();
+    const base = norm.split('-')[0];
+    let matchedSpec = -1;
+    let matchedQ = 0;
+
+    for (const r of ranges) {
+      const rBase = r.token.split('-')[0];
+      let spec = -1;
+      if (r.token === norm) spec = 3;
+      else if (r.token === base || rBase === norm || rBase === base) spec = 2;
+      else if (r.token === '*') spec = 1;
+      if (spec < 0) continue;
+      if (spec > matchedSpec || (spec === matchedSpec && r.q > matchedQ)) {
+        matchedSpec = spec;
+        matchedQ = r.q;
+      }
+    }
+
+    if (matchedSpec >= 0 && matchedQ > 0) {
+      if (matchedQ > bestQ || (matchedQ === bestQ && matchedSpec > bestSpecificity)) {
+        bestLocale = locale;
+        bestQ = matchedQ;
+        bestSpecificity = matchedSpec;
+      }
+    }
+  }
+
+  return bestLocale;
+}
+
+export interface NegotiateResponseOptions {
+  supported?: readonly ('application/json' | 'text/html' | 'text/plain')[];
+  status?: number;
+  strict?: boolean;
+  headers?: Record<string, string>;
+  htmlRenderer?: (data: unknown) => string;
+  textRenderer?: (data: unknown) => string;
+}
+
+export function negotiateResponse(
+  request: Request,
+  data: unknown,
+  options: NegotiateResponseOptions = {}
+): Response {
+  const supported = options.supported ?? ['application/json', 'text/html', 'text/plain'];
+  const status = options.status ?? 200;
+  const matched = negotiateAccept(request.headers.get('accept'), supported);
+  const headers: Record<string, string> = {
+    ...(options.headers ?? {}),
+    vary: options.headers?.['vary'] ? `${options.headers['vary']}, Accept` : 'Accept',
+  };
+
+  if (!matched && options.strict) {
+    headers['content-type'] = 'application/json; charset=utf-8';
+    return new Response(
+      JSON.stringify({ error: 'Not Acceptable', supported }),
+      { status: 406, headers }
+    );
+  }
+
+  const chosen = matched ?? supported[0] ?? 'application/json';
+  if (chosen === 'text/html') {
+    headers['content-type'] = 'text/html; charset=utf-8';
+    const html = options.htmlRenderer
+      ? options.htmlRenderer(data)
+      : typeof data === 'string'
+        ? data
+        : `<pre>${JSON.stringify(data ?? null, null, 2).replace(/</g, '&lt;')}</pre>`;
+    return new Response(html, { status, headers });
+  }
+  if (chosen === 'text/plain') {
+    headers['content-type'] = 'text/plain; charset=utf-8';
+    const text = options.textRenderer
+      ? options.textRenderer(data)
+      : typeof data === 'string'
+        ? data
+        : JSON.stringify(data ?? null);
+    return new Response(text, { status, headers });
+  }
+
+  headers['content-type'] = 'application/json; charset=utf-8';
+  return new Response(JSON.stringify(data ?? null), { status, headers });
+}
+
+export async function compressWebResponse(
+  request: Request,
+  response: Response,
+  options: CompressOptions = {}
+): Promise<Response> {
+  const thresholdBytes = Math.max(0, options.thresholdBytes ?? 1024);
+  const encodings = options.encodings?.length ? options.encodings : (['gzip', 'deflate'] as const);
+
+  const headers = new Headers(response.headers);
+  const existingVary = headers.get('vary');
+  if (!existingVary) {
+    headers.set('vary', 'Accept-Encoding');
+  } else if (!existingVary.split(',').some((v) => v.trim().toLowerCase() === 'accept-encoding')) {
+    headers.set('vary', `${existingVary}, Accept-Encoding`);
+  }
+
+  const method = request.method.toUpperCase();
+  if (
+    typeof CompressionStream !== 'function' ||
+    method === 'HEAD' ||
+    response.status === 204 ||
+    response.status === 304 ||
+    response.status < 200 ||
+    !response.body ||
+    headers.has('content-encoding')
+  ) {
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  const reqCc = (request.headers.get('cache-control') ?? '').toLowerCase();
+  const resCc = (headers.get('cache-control') ?? '').toLowerCase();
+  const contentType = (headers.get('content-type') ?? '').toLowerCase();
+  if (
+    reqCc.includes('no-transform') ||
+    resCc.includes('no-transform') ||
+    contentType.includes('text/event-stream')
+  ) {
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  const encoding = negotiateEncoding(request.headers.get('accept-encoding'), encodings);
+  if (!encoding) {
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  const lenHeader = headers.get('content-length');
+  if (lenHeader !== null) {
+    const knownLen = Number(lenHeader);
+    if (Number.isFinite(knownLen) && knownLen < thresholdBytes) {
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+  }
+
+  const rawBytes = new Uint8Array(await response.arrayBuffer());
+  if (rawBytes.byteLength < thresholdBytes) {
+    return new Response(rawBytes, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  const stream = new Blob([rawBytes]).stream().pipeThrough(new CompressionStream(encoding));
+  headers.set('content-encoding', encoding);
+  headers.delete('content-length');
+  return new Response(stream, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+export interface FetchHandlerOptions {
+  title?: string;
+  version?: string;
+  pages?: PageDefinition<any>[];
+  isr?: IsrEngineAdapter;
+  endpoints?: EndpointDefinition<any, any, any, any>[];
+  middlewares?: Array<NamedMiddleware | MiddlewareFn>;
+  openApiPath?: string | false;
+  maxBodyBytes?: number;
+  maxUploadFiles?: number;
+  maxUploadFields?: number;
+  maxFileBytes?: number;
+  allowedUploadMimes?: string[];
+  validateUploads?: boolean;
+  compress?: boolean | CompressOptions;
+  timeoutMs?: number;
+  exposeErrors?: boolean;
+  verifyAuth?: (token: string) => Record<string, unknown> | null | Promise<Record<string, unknown> | null>;
+}
+
+export function createFetchHandler(options: FetchHandlerOptions) {
+  const pages = options.pages ?? [];
+  const endpoints = options.endpoints ?? [];
+  const openApiPath = options.openApiPath === undefined ? '/api/openapi.json' : options.openApiPath;
+  const maxBodyBytes = options.maxBodyBytes ?? 1_048_576;
+  const exposeErrors = options.exposeErrors ?? false;
+  const compiler = compileAppRoutes(pages, endpoints);
+
+  const builtInMiddlewares: Array<NamedMiddleware | MiddlewareFn> = [];
+  if (options.timeoutMs !== undefined) {
+    builtInMiddlewares.push(timeoutMiddleware(options.timeoutMs));
+  }
+  if (options.compress) {
+    builtInMiddlewares.push(
+      compressMiddleware(typeof options.compress === 'object' ? options.compress : {})
+    );
+  }
+  const effectiveMiddlewares = [...builtInMiddlewares, ...(options.middlewares ?? [])];
+
+  return async function handleFetch(request: Request): Promise<Response> {
+    const url = new URL(request.url, 'http://localhost');
+    const upperMethod = request.method.toUpperCase();
+    const isHead = upperMethod === 'HEAD';
+    const method = (isHead ? 'GET' : upperMethod) as ValdevraRequest['method'];
+
+    const reqHeaders: Record<string, string> = {};
+    request.headers.forEach((value, key) => {
+      reqHeaders[key.toLowerCase()] = value;
+    });
+
+    const baseHeaders: Record<string, string> = {
+      'x-powered-by': 'Valdevra.js Edge',
+      'x-content-type-options': 'nosniff',
+    };
+
+    const runMiddlewares = async (
+      reqObj: ValdevraRequest,
+      terminal: (resState: { status: number; headers: Record<string, string>; body: unknown }) => Promise<void>
+    ): Promise<{ status: number; headers: Record<string, string>; body: unknown }> => {
+      const ctx = {
+        req: reqObj,
+        res: { status: 200, headers: { ...baseHeaders }, body: null as unknown },
+        state: {} as Record<string, unknown>,
+      };
+
+      const dispatch = async (idx: number): Promise<void> => {
+        if (idx >= effectiveMiddlewares.length) {
+          await terminal(ctx.res);
+          return;
+        }
+        const entry = effectiveMiddlewares[idx];
+        const fn = typeof entry === 'function' ? entry : entry.handler;
+        await fn(ctx, () => dispatch(idx + 1));
+      };
+
+      try {
+        await dispatch(0);
+      } catch (err) {
+        if (err instanceof ValdevraValidationError) {
+          ctx.res.status = 400;
+          ctx.res.headers['content-type'] = 'application/json; charset=utf-8';
+          ctx.res.body = { error: 'Validation failed', issues: err.issues };
+        } else if (err instanceof ValdevraHttpError) {
+          ctx.res.status = err.statusCode;
+          ctx.res.headers['content-type'] = 'application/json; charset=utf-8';
+          ctx.res.body = {
+            error: err.expose || exposeErrors ? err.message : 'Internal Server Error',
+            code: err.code,
+            ...((err.expose || exposeErrors) && err.details !== undefined
+              ? { details: err.details }
+              : {}),
+          };
+        } else {
+          ctx.res.status = 500;
+          ctx.res.headers['content-type'] = 'application/json; charset=utf-8';
+          ctx.res.body = {
+            error: exposeErrors && err instanceof Error ? err.message : 'Internal Server Error',
+          };
+        }
+      }
+      return ctx.res;
+    };
+
+    const rawReq: ValdevraRequest = {
+      method: isHead ? 'HEAD' : method,
+      path: `${url.pathname}${url.search}`,
+      headers: reqHeaders,
+    };
+
+    if (openApiPath && method === 'GET' && url.pathname === openApiPath) {
+      const resState = await runMiddlewares(rawReq, async (res) => {
+        res.status = 200;
+        res.headers['content-type'] = 'application/json; charset=utf-8';
+        res.body = generateOpenApiSpec({
+          title: options.title ?? 'Valdevra.js Edge API',
+          version: options.version ?? '1.0.0',
+          endpoints,
+        });
+      });
+      return toWebResponse(resState, isHead);
+    }
+
+    // Match API endpoints first
+    for (const ep of endpoints) {
+      if (ep.method !== method) continue;
+      const params = matchPathPattern(ep.path, url.pathname);
+      if (!params) continue;
+
+      const resState = await runMiddlewares(rawReq, async (res) => {
+        let verifiedUser: Record<string, unknown> | undefined;
+        if (ep.authRequired) {
+          if (!options.verifyAuth) {
+            res.status = 401;
+            res.body = { error: 'Authentication required (no auth verifier configured)' };
+            return;
+          }
+          const auth = reqHeaders['authorization'] ?? '';
+          if (!auth.startsWith('Bearer ')) {
+            res.status = 401;
+            res.body = { error: 'Missing Bearer authorization token' };
+            return;
+          }
+          const claims = await options.verifyAuth(auth.slice(7).trim());
+          if (!claims) {
+            res.status = 403;
+            res.body = { error: 'Invalid or expired token' };
+            return;
+          }
+          verifiedUser = claims;
+        }
+
+        let body: unknown = undefined;
+        let files: ParsedUploadedFile[] = [];
+        if (method !== 'GET' && method !== 'DELETE' && request.body !== null) {
+          const parsedBody = await parseRequestBody(request, {
+            maxBodyBytes,
+            maxFields: options.maxUploadFields,
+            maxFiles: options.maxUploadFiles,
+            maxFileBytes: options.maxFileBytes,
+            allowedUploadMimes: options.allowedUploadMimes,
+            validateUploads: options.validateUploads,
+          });
+          body = parsedBody.body;
+          files = parsedBody.files;
+          rawReq.body = body;
+        }
+
+        if (ep.requestSchema && method !== 'GET' && method !== 'DELETE') {
+          const parsed = await adaptSchema(ep.requestSchema).safeParseAsync(body);
+          if (!parsed.success) {
+            res.status = 400;
+            res.body = { error: 'Validation failed', issues: parsed.errors };
+            return;
+          }
+          body = parsed.data;
+        }
+
+        let query: Record<string, unknown> = {};
+        url.searchParams.forEach((v, k) => {
+          query[k] = v;
+        });
+        if (ep.querySchema) {
+          const parsedQuery = await adaptSchema(ep.querySchema).safeParseAsync(query);
+          if (!parsedQuery.success) {
+            res.status = 400;
+            res.body = { error: 'Query validation failed', issues: parsedQuery.errors };
+            return;
+          }
+          query = parsedQuery.data as Record<string, unknown>;
+        }
+
+        let validatedHeaders: Record<string, unknown> = reqHeaders;
+        if (ep.headersSchema) {
+          const parsedHeaders = await adaptSchema(ep.headersSchema).safeParseAsync(reqHeaders);
+          if (!parsedHeaders.success) {
+            res.status = 400;
+            res.body = { error: 'Header validation failed', issues: parsedHeaders.errors };
+            return;
+          }
+          validatedHeaders = parsedHeaders.data as Record<string, unknown>;
+        }
+
+        if (!ep.handler) {
+          res.status = 501;
+          res.body = { error: `Endpoint ${ep.id} has no handler configured` };
+          return;
+        }
+
+        const result = await ep.handler({
+          params,
+          query: query as Record<string, string>,
+          body,
+          files,
+          headers: validatedHeaders as Record<string, string>,
+          ...(verifiedUser ? { user: verifiedUser } : {}),
+        });
+        res.status = ep.statusCode ?? (method === 'POST' ? 201 : 200);
+        res.headers['content-type'] = 'application/json; charset=utf-8';
+        res.body = result;
+      });
+
+      return toWebResponse(resState, isHead);
+    }
+
+    // Check SSG / ISR engine before SSR pages for GET / HEAD
+    if ((upperMethod === 'GET' || upperMethod === 'HEAD') && options.isr) {
+      const isrOut = await options.isr.resolve(request);
+      if (isrOut.status !== 404) {
+        const resState = await runMiddlewares(rawReq, async (res) => {
+          res.status = isrOut.status;
+          res.headers = { ...res.headers, ...isrOut.headers };
+          res.body = upperMethod === 'HEAD' ? '' : isrOut.html;
+        });
+        return toWebResponse(resState, isHead);
+      }
+    }
+
+    // Match SSR pages for GET / HEAD
+    if (method === 'GET' && pages.length > 0) {
+      const resState = await runMiddlewares(rawReq, async (res) => {
+        const ssr = await compiler.renderPage(`${url.pathname}${url.search}`);
+        res.status = ssr.status;
+        res.headers = { ...res.headers, ...ssr.headers };
+        res.body = ssr.html;
+      });
+      return toWebResponse(resState, isHead);
+    }
+
+    return new Response(
+      isHead ? null : JSON.stringify({ error: 'Route not found', path: url.pathname }),
+      {
+        status: 404,
+        headers: { ...baseHeaders, 'content-type': 'application/json; charset=utf-8' },
+      }
+    );
+  };
+}
+
+function toWebResponse(
+  resState: {
+    status: number;
+    headers: Record<string, string>;
+    body: unknown;
+  },
+  isHead = false
+): Response {
+  if (resState.status === 204 || resState.status === 304) {
+    return new Response(null, { status: resState.status, headers: resState.headers });
+  }
+  const headers = { ...resState.headers };
+  if (resState.body instanceof Uint8Array) {
+    if (!headers['content-type']) headers['content-type'] = 'application/octet-stream';
+    const bytes = new Uint8Array(resState.body.byteLength);
+    bytes.set(resState.body);
+    return new Response(isHead ? null : bytes, { status: resState.status, headers });
+  }
+  if (typeof resState.body === 'string') {
+    if (!headers['content-type']) headers['content-type'] = 'text/html; charset=utf-8';
+    return new Response(isHead ? null : resState.body, { status: resState.status, headers });
+  }
+  if (!headers['content-type']) headers['content-type'] = 'application/json; charset=utf-8';
+  return new Response(isHead ? null : JSON.stringify(resState.body ?? null), {
+    status: resState.status,
+    headers,
+  });
+}
+
+export interface GracefulShutdownServerLike {
+  close(callback: (err?: Error) => void): void;
+  closeIdleConnections?: () => void;
+  closeAllConnections?: () => void;
+}
+
+export interface GracefulShutdownWsLike {
+  clients: Iterable<{ close(code?: number, reason?: string): void }>;
+  close(callback?: () => void): void;
+}
+
+export interface GracefulShutdownOptions {
+  wsServer?: GracefulShutdownWsLike;
+  hooks?: Array<() => Promise<void> | void>;
+  timeoutMs?: number;
+  onLog?: (msg: string) => void;
+  exitProcess?: boolean;
+}
+
+export function attachGracefulShutdown(
+  server: GracefulShutdownServerLike,
+  options: GracefulShutdownOptions = {}
+) {
+  let shuttingDown = false;
+  const timeoutMs = options.timeoutMs ?? 5000;
+
+  const nodeProcess = (globalThis as {
+    process?: {
+      on?: (event: string, listener: () => void) => void;
+      off?: (event: string, listener: () => void) => void;
+      exit?: (code?: number) => void;
+    };
+  }).process;
+
+  async function shutdown(signalName: string): Promise<void> {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    options.onLog?.(`Graceful shutdown initiated (${signalName})`);
+
+    if (options.wsServer) {
+      for (const client of options.wsServer.clients) {
+        try {
+          client.close(1001, 'Server shutting down');
+        } catch {
+          // Ignore already-closed sockets
+        }
+      }
+      await new Promise<void>((resolve) => {
+        try {
+          options.wsServer!.close(() => resolve());
+        } catch {
+          resolve();
+        }
+      });
+    }
+
+    if (options.hooks && options.hooks.length > 0) {
+      for (const hook of options.hooks) {
+        try {
+          await hook();
+        } catch {
+          // Isolate teardown hook failures so remaining resources and HTTP server still close
+        }
+      }
+    }
+
+    await new Promise<void>((resolve) => {
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        try {
+          server.closeAllConnections?.();
+        } catch {
+          // Ignore unsupported runtime socket cleanup
+        }
+        done();
+      }, timeoutMs);
+      server.close(() => {
+        done();
+      });
+      try {
+        server.closeIdleConnections?.();
+      } catch {
+        // Ignore unsupported runtime socket cleanup
+      }
+    });
+
+    options.onLog?.('Graceful shutdown completed');
+    if (options.exitProcess && typeof nodeProcess?.exit === 'function') {
+      nodeProcess.exit(0);
+    }
+  }
+
+  if (typeof nodeProcess?.on === 'function') {
+    const onSigTerm = () => void shutdown('SIGTERM');
+    const onSigInt = () => void shutdown('SIGINT');
+    nodeProcess.on('SIGTERM', onSigTerm);
+    nodeProcess.on('SIGINT', onSigInt);
+
+    return {
+      shutdown,
+      detach: () => {
+        nodeProcess.off?.('SIGTERM', onSigTerm);
+        nodeProcess.off?.('SIGINT', onSigInt);
+      },
+      isShuttingDown: () => shuttingDown,
+    };
+  }
+
+  return {
+    shutdown,
+    detach: () => {},
+    isShuttingDown: () => shuttingDown,
+  };
+}

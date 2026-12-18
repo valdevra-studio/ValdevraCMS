@@ -524,56 +524,92 @@ export class ValdevraKernel {
   }
 
   private syncVwfExtensionContributions(): void {
-    const themeItems = Array.from(this.themes.entries()).map(([tid, theme]) => ({
-      themeId: tid,
-      name: theme.manifest.name,
-      version: theme.manifest.version,
-      active: tid === this.state.activeThemeId,
-    }));
-    this.vwfApp.replaceExtensions(CMS_THEME_EXTENSION_POINT, themeItems);
+    const existingThemeIds = new Set(
+      this.vwfApp.getExtensions(CMS_THEME_EXTENSION_POINT).map((t) => t.themeId)
+    );
+    for (const [tid, theme] of this.themes.entries()) {
+      if (!existingThemeIds.has(tid)) {
+        this.vwfApp.contributeExtension(CMS_THEME_EXTENSION_POINT, {
+          themeId: tid,
+          name: theme.manifest.name,
+          version: theme.manifest.version,
+          active: tid === this.state.activeThemeId,
+        });
+      }
+      this.vwfApp.registerCapability(`theme:${tid}`, {
+        version: theme.manifest.version,
+        provider: tid,
+        metadata: {
+          active: tid === this.state.activeThemeId,
+        },
+      });
+    }
 
+    const existingPluginIds = new Set(
+      this.vwfApp.getExtensions(CMS_PLUGIN_EXTENSION_POINT).map((p) => p.pluginId)
+    );
     const enabledPluginIds = new Set<string>();
-    const pluginItems = [];
     for (const pid of this.state.enabledPlugins) {
       const plugin = this.plugins.get(pid);
       if (!plugin) continue;
       enabledPluginIds.add(pid);
-      pluginItems.push({
-        pluginId: pid,
-        name: plugin.manifest.name,
-        version: plugin.manifest.version,
-        isCoreModule: Boolean(plugin.manifest.isCoreModule),
-      });
+      if (!existingPluginIds.has(pid)) {
+        existingPluginIds.add(pid);
+        this.vwfApp.contributeExtension(CMS_PLUGIN_EXTENSION_POINT, {
+          pluginId: pid,
+          name: plugin.manifest.name,
+          version: plugin.manifest.version,
+          isCoreModule: Boolean(plugin.manifest.isCoreModule),
+        });
+      }
     }
-    this.vwfApp.replaceExtensions(CMS_PLUGIN_EXTENSION_POINT, pluginItems);
 
+    const existingCoreIds = new Set(
+      this.vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT).map((m) => m.moduleId)
+    );
     const linkedSet = new Set(this.state.coreLinkedModules ?? []);
     const enabledCoreIds = new Set<string>();
-    const coreModuleItems = [];
     for (const cid of this.state.enabledCorePlugins ?? []) {
       const mod = this.getCorePluginById(cid);
       if (!mod) continue;
       enabledCoreIds.add(cid);
-      coreModuleItems.push({
-        moduleId: cid,
-        name: mod.manifest.name,
-        version: mod.manifest.version,
-        exclusiveDomain: mod.manifest.exclusiveDomain,
-        docked: linkedSet.has(cid),
-      });
+      if (!existingCoreIds.has(cid)) {
+        existingCoreIds.add(cid);
+        this.vwfApp.contributeExtension(CMS_CORE_MODULE_EXTENSION_POINT, {
+          moduleId: cid,
+          name: mod.manifest.name,
+          version: mod.manifest.version,
+          exclusiveDomain: mod.manifest.exclusiveDomain,
+          docked: linkedSet.has(cid),
+        });
+      }
     }
-    this.vwfApp.replaceExtensions(CMS_CORE_MODULE_EXTENSION_POINT, coreModuleItems);
 
     for (const cap of this.vwfApp.getCapabilities()) {
       if (cap.id.startsWith('plugin:')) {
         const pid = cap.id.slice('plugin:'.length);
         if (!enabledPluginIds.has(pid)) {
-          this.vwfApp.removeCapability(cap.id);
+          this.vwfApp.registerCapability(cap.id, {
+            version: cap.version,
+            provider: cap.provider,
+            metadata: {
+              ...(cap.metadata ?? {}),
+              status: this.pluginTelemetry.get(pid)?.quarantined ? 'quarantined' : 'inactive',
+            },
+          });
         }
       } else if (cap.id.startsWith('core-module:')) {
         const cid = cap.id.slice('core-module:'.length);
         if (!enabledCoreIds.has(cid)) {
-          this.vwfApp.removeCapability(cap.id);
+          this.vwfApp.registerCapability(cap.id, {
+            version: cap.version,
+            provider: cap.provider,
+            metadata: {
+              ...(cap.metadata ?? {}),
+              docked: false,
+              status: 'inactive',
+            },
+          });
         }
       }
     }
@@ -584,6 +620,9 @@ export class ValdevraKernel {
       this.vwfApp.registerCapability(`plugin:${pid}`, {
         version: plugin.manifest.version,
         provider: pid,
+        metadata: {
+          status: 'active',
+        },
       });
     }
 
@@ -596,6 +635,7 @@ export class ValdevraKernel {
         metadata: {
           exclusiveDomain: mod.manifest.exclusiveDomain,
           docked: linkedSet.has(cid),
+          status: 'active',
         },
       });
     }

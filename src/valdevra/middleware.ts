@@ -1,0 +1,593 @@
+import { type Schema, ValdevraValidationError } from './validator.ts';
+import {
+  adaptSchema,
+  type StandardSchemaV1,
+  type ZodLikeSchema,
+} from './adapters.ts';
+import {
+  buildSecurityHeaders,
+  createRateLimiter,
+  type SecurityHeadersConfig,
+} from './security.ts';
+
+export interface ValdevraRequest {
+  method: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
+  path: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  query?: Record<string, string>;
+  ip?: string;
+}
+
+export interface ValdevraResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+export interface MiddlewareContext {
+  req: ValdevraRequest;
+  res: ValdevraResponse;
+  state: Record<string, unknown>;
+}
+
+export interface MiddlewareTraceStep {
+  name: string;
+  durationMs: number;
+  outcome: 'passed' | 'short-circuited' | 'error';
+  detail?: string;
+}
+
+export interface PipelineResult {
+  response: ValdevraResponse;
+  totalDurationMs: number;
+  traces: MiddlewareTraceStep[];
+  state: Record<string, unknown>;
+}
+
+export type MiddlewareFn = (
+  ctx: MiddlewareContext,
+  next: () => Promise<void>
+) => Promise<void> | void;
+
+export interface NamedMiddleware {
+  name: string;
+  handler: MiddlewareFn;
+}
+
+export function createPipeline() {
+  const stack: NamedMiddleware[] = [];
+
+  function use(nameOrFn: string | MiddlewareFn | NamedMiddleware, maybeFn?: MiddlewareFn) {
+    if (typeof nameOrFn === 'string' && maybeFn) {
+      stack.push({ name: nameOrFn, handler: maybeFn });
+    } else if (typeof nameOrFn === 'function') {
+      stack.push({ name: nameOrFn.name || `middleware_${stack.length + 1}`, handler: nameOrFn });
+    } else if (typeof nameOrFn === 'object' && nameOrFn !== null && 'handler' in nameOrFn) {
+      stack.push(nameOrFn);
+    }
+    return api;
+  }
+
+  async function handle(
+    req: ValdevraRequest,
+    finalHandler?: (ctx: MiddlewareContext) => Promise<void> | void
+  ): Promise<PipelineResult> {
+    const startTotal = performance.now();
+    const ctx: MiddlewareContext = {
+      req: {
+        ...req,
+        headers: Object.fromEntries(
+          Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])
+        ),
+      },
+      res: {
+        status: 200,
+        headers: { 'x-powered-by': 'Valdevra.js' },
+        body: null,
+      },
+      state: {},
+    };
+
+    const traces: MiddlewareTraceStep[] = [];
+    const effectiveStack: NamedMiddleware[] = finalHandler
+      ? [...stack, { name: 'routeHandler', handler: finalHandler }]
+      : [...stack];
+
+    let index = -1;
+
+    async function dispatch(i: number): Promise<void> {
+      if (i <= index) throw new Error('Valdevra Pipeline: next() called multiple times');
+      index = i;
+      const entry = effectiveStack[i];
+      if (!entry) return;
+
+      const stepStart = performance.now();
+      let calledNext = false;
+
+      try {
+        await entry.handler(ctx, async () => {
+          calledNext = true;
+          await dispatch(i + 1);
+        });
+        traces.push({
+          name: entry.name,
+          durationMs: Number((performance.now() - stepStart).toFixed(3)),
+          outcome: calledNext || i === effectiveStack.length - 1 ? 'passed' : 'short-circuited',
+          detail: `HTTP ${ctx.res.status}`,
+        });
+      } catch (err) {
+        traces.push({
+          name: entry.name,
+          durationMs: Number((performance.now() - stepStart).toFixed(3)),
+          outcome: 'error',
+          detail: err instanceof Error ? err.message : 'Unknown error',
+        });
+        throw err;
+      }
+    }
+
+    try {
+      await dispatch(0);
+    } catch (err) {
+      if (err instanceof ValdevraValidationError) {
+        ctx.res.status = 400;
+        ctx.res.body = { error: 'Validation failed', issues: err.issues };
+      } else if (
+        err instanceof Error &&
+        typeof (err as { statusCode?: unknown }).statusCode === 'number'
+      ) {
+        const httpErr = err as Error & { statusCode: number; code?: string; expose?: boolean; details?: unknown };
+        const canExpose = httpErr.expose ?? httpErr.statusCode < 500;
+        ctx.res.status = httpErr.statusCode;
+        ctx.res.body = {
+          error: canExpose ? httpErr.message : 'Internal Server Error',
+          ...(httpErr.code ? { code: httpErr.code } : {}),
+          ...(canExpose && httpErr.details !== undefined ? { details: httpErr.details } : {}),
+        };
+      } else {
+        ctx.res.status = 500;
+        ctx.res.body = { error: err instanceof Error ? err.message : 'Internal Server Error' };
+      }
+    }
+
+    return {
+      response: ctx.res,
+      totalDurationMs: Number((performance.now() - startTotal).toFixed(3)),
+      traces,
+      state: ctx.state,
+    };
+  }
+
+  const api = { use, handle };
+  return api;
+}
+
+export interface CorsOptions {
+  origin?: string | string[] | ((origin: string) => boolean);
+  methods?: string[];
+  allowedHeaders?: string[];
+  credentials?: boolean;
+  maxAge?: number;
+}
+
+export function cors(options: CorsOptions = {}): NamedMiddleware {
+  const allowMethods = (options.methods ?? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).join(', ');
+  const allowHeaders = (
+    options.allowedHeaders ?? ['content-type', 'authorization', 'x-api-key', 'x-requested-with']
+  ).join(', ');
+
+  return {
+    name: 'cors',
+    handler: async (ctx, next) => {
+      const reqOrigin = ctx.req.headers?.['origin'];
+
+      if (typeof options.origin === 'string' || options.origin === undefined) {
+        ctx.res.headers['access-control-allow-origin'] = options.origin ?? '*';
+      } else if (Array.isArray(options.origin)) {
+        ctx.res.headers['vary'] = 'Origin';
+        if (reqOrigin && options.origin.includes(reqOrigin)) {
+          ctx.res.headers['access-control-allow-origin'] = reqOrigin;
+        }
+      } else if (typeof options.origin === 'function') {
+        ctx.res.headers['vary'] = 'Origin';
+        if (reqOrigin && options.origin(reqOrigin)) {
+          ctx.res.headers['access-control-allow-origin'] = reqOrigin;
+        }
+      }
+
+      ctx.res.headers['access-control-allow-methods'] = allowMethods;
+      ctx.res.headers['access-control-allow-headers'] = allowHeaders;
+      if (options.credentials) {
+        ctx.res.headers['access-control-allow-credentials'] = 'true';
+      }
+      if (options.maxAge !== undefined) {
+        ctx.res.headers['access-control-max-age'] = String(Math.max(0, Math.floor(options.maxAge)));
+      }
+
+      if (ctx.req.method === 'OPTIONS') {
+        ctx.res.status = 204;
+        return;
+      }
+      await next();
+    },
+  };
+}
+
+export interface RateLimitOptions {
+  windowMs: number;
+  max: number;
+  maxEntries?: number;
+  keyGenerator?: (ctx: MiddlewareContext) => string;
+}
+
+export function rateLimit(options: RateLimitOptions): NamedMiddleware {
+  const limiter = createRateLimiter({
+    windowMs: options.windowMs,
+    max: options.max,
+    maxEntries: options.maxEntries,
+  });
+
+  return {
+    name: 'rateLimit',
+    handler: async (ctx, next) => {
+      const key = options.keyGenerator ? options.keyGenerator(ctx) : (ctx.req.ip ?? '127.0.0.1');
+      const decision = limiter.consume(key);
+      ctx.res.headers['x-ratelimit-limit'] = String(decision.limit);
+      ctx.res.headers['x-ratelimit-remaining'] = String(decision.remaining);
+
+      if (!decision.allowed) {
+        ctx.res.status = 429;
+        ctx.res.headers['retry-after'] = String(Math.max(1, Math.ceil(decision.retryAfterMs / 1000)));
+        ctx.res.body = {
+          error: 'Too many requests',
+          retryAfterMs: decision.retryAfterMs,
+        };
+        return;
+      }
+
+      await next();
+    },
+  };
+}
+
+export function bearerAuth(options: {
+  verify: (token: string) => Record<string, unknown> | null | Promise<Record<string, unknown> | null>;
+}): NamedMiddleware {
+  return {
+    name: 'bearerAuth',
+    handler: async (ctx, next) => {
+      const auth = ctx.req.headers?.['authorization'] ?? '';
+      if (!auth.startsWith('Bearer ')) {
+        ctx.res.status = 401;
+        ctx.res.body = { error: 'Missing Bearer authorization token' };
+        return;
+      }
+      const token = auth.slice(7).trim();
+      const claims = await options.verify(token);
+      if (!claims) {
+        ctx.res.status = 403;
+        ctx.res.body = { error: 'Invalid or expired token' };
+        return;
+      }
+      ctx.state.user = claims;
+      await next();
+    },
+  };
+}
+
+export type AnyValidationSchema<T> =
+  | Schema<T>
+  | StandardSchemaV1<unknown, T>
+  | ZodLikeSchema<T>;
+
+export function validateBody<T>(schema: AnyValidationSchema<T>): NamedMiddleware {
+  const adapted = adaptSchema(schema);
+  return {
+    name: 'validateBody',
+    handler: async (ctx, next) => {
+      const result = await adapted.safeParseAsync(ctx.req.body);
+      if (!result.success) {
+        ctx.res.status = 400;
+        ctx.res.body = { error: 'Validation failed', issues: result.errors };
+        return;
+      }
+      ctx.state.validatedBody = result.data;
+      await next();
+    },
+  };
+}
+
+export function validateQuery<T>(schema: AnyValidationSchema<T>): NamedMiddleware {
+  const adapted = adaptSchema(schema);
+  return {
+    name: 'validateQuery',
+    handler: async (ctx, next) => {
+      let queryObj: Record<string, string> = ctx.req.query ?? {};
+      if (!ctx.req.query && ctx.req.path.includes('?')) {
+        const rawQuery = ctx.req.path.slice(ctx.req.path.indexOf('?') + 1);
+        const parsedQuery: Record<string, string> = {};
+        new URLSearchParams(rawQuery).forEach((v, k) => {
+          parsedQuery[k] = v;
+        });
+        queryObj = parsedQuery;
+      }
+      const result = await adapted.safeParseAsync(queryObj);
+      if (!result.success) {
+        ctx.res.status = 400;
+        ctx.res.body = { error: 'Query validation failed', issues: result.errors };
+        return;
+      }
+      ctx.state.validatedQuery = result.data;
+      await next();
+    },
+  };
+}
+
+export function requestId(headerName = 'x-request-id'): NamedMiddleware {
+  const key = headerName.toLowerCase();
+  return {
+    name: 'requestId',
+    handler: async (ctx, next) => {
+      const existing = ctx.req.headers?.[key];
+      const id =
+        existing && existing.trim().length > 0
+          ? existing.trim()
+          : `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      ctx.state.requestId = id;
+      ctx.res.headers[key] = id;
+      await next();
+    },
+  };
+}
+
+export interface SecurityHeadersOptions extends SecurityHeadersConfig {
+  hidePoweredBy?: boolean;
+}
+
+export function securityHeaders(options: SecurityHeadersOptions = {}): NamedMiddleware {
+  const staticHeaders = buildSecurityHeaders(options);
+
+  return {
+    name: 'securityHeaders',
+    handler: async (ctx, next) => {
+      for (const [headerName, headerValue] of Object.entries(staticHeaders)) {
+        ctx.res.headers[headerName] = headerValue;
+      }
+      if (options.hidePoweredBy) {
+        delete ctx.res.headers['x-powered-by'];
+      }
+      await next();
+    },
+  };
+}
+
+export interface TimeoutOptions {
+  ms: number;
+  statusCode?: 408 | 504;
+  message?: string;
+  exposeAbortSignal?: boolean;
+}
+
+export function timeout(options: number | TimeoutOptions): NamedMiddleware {
+  const cfg = typeof options === 'number' ? { ms: options } : options;
+  const timeoutMs = Math.max(1, Math.floor(cfg.ms));
+  const statusCode = cfg.statusCode ?? 504;
+  const message = cfg.message ?? `Request timed out after ${timeoutMs}ms`;
+  const exposeAbortSignal = cfg.exposeAbortSignal ?? true;
+
+  return {
+    name: 'timeout',
+    handler: async (ctx, next) => {
+      const controller = new AbortController();
+      if (exposeAbortSignal) {
+        ctx.state.abortSignal = controller.signal;
+      }
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const nextPromise = Promise.resolve().then(() => next());
+      nextPromise.catch(() => {});
+
+      const timeoutPromise = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => {
+          controller.abort(new Error(message));
+          resolve('timeout');
+        }, timeoutMs);
+      });
+
+      try {
+        const outcome = await Promise.race([
+          nextPromise.then(() => 'completed' as const),
+          timeoutPromise,
+        ]);
+        if (outcome === 'timeout') {
+          ctx.res.status = statusCode;
+          ctx.res.headers['cache-control'] = 'no-store';
+          ctx.res.headers['content-type'] = 'application/json; charset=utf-8';
+          ctx.res.body = {
+            error: message,
+            code: 'REQUEST_TIMEOUT',
+            timeoutMs,
+          };
+        }
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    },
+  };
+}
+
+export type SupportedCompressionEncoding = 'gzip' | 'deflate';
+
+export interface CompressOptions {
+  thresholdBytes?: number;
+  encodings?: readonly SupportedCompressionEncoding[];
+  compressibleTypes?: readonly string[];
+}
+
+const DEFAULT_COMPRESSIBLE_PREFIXES = [
+  'text/',
+  'application/json',
+  'application/javascript',
+  'application/xml',
+  'application/graphql',
+  'application/x-www-form-urlencoded',
+  'image/svg+xml',
+];
+
+function appendVaryHeader(existing: string | undefined, value: string): string {
+  if (!existing || !existing.trim()) return value;
+  const parts = existing
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.some((p) => p.toLowerCase() === value.toLowerCase())) {
+    return parts.join(', ');
+  }
+  return [...parts, value].join(', ');
+}
+
+function selectPreferredEncoding(
+  acceptEncoding: string | undefined,
+  supported: readonly SupportedCompressionEncoding[]
+): SupportedCompressionEncoding | null {
+  if (!acceptEncoding || !acceptEncoding.trim()) return null;
+  const specs = new Map<string, number>();
+  for (const rawPart of acceptEncoding.split(',')) {
+    const trimmed = rawPart.trim();
+    if (!trimmed) continue;
+    const [tokenRaw, ...params] = trimmed.split(';');
+    const token = tokenRaw.trim().toLowerCase();
+    let q = 1;
+    for (const p of params) {
+      const [k, v] = p.split('=');
+      if (k?.trim().toLowerCase() === 'q' && v !== undefined) {
+        const parsed = Number.parseFloat(v.trim());
+        if (Number.isFinite(parsed)) {
+          q = Math.max(0, Math.min(1, parsed));
+        }
+      }
+    }
+    specs.set(token, q);
+  }
+
+  let bestEncoding: SupportedCompressionEncoding | null = null;
+  let bestQ = 0;
+  const wildcardQ = specs.get('*');
+
+  for (const enc of supported) {
+    const q = specs.has(enc) ? specs.get(enc)! : (wildcardQ ?? 0);
+    if (q > 0 && q > bestQ) {
+      bestQ = q;
+      bestEncoding = enc;
+    }
+  }
+  return bestEncoding;
+}
+
+async function compressBufferWithWebStream(
+  input: Uint8Array,
+  encoding: SupportedCompressionEncoding
+): Promise<Uint8Array | null> {
+  if (typeof CompressionStream !== 'function') return null;
+  const cs = new CompressionStream(encoding);
+  const writer = cs.writable.getWriter();
+  const copy = new Uint8Array(input.byteLength);
+  copy.set(input);
+  const writePromise = writer.write(copy).then(() => writer.close());
+
+  const reader = cs.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value && value.byteLength > 0) {
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  }
+  await writePromise;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+export function compress(options: CompressOptions = {}): NamedMiddleware {
+  const thresholdBytes = Math.max(0, options.thresholdBytes ?? 1024);
+  const supported = options.encodings?.length ? options.encodings : (['gzip', 'deflate'] as const);
+  const compressibleTypes = options.compressibleTypes ?? DEFAULT_COMPRESSIBLE_PREFIXES;
+  const encoder = new TextEncoder();
+
+  return {
+    name: 'compress',
+    handler: async (ctx, next) => {
+      await next();
+
+      ctx.res.headers['vary'] = appendVaryHeader(ctx.res.headers['vary'], 'Accept-Encoding');
+
+      if (
+        ctx.req.method === 'HEAD' ||
+        ctx.res.status === 204 ||
+        ctx.res.status === 304 ||
+        ctx.res.status < 200 ||
+        ctx.res.body === null ||
+        ctx.res.body === undefined ||
+        ctx.res.headers['content-encoding']
+      ) {
+        return;
+      }
+
+      const reqCc = (ctx.req.headers?.['cache-control'] ?? '').toLowerCase();
+      const resCc = (ctx.res.headers['cache-control'] ?? '').toLowerCase();
+      if (reqCc.includes('no-transform') || resCc.includes('no-transform')) {
+        return;
+      }
+
+      const contentType = (ctx.res.headers['content-type'] ?? '').toLowerCase();
+      if (contentType.includes('text/event-stream')) {
+        return;
+      }
+
+      const encoding = selectPreferredEncoding(ctx.req.headers?.['accept-encoding'], supported);
+      if (!encoding) return;
+
+      let rawBytes: Uint8Array;
+      if (ctx.res.body instanceof Uint8Array) {
+        rawBytes = ctx.res.body;
+      } else if (typeof ctx.res.body === 'string') {
+        rawBytes = encoder.encode(ctx.res.body);
+      } else {
+        if (!ctx.res.headers['content-type']) {
+          ctx.res.headers['content-type'] = 'application/json; charset=utf-8';
+        }
+        rawBytes = encoder.encode(JSON.stringify(ctx.res.body));
+      }
+
+      if (rawBytes.byteLength < thresholdBytes) {
+        return;
+      }
+
+      const effectiveType = (ctx.res.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+      if (
+        effectiveType &&
+        !compressibleTypes.some((prefix) =>
+          prefix.endsWith('/') ? effectiveType.startsWith(prefix) : effectiveType === prefix || effectiveType.endsWith(`+${prefix.split('/')[1]}`)
+        )
+      ) {
+        return;
+      }
+
+      const compressed = await compressBufferWithWebStream(rawBytes, encoding);
+      if (!compressed) return;
+
+      ctx.res.headers['content-encoding'] = encoding;
+      ctx.res.headers['content-length'] = String(compressed.byteLength);
+      ctx.res.body = compressed;
+    },
+  };
+}

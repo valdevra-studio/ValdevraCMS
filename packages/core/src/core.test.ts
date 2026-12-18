@@ -2,69 +2,292 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   adaptLogger,
+  adaptRedisLikeCache,
   adaptSchema,
   analyzeValdevraSource,
+  auditAccessibilityHtml,
+  auditSecurityConfig,
+  auditSeoMetadata,
   batch,
+  buildAssetManifest,
+  buildCacheKey,
+  buildCspHeader,
+  buildJsonLdScript,
+  buildResponsiveSrcSet,
   buildSourceMapV3,
+  checkCacheHealth,
+  compileCssModule,
+  compileValdevraDualTarget,
   compileValdevraProject,
   compileValdevraSource,
   computed,
   createAuditLog,
+  createAsyncResource,
+  createCacheHealthProbe,
+  createCacheRegistry,
   createCapabilityRegistry,
   createCompilerCache,
   createComponentContext,
   createContainer,
   createContextKey,
+  createDistributedCache,
   createEnvSecretProvider,
   createForm,
+  createHealthRegistry,
+  createI18n,
+  createIncrementalCompiler,
+  createLiveReloadScript,
   createMemoryCacheAdapter,
+  createMemorySecretProvider,
   createMetricsRegistry,
   createRef,
+  createRequestCache,
+  createRovingTabindex,
+  createSafeFetch,
+  createScopeId,
   createScopedStateManager,
   createSecretManager,
+  createSelector,
+  createTagCache,
+  createTieredCache,
   createToken,
+  createTraceparent,
   createTracer,
   createValdevraApp,
   defineCapability,
+  defineCompilerPlugin,
   defineComponent,
   defineExtensionPoint,
   definePlugin,
   detectCircularModuleDependencies,
+  detectLocaleFromRequest,
   detectRuntimeEnvironment,
   Dynamic,
+  effect,
+  effectScope,
+  errorBoundary,
   ErrorBoundary,
+  estimateCacheEntryBytes,
+  extractCriticalCss,
   For,
+  formatAriaLiveRegion,
   formatFormPath,
+  formatTracestate,
   Fragment,
+  generateCspNonce,
+  generateRobotsTxt,
+  generateSitemapXml,
+  getCurrentScope,
   getFormPathValue,
+  getLocaleDirection,
   h,
+  healthMiddleware,
   hydrateIslands,
+  hydrateView,
+  inferAssetMimeType,
+  injectLiveReloadHtml,
+  isProxy,
+  isReactive,
+  isReadonly,
+  isRtlLocale,
+  isShallow,
   lazyComponent,
+  localizePath,
+  markRaw,
+  memoComponent,
+  mergePageMetadata,
+  minifyCss,
   mountView,
+  nextTick,
+  normalizeChildren,
+  normalizeLocale,
   onCleanup,
+  onErrorCaptured,
   onMount,
+  onReactiveTrace,
+  onScopeDispose,
+  orderStyleLayers,
+  parseAcceptLanguageHeader,
   parseFormPath,
+  parseTraceparent,
+  parseTraceparentDetailed,
+  parseTracestate,
+  Portal,
   provideContext,
+  reactive,
+  readonly,
+  renderAssetPreloadTags,
+  renderSeoHeadTags,
   renderValdevraPage,
   renderViewToStream,
   renderViewToString,
+  resolveAssetUrl,
+  resolveSafePath,
+  sanitizeFilename,
+  sanitizeHtmlSubset,
   satisfiesSemver,
+  scopeCss,
   setFormPathValue,
+  shallowEqualProps,
+  shallowReactive,
+  shallowReadonly,
   Show,
   signal,
+  Slot,
+  stripLocalePrefix,
   Suspense,
+  toRaw,
+  tracingMiddleware,
+  untrack,
   useComponentContext,
+  useId,
+  useSlots,
   v,
   ValdevraCapabilityError,
+  ValdevraDIError,
   ValdevraSecretError,
+  ValdevraSecurityError,
+  ValdevraSignalError,
   ValdevraViewError,
   validateFormFiles,
+  validateOutboundUrl,
+  validateUploadFile,
   VALDEVRA_SDK_VERSION,
+  VwfLifecycleError,
+  watch,
+  watchEffect,
+  writableComputed,
+  type ComputedSignal,
   type DomDocumentAdapter,
   type DomElementLike,
   type DomTextLike,
+  type HydrationMismatchInfo,
+  type MountStats,
 } from './index.ts';
 import { createMemorySecretProvider as createAdapterMemorySecretProvider } from './adapters.ts';
+import {
+  auditEnvParity,
+  createConfigStore,
+  defineConfig,
+  defineConfigSchema,
+  defineEnv,
+  detectAppEnvironment,
+  diffConfig,
+  interpolateEnv,
+  isDevelopmentEnv,
+  isProductionEnv,
+  isSensitiveEnvKey,
+  isStagingEnv,
+  isTestEnv,
+  loadEnvHierarchy,
+  mergeConfigLayers,
+  parseDotEnv,
+  parseDotEnvDetailed,
+  pickClientEnv,
+  redactEnvValues,
+  resolveEnvFilesForMode,
+  ValdevraConfigError,
+  ValdevraEnvError,
+} from './config.ts';
+import {
+  bindBrowserRouter,
+  buildHref,
+  createRemoteRouteClient,
+  createRouteRequestHandler,
+  createRouter,
+  defineTypedRoute,
+  flattenSearchParams,
+  generateRouteManifest,
+  isSafeRedirectTarget,
+  normalizeBasePath,
+  parseSearchParams,
+  resolveRouteHref,
+  serializeSearchParams,
+  stripBasePath,
+  withBasePath,
+  type BrowserElementLike,
+  type BrowserMouseEventLike,
+  type BrowserWindowLike,
+  type ExtractRouteParams,
+} from './router.ts';
+import {
+  adaptTestSuite,
+  createFakeClock,
+  createSnapshotStore,
+  createSpy,
+  createTestDom,
+  createTestFixture,
+  createTestSuite,
+  deepEqual,
+  expect,
+  formatTestReport,
+  renderTestView,
+  runTestSuites,
+  spyOn,
+} from './testing.ts';
+import {
+  consumeDeferredStream,
+  createActionClient,
+  createActionCsrfManager,
+  createActionHandler,
+  createActionRef,
+  createActionRegistry,
+  createDataClient,
+  createDataLoaderHandler,
+  deferData,
+  defineAction,
+  defineDataLoader,
+  deserializeWireData,
+  isDeferredDataEnvelope,
+  loadParallel,
+  loadSequential,
+  serializeWireData,
+  serializeWireDataForHtml,
+  streamDeferredData,
+  ValdevraDataError,
+} from './data.ts';
+import {
+  canonicalizeFormPath,
+  createMemoryFormDraftStorage,
+  parseFormData,
+  type FormControlElementLike,
+  type FormDomElementLike,
+} from './form.ts';
+import {
+  buildAssetManifestAsync,
+  computeSriSha256,
+  createStyleRegistry,
+  defineCssPlugin,
+  defineDesignTokens,
+  processCss,
+  renderFontFaceCss,
+  renderResponsivePicture,
+} from './styles.ts';
+import {
+  buildHreflangAlternates,
+  serializeLocaleCookie,
+} from './i18n.ts';
+import {
+  createArticleJsonLd,
+  createBreadcrumbJsonLd,
+  createFocusTrap,
+  createOrganizationJsonLd,
+  createProductJsonLd,
+  generateSitemapIndexXml,
+  normalizeCanonicalUrl,
+} from './seo.ts';
+import {
+  buildSecurityHeaders,
+  constantTimeEqual,
+  createCsrfTokenManager,
+  createRateLimiter,
+  createRequestSigner,
+  detectMimeFromMagicBytes as detectSecurityMime,
+  safeJsonParse,
+  sanitizeObjectKeys,
+  sanitizeUrl,
+  validateOutboundUrlAsync,
+} from './security.ts';
 
 test('@valdevra/core workspace package: Pro SDK, signals, validator, DI, telemetry & adapters', async () => {
   assert.equal(satisfiesSemver('^1.0.0', VALDEVRA_SDK_VERSION), true);
@@ -980,6 +1203,8 @@ export async function persistWorkspace(input: { id: string; force?: boolean }) {
   assert.equal(strippedClient.transforms.strippedServerBlocks, 1);
   assert.equal(strippedClient.code.includes('node:fs'), false);
   assert.ok(strippedClient.code.includes('__vwfServerAction'));
+  assert.ok(strippedClient.code.includes('createActionClient.call(action, input)'));
+  assert.ok(strippedClient.code.includes('Object.assign(persistWorkspace, { id: "persistWorkspace"'));
 
   const preservedServer = compileValdevraSource({
     file: 'src/actions.ts',
@@ -1043,5 +1268,4494 @@ export async function persistWorkspace(input: { id: string; force?: boolean }) {
   });
   assert.ok(secondBuild.cacheStats.hits >= 4);
 });
+
+test('@valdevra/core Phase 16A: Scoped CSS, CSS Modules, critical extraction, style layers & hashed asset manifests', () => {
+  const seed = createScopeId('HeroCard');
+  assert.match(seed, /^vwf-[0-9a-f]{8}$/);
+
+  const rawCss = `@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.card:hover { color: red; animation: fadeIn 0.2s ease; }
+:global(.dark) .badge { background: black; }
+:host(.panel) > .title { font-weight: 700; }
+@media (min-width: 768px) { .card { padding: 16px; } }`;
+
+  const attrScoped = scopeCss(rawCss, 'HeroCard', { mode: 'attribute', minify: false });
+  assert.ok(attrScoped.scopeAttr.startsWith('data-vwf-'));
+  assert.ok(attrScoped.css.includes(`.card[${attrScoped.scopeAttr}]:hover`));
+  assert.ok(attrScoped.css.includes(`.dark .badge[${attrScoped.scopeAttr}]`));
+  assert.ok(attrScoped.css.includes(`.panel[${attrScoped.scopeAttr}] > .title[${attrScoped.scopeAttr}]`));
+  assert.ok(attrScoped.css.includes(`animation: ${attrScoped.keyframesMap.fadeIn}`));
+  assert.equal(attrScoped.diagnostics.length, 0);
+
+  const classScoped = scopeCss('.btn { display: flex; }', 'HeroBtn', { mode: 'class', minify: true });
+  assert.ok(classScoped.css.includes(`.btn.${classScoped.scopeId}{display:flex}`));
+  assert.equal(minifyCss('.a { color: red; } /* strip */'), '.a{color:red}');
+
+  const unclosed = scopeCss('.broken { color: red;', 'BrokenCss');
+  assert.ok(unclosed.diagnostics.some((d) => d.code === 'CSS_UNCLOSED_BLOCK'));
+
+  const mod = compileCssModule('.pill { border-radius: 4px; } .muted { opacity: 0.6; }', 'Card.module.css');
+  assert.ok(mod.classes.pill?.startsWith('pill__'));
+  assert.ok(mod.css.includes(`.${mod.classes.pill}`));
+
+  const crit = extractCriticalCss('.hero { color: navy; } .footer { color: gray; }', ['.hero']);
+  assert.equal(crit.matchedRules, 1);
+  assert.equal(crit.totalRules, 2);
+  assert.ok(crit.css.includes('.hero'));
+  assert.equal(crit.css.includes('.footer'), false);
+
+  const layered = orderStyleLayers([
+    { id: 'override', layer: 'override', css: '.x { color: red; }' },
+    { id: 'base', layer: 'base', css: 'body { margin: 0; }' },
+    { id: 'tokens', layer: 'tokens', css: ':root { --accent: blue; }' },
+  ]);
+  assert.ok(layered.indexOf('layer:base') < layered.indexOf('layer:tokens'));
+  assert.ok(layered.indexOf('layer:tokens') < layered.indexOf('layer:override'));
+
+  assert.equal(inferAssetMimeType('font.woff2'), 'font/woff2');
+  assert.throws(() => buildAssetManifest([{ path: '../secret.txt', content: 'nope' }]), /traversal/i);
+
+  const manifest = buildAssetManifest([
+    { path: 'app.css', content: classScoped.css, preload: true, preloadAs: 'style' },
+    { path: 'fonts/inter.woff2', content: 'font-bytes', preload: true },
+  ]);
+  assert.ok(resolveAssetUrl(manifest, 'app.css').startsWith('/assets/app.'));
+  assert.ok(renderAssetPreloadTags(manifest).includes('crossorigin="anonymous"'));
+
+  const srcset = buildResponsiveSrcSet('/images/banner.png', [1280, 640], { format: 'webp' });
+  assert.equal(srcset.srcSet, '/images/banner-640w.webp 640w, /images/banner-1280w.webp 1280w');
+});
+
+test('@valdevra/core Phase 16B: Reactive i18n, plurals, RTL, request negotiation, async loader & catalog parity', async () => {
+  assert.equal(normalizeLocale('en_us'), 'en-US');
+  assert.equal(isRtlLocale('ar-EG'), true);
+  assert.equal(getLocaleDirection('ar'), 'rtl');
+  assert.equal(getLocaleDirection('en-US'), 'ltr');
+
+  const weighted = parseAcceptLanguageHeader('fr-CH, fr;q=0.8, ar;q=0.9');
+  assert.equal(weighted[0]?.locale, 'fr-CH');
+  assert.equal(weighted[1]?.locale, 'ar');
+
+  const detectedHeader = detectLocaleFromRequest(
+    { headers: { 'accept-language': 'es-MX;q=0.9, en;q=0.5' } },
+    { supportedLocales: ['en', 'es', 'ar'], defaultLocale: 'en' }
+  );
+  assert.deepEqual(detectedHeader, { locale: 'es', source: 'header', direction: 'ltr' });
+
+  const detectedQuery = detectLocaleFromRequest(
+    { url: 'https://valdevra.dev/docs?locale=ar', headers: { cookie: 'vwf_locale=es' } },
+    { supportedLocales: ['en', 'es', 'ar'], defaultLocale: 'en' }
+  );
+  assert.deepEqual(detectedQuery, { locale: 'ar', source: 'query', direction: 'rtl' });
+
+  assert.equal(localizePath('/pricing', 'en', 'en', 'prefix-except-default'), '/pricing');
+  assert.equal(localizePath('/pricing', 'ar', 'en', 'prefix-except-default'), '/ar/pricing');
+  assert.deepEqual(stripLocalePrefix('/ar/pricing', ['en', 'es', 'ar']), { locale: 'ar', path: '/pricing' });
+
+  const missingEvents: string[] = [];
+  const i18n = createI18n({
+    defaultLocale: 'en',
+    fallbackLocale: 'en',
+    supportedLocales: ['en', 'es', 'ar'],
+    messages: {
+      en: {
+        hero: { title: 'Hello {{name}}' },
+        items: { zero: 'No items', one: '1 item', other: '{{count}} items' },
+      },
+      es: {
+        hero: { title: 'Hola {{name}}' },
+      },
+    },
+    onMissingTranslation: (ev) => missingEvents.push(`${ev.locale}:${ev.key}`),
+  });
+
+  assert.equal(i18n.t('hero.title', { name: 'Ada' }), 'Hello Ada');
+  assert.equal(i18n.t('items', { count: 0 }), 'No items');
+  assert.equal(i18n.t('items', { count: 1 }), '1 item');
+  assert.equal(i18n.t('items', { count: 5 }), '5 items');
+  assert.equal(i18n.t('__proto__.polluted'), '__proto__.polluted');
+  assert.ok(missingEvents.includes('en:__proto__.polluted'));
+
+  i18n.setLocale('es');
+  assert.equal(i18n.t('hero.title', { name: 'Ada' }), 'Hola Ada');
+  assert.equal(i18n.t('items', { count: 2 }), '2 items'); // falls back to en
+
+  let loaderCalls = 0;
+  await Promise.all([
+    i18n.loadLocale('ar', async () => {
+      loaderCalls += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return {
+        hero: { title: 'مرحباً {{name}}' },
+        items: { zero: 'لا عناصر', one: 'عنصر واحد', two: 'عنصران', few: '{{count}} عناصر', many: '{{count}} عنصراً', other: '{{count}} عنصر' },
+      };
+    }),
+    i18n.loadLocale('ar', async () => {
+      loaderCalls += 1;
+      return {};
+    }),
+  ]);
+  assert.equal(loaderCalls, 1);
+
+  i18n.setLocale('ar');
+  assert.equal(i18n.direction.get(), 'rtl');
+  assert.equal(i18n.t('items', { count: 2 }), 'عنصران');
+  assert.ok(i18n.formatCurrency(1200, 'USD', 'en-US').includes('1,200'));
+  assert.ok(i18n.formatDate(Date.UTC(2026, 0, 5), { dateStyle: 'short' }, 'en-US', 'UTC').length > 0);
+  assert.ok(i18n.formatRelativeTime(-1, 'day', 'en').toLowerCase().includes('yesterday'));
+
+  const parity = i18n.validateCatalogCompleteness();
+  assert.ok(parity.locales.es.missingKeys.includes('items'));
+  assert.equal(parity.locales.ar.direction, 'rtl');
+});
+
+test('@valdevra/core Phase 16C: SEO metadata merge, XSS-safe JSON-LD, sitemap/robots, WCAG A11y audit & roving tabindex', () => {
+  const merged = mergePageMetadata(
+    { titleTemplate: '%s | Valdevra', keywords: ['VWF'], openGraph: { siteName: 'Valdevra', image: 'https://valdevra.dev/og.png' } },
+    {
+      title: 'Docs',
+      description: 'Complete Valdevra.js documentation covering routing, components, and security.',
+      canonical: 'https://valdevra.dev/docs',
+      jsonLd: [{ '@context': 'https://schema.org', '@type': 'WebPage', name: '</script><script>alert(1)</script>' }],
+    }
+  );
+  assert.equal(merged.title, 'Docs | Valdevra');
+
+  const jsonLdTag = buildJsonLdScript({ name: '</script><alert>&' });
+  assert.equal(jsonLdTag.includes('</script><alert>'), false);
+  assert.ok(jsonLdTag.includes('\\u003c/script\\u003e'));
+
+  const headTags = renderSeoHeadTags({
+    ...merged,
+    alternates: [
+      { hreflang: 'en', href: 'https://valdevra.dev/en/docs' },
+      { hreflang: 'bad', href: 'javascript:alert(1)' },
+    ],
+  });
+  assert.ok(headTags.includes('<title>Docs | Valdevra</title>'));
+  assert.ok(headTags.includes('hreflang="en"'));
+  assert.equal(headTags.includes('javascript:alert(1)'), false);
+
+  assert.throws(() => generateSitemapXml([{ loc: 'javascript:alert(1)' }]), /http/i);
+  const sitemap = generateSitemapXml([
+    { loc: 'https://valdevra.dev/', priority: 1.5, alternates: [{ hreflang: 'ar', href: 'https://valdevra.dev/ar' }] },
+  ]);
+  assert.ok(sitemap.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"'));
+  assert.ok(sitemap.includes('<priority>1.0</priority>'));
+
+  const robots = generateRobotsTxt({
+    rules: [{ userAgent: '*', allow: ['/'], disallow: ['/admin'] }],
+    sitemaps: ['https://valdevra.dev/sitemap.xml'],
+  });
+  assert.ok(robots.includes('Disallow: /admin'));
+  assert.ok(robots.includes('Sitemap: https://valdevra.dev/sitemap.xml'));
+
+  const seoOk = auditSeoMetadata(merged, '<main><h1>Docs</h1></main>');
+  assert.equal(seoOk.passed, true);
+
+  const a11yGood = auditAccessibilityHtml(
+    '<html lang="en"><body><main><h1>Title</h1><img src="/a.png" alt="Hero" /><label for="n">Name</label><input id="n" /><button type="button">Save</button></main></body></html>'
+  );
+  assert.equal(a11yGood.passed, true);
+  assert.equal(a11yGood.errorCount, 0);
+
+  const a11yBad = auditAccessibilityHtml(
+    '<html><body><h1>One</h1><h3>Skipped</h3><img src="/x.png" /><input id="d" /><div id="d" onclick="x()" tabindex="3">Click</div><button></button></body></html>'
+  );
+  assert.equal(a11yBad.passed, false);
+  const codes = new Set(a11yBad.issues.map((i) => i.code));
+  for (const expectedCode of [
+    'A11Y_IMG_MISSING_ALT',
+    'A11Y_BUTTON_NAME',
+    'A11Y_FORM_LABEL',
+    'A11Y_HEADING_ORDER',
+    'A11Y_HTML_LANG',
+    'A11Y_LANDMARK_MAIN',
+    'A11Y_CLICKABLE_NON_SEMANTIC',
+    'A11Y_POSITIVE_TABINDEX',
+    'A11Y_DUPLICATE_ID',
+  ]) {
+    assert.ok(codes.has(expectedCode), `Expected WCAG code ${expectedCode}`);
+  }
+
+  const roving = createRovingTabindex(3, 0);
+  assert.equal(roving.onKeyDown('ArrowRight'), 1);
+  assert.equal(roving.getTabIndex(1), 0);
+  assert.equal(roving.getTabIndex(0), -1);
+  assert.equal(roving.onKeyDown('End'), 2);
+  assert.equal(roving.onKeyDown('Home'), 0);
+
+  const live = formatAriaLiveRegion('Saved', 'assertive');
+  assert.equal(live.role, 'alert');
+  assert.equal(live['aria-live'], 'assertive');
+});
+
+test('@valdevra/core Phase 17A: Security Engine (CSP nonce, path traversal, SSRF, safeFetch, magic-byte upload, HTML sanitize & config audit)', async () => {
+  const nonce = generateCspNonce(16);
+  assert.ok(nonce.length >= 16);
+  const csp = buildCspHeader({ scriptSrc: ["'self'"], connectSrc: ["'self'", 'https://api.valdevra.dev'] }, nonce);
+  assert.ok(csp.includes(`'nonce-${nonce}'`));
+  assert.ok(csp.includes("object-src 'none'"));
+  assert.throws(() => buildCspHeader({ scriptSrc: ["'self'; evil"] }), ValdevraSecurityError);
+
+  const safePath = resolveSafePath('/srv/uploads', 'team/avatars/photo_01.png');
+  assert.equal(safePath.safeRelativePath, 'team/avatars/photo_01.png');
+  assert.equal(safePath.resolvedPath, '/srv/uploads/team/avatars/photo_01.png');
+  assert.throws(() => resolveSafePath('/srv/uploads', '%2e%2e/%2e%2e/etc/passwd'), ValdevraSecurityError);
+  assert.throws(() => resolveSafePath('/srv/uploads', 'avatar.png%00.jpg'), ValdevraSecurityError);
+  assert.throws(() => resolveSafePath('/srv/uploads', '\\\\server\\share\\secret'), ValdevraSecurityError);
+
+  assert.equal(validateOutboundUrl('http://127.0.0.1:8080/admin', { allowHttp: true }).ok, false);
+  assert.equal(validateOutboundUrl('http://169.254.169.254/latest/meta-data/', { allowHttp: true }).code, 'PRIVATE_NETWORK_BLOCKED');
+  assert.equal(validateOutboundUrl('http://[::1]:3000/', { allowHttp: true }).ok, false);
+  assert.equal(validateOutboundUrl('https://user:pass@api.valdevra.dev/').code, 'CREDENTIALS_FORBIDDEN');
+  assert.equal(validateOutboundUrl('https://api.valdevra.dev/v1/hooks', { allowedHosts: ['*.valdevra.dev'] }).ok, true);
+
+  const safeFetch = createSafeFetch({
+    fetchImpl: async (url) => {
+      if (String(url).startsWith('https://public.valdevra.dev/redirect-ssrf')) {
+        return new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest/meta-data/' } });
+      }
+      return new Response('ok', { status: 200 });
+    },
+  });
+  const okResp = await safeFetch('https://public.valdevra.dev/ping');
+  assert.equal(okResp.status, 200);
+  await assert.rejects(() => safeFetch('https://public.valdevra.dev/redirect-ssrf'), ValdevraSecurityError);
+
+  assert.equal(sanitizeFilename('../../my report?.png'), 'my_report_.png');
+  const validPng = validateUploadFile({
+    filename: 'avatar.png',
+    declaredMime: 'image/png',
+    bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]),
+    allowedMimes: ['image/png'],
+  });
+  assert.equal(validPng.valid, true);
+  assert.equal(validPng.detectedMime, 'image/png');
+
+  const spoofedExe = validateUploadFile({
+    filename: '../../evil.png',
+    declaredMime: 'image/png',
+    bytes: new Uint8Array([0x4d, 0x5a, 0x90, 0x00]),
+    allowedMimes: ['image/png'],
+  });
+  assert.equal(spoofedExe.valid, false);
+  assert.equal(spoofedExe.detectedMime, 'application/x-msdownload');
+
+  const cleanedHtml = sanitizeHtmlSubset('<p onclick="alert(1)"><a href="javascript:steal()">go</a><script>xss()</script>OK</p>');
+  assert.equal(cleanedHtml.includes('<script'), false);
+  assert.equal(cleanedHtml.includes('onclick'), false);
+  assert.equal(cleanedHtml.includes('javascript:'), false);
+
+  const badAudit = auditSecurityConfig({ corsOrigin: '*', sessionSecret: 'tiny', cookieHttpOnly: false, csrfEnabled: false, exposeStackTraces: true });
+  assert.equal(badAudit.passed, false);
+  assert.ok(badAudit.errorCount >= 4);
+  const goodAudit = auditSecurityConfig({
+    corsOrigin: ['https://valdevra.dev'],
+    sessionSecret: 'valdevra_super_secret_key_32_bytes_min',
+    cookieHttpOnly: true,
+    cookieSecure: true,
+    csrfEnabled: true,
+    rateLimitEnabled: true,
+    cspEnabled: true,
+    exposeStackTraces: false,
+    httpsEnforced: true,
+  });
+  assert.equal(goodAudit.passed, true);
+  assert.equal(goodAudit.score, 100);
+});
+
+test('@valdevra/core Phase 17B: Tag LRU Cache, Reactive Proxy, watch(), nextTick() & AsyncResource cancellation', async () => {
+  const cache = createTagCache({ maxEntries: 4, defaultTtlMs: 1000 });
+  cache.set('k1', 'v1', { namespace: 'n1', tags: ['t1'] });
+  cache.set('k2', 'v2', { namespace: 'n1', tags: ['t1', 't2'] });
+  cache.set('k3', 'v3', { namespace: 'n2', tags: ['t2'] });
+  cache.set('k4', 'v4', { namespace: 'n1', tags: ['t3'] });
+  assert.equal(cache.get('k1', { namespace: 'n1' }).hit, true); // k1 becomes MRU; k2 is LRU
+  cache.set('k5', 'v5', { namespace: 'n1', tags: ['t4'] });
+  assert.equal(cache.get('k2', { namespace: 'n1' }).hit, false); // evicted LRU
+  assert.equal(cache.get('k1', { namespace: 'n1' }).hit, true);
+
+  let loads = 0;
+  const swrRes = await Promise.all([
+    cache.getOrSet('inflight', async () => {
+      loads += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return { n: loads };
+    }, { tags: ['batch'] }),
+    cache.getOrSet('inflight', async () => {
+      loads += 1;
+      return { n: loads };
+    }, { tags: ['batch'] }),
+  ]);
+  assert.equal(loads, 1);
+  assert.ok(swrRes.some((r) => r.source === 'deduped'));
+
+  const invalidated = cache.invalidateTag('t1');
+  assert.equal(invalidated, 1); // only k1 remains with t1
+  const adapter = cache.asCacheAdapter('adapted');
+  await adapter.set('hello', 42, 10);
+  assert.equal(await adapter.get<number>('hello'), 42);
+  assert.ok(cache.getStats().evictions >= 1);
+
+  const traceEvents: string[] = [];
+  const stopTrace = onReactiveTrace((ev) => traceEvents.push(`${ev.type}:${ev.name}`));
+  const state = reactive({ count: 1, nested: { label: 'init' } });
+  assert.equal(isReactive(state), true);
+  assert.equal((toRaw(state) as { count: number }).count, 1);
+
+  const transitions: string[] = [];
+  let cleanupRuns = 0;
+  const stopWatch = watch(
+    () => `${state.count}-${state.nested.label}`,
+    (next, prev, onCleanupCb) => {
+      transitions.push(`${prev ?? 'start'}->${next}`);
+      onCleanupCb(() => {
+        cleanupRuns += 1;
+      });
+    },
+    { immediate: true }
+  );
+  state.count = 2;
+  state.nested.label = 'ready';
+  await nextTick();
+  assert.ok(transitions.length >= 2);
+  assert.ok(cleanupRuns >= 1);
+  assert.ok(traceEvents.length >= 2);
+  stopWatch();
+  stopTrace();
+
+  const query = signal('first');
+  let abortedCount = 0;
+  const resource = createAsyncResource(
+    (key, { signal: abortSig }) =>
+      new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => resolve(`resolved:${key}`), 20);
+        abortSig.addEventListener('abort', () => {
+          abortedCount += 1;
+          clearTimeout(timer);
+          reject(new Error('aborted'));
+        });
+      }),
+    { source: () => query.get() }
+  );
+  query.set('second');
+  query.set('third');
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(resource.data.get(), 'resolved:third');
+  assert.ok(abortedCount >= 1);
+  resource.dispose();
+});
+
+test('@valdevra/core Modular Subpaths: granular tree-shakeable entrypoints share reactive graph cleanly', async () => {
+  const sigMod = await import('./signals.ts');
+  const valMod = await import('./validator.ts');
+  const diMod = await import('./di.ts');
+  const viewMod = await import('./view.ts');
+  const formMod = await import('./form.ts');
+  const compMod = await import('./compiler.ts');
+  const stylesMod = await import('./styles.ts');
+  const i18nMod = await import('./i18n.ts');
+  const seoMod = await import('./seo.ts');
+  const secMod = await import('./security.ts');
+  const storeMod = await import('./store.ts');
+  const telMod = await import('./telemetry.ts');
+  const govMod = await import('./governance.ts');
+  const rtMod = await import('./runtime.ts');
+  const routerMod = await import('./router.ts');
+  const dataMod = await import('./data.ts');
+
+  // Shared reactive signal created via ./signals must drive ./view, ./form, and ./router reactivity
+  const count = sigMod.signal(2);
+  const Card = viewMod.defineComponent(() => viewMod.h('span', null, () => `Sub:${count.get()}`));
+  assert.equal(viewMod.renderViewToString(viewMod.h(Card, null)).html, '<span>Sub:2</span>');
+  count.set(9);
+  assert.equal(viewMod.renderViewToString(viewMod.h(Card, null)).html, '<span>Sub:9</span>');
+
+  const form = formMod.createForm({
+    id: 'sub-form',
+    schema: valMod.v.object({ title: valMod.v.string().min(2) }),
+    initialValues: { title: 'ok' },
+  });
+  assert.equal((await form.validateAll()).valid, true);
+  form.destroy();
+
+  const tok = diMod.createToken<string>('SubToken');
+  assert.equal(diMod.createContainer().registerValue(tok, 'ready').resolve(tok), 'ready');
+  assert.equal(typeof compMod.compileValdevraSource, 'function');
+  assert.equal(typeof stylesMod.scopeCss, 'function');
+  assert.equal(typeof i18nMod.createI18n, 'function');
+  assert.equal(typeof seoMod.auditSeoMetadata, 'function');
+  assert.equal(typeof secMod.auditSecurityConfig, 'function');
+  assert.equal(typeof storeMod.createTagCache, 'function');
+  assert.equal(typeof telMod.createTracer, 'function');
+  assert.equal(typeof govMod.createAuditLog, 'function');
+  assert.equal(typeof rtMod.createValdevraApp, 'function');
+  assert.equal(typeof routerMod.createRouter, 'function');
+  assert.equal(typeof dataMod.createDataClient, 'function');
+  assert.equal(typeof dataMod.defineAction, 'function');
+});
+
+test('@valdevra/core view stream parity: renderViewToStream supports trustedHtml and sanitizedHtml', async () => {
+  const Card = defineComponent<{ safe: string; raw: string }>((props) =>
+    h(
+      'article',
+      { className: 'stream-card' },
+      h('div', { className: 'trusted', trustedHtml: props.safe }),
+      h('div', { className: 'cleaned', sanitizedHtml: props.raw })
+    )
+  );
+
+  const stream = renderViewToStream(
+    h(Card, {
+      safe: '<strong>Trusted</strong>',
+      raw: '<p>Clean</p><script>evil()</script><a href="javascript:alert(1)" onclick="hack()">link</a>',
+    })
+  );
+
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let html = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    html += decoder.decode(value, { stream: true });
+  }
+
+  assert.match(html, /<div class="trusted"><strong>Trusted<\/strong><\/div>/);
+  assert.match(html, /<div class="cleaned"><p>Clean<\/p>/);
+  assert.equal(html.includes('<script>'), false);
+  assert.equal(html.includes('onclick='), false);
+  assert.equal(html.includes('javascript:'), false);
+});
+
+test('@valdevra/core Phase 23: createIncrementalCompiler cache-hit rebuilds & live-reload HTML injection', () => {
+  const session = createIncrementalCompiler({
+    entry: 'src/main.ts',
+    target: 'client',
+    minify: false,
+    modules: [
+      {
+        file: 'src/main.ts',
+        source: `import { label } from './util';\nexport const out = label();`,
+      },
+      {
+        file: 'src/util.ts',
+        source: `export function label() { return 'v1'; }`,
+      },
+    ],
+  });
+
+  const rev1 = session.compile();
+  assert.equal(rev1.revision, 1);
+  assert.equal(rev1.kind, 'initial');
+  assert.equal(rev1.errorCount, 0);
+  assert.equal(rev1.cacheStats.misses, 2);
+
+  // Modify only util.ts -> main.ts stays cached
+  const rev2 = session.updateModule({
+    file: 'src/util.ts',
+    source: `export function label() { return 'v2'; }`,
+  });
+  assert.equal(rev2.revision, 2);
+  assert.equal(rev2.kind, 'js-update');
+  assert.deepEqual(rev2.changedFiles, ['src/util.ts']);
+  assert.equal(rev2.cacheStats.hits, 1);
+  assert.equal(rev2.cacheStats.misses, 1);
+
+  // Inject directive conflict -> produces diagnostic error update
+  const rev3 = session.updateModule({
+    file: 'src/util.ts',
+    source: `'use client';\n'use server';\nexport function label() { return 'bad'; }`,
+  });
+  assert.equal(rev3.revision, 3);
+  assert.equal(rev3.kind, 'error');
+  assert.ok(rev3.errorCount >= 1);
+
+  // Remove broken module via syncModules -> removes dead file cleanly
+  const rev4 = session.syncModules([
+    {
+      file: 'src/main.ts',
+      source: `export const out = 'standalone';`,
+    },
+  ]);
+  assert.equal(rev4.revision, 4);
+  assert.equal(rev4.errorCount, 0);
+  assert.equal(rev4.kind, 'full-reload');
+  assert.deepEqual(rev4.removedFiles, ['src/util.ts']);
+
+  // Live reload script & idempotent HTML injection (uses textContent, zero innerHTML)
+  const script = createLiveReloadScript({ ssePath: '/__valdevra/hmr' });
+  assert.ok(script.includes('EventSource'));
+  assert.ok(script.includes('css-update'));
+  assert.equal(script.includes('innerHTML'), false);
+
+  const injected = injectLiveReloadHtml('<html><body><main>Ok</main></body></html>');
+  assert.ok(injected.includes('data-valdevra-hmr="1"'));
+  assert.equal(injectLiveReloadHtml(injected), injected);
+});
+
+test('@valdevra/core Phase 27: Observability OTLP export, trace.end() idempotency, Prometheus gauges/labels & composable health probes', async () => {
+  // 1. W3C traceparent / tracestate parsing & formatting
+  const tp = parseTraceparent('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
+  assert.deepEqual(tp, {
+    traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+    parentSpanId: '00f067aa0ba902b7',
+  });
+  const detailed = parseTraceparentDetailed('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00');
+  assert.equal(detailed?.sampled, false);
+  assert.equal(parseTraceparent('ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'), null);
+  assert.equal(
+    createTraceparent('4bf92f3577b34da6a3ce929d0e0e4736', '00f067aa0ba902b7', false),
+    '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00'
+  );
+
+  const stateEntries = parseTracestate('rojo=00f067aa0ba902b7, congo=t61rcWkgMzE');
+  assert.equal(stateEntries.length, 2);
+  assert.equal(formatTracestate(stateEntries), 'rojo=00f067aa0ba902b7,congo=t61rcWkgMzE');
+
+  // 2. Tracer idempotency bug fix, child spans, events & OTLP/JSON export
+  const tracer = createTracer({ service: 'billing-api', serviceVersion: '2.4.0' });
+  const traceA = tracer.startTrace(
+    'GET /invoices',
+    '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+    'vendor=valdevra'
+  );
+  const parentSpan = traceA.startSpan('db.query', { system: 'postgres', retries: 2, cached: false });
+  parentSpan.setAttribute('latency.budget', 12.5);
+  parentSpan.addEvent('pool.acquired', { pool: 'primary' });
+  const childSpan = parentSpan.startChild('sql.parse', { dialect: 'postgres' });
+  childSpan.end('ok');
+  parentSpan.end('ok');
+  const firstEndA = traceA.end('ok');
+
+  const traceB = tracer.startTrace('POST /refunds');
+  const failSpan = traceB.startSpan('stripe.refund');
+  failSpan.end('error', 'Gateway timeout');
+  traceB.end('error', 'Gateway timeout');
+
+  // Calling traceA.end() again after traceB completes must still return traceA's own record
+  const secondEndA = traceA.end('error', 'should-be-ignored');
+  assert.equal(secondEndA.traceId, firstEndA.traceId);
+  assert.equal(secondEndA.rootName, 'GET /invoices');
+  assert.equal(secondEndA.status, 'ok');
+  assert.equal(secondEndA.tracestate, 'vendor=valdevra');
+
+  const otlp = tracer.toOtlpJson({ traces: [firstEndA, traceB.end()] });
+  assert.equal(otlp.resourceSpans.length, 1);
+  const resAttrs = otlp.resourceSpans[0].resource.attributes;
+  assert.ok(resAttrs.some((a) => a.key === 'service.name' && a.value.stringValue === 'billing-api'));
+  const exportedSpans = otlp.resourceSpans[0].scopeSpans[0].spans;
+  assert.equal(exportedSpans.length, 5);
+  const otlpChild = exportedSpans.find((s) => s.name === 'sql.parse')!;
+  assert.equal(otlpChild.parentSpanId, parentSpan.spanId);
+  const otlpDb = exportedSpans.find((s) => s.name === 'db.query')!;
+  assert.equal(otlpDb.events?.[0]?.name, 'pool.acquired');
+  assert.ok(otlpDb.attributes.some((a) => a.key === 'retries' && a.value.intValue === '2'));
+  assert.ok(otlpDb.attributes.some((a) => a.key === 'latency.budget' && a.value.doubleValue === 12.5));
+  assert.ok(otlpDb.attributes.some((a) => a.key === 'cached' && a.value.boolValue === false));
+  const otlpFail = exportedSpans.find((s) => s.name === 'stripe.refund')!;
+  assert.equal(otlpFail.status.code, 2);
+  assert.equal(otlpFail.status.message, 'Gateway timeout');
+
+  // 3. Metrics registry: gauges, labeled counters/gauges & Prometheus exposition grouping
+  const metrics = createMetricsRegistry();
+  metrics.increment('http.requests');
+  metrics.increment('http.requests', 2, { method: 'GET', status: 200 });
+  metrics.increment('http.requests', 1, { method: 'POST', status: 201 });
+  metrics.setGauge('queue.depth', 14);
+  metrics.incrementGauge('queue.depth', -4);
+  metrics.setGauge('workers.busy', 3, { pool: 'pdf' });
+
+  const snap = metrics.snapshot();
+  assert.equal(snap.counters['http.requests'], 1);
+  assert.equal(snap.gauges['queue.depth'], 10);
+  assert.equal(snap.labeledCounters.length, 2);
+  assert.equal(snap.labeledGauges[0]?.value, 3);
+
+  const prom = metrics.toPrometheusText();
+  assert.equal((prom.match(/# TYPE valdevra_http_requests_total counter/g) ?? []).length, 1);
+  assert.ok(prom.includes('valdevra_http_requests_total{method="GET",status="200"} 2'));
+  assert.ok(prom.includes('# TYPE valdevra_queue_depth gauge\nvaldevra_queue_depth 10'));
+  assert.ok(prom.includes('valdevra_workers_busy{pool="pdf"} 3'));
+
+  // 4. Composable health/readiness probes with timeouts, critical/degraded & middleware
+  const health = createHealthRegistry({ defaultTimeoutMs: 200 });
+  let slowAborted = false;
+  health.register('db', async () => ({ ok: true, detail: 'postgres nominal', metadata: { pool: 4 } }), {
+    critical: true,
+    tags: ['readiness'],
+  });
+  health.register('cache', async () => ({ ok: false, status: 'degraded', detail: 'cache miss spike' }), {
+    critical: false,
+    tags: ['readiness'],
+  });
+  health.register(
+    'slow-upstream',
+    ({ signal }) =>
+      new Promise<boolean>((resolve) => {
+        signal.addEventListener('abort', () => {
+          slowAborted = true;
+          resolve(false);
+        });
+      }),
+    { critical: true, timeoutMs: 25, tags: ['deep'] }
+  );
+
+  const readinessReport = await health.runAll({ tag: 'readiness' });
+  assert.equal(readinessReport.status, 'degraded');
+  assert.equal(readinessReport.httpStatus, 200);
+  assert.equal(readinessReport.checks.length, 2);
+
+  const strictReadiness = await health.runAll({ tag: 'readiness', failOnDegraded: true });
+  assert.equal(strictReadiness.httpStatus, 503);
+
+  const fullReport = await health.runAll();
+  assert.equal(fullReport.status, 'unhealthy');
+  assert.equal(fullReport.httpStatus, 503);
+  assert.equal(slowAborted, true);
+  assert.ok(
+    fullReport.checks.find((c) => c.name === 'slow-upstream')?.detail?.includes('timed out')
+  );
+
+  assert.equal(health.unregister('slow-upstream'), true);
+  const mw = healthMiddleware(health, { tag: 'readiness' });
+  const healthCtx = {
+    req: { method: 'GET', path: '/readyz', headers: {} },
+    res: { status: 200, headers: {} as Record<string, string>, body: undefined as unknown },
+    state: {} as Record<string, unknown>,
+  };
+  await mw.handler(healthCtx as never, async () => {});
+  assert.equal(healthCtx.res.status, 200);
+  assert.equal(healthCtx.res.headers['cache-control'], 'no-store');
+  assert.equal((healthCtx.res.body as { status: string }).status, 'degraded');
+
+  // 5. errorBoundary onError hook + tracingMiddleware correlation
+  const caughtErrors: string[] = [];
+  const traceMw = tracingMiddleware(tracer, metrics);
+  const errMw = errorBoundary({
+    exposeDetails: false,
+    metrics,
+    onError: async (err, c) => {
+      caughtErrors.push(`${c.state.traceId}:${err instanceof Error ? err.message : 'unknown'}`);
+      throw new Error('hook-failure-must-not-break-response');
+    },
+  });
+  const errCtx = {
+    req: { method: 'GET', path: '/boom', headers: { tracestate: 'alpha=1' } },
+    res: { status: 200, headers: {} as Record<string, string>, body: undefined as unknown },
+    state: {} as Record<string, unknown>,
+  };
+  await traceMw.handler(errCtx as never, async () => {
+    await errMw.handler(errCtx as never, async () => {
+      throw new Error('secret-db-password-leak');
+    });
+  });
+  assert.equal(errCtx.res.status, 500);
+  assert.equal((errCtx.res.body as { error: string }).error, 'Internal Server Error');
+  assert.equal(typeof (errCtx.res.body as { traceId: string }).traceId, 'string');
+  assert.equal(errCtx.res.headers['tracestate'], 'alpha=1');
+  assert.equal(caughtErrors.length, 1);
+  assert.ok(caughtErrors[0].includes('secret-db-password-leak'));
+});
+
+test('@valdevra/core Phase 30: Unified testing engine, rich sync/async matchers, spies, fake clock, snapshots, fixtures & View test harness', async () => {
+  // 1. Deep equality & rich sync/negated/async matchers
+  const circularA: Record<string, unknown> = { a: 1 };
+  circularA.self = circularA;
+  const circularB: Record<string, unknown> = { a: 1 };
+  circularB.self = circularB;
+  assert.equal(deepEqual(circularA, circularB), true);
+
+  expect({ b: 2, a: 1, dt: new Date(1000), tags: new Set(['x', 'y']) }).toEqual({
+    a: 1,
+    b: 2,
+    dt: new Date(1000),
+    tags: new Set(['y', 'x']),
+  });
+  expect({ a: 1, opt: undefined }).toEqual({ a: 1 });
+  expect(() => expect({ a: 1, opt: undefined }).toStrictEqual({ a: 1 })).toThrow();
+  expect(0.1 + 0.2).toBeCloseTo(0.3, 5);
+  expect({ nested: { list: [{ code: 'VWF-1' }] } }).toHaveProperty('nested.list[0].code', 'VWF-1');
+  expect({ id: 7, role: 'admin', extra: true }).toMatchObject({ id: 7, role: 'admin' });
+  expect([{ id: 1 }, { id: 2 }]).toContainEqual({ id: 2 });
+  expect(new Set(['alpha', 'beta'])).toContain('alpha');
+  expect('valdevra-pro').toMatch(/^valdevra-/);
+  expect(null).toBeNull();
+  expect(undefined).toBeUndefined();
+  expect(Number.NaN).toBeNaN();
+  expect(42).not.toBe(99);
+  expect([1, 2]).toHaveLength(2);
+  expect(() => {
+    throw new TypeError('invalid payload');
+  }).toThrow(TypeError);
+
+  await expect(Promise.resolve({ ok: true, count: 3 })).resolves.toMatchObject({ ok: true });
+  await expect(Promise.resolve('hello')).resolves.not.toBe('world');
+  await expect(Promise.reject(new RangeError('out of bounds'))).rejects.toThrow(/bounds/);
+  await expect(Promise.reject(new Error('boom'))).rejects.not.toThrow('different');
+
+  // 2. Spies & spyOn with restore
+  const calc = {
+    multiply(a: number, b: number) {
+      return a * b;
+    },
+  };
+  const mulSpy = spyOn(calc, 'multiply');
+  mulSpy.mockImplementationOnce((a, b) => a + b);
+  expect(calc.multiply(2, 3)).toBe(5);
+  expect(calc.multiply(2, 3)).toBe(6);
+  expect(mulSpy).toHaveBeenCalled();
+  expect(mulSpy).toHaveBeenCalledTimes(2);
+  expect(mulSpy).toHaveBeenCalledWith(2, 3);
+  expect(mulSpy).toHaveLastCalledWith(2, 3);
+  expect(mulSpy).toHaveReturnedWith(5);
+  expect(mulSpy).toHaveReturnedWith(6);
+  mulSpy.mockRestore();
+  expect(calc.multiply(4, 5)).toBe(20);
+
+  const standalone = createSpy<[string], Promise<string>>().mockResolvedValue('async-ok');
+  await expect(standalone('q')).resolves.toBe('async-ok');
+  standalone.mockRejectedValue(new Error('async-fail'));
+  await expect(standalone('q')).rejects.toThrow('async-fail');
+
+  // 3. Deterministic FakeClock
+  const clock = createFakeClock(Date.UTC(2026, 5, 1, 0, 0, 0));
+  clock.install();
+  try {
+    const events: string[] = [];
+    const tId = setTimeout(() => events.push('timeout'), 150);
+    const iId = setInterval(() => events.push('interval'), 100);
+    expect(clock.pendingTimersCount()).toBe(2);
+    await clock.tickAsync(250);
+    expect(events).toEqual(['interval', 'timeout', 'interval']);
+    clearTimeout(tId);
+    clearInterval(iId);
+    expect(clock.pendingTimersCount()).toBe(0);
+    expect(Date.now()).toBe(Date.UTC(2026, 5, 1, 0, 0, 0) + 250);
+  } finally {
+    clock.uninstall();
+  }
+
+  // 4. Portable SnapshotStore
+  const snapStore = createSnapshotStore();
+  expect({ z: 2, a: 1 }).toMatchSnapshot('sorted-obj', snapStore);
+  expect({ a: 1, z: 2 }).toMatchSnapshot('sorted-obj', snapStore);
+  expect(() => expect({ a: 1, z: 999 }).toMatchSnapshot('sorted-obj', snapStore)).toThrow(/mismatch/i);
+  const exported = snapStore.exportJson();
+  const rehydrated = createSnapshotStore({ updateSnapshots: true });
+  rehydrated.importJson(exported);
+  expect({ a: 1, z: 999 }).toMatchSnapshot('sorted-obj', rehydrated);
+  expect(rehydrated.getStats().updated).toBe(1);
+
+  // 5. Fixtures with guaranteed teardown even on error
+  let fixtureCleaned = false;
+  const dbFixture = createTestFixture({
+    setup: () => ({ conn: 'mem-db' }),
+    teardown: () => {
+      fixtureCleaned = true;
+    },
+  });
+  await expect(
+    dbFixture.use((db) => {
+      expect(db.conn).toBe('mem-db');
+      throw new Error('use-failure');
+    })
+  ).rejects.toThrow('use-failure');
+  expect(fixtureCleaned).toBe(true);
+
+  // 6. TestSuite lifecycle, nested describe, onTestFinished, .skip/.todo/.each/.only & timeouts
+  const log: string[] = [];
+  const suite = createTestSuite('Phase 30 Suite', { snapshotStore: rehydrated });
+  suite.beforeAll(() => {
+    log.push('beforeAll');
+  });
+  suite.afterAll(() => {
+    log.push('afterAll');
+  });
+  suite.describe('math', () => {
+    suite.beforeEach(() => {
+      log.push('beforeEach:math');
+    });
+    suite.afterEach(() => {
+      log.push('afterEach:math');
+    });
+    suite.it.each([
+      { a: 1, b: 2, sum: 3 },
+      { a: 4, b: 5, sum: 9 },
+    ])('adds $a + $b = $sum', (row, ctx) => {
+      ctx.onTestFinished(() => {
+        log.push(`cleanup:${row.sum}`);
+      });
+      expect(row.a + row.b).toBe(row.sum);
+    });
+    suite.it.skip('skipped test', () => {
+      throw new Error('must not run');
+    });
+    suite.it.todo('pending feature');
+    suite.it(
+      'times out cleanly',
+      async () => {
+        await new Promise((r) => setTimeout(r, 120));
+      },
+      { timeoutMs: 20 }
+    );
+  });
+
+  const report = await suite.run();
+  expect(report.passed).toBe(2);
+  expect(report.failed).toBe(1);
+  expect(report.skipped).toBe(1);
+  expect(report.todo).toBe(1);
+  expect(log[0]).toBe('beforeAll');
+  expect(log[log.length - 1]).toBe('afterAll');
+  expect(log).toContain('cleanup:3');
+  expect(formatTestReport(report)).toContain('[PASS]');
+
+  // Only mode + TestRunnerAdapter + batch runner
+  const onlySuite = createTestSuite('Only Filter Suite');
+  onlySuite.it('ignored', () => {
+    throw new Error('should be skipped by .only');
+  });
+  onlySuite.it.only('focused', () => {
+    expect(1 + 1).toBe(2);
+  });
+  const batch = await runTestSuites([onlySuite]);
+  expect(batch.totalPassed).toBe(1);
+  expect(batch.totalSkipped).toBe(1);
+
+  const adapterSuite = createTestSuite('Adapter Bridge');
+  const bridged = adaptTestSuite(adapterSuite);
+  bridged.test('adapter-case', () => {
+    expect('vwf').toBe('vwf');
+  });
+  const adaptedOut = await bridged.runAll();
+  expect(adaptedOut).toHaveLength(1);
+  expect(adaptedOut[0]?.passed).toBe(true);
+
+  // 7. Native View test harness (zero jsdom)
+  const testDom = createTestDom();
+  expect(testDom.root.tagName).toBe('DIV');
+
+  const Counter = defineComponent<{ initial: number }>(
+    (props) => {
+      const count = signal(props.initial);
+      const text = signal('');
+      return h(
+        'section',
+        { 'data-testid': 'card' },
+        h('span', { 'data-testid': 'val' }, () => `Count:${count.get()}`),
+        h(
+          'button',
+          {
+            'data-testid': 'inc',
+            onClick: () => count.set((n) => n + 1),
+          },
+          '+'
+        ),
+        h('input', {
+          'data-testid': 'note',
+          onInput: (ev: { target?: { value?: string } }) => text.set(String(ev?.target?.value ?? '')),
+        }),
+        h('em', { 'data-testid': 'echo' }, () => text.get())
+      );
+    },
+    { name: 'TestCounter' }
+  );
+
+  const view = renderTestView(Counter, { initial: 10 });
+  expect(view.ssrHtml).toContain('Count:10');
+  expect(view.getByTestId('val').textContent).toBe('Count:10');
+  view.click('[data-testid="inc"]');
+  expect(view.getByTestId('val').textContent).toBe('Count:11');
+  view.input('[data-testid="note"]', 'ready');
+  expect(view.queryByText('ready')?.textContent).toBe('ready');
+  view.unmount();
+});
+
+test('Phase 31 Configuration & Environment Management: DotEnv parser, interpolation, mode hierarchy, pickClientEnv, schema config layers, atomic overrides, freeze & redacted diagnostics', () => {
+  // 1. Backward-compatible defineConfig + detectAppEnvironment helpers
+  const baseZeroCfg = defineConfig({ appName: 'VWF App' });
+  expect(baseZeroCfg.appName).toBe('vwf-app');
+  expect(baseZeroCfg.port).toBe(3000);
+  expect(detectAppEnvironment({ VALDEVRA_ENV: 'prod' })).toBe('production');
+  expect(detectAppEnvironment({ NODE_ENV: 'stage' })).toBe('staging');
+  expect(detectAppEnvironment({ NODE_ENV: 'dev' })).toBe('development');
+  expect(isDevelopmentEnv('development')).toBe(true);
+  expect(isTestEnv('test')).toBe(true);
+  expect(isStagingEnv('staging')).toBe(true);
+  expect(isProductionEnv('production')).toBe(true);
+
+  // 2. DotEnv parsing: comments, export prefix, single/double/backtick quotes, multiline, escape sequences, __proto__ defense
+  const dotEnvRaw = [
+    '# Lead comment',
+    'export HOST=api.valdevra.dev # inline comment',
+    'QUOTED="line1\\nline2 # preserved"',
+    "SINGLE_LITERAL='raw ${HOST} not expanded'",
+    'BACKTICK=`multi',
+    'line`',
+    '__proto__=polluted',
+    'PORT=8080',
+  ].join('\n');
+  const detailed = parseDotEnvDetailed(dotEnvRaw);
+  expect(detailed.values.HOST).toBe('api.valdevra.dev');
+  expect(detailed.values.QUOTED).toBe('line1\nline2 # preserved');
+  expect(detailed.values.SINGLE_LITERAL).toBe('raw ${HOST} not expanded');
+  expect(detailed.values.BACKTICK).toBe('multi\nline');
+  expect(Object.prototype.hasOwnProperty.call(detailed.values, '__proto__')).toBe(false);
+  expect(detailed.meta.SINGLE_LITERAL?.quoted).toBe('single');
+
+  // 3. Variable interpolation (${VAR}, :-, -, :?, escaped \$) + cycle detection
+  const interpolated = interpolateEnv(
+    {
+      HOST: 'valdevra.dev',
+      EMPTY: '',
+      API_URL: 'https://${HOST}/v1',
+      FALLBACK_EMPTY: '${EMPTY:-default-val}',
+      UNSET_DASH: '${MISSING-none}',
+      ESCAPED: '\\$literal',
+      SINGLE_LITERAL: detailed.values.SINGLE_LITERAL,
+    },
+    { meta: detailed.meta }
+  );
+  expect(interpolated.API_URL).toBe('https://valdevra.dev/v1');
+  expect(interpolated.FALLBACK_EMPTY).toBe('default-val');
+  expect(interpolated.UNSET_DASH).toBe('none');
+  expect(interpolated.ESCAPED).toBe('$literal');
+  expect(interpolated.SINGLE_LITERAL).toBe('raw ${HOST} not expanded');
+
+  expect(() => interpolateEnv({ REQ: '${MISSING_VAR:?must set MISSING_VAR}' })).toThrow(ValdevraEnvError);
+  expect(() => interpolateEnv({ A: '${B}', B: '${A}' })).toThrow('Circular environment variable interpolation');
+
+  // 4. Multi-environment file hierarchy & test isolation (.env.local skipped in test by default)
+  expect(resolveEnvFilesForMode('test')).toEqual(['.env', '.env.test', '.env.test.local']);
+  expect(resolveEnvFilesForMode('staging')).toEqual(['.env', '.env.local', '.env.staging', '.env.staging.local']);
+
+  const envFiles = {
+    '.env': 'APP=core\nDB_URL=postgres://base\nGREET="hi ${APP}"',
+    '.env.local': 'DB_URL=postgres://local-override',
+    '.env.test': 'APP=core-test\nDB_URL=postgres://test',
+    '.env.staging': 'APP=core-staging',
+    '.env.production': 'APP=core-prod',
+  };
+  const testHierarchy = loadEnvHierarchy(envFiles, { mode: 'test', processEnv: { RUNTIME_FLAG: '1' } });
+  expect(testHierarchy.loadedFiles).toEqual(['.env', '.env.test']);
+  expect(testHierarchy.env.DB_URL).toBe('postgres://test');
+  expect(testHierarchy.env.GREET).toBe('hi core-test');
+  expect(testHierarchy.provenance.RUNTIME_FLAG).toBe('process.env');
+
+  const prodHierarchy = loadEnvHierarchy(envFiles, { mode: 'production' });
+  expect(prodHierarchy.warnings.length).toBe(1);
+  expect(prodHierarchy.env.APP).toBe('core-prod');
+
+  // 5. Client/public env prefix guard, redaction & parity check + enhanced defineEnv array/object coercion
+  expect(isSensitiveEnvKey('JWT_SECRET')).toBe(true);
+  expect(isSensitiveEnvKey('APP_TITLE')).toBe(false);
+  const redacted = redactEnvValues({ APP_TITLE: 'Studio', DATABASE_URL: 'pg://user:pass@h', API_TOKEN: 'abc' });
+  expect(redacted.APP_TITLE).toBe('Studio');
+  expect(redacted.API_TOKEN).toBe('[REDACTED]');
+
+  const safeClient = pickClientEnv(
+    { VALDEVRA_PUBLIC_API_URL: 'https://api.valdevra.dev', SERVER_SECRET: 'xyz' },
+    { stripPrefix: true }
+  );
+  expect(safeClient).toEqual({ API_URL: 'https://api.valdevra.dev' });
+  expect(() => pickClientEnv({ VALDEVRA_PUBLIC_API_SECRET: 'oops' })).toThrow(ValdevraEnvError);
+
+  const parity = auditEnvParity(['PORT', 'API_KEY', 'OPTIONAL_FLAG'], { PORT: '3000', API_KEY: '' });
+  expect(parity.valid).toBe(false);
+  expect(parity.missingKeys).toEqual(['OPTIONAL_FLAG']);
+  expect(parity.emptyKeys).toEqual(['API_KEY']);
+
+  const parsedEnv = defineEnv(
+    {
+      PORT: v.number().int().min(1),
+      DEBUG: v.boolean(),
+      ORIGINS: v.array(v.string()),
+      LIMITS: v.object({ rpm: v.number().int() }),
+    },
+    {
+      PORT: '4200',
+      DEBUG: 'yes',
+      ORIGINS: 'https://a.dev, https://b.dev',
+      LIMITS: '{"rpm":120}',
+    }
+  );
+  expect(parsedEnv).toEqual({
+    PORT: 4200,
+    DEBUG: true,
+    ORIGINS: ['https://a.dev', 'https://b.dev'],
+    LIMITS: { rpm: 120 },
+  });
+
+  // 6. Schema-validated ConfigStore: inheritance, environment layers, envBindings, public/build/server split, atomic overrides, freeze & provenance
+  const AppSchema = v.object({
+    appName: v.string().min(2),
+    server: v.object({
+      port: v.number().int().min(1000).max(65535),
+      corsOrigins: v.array(v.string()),
+    }),
+    public: v.object({
+      siteName: v.string(),
+      analyticsEnabled: v.boolean(),
+    }),
+    auth: v.object({
+      jwtSecret: v.string().min(8),
+      tokenTtlSec: v.number().int().default(3600),
+    }),
+    flags: v.record(v.boolean()),
+  });
+
+  const configDef = defineConfigSchema(AppSchema, {
+    appName: 'valdevra-default',
+    server: { port: 3000, corsOrigins: ['http://localhost:3000'] },
+    public: { siteName: 'Valdevra Default', analyticsEnabled: false },
+    auth: { jwtSecret: 'default_secret_123', tokenTtlSec: 1800 },
+    flags: { darkMode: true },
+  });
+
+  const envUpdates: number[] = [];
+  const store = configDef.createStore({
+    environment: 'staging',
+    extends: [{ public: { siteName: 'Valdevra Preset' }, flags: { betaNav: false } }],
+    base: { appName: 'valdevra-cloud' },
+    build: { public: { analyticsEnabled: true } },
+    environments: {
+      staging: {
+        server: { port: 4000, corsOrigins: ['https://staging.valdevra.dev'] },
+        flags: { betaNav: true },
+      },
+      production: {
+        server: { port: 8443, corsOrigins: ['https://valdevra.dev'] },
+      },
+    },
+    envBindings: {
+      'server.port': { env: 'PORT', parser: 'integer' },
+      'server.corsOrigins': { env: 'CORS_ORIGINS', parser: 'csv' },
+      'auth.jwtSecret': { env: 'JWT_SECRET', secret: true },
+    },
+    envSource: {
+      PORT: '4500',
+      JWT_SECRET: 'staging_super_secret_key',
+    },
+    publicPaths: ['appName'],
+  });
+
+  const stopSub = store.subscribe((next) => {
+    envUpdates.push(next.server.port);
+  });
+
+  expect(store.environment).toBe('staging');
+  expect(store.get().server.port).toBe(4500);
+  expect(store.get().flags).toEqual({ darkMode: true, betaNav: true });
+  expect(store.getAt<string>('appName')).toBe('valdevra-cloud');
+
+  // Public vs build vs secret redaction
+  const pubCfg = store.getPublicConfig() as { appName: string; public: { siteName: string; analyticsEnabled: boolean }; auth?: unknown };
+  expect(pubCfg.appName).toBe('valdevra-cloud');
+  expect(pubCfg.public.siteName).toBe('Valdevra Preset');
+  expect(pubCfg.public.analyticsEnabled).toBe(true);
+  expect(pubCfg.auth).toBeUndefined();
+  expect(store.getBuildConfig()).toEqual({ public: { analyticsEnabled: true } });
+
+  const safeSnapshot = store.toSafeJson() as { auth: { jwtSecret: string; tokenTtlSec: number } };
+  expect(safeSnapshot.auth.jwtSecret).toBe('[REDACTED]');
+  expect(safeSnapshot.auth.tokenTtlSec).toBe(1800);
+
+  // Layer provenance explanation
+  const portExplain = store.explain('server.port');
+  expect(portExplain?.source).toBe('env-var');
+  expect(portExplain?.envVar).toBe('PORT');
+  expect(portExplain?.value).toBe(4500);
+  const secretExplain = store.explain('auth.jwtSecret');
+  expect(secretExplain?.secret).toBe(true);
+  expect(secretExplain?.value).toBe('[REDACTED]');
+
+  // Atomic validation rollback on invalid override
+  expect(() => store.setOverride('server.port', 80)).toThrow(ValdevraConfigError);
+  expect(store.get().server.port).toBe(4500);
+
+  // Valid runtime override + diffConfig redaction + reload + reset + freeze
+  const beforeCfg = store.get();
+  const afterOverride = store.setOverride('server.port', 4600);
+  expect(afterOverride.server.port).toBe(4600);
+  expect(envUpdates).toEqual([4600]);
+
+  const diffs = diffConfig(beforeCfg, { ...afterOverride, auth: { ...afterOverride.auth, jwtSecret: 'rotated_secret_999' } }, ['auth.jwtSecret']);
+  expect(diffs).toHaveLength(2);
+  const secDiff = diffs.find((d) => d.path === 'auth.jwtSecret');
+  expect(secDiff?.secret).toBe(true);
+  expect(secDiff?.after).toBe('[REDACTED]');
+
+  store.resetOverrides();
+  expect(store.get().server.port).toBe(4500);
+
+  store.reload({ PORT: '4700', CORS_ORIGINS: 'https://edge1.dev, https://edge2.dev', JWT_SECRET: 'reloaded_secret_key' });
+  expect(store.get().server.port).toBe(4700);
+  expect(store.get().server.corsOrigins).toEqual(['https://edge1.dev', 'https://edge2.dev']);
+  stopSub();
+
+  const diag = store.diagnose();
+  expect(diag.valid).toBe(true);
+  expect(diag.secretPaths).toContain('auth.jwtSecret');
+  expect(diag.publicPaths).toContain('appName');
+
+  // Freeze blocks subsequent mutations
+  store.freeze();
+  expect(store.isFrozen()).toBe(true);
+  expect(() => store.setOverride('server.port', 5000)).toThrow(ValdevraConfigError);
+
+  // Public secret-leak barrier
+  const leakyStore = createConfigStore({
+    schema: v.object({ apiSecret: v.string() }),
+    base: { apiSecret: 'topsecret' },
+    publicPaths: ['apiSecret'],
+    secretPaths: ['apiSecret'],
+  });
+  expect(leakyStore.diagnose().warningCount).toBe(1);
+  expect(() => leakyStore.getPublicConfig()).toThrow(ValdevraConfigError);
+
+  // Production unfrozen warning & prototype-pollution safe mergeConfigLayers
+  const prodStore = createConfigStore({
+    schema: v.object({ name: v.string() }),
+    environment: 'production',
+    base: { name: 'prod-service' },
+  });
+  expect(prodStore.diagnose().warnings.some((w) => w.code === 'CFG_UNFROZEN_IN_PROD')).toBe(true);
+  const merged = mergeConfigLayers({ a: { x: 1 }, list: [1, 2] }, JSON.parse('{"a":{"y":2},"__proto__":{"evil":true},"list":[3]}'));
+  expect(merged).toEqual({ a: { x: 1, y: 2 }, list: [3] });
+  expect(({} as Record<string, unknown>).evil).toBeUndefined();
+
+  // StandardSchemaV1 compatibility check
+  const stdSchema = {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'custom-standard',
+      validate: (raw: unknown) => {
+        const obj = raw as { port?: number; envName?: string } | null;
+        if (!obj || typeof obj.port !== 'number' || typeof obj.envName !== 'string') {
+          return { issues: [{ message: 'Expected { port, envName }', path: ['port'] }] };
+        }
+        return { value: { port: obj.port, envName: obj.envName } };
+      },
+    },
+  };
+  const stdStore = createConfigStore({
+    schema: stdSchema,
+    base: { port: 3001, envName: 'std' },
+  });
+  expect(stdStore.get()).toEqual({ port: 3001, envName: 'std' });
+});
+
+test('@valdevra/core Phase 34: Caching Infrastructure (LRU memory adapter, Redis scan/O(1) tags, tiered L1/L2, sliding TTL, request memoization, registry & health)', async () => {
+  // 1. Memory CacheAdapter: true LRU promotion, maxMemoryBytes cap, clone isolation, mget/mset/keys/delByPrefix/ttl
+  let clockMs = 100_000;
+  const mem = createMemoryCacheAdapter({
+    maxEntries: 3,
+    maxMemoryBytes: 512,
+    cloneValues: true,
+    now: () => clockMs,
+  });
+  await mem.set('a', { count: 1 }, 10);
+  await mem.set('b', { count: 2 }, 10);
+  await mem.set('c', { count: 3 }, 10);
+
+  // Access 'a' -> promotes to MRU so 'b' becomes LRU
+  const gotA = await mem.get<{ count: number }>('a');
+  assert.deepEqual(gotA, { count: 1 });
+  gotA!.count = 999; // cloneValues protects stored entry
+  assert.equal((await mem.get<{ count: number }>('a'))?.count, 1);
+
+  await mem.set('d', { count: 4 }, 10);
+  assert.equal(await mem.has('b'), false); // LRU evicted
+  assert.equal(await mem.has('a'), true);
+
+  // Oversized single entry skips storage without polluting or breaking cache
+  await mem.set('huge', 'x'.repeat(1000));
+  assert.equal(await mem.has('huge'), false);
+
+  await mem.mset?.([
+    { key: 'user:1', value: 'Ada', ttlSeconds: 5 },
+    { key: 'user:2', value: 'Grace', ttlSeconds: 15 },
+  ]);
+  const multi = await mem.mget?.(['user:1', 'missing', 'user:2']);
+  assert.deepEqual(multi, ['Ada', null, 'Grace']);
+  assert.equal(await mem.ttl?.('user:1'), 5);
+  assert.deepEqual(await mem.keys?.('user:*'), ['user:1', 'user:2']);
+  assert.equal(await mem.delByPrefix?.('user:'), 2);
+  clockMs += 20_000;
+  assert.equal(await mem.get('c'), null);
+  assert.equal(await mem.ping?.(), true);
+  assert.ok((mem.getStats?.().evictions ?? 0) >= 2);
+  await mem.close?.();
+
+  // 2. RedisLikeClient adapter: scan cursor loop, mget/mset, delByPrefix, keys, ttl, ping, quit
+  const redisMap = new Map<string, { val: string; ttlSec: number }>();
+  const redisSetCalls: unknown[][] = [];
+  const mockRedis = adaptRedisLikeCache(
+    {
+      async get(key) {
+        return redisMap.get(key)?.val ?? null;
+      },
+      async set(key, value, ...args) {
+        redisSetCalls.push([key, ...args]);
+        const exIdx = args.indexOf('EX');
+        const ttlSec = exIdx >= 0 ? Number(args[exIdx + 1]) : -1;
+        redisMap.set(key, { val: value, ttlSec });
+        return 'OK';
+      },
+      async del(...keys) {
+        let count = 0;
+        for (const k of keys) {
+          if (redisMap.delete(k)) count += 1;
+        }
+        return count;
+      },
+      async mget(...keys) {
+        return keys.map((k) => redisMap.get(k)?.val ?? null);
+      },
+      async scan(cursor) {
+        const allKeys = Array.from(redisMap.keys());
+        const mid = Math.ceil(allKeys.length / 2);
+        if (String(cursor) === '0') {
+          return allKeys.length > 1 ? ['1', allKeys.slice(0, mid)] : ['0', allKeys];
+        }
+        return ['0', allKeys.slice(mid)];
+      },
+      async ttl(key) {
+        return redisMap.has(key) ? redisMap.get(key)!.ttlSec : -2;
+      },
+      async ping() {
+        return 'PONG';
+      },
+      async quit() {
+        return 'OK';
+      },
+    },
+    { prefix: 'vwf:', mode: 'ioredis' }
+  );
+  await mockRedis.mset?.([
+    { key: 'ns:1', value: { v: 1 }, ttlSeconds: 30 },
+    { key: 'ns:2', value: { v: 2 }, ttlSeconds: 30 },
+    { key: 'other', value: { v: 3 } },
+  ]);
+  assert.deepEqual(await mockRedis.mget?.(['ns:1', 'ns:2', 'none']), [{ v: 1 }, { v: 2 }, null]);
+  assert.equal(await mockRedis.ttl?.('ns:1'), 30);
+  assert.equal(await mockRedis.ttl?.('none'), null);
+  assert.equal(await mockRedis.ping?.(), true);
+  assert.equal((await mockRedis.keys?.('ns:*'))?.length, 3);
+  assert.ok((await mockRedis.delByPrefix?.('ns:'))! >= 1);
+  assert.ok(redisSetCalls.some((c) => c.includes('EX')));
+
+  // 3. Deterministic canonical buildCacheKey & cycle-safe estimateCacheEntryBytes
+  const k1 = buildCacheKey(['users', { b: 2, a: 1, dt: new Date('2026-01-01T00:00:00Z') }, new Uint8Array([1, 2, 3])], {
+    namespace: 'api',
+    version: '2',
+  });
+  const k2 = buildCacheKey(['users', { a: 1, dt: new Date('2026-01-01T00:00:00Z'), b: 2 }, new Uint8Array([1, 2, 3])], {
+    namespace: 'api',
+    version: '2',
+  });
+  assert.equal(k1, k2);
+  assert.ok(k1.startsWith('api:v2:users:'));
+  const cyc: Record<string, unknown> = { label: 'loop' };
+  cyc.self = cyc;
+  assert.ok(estimateCacheEntryBytes(cyc) > 32);
+
+  // 4. TagCache upgrades: sliding TTL, clone isolation, memory cap, onEvict, pruneExpired, tracked SWR, inspect
+  let tagNow = 50_000;
+  const evictions: Array<{ key: string; reason: string }> = [];
+  const tagCache = createTagCache({
+    maxEntries: 5,
+    maxMemoryBytes: 600,
+    defaultTtlMs: 1_000,
+    ttlStrategy: 'sliding',
+    cloneOnRead: true,
+    cloneOnWrite: true,
+    now: () => tagNow,
+    onEvict: ({ key, reason }) => evictions.push({ key, reason }),
+  });
+  const origObj = { nested: { ok: true } };
+  tagCache.set('slide', origObj, { tags: ['t:slide'] });
+  origObj.nested.ok = false; // cloneOnWrite shields stored object
+  tagNow += 700; // within 1000ms -> sliding read extends deadline to +1000ms
+  const read1 = tagCache.get<{ nested: { ok: boolean } }>('slide');
+  assert.equal(read1.hit, true);
+  assert.equal(read1.value?.nested.ok, true);
+  tagNow += 600; // 1300ms total since write, 600ms since read -> still alive because sliding!
+  assert.equal(tagCache.get('slide').hit, true);
+  tagNow += 1_500;
+  assert.equal(tagCache.pruneExpired(), 1);
+  assert.ok(evictions.some((e) => e.key === 'default:slide' && e.reason === 'expired'));
+
+  // Tracked SWR + waitForRevalidations + inspect
+  let bgRev = 1;
+  tagCache.set('swr-item', { rev: 1 }, { ttlMs: 100, swrMs: 500, tags: ['swr-tag'] });
+  tagNow += 200; // expired into SWR window
+  const swrCall = await tagCache.getOrSet(
+    'swr-item',
+    async () => {
+      bgRev += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return { rev: bgRev };
+    },
+    { ttlMs: 1000, swrMs: 500, tags: ['swr-tag'] }
+  );
+  assert.equal(swrCall.source, 'swr');
+  assert.equal(swrCall.value.rev, 1);
+  await tagCache.waitForRevalidations();
+  const refreshed = tagCache.get<{ rev: number }>('swr-item');
+  assert.equal(refreshed.hit, true);
+  assert.equal(refreshed.value?.rev, 2);
+  const tagInspect = tagCache.inspect();
+  assert.equal(tagInspect.kind, 'tag-lru');
+  assert.equal(tagInspect.topTags[0]?.tag, 'swr-tag');
+  tagCache.dispose();
+
+  // 5. DistributedCache: O(1) distributed tag & namespace invalidation + SWR + inspect
+  const sharedMem = createMemoryCacheAdapter({ maxEntries: 100 });
+  const distA = createDistributedCache({ adapter: sharedMem, namespace: 'catalog', defaultTtlMs: 5_000, defaultSwrMs: 2_000 });
+  const distB = createDistributedCache({ adapter: sharedMem, namespace: 'catalog', defaultTtlMs: 5_000, defaultSwrMs: 2_000 });
+
+  await distA.set('item:42', { price: 19 }, { tags: ['product:42', 'dept:shoes'] });
+  assert.deepEqual((await distB.get<{ price: number }>('item:42')).value, { price: 19 });
+
+  // Node B bumps tag version once -> Node A's subsequent get rejects stale envelope without key scanning!
+  await distB.invalidateTag('dept:shoes');
+  assert.equal((await distA.get('item:42')).hit, false);
+  await distA.set('item:99', { price: 50 }, { tags: ['dept:hats'] });
+  await distB.invalidateNamespace('catalog');
+  assert.equal((await distA.get('item:99')).hit, false);
+
+  // 6. TieredCache: L1 -> L2 read-through, L2->L1 backfill & synchronized invalidation
+  const tiered = createTieredCache({
+    l1Options: { maxEntries: 8, cloneOnRead: true },
+    l2: sharedMem,
+    l1TtlMs: 5_000,
+    namespace: 'profiles',
+  });
+  let dbReads = 0;
+  const firstRead = await tiered.getOrSet(
+    'u:1',
+    async () => {
+      dbReads += 1;
+      return { id: 'u_1', role: 'admin' };
+    },
+    { ttlMs: 30_000, tags: ['user:1'] }
+  );
+  assert.equal(firstRead.source, 'miss');
+  assert.equal((await tiered.getOrSet('u:1', async () => ({ id: 'x', role: 'x' }))).source, 'l1');
+
+  // Drop L1 only -> must transparently read from L2 and backfill L1
+  tiered.l1.clear();
+  const l2Fallback = await tiered.getOrSet('u:1', async () => {
+    dbReads += 1;
+    return { id: 'x', role: 'x' };
+  });
+  assert.equal(l2Fallback.source, 'l2');
+  assert.equal(dbReads, 1);
+  assert.equal((await tiered.get('u:1')).tier, 'l1');
+
+  await tiered.invalidateTag('user:1');
+  assert.equal((await tiered.get('u:1')).hit, false);
+
+  // 7. RequestCache: single-request loader deduplication + dispose
+  const reqCache = createRequestCache({ cloneValues: true });
+  let reqLoads = 0;
+  const [rc1, rc2] = await Promise.all([
+    reqCache.getOrCompute(['user', { id: 7 }], async () => {
+      reqLoads += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return { id: 7, name: 'Ada' };
+    }),
+    reqCache.getOrCompute(['user', { id: 7 }], async () => {
+      reqLoads += 1;
+      return { id: 7, name: 'Nope' };
+    }),
+  ]);
+  assert.equal(reqLoads, 1);
+  assert.equal(rc1.source === 'miss' && rc2.source === 'deduped', true);
+  assert.equal((await reqCache.getOrCompute(['user', { id: 7 }], () => ({ id: 0, name: '' }))).source, 'hit');
+  reqCache.dispose();
+
+  // 8. CacheRegistry + Health Probes (healthy / degraded / unhealthy)
+  const nearFullL1 = createTagCache({ maxEntries: 10, maxMemoryBytes: 200 });
+  nearFullL1.set('k', 'x'.repeat(40)); // ~146B / 200B = 73% >= 70%
+  const failingAdapter = createMemoryCacheAdapter();
+  failingAdapter.ping = async () => false;
+
+  const registry = createCacheRegistry();
+  registry.register('primary', tiered);
+  registry.register('nearFull', nearFullL1);
+  registry.register('broken', failingAdapter);
+  assert.equal(registry.require('primary'), tiered);
+  assert.equal((await checkCacheHealth(tiered, { name: 'primary' })).status, 'healthy');
+  const degradedReport = await checkCacheHealth(nearFullL1, { name: 'nearFull', maxMemoryRatio: 0.7 });
+  assert.equal(degradedReport.status, 'degraded');
+
+  const allHealth = await registry.checkAllHealth();
+  assert.equal(allHealth.status, 'unhealthy');
+  assert.equal(allHealth.ok, false);
+  const healthProbe = createCacheHealthProbe(tiered, { name: 'tiered-probe' });
+  assert.equal((await healthProbe()).ok, true);
+  assert.ok(Object.keys(await registry.inspectAll()).length === 3);
+  await registry.invalidateTagAll('any');
+  await registry.closeAll();
+});
+
+test('@valdevra/core Phase 35: Typed routes, query state, middleware, lazy retry, SWR tag cache, optimistic rollback, bindBrowserRouter & Fetch dispatcher', async () => {
+  // 1. Typed route params extraction, basePath & search param engine
+  type ProjectRouteParams = ExtractRouteParams<'/(workspace)/orgs/:orgId/projects/:projectId/[[...slug]]'>;
+  type EditParams = ExtractRouteParams<'/(dashboard)/orgs/:orgId/items/:itemId?'>;
+  const _checkEdit: EditParams = { orgId: 'acme' };
+  assert.equal(_checkEdit.orgId, 'acme');
+  const _unusedSlugCheck: keyof ProjectRouteParams = 'orgId';
+  assert.equal(_unusedSlugCheck, 'orgId');
+
+  const userRoute = defineTypedRoute({
+    path: '/(admin)/users/:userId',
+    name: 'admin-user',
+    meta: { title: 'User Profile' },
+    loader: ({ params }) => ({ userId: params.userId }),
+  });
+  assert.equal(userRoute.pattern, '/(admin)/users/:userId');
+  assert.equal(userRoute.href({ userId: 'u 42' }, { tab: ['roles', 'audit'], page: 2 }), '/users/u%2042?tab=roles&tab=audit&page=2');
+  assert.equal(resolveRouteHref(userRoute, { userId: 'u7' }, { view: 'full' }, { basePath: '/console/' }), '/console/users/u7?view=full');
+
+  const parsedQs = parseSearchParams('?tag=alpha&tag=beta&q=hello+world');
+  assert.deepEqual(parsedQs, { tag: ['alpha', 'beta'], q: 'hello world' });
+  assert.deepEqual(flattenSearchParams(parsedQs), { tag: 'beta', q: 'hello world' });
+  assert.equal(serializeSearchParams({ b: 2, a: ['x', 'y'], skip: undefined }, { sort: true }), 'a=x&a=y&b=2');
+
+  assert.equal(normalizeBasePath('/app///'), '/app');
+  assert.deepEqual(stripBasePath('/app/users/1?x=1', '/app'), { path: '/users/1?x=1', matchedBasePath: true });
+  assert.equal(withBasePath('/users/1', '/app'), '/app/users/1');
+
+  assert.equal(isSafeRedirectTarget('/dashboard'), true);
+  assert.equal(isSafeRedirectTarget('//evil.example/phish'), false);
+  assert.equal(isSafeRedirectTarget('javascript:alert(1)'), false);
+  assert.equal(isSafeRedirectTarget('https://trusted.valdevra.dev/ok', { allowedOrigins: ['https://trusted.valdevra.dev'] }), true);
+  assert.equal(isSafeRedirectTarget('https://untrusted.example/x'), false);
+
+  // 2. Onion middleware, open redirect blocking, lazy route hydration retry, loader dedupe & retry, SWR + tags, optimistic rollback
+  let nowMs = 10_000;
+  let lazyAttempts = 0;
+  let itemLoaderCalls = 0;
+  let dashboardLoaderCalls = 0;
+  let serverTitle = 'Initial Title';
+
+  const mwEvents: string[] = [];
+  const dashboardRoute = defineTypedRoute({
+    path: '/dashboard',
+    name: 'dashboard',
+    meta: { title: 'Dashboard', tags: ['app'] },
+    middleware: [
+      async (ctx, next) => {
+        mwEvents.push('outer:before');
+        ctx.locals.role = 'admin';
+        const res = await next();
+        mwEvents.push('outer:after');
+        return res;
+      },
+      async (ctx, next) => {
+        if (ctx.query.block === '1') return ctx.block('Blocked by middleware');
+        if (ctx.query.redir === 'evil') return ctx.redirect('//evil.example');
+        if (ctx.query.redir === 'users') return ctx.redirect('/users/99', 302);
+        mwEvents.push('inner:run');
+        return next();
+      },
+    ],
+    loader: async ({ locals, query }) => {
+      dashboardLoaderCalls += 1;
+      await new Promise((r) => setTimeout(r, 8));
+      return { role: locals?.role, filter: query.filter ?? 'all', title: serverTitle, loads: dashboardLoaderCalls };
+    },
+    action: async ({ payload }) => {
+      const body = payload as { fail?: boolean; nextTitle?: string };
+      if (body.fail) {
+        throw new Error('Action persistence error');
+      }
+      if (body.nextTitle) serverTitle = body.nextTitle;
+      return { updated: true, title: serverTitle };
+    },
+  });
+
+  const retryItemRoute = defineTypedRoute({
+    path: '/items/:id',
+    name: 'item-detail',
+    cache: {
+      ttlMs: 100,
+      staleWhileRevalidateMs: 500,
+      tags: ({ params }) => ['items', `item:${params.id}`],
+    },
+    retry: { maxAttempts: 2, delayMs: 2 },
+    lazy: async () => {
+      lazyAttempts += 1;
+      if (lazyAttempts === 1) {
+        throw new Error('Transient chunk fetch failure');
+      }
+      return {
+        default: {
+          meta: { title: 'Item Detail' },
+          loader: async ({ params }) => {
+            itemLoaderCalls += 1;
+            if (itemLoaderCalls === 1) {
+              throw new Error('Transient backend hiccup');
+            }
+            return { id: params.id, rev: itemLoaderCalls };
+          },
+        },
+      };
+    },
+  });
+
+  const routes = [
+    dashboardRoute,
+    userRoute,
+    retryItemRoute,
+    defineTypedRoute({ path: '/old', name: 'old-alias', redirectTo: { to: '/dashboard', status: 301 } }),
+  ];
+
+  const manifest = generateRouteManifest(routes, { basePath: '/app' });
+  assert.equal(manifest.basePath, '/app');
+  assert.equal(manifest.stats.totalRoutes, 4);
+  assert.equal(manifest.stats.redirectsCount, 1);
+  assert.ok(manifest.routes.some((r) => r.name === 'item-detail' && r.hasLazy && r.publicPath === '/app/items/:id'));
+
+  const router = createRouter(routes, {
+    basePath: '/app',
+    maxPrefetchEntries: 3,
+    dedupeLoaders: true,
+    now: () => nowMs,
+  });
+
+  const phasesObserved: string[] = [];
+  const unsubTransition = router.onTransition((t) => phasesObserved.push(t.phase));
+
+  // Initial lazy load fails once, second call must retry lazy hydration cleanly and retry loader failure once
+  const firstLazyFail = await router.navigate('/items/7');
+  assert.equal(firstLazyFail.status, 'error');
+  assert.match(firstLazyFail.error ?? '', /Transient chunk fetch failure/);
+
+  const recoveredItem = await router.navigate('/items/7');
+  assert.equal(recoveredItem.status, 'matched');
+  assert.equal((recoveredItem.data as { rev: number }).rev, 2);
+  assert.equal(recoveredItem.metaTitle, 'Item Detail');
+  assert.ok(phasesObserved.includes('resolving'));
+  assert.ok(phasesObserved.includes('loading'));
+  assert.ok(phasesObserved.includes('idle'));
+
+  // SWR hit when elapsed between 100ms (ttl) and 600ms (ttl + swr), then background revalidation updates rev
+  nowMs += 150;
+  const swrHit = await router.navigate('/items/7');
+  assert.equal(swrHit.fromCache, true);
+  assert.equal((swrHit.data as { rev: number }).rev, 2);
+  await router.waitForBackgroundRevalidations();
+  const refreshedCache = await router.navigate('/items/7');
+  assert.equal((refreshedCache.data as { rev: number }).rev, 3);
+
+  // Tag invalidation purges tagged cache entries
+  assert.equal(router.invalidateTag('item:7'), 1);
+  const afterInvalidate = await router.navigate('/items/7');
+  assert.equal((afterInvalidate.data as { rev: number }).rev, 4);
+
+  // Bounded LRU cache eviction check (maxPrefetchEntries = 3)
+  await router.prefetch('/users/1');
+  await router.prefetch('/users/2');
+  await router.prefetch('/users/3');
+  assert.ok(router.getPrefetchStats().cachedEntries <= 3);
+  assert.ok(router.getPrefetchStats().evictions >= 1);
+
+  // Middleware locals, redirect, block, and open-redirect rejection
+  const dashState = await router.navigate('/dashboard?filter=active');
+  assert.equal(dashState.status, 'matched');
+  assert.equal((dashState.data as { role: string }).role, 'admin');
+  assert.deepEqual(mwEvents, ['outer:before', 'inner:run', 'outer:after']);
+
+  const mwRedirected = await router.navigate('/dashboard?redir=users');
+  assert.equal(mwRedirected.path, '/users/99');
+  assert.equal(mwRedirected.redirectStatus, 302);
+
+  const mwBlocked = await router.navigate('/dashboard?block=1');
+  assert.equal(mwBlocked.status, 'blocked');
+
+  const mwUnsafe = await router.navigate('/dashboard?redir=evil');
+  assert.equal(mwUnsafe.status, 'error');
+  assert.match(mwUnsafe.error ?? '', /unsafe/i);
+
+  // Reactive query updates
+  await router.navigate('/dashboard?filter=open');
+  await router.patchQuery({ page: 3, filter: 'closed' });
+  assert.equal(router.query.get().page, '3');
+  assert.equal(router.query.get().filter, 'closed');
+  await router.setQuery({ tab: 'metrics' }, { replace: true });
+  assert.deepEqual(router.query.get(), { tab: 'metrics' });
+
+  // Named route lookup + basePath href
+  assert.equal(router.findRoute('admin-user')?.name, 'admin-user');
+  assert.equal(router.href('admin-user', { userId: 'alice' }, { view: '1' }, { includeBasePath: true }), '/app/users/alice?view=1');
+
+  // Optimistic update + automatic rollback on failure
+  let rolledBackCalled = false;
+  const baselineTitle = (router.current.get().data as { title: string }).title;
+  const failedAction = await router.submitAction(
+    '/dashboard',
+    { fail: true },
+    {
+      optimistic: (curr) => ({ ...(curr.data as Record<string, unknown>), title: 'Optimistic Temp' }),
+      onRollback: () => {
+        rolledBackCalled = true;
+      },
+    }
+  );
+  assert.equal(failedAction.ok, false);
+  assert.equal(failedAction.rolledBack, true);
+  assert.equal(rolledBackCalled, true);
+  assert.equal((router.current.get().data as { title: string }).title, baselineTitle);
+
+  // Successful optimistic mutation + active route revalidation
+  const okAction = await router.submitAction('/dashboard', { nextTitle: 'Committed Title' });
+  assert.equal(okAction.ok, true);
+  assert.equal((router.current.get().data as { title: string }).title, 'Committed Title');
+  unsubTransition();
+
+  // 3. Browser History & Link Interception Adapter (`bindBrowserRouter`)
+  const winListeners = new Map<string, Set<(ev: any) => void>>();
+  const docListeners = new Map<string, Set<(ev: any) => void>>();
+  const historyRecords: Array<{ mode: 'push' | 'replace'; state: unknown; url: string }> = [];
+  const scrollCalls: Array<{ x: number; y: number }> = [];
+  const mockLocation = { pathname: '/app/dashboard', search: '', hash: '', origin: 'https://valdevra.test' };
+  const mockHistory = {
+    state: null as unknown,
+    pushState(data: unknown, _u: string, url?: string | URL | null) {
+      this.state = data;
+      const u = String(url ?? '/');
+      const [pAndQ, hPart] = u.split('#');
+      const [pPart, qPart] = pAndQ.split('?');
+      mockLocation.pathname = pPart;
+      mockLocation.search = qPart ? `?${qPart}` : '';
+      mockLocation.hash = hPart ? `#${hPart}` : '';
+      historyRecords.push({ mode: 'push', state: data, url: u });
+    },
+    replaceState(data: unknown, _u: string, url?: string | URL | null) {
+      this.state = data;
+      const u = String(url ?? '/');
+      const [pAndQ, hPart] = u.split('#');
+      const [pPart, qPart] = pAndQ.split('?');
+      mockLocation.pathname = pPart;
+      mockLocation.search = qPart ? `?${qPart}` : '';
+      mockLocation.hash = hPart ? `#${hPart}` : '';
+      historyRecords.push({ mode: 'replace', state: data, url: u });
+    },
+    back() {},
+    forward() {},
+  };
+  const mockDoc = {
+    title: '',
+    addEventListener(type: string, fn: (ev: any) => void) {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type)!.add(fn);
+    },
+    removeEventListener(type: string, fn: (ev: any) => void) {
+      docListeners.get(type)?.delete(fn);
+    },
+  };
+  const mockWin: BrowserWindowLike = {
+    location: mockLocation,
+    history: mockHistory,
+    document: mockDoc,
+    navigator: { connection: { saveData: false } },
+    scrollX: 0,
+    scrollY: 240,
+    scrollTo(x: number, y: number) {
+      mockWin.scrollX = x;
+      mockWin.scrollY = y;
+      scrollCalls.push({ x, y });
+    },
+    addEventListener(type: string, fn: (ev: any) => void) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type)!.add(fn);
+    },
+    removeEventListener(type: string, fn: (ev: any) => void) {
+      winListeners.get(type)?.delete(fn);
+    },
+  };
+
+  function makeAnchor(attrs: Record<string, string | null>): BrowserElementLike {
+    const el: BrowserElementLike = {
+      tagName: 'A',
+      getAttribute: (name) => (name in attrs ? attrs[name] : null),
+      hasAttribute: (name) => name in attrs && attrs[name] !== null,
+      closest: () => el,
+    };
+    return el;
+  }
+
+  const browserBinding = bindBrowserRouter(router, {
+    window: mockWin,
+    prefetchOn: 'intent',
+    scrollRestoration: 'auto',
+  });
+  const firstEntryState = mockHistory.state as { __vwfEntryId: number };
+  assert.equal(typeof firstEntryState.__vwfEntryId, 'number');
+
+  // Hovering link with data-valdevra-prefetch pre-warms route cache
+  const prefLink = makeAnchor({ href: '/app/users/501', 'data-valdevra-prefetch': '' });
+  for (const fn of docListeners.get('mouseover') ?? []) {
+    fn({ target: prefLink });
+  }
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(browserBinding.getStats().prefetches, 1);
+
+  // SaveData mode skips prefetching
+  mockWin.navigator!.connection!.saveData = true;
+  for (const fn of docListeners.get('mouseover') ?? []) {
+    fn({ target: makeAnchor({ href: '/app/users/502', 'data-valdevra-prefetch': '' }) });
+  }
+  assert.equal(browserBinding.getStats().prefetches, 1);
+
+  // Clicking internal link prevents default, navigates, pushes history & updates document.title
+  let prevented = false;
+  const clickEv: BrowserMouseEventLike = {
+    button: 0,
+    target: prefLink,
+    preventDefault() {
+      prevented = true;
+    },
+  };
+  for (const fn of docListeners.get('click') ?? []) fn(clickEv);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(prevented, true);
+  assert.equal(browserBinding.getStats().linkClicks, 1);
+  assert.equal(mockLocation.pathname, '/app/users/501');
+  assert.equal(mockDoc.title, 'User Profile');
+  assert.equal(browserBinding.getScrollPosition(firstEntryState.__vwfEntryId)?.y, 240);
+
+  // External / target=_blank / ctrl+click / download links must NOT be intercepted
+  for (const skipAnchor of [
+    makeAnchor({ href: 'https://other.example/out' }),
+    makeAnchor({ href: '/app/dashboard', target: '_blank' }),
+    makeAnchor({ href: '/app/dashboard', download: 'file.csv' }),
+    makeAnchor({ href: '/app/dashboard', rel: 'external' }),
+  ]) {
+    let skippedPrevented = false;
+    for (const fn of docListeners.get('click') ?? []) {
+      fn({ button: 0, target: skipAnchor, preventDefault: () => { skippedPrevented = true; } });
+    }
+    assert.equal(skippedPrevented, false);
+  }
+  let modPrevented = false;
+  for (const fn of docListeners.get('click') ?? []) {
+    fn({ button: 0, metaKey: true, target: prefLink, preventDefault: () => { modPrevented = true; } });
+  }
+  assert.equal(modPrevented, false);
+
+  // Popstate restores original scroll coordinate
+  mockLocation.pathname = '/app/dashboard';
+  for (const fn of winListeners.get('popstate') ?? []) {
+    fn({ state: firstEntryState });
+  }
+  await new Promise((r) => setTimeout(r, 25));
+  assert.ok(scrollCalls.some((c) => c.y === 240));
+  assert.equal(browserBinding.getStats().popstates, 1);
+
+  browserBinding.unbind();
+  assert.equal(winListeners.get('popstate')?.size ?? 0, 0);
+
+  // 4. Web Fetch Route Request Handler & Concurrent Stateless Server Isolation + Remote Client
+  let concurrentPeak = 0;
+  let concurrentActive = 0;
+  const ssrRouter = createRouter(
+    [
+      defineTypedRoute({
+        path: '/ssr/:id',
+        meta: { title: 'SSR Page', cacheControl: 'public, max-age=60' },
+        loader: async ({ params }) => {
+          concurrentActive += 1;
+          concurrentPeak = Math.max(concurrentPeak, concurrentActive);
+          await new Promise((r) => setTimeout(r, 15));
+          concurrentActive -= 1;
+          return { id: params.id };
+        },
+        action: async ({ params, payload }) => {
+          const body = payload as { op?: string; to?: string };
+          if (body.op === 'go') {
+            return { redirectTo: body.to ?? `/ssr/${params.id}` } as unknown as { ok: boolean };
+          }
+          return { savedId: params.id, payload: body };
+        },
+        renderPage: ({ data }) => `<section>SSR:${(data as { id: string }).id}</section>`,
+      }),
+      defineTypedRoute({ path: '/legacy', redirectTo: { to: '/ssr/migrated', status: 301 } }),
+      defineTypedRoute({ path: '/locked', guard: () => ({ allow: false, reason: 'Forbidden area' }) }),
+    ],
+    { basePath: '/web' }
+  );
+
+  const handler = createRouteRequestHandler(ssrRouter);
+
+  // Concurrent SSR requests must both resolve cleanly without aborting each other
+  const [r1, r2] = await Promise.all([
+    handler(new Request('https://valdevra.test/web/ssr/one')),
+    handler(new Request('https://valdevra.test/web/ssr/two')),
+  ]);
+  assert.equal(concurrentPeak, 2);
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  assert.equal(r1.headers.get('cache-control'), 'public, max-age=60');
+  const html1 = await r1.text();
+  const html2 = await r2.text();
+  assert.ok(html1.includes('<section>SSR:one</section>'));
+  assert.ok(html2.includes('<section>SSR:two</section>'));
+
+  // HEAD request preserves headers & empty body
+  const headRes = await handler(new Request('https://valdevra.test/web/ssr/one', { method: 'HEAD' }));
+  assert.equal(headRes.status, 200);
+  assert.equal(await headRes.text(), '');
+
+  // Redirect, 403 blocked, 404 not found, 405 unsupported method
+  const redirRes = await handler(new Request('https://valdevra.test/web/legacy'));
+  assert.equal(redirRes.status, 301);
+  assert.equal(redirRes.headers.get('location'), '/web/ssr/migrated');
+
+  assert.equal((await handler(new Request('https://valdevra.test/web/locked'))).status, 403);
+  assert.equal((await handler(new Request('https://valdevra.test/web/missing-route'))).status, 404);
+  assert.equal((await handler(new Request('https://valdevra.test/web/ssr/one', { method: 'OPTIONS' }))).status, 405);
+
+  const formActionRes = await handler(
+    new Request('https://valdevra.test/web/ssr/form-item', {
+      method: 'POST',
+      headers: {
+        origin: 'https://valdevra.test',
+        host: 'valdevra.test',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: 'op=formSave&note=hello',
+    })
+  );
+  assert.equal(formActionRes.status, 200);
+  const formActionJson = (await formActionRes.json()) as { ok: boolean; data: { payload: { op: string; note: string } } };
+  assert.equal(formActionJson.ok, true);
+  assert.equal(formActionJson.data.payload.note, 'hello');
+
+  const unsupportedRes = await handler(
+    new Request('https://valdevra.test/web/ssr/one', {
+      method: 'POST',
+      headers: {
+        origin: 'https://valdevra.test',
+        host: 'valdevra.test',
+        'content-type': 'application/xml',
+      },
+      body: '<xml />',
+    })
+  );
+  assert.equal(unsupportedRes.status, 415);
+
+  // CSRF rejects cross-site POST without same-origin or custom header
+  const crossOriginPost = await handler(
+    new Request('https://valdevra.test/web/ssr/one', {
+      method: 'POST',
+      headers: { origin: 'https://attacker.example', host: 'valdevra.test', 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'save' }),
+    })
+  );
+  assert.equal(crossOriginPost.status, 403);
+
+  // RemoteRouteClient performs deduped GET + CSRF-protected POST & JSON redirect handling
+  let fetchCount = 0;
+  const remoteClient = createRemoteRouteClient({
+    baseUrl: 'https://valdevra.test',
+    basePath: '/web',
+    fetch: (input, init) => {
+      fetchCount += 1;
+      return handler(new Request(input, init));
+    },
+  });
+
+  const [remA, remB] = await Promise.all([
+    remoteClient.load<{ id: string }>('/ssr/shared'),
+    remoteClient.load<{ id: string }>('/ssr/shared'),
+  ]);
+  assert.equal(fetchCount, 1);
+  assert.equal(remA.data.id, 'shared');
+  assert.equal(remB.data.id, 'shared');
+
+  const actionSave = await remoteClient.submitAction<{ savedId: string }>('/ssr/9', { op: 'save' });
+  assert.equal(actionSave.ok, true);
+  assert.equal(actionSave.data?.savedId, '9');
+
+  const actionRedir = await remoteClient.submitAction('/ssr/9', { op: 'go', to: '/ssr/next' });
+  assert.equal(actionRedir.redirectTo, '/web/ssr/next');
+});
+
+test('@valdevra/core Phase 36: SafeWire serialization, parallel/deferred loaders, SWR reactive DataClient, RBAC/CSRF Actions & Forms bridge', async () => {
+  // 1. SafeWire serialization + deserialization fidelity + security boundaries
+  const sharedObj = { tag: 'shared-ref' };
+  const cyclic: Record<string, unknown> = {
+    undef: undefined,
+    negZero: -0,
+    notANum: Number.NaN,
+    inf: Number.POSITIVE_INFINITY,
+    negInf: Number.NEGATIVE_INFINITY,
+    big: 90071992547409931234n,
+    dt: new Date('2026-12-17T08:30:00.000Z'),
+    url: new URL('https://valdevra.dev/docs?q=wire#top'),
+    regex: /valdevra-\d+/gi,
+    bytes: new Uint8Array([1, 2, 255]),
+    map: new Map<unknown, unknown>([['a', sharedObj], [123, 'num']]),
+    set: new Set<unknown>(['x', sharedObj]),
+    scriptAttack: '</script><script>alert(1)</script>',
+  };
+  cyclic.self = cyclic;
+
+  const wireStr = serializeWireData(cyclic);
+  const decoded = deserializeWireData<Record<string, unknown>>(wireStr);
+  assert.equal('undef' in decoded && decoded.undef, undefined);
+  assert.equal(Object.is(decoded.negZero, -0), true);
+  assert.equal(Number.isNaN(decoded.notANum as number), true);
+  assert.equal(decoded.inf, Number.POSITIVE_INFINITY);
+  assert.equal(decoded.negInf, Number.NEGATIVE_INFINITY);
+  assert.equal(decoded.big, 90071992547409931234n);
+  assert.equal((decoded.dt as Date).toISOString(), '2026-12-17T08:30:00.000Z');
+  assert.equal((decoded.url as URL).href, 'https://valdevra.dev/docs?q=wire#top');
+  assert.equal((decoded.regex as RegExp).source, 'valdevra-\\d+');
+  assert.equal((decoded.regex as RegExp).flags, 'gi');
+  assert.deepEqual(Array.from(decoded.bytes as Uint8Array), [1, 2, 255]);
+  assert.equal(decoded.self, decoded);
+  assert.equal((decoded.map as Map<unknown, unknown>).get(123), 'num');
+  const setRef = Array.from((decoded.set as Set<unknown>).values()).find(
+    (entry) => typeof entry === 'object' && entry !== null
+  );
+  assert.equal((decoded.map as Map<unknown, unknown>).get('a'), setRef);
+
+  const htmlSafeWire = serializeWireDataForHtml({ xss: '</script><img src=x onerror=alert(1)>' });
+  assert.equal(htmlSafeWire.includes('</script>'), false);
+  assert.ok(deserializeWireData<{ xss: string }>(htmlSafeWire).xss.includes('</script>'));
+
+  // Reject unserializable functions/symbols by default & block prototype pollution + depth/node bounds
+  assert.throws(() => serializeWireData({ bad: () => 1 }), ValdevraDataError);
+  assert.throws(
+    () => deserializeWireData('{"$vwf":1,"pool":[["$Obj",[["__proto__",1]]],["$Obj",[["polluted",2]]],true]}'),
+    /unsafe/i
+  );
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  assert.throws(() => serializeWireData({ a: { b: { c: 1 } } }, { maxDepth: 2 }), /maxDepth/i);
+  assert.throws(() => serializeWireData([1, 2, 3, 4, 5], { maxNodes: 3 }), /maxNodes/i);
+
+  // 2. Typed Loaders: loadParallel with shared AbortController propagation + loadSequential waterfall
+  const outerAbort = new AbortController();
+  let abortedObserved = false;
+  await assert.rejects(
+    () =>
+      loadParallel(
+        {
+          fast: async () => 'ok',
+          slow: async ({ signal: loaderSig }) => {
+            loaderSig.addEventListener('abort', () => {
+              abortedObserved = true;
+            });
+            await new Promise((r) => setTimeout(r, 60));
+            return 'late';
+          },
+          boom: async () => {
+            await new Promise((r) => setTimeout(r, 10));
+            throw new Error('parallel-boom');
+          },
+        },
+        { signal: outerAbort.signal }
+      ),
+    /parallel-boom/
+  );
+  assert.equal(abortedObserved, true);
+
+  const waterfall = await loadSequential(
+    [
+      (acc) => ({ userId: `u_${acc.workspace}` }),
+      (acc) => ({ greeting: `Hi ${acc.userId} @ ${acc.workspace}` }),
+    ],
+    { initial: { workspace: 'acme' } }
+  );
+  assert.equal(waterfall.greeting, 'Hi u_acme @ acme');
+
+  // 3. Out-of-order Deferred Streaming (`deferData`, `streamDeferredData`, `consumeDeferredStream`)
+  const env = deferData(
+    { project: 'Valdevra Data', generatedAt: new Date('2026-12-17T00:00:00.000Z') },
+    {
+      slowOk: (async () => {
+        await new Promise((r) => setTimeout(r, 25));
+        return { score: 99, updated: new Date('2026-12-17T01:00:00.000Z') };
+      })(),
+      fastOk: (async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        return ['fast-item'];
+      })(),
+      chunkErr: (async () => {
+        await new Promise((r) => setTimeout(r, 12));
+        throw new Error('Sensitive DB password leak');
+      })(),
+    }
+  );
+  assert.equal(isDeferredDataEnvelope(env), true);
+
+  const streamedDef = streamDeferredData(env, { exposeErrors: false });
+  const arrivalOrder: string[] = [];
+  const consumed = await consumeDeferredStream<
+    { project: string; generatedAt: Date },
+    { slowOk: { score: number; updated: Date }; fastOk: string[]; chunkErr: unknown }
+  >(streamedDef.stream, {
+    onChunk: (key) => arrivalOrder.push(key),
+  });
+  assert.equal(consumed.critical.project, 'Valdevra Data');
+  assert.equal(consumed.critical.generatedAt instanceof Date, true);
+  assert.equal(consumed.slots.slowOk.get().status, 'pending');
+  const summary = await consumed.done;
+  assert.equal(arrivalOrder[0], 'fastOk'); // Fast finishes before slow!
+  assert.deepEqual(consumed.slots.fastOk.get().data, ['fast-item']);
+  assert.equal(consumed.slots.slowOk.get().status, 'resolved');
+  assert.equal(consumed.slots.slowOk.get().data?.score, 99);
+  assert.equal(consumed.slots.slowOk.get().data?.updated instanceof Date, true);
+  assert.equal(consumed.slots.chunkErr.get().status, 'error');
+  assert.equal(consumed.slots.chunkErr.get().error?.message.includes('password'), false);
+  assert.deepEqual(summary.failedKeys, ['chunkErr']);
+
+  // 4. Reactive DataClient: dedupe, retry, TTL+SWR, LRU cap, tag invalidation, optimistic rollback, SSR hydrate
+  let clockMs = 50_000;
+  let loaderHits = 0;
+  const projectLoader = defineDataLoader<{ id: string }, { id: string; rev: number; ts: Date }>({
+    id: 'project.detail',
+    inputSchema: v.object({ id: v.string().min(1) }),
+    cache: { ttlMs: 100, staleWhileRevalidateMs: 500 },
+    retry: { maxAttempts: 2, delayMs: 2 },
+    tags: (inp, out) => ['projects', `project:${inp.id}`, `rev:${out.rev}`],
+    run: async ({ input }) => {
+      loaderHits += 1;
+      if (loaderHits === 1) {
+        throw new Error('Transient read failure');
+      }
+      await new Promise((r) => setTimeout(r, 8));
+      return { id: input.id, rev: loaderHits, ts: new Date(clockMs) };
+    },
+  });
+
+  const dataClient = createDataClient({ maxEntries: 3, now: () => clockMs });
+  // In-flight deduplication + automatic retry recovery
+  const [f1, f2] = await Promise.all([
+    dataClient.fetchLoader(projectLoader, { id: 'p1' }),
+    dataClient.fetchLoader(projectLoader, { id: 'p1' }),
+  ]);
+  assert.equal(f1.data.rev, 2);
+  assert.equal(f2.source, 'deduped');
+
+  // Fresh cache hit
+  const hitRes = await dataClient.fetchLoader(projectLoader, { id: 'p1' });
+  assert.equal(hitRes.source, 'cache');
+
+  // SWR hit + background revalidation updates active reactive handle
+  const qHandle = dataClient.query(projectLoader, { id: 'p1' });
+  assert.equal(qHandle.data.get()?.rev, 2);
+  clockMs += 150;
+  const swrRes = await dataClient.fetchLoader(projectLoader, { id: 'p1' });
+  assert.equal(swrRes.source, 'swr');
+  await dataClient.waitForBackgroundRevalidations();
+  assert.equal(qHandle.data.get()?.rev, 3);
+  assert.equal(qHandle.isStale.get(), false);
+
+  // Optimistic update + rollback preserves snapshot cleanly
+  const opt = dataClient.optimisticUpdate(
+    projectLoader,
+    (prev) => ({ ...(prev!), rev: 999 }),
+    { input: { id: 'p1' } }
+  );
+  assert.equal(qHandle.data.get()?.rev, 999);
+  opt.rollback();
+  assert.equal(qHandle.data.get()?.rev, 3);
+
+  // Tag invalidation live-revalidates active query handles, and purges unmounted cache entries
+  assert.equal(await dataClient.invalidateTag('project:p1'), 1);
+  assert.equal(qHandle.data.get()?.rev, 4);
+  qHandle.dispose();
+  assert.equal(await dataClient.invalidateTag('project:p1'), 1);
+  assert.equal(dataClient.getQueryData(projectLoader, { id: 'p1' }), undefined);
+
+  // Bounded LRU eviction (maxEntries = 3)
+  const simpleLoader = defineDataLoader<{ k: string }, string>({
+    id: 'simple.kv',
+    cache: { ttlMs: 5000 },
+    run: ({ input }) => `val:${input.k}`,
+  });
+  await dataClient.fetchLoader(simpleLoader, { k: 'a' });
+  await dataClient.fetchLoader(simpleLoader, { k: 'b' });
+  await dataClient.fetchLoader(simpleLoader, { k: 'c' });
+  await dataClient.fetchLoader(simpleLoader, { k: 'd' });
+  assert.ok(dataClient.getStats().entries <= 3);
+  assert.ok(dataClient.getStats().evictions >= 1);
+
+  // SSR SafeWire dehydrate & hydrate into fresh client preserving Date instance
+  dataClient.setQueryData('hydrated:test', { when: new Date('2026-12-17T12:00:00.000Z') }, { tags: ['hyd'] });
+  const dehydrated = dataClient.dehydrate();
+  const browserDataClient = createDataClient({ now: () => clockMs });
+  assert.ok(browserDataClient.hydrate(dehydrated) >= 1);
+  const hydratedObj = browserDataClient.getQueryData<{ when: Date }>('hydrated:test');
+  assert.equal(hydratedObj?.when instanceof Date, true);
+  qHandle.dispose();
+
+  // 5. Server Actions: CSRF HMAC, Request-Scoped DI disposal, Auth/RBAC, Input/Output Schemas, Open-Redirect Defense
+  let actionScopeDisposed = false;
+  const DbRepoToken = createToken<{ save(name: string): { id: string; name: string } }>('DbRepo');
+  const app = createValdevraApp({ config: { appName: 'phase36-actions' } });
+  app.container.register(
+    DbRepoToken,
+    () => ({
+      save: (name: string) => ({ id: 'doc_1', name }),
+      dispose: () => {
+        actionScopeDisposed = true;
+      },
+    }),
+    { lifetime: 'scoped' }
+  );
+  await app.start();
+
+  const csrfMgr = createActionCsrfManager({ secret: 'phase36-csrf-secret', ttlSec: 60 });
+  const csrfToken = await csrfMgr.issueToken('u_admin');
+  assert.equal(await csrfMgr.verifyToken(csrfToken), true);
+  assert.equal(await csrfMgr.verifyToken(`${csrfToken}tamper`), false);
+
+  const createProjectRef = createActionRef<{ name: string; next?: string }, { id: string; name: string; savedAt: Date }>(
+    'projects.create'
+  );
+  const createProjectAction = defineAction<{ name: string; next?: string }, { id: string; name: string; savedAt: Date }>({
+    id: createProjectRef.id,
+    inputSchema: v.object({
+      name: v.string().trim().min(3),
+      next: v.string().optional(),
+    }),
+    outputSchema: v.object({
+      id: v.string(),
+      name: v.string(),
+      savedAt: v.date(),
+    }),
+    authRequired: true,
+    requiredPermissions: ['projects:write'],
+    tags: ['projects'],
+    handler: (input, ctx) => {
+      if (input.next) {
+        return ctx.redirect(input.next, 303);
+      }
+      const repo = ctx.container!.resolve(DbRepoToken);
+      const saved = repo.save(input.name);
+      return { ...saved, savedAt: new Date(clockMs) };
+    },
+  });
+
+  let currentUser: { id?: string; permissions?: string[] } | null = {
+    id: 'u_admin',
+    permissions: ['projects:write'],
+  };
+
+  const registry = createActionRegistry({
+    actions: [createProjectAction],
+    authenticate: () => currentUser,
+  });
+  // Direct registry execution verifies validation, auth, RBAC, and open-redirect defense
+  const invalidReg = await registry.execute('projects.create', { name: 'x' }, { user: currentUser ?? undefined });
+  assert.equal(invalidReg.ok, false);
+  assert.equal(invalidReg.status, 400);
+  assert.ok(typeof invalidReg.fieldErrors?.name === 'string');
+
+  currentUser = null;
+  assert.equal((await registry.execute('projects.create', { name: 'Valid' })).status, 401);
+
+  currentUser = { id: 'u_viewer', permissions: ['projects:read'] };
+  assert.equal((await registry.execute('projects.create', { name: 'Valid' })).status, 403);
+
+  currentUser = { id: 'u_admin', permissions: ['projects:write'] };
+  const openRedirBlocked = await registry.execute('projects.create', {
+    name: 'Valid',
+    next: '//attacker.example/steal',
+  });
+  assert.equal(openRedirBlocked.ok, false);
+  assert.equal(openRedirBlocked.status, 400);
+
+  // Scoped DI container attached & disposed cleanly through actionRegistry
+  const appScopedRegistry = createActionRegistry({
+    actions: [createProjectAction],
+    authenticate: () => currentUser,
+    createScope: () => app.container.createScope(),
+  });
+
+  const revalidated: string[] = [];
+  const actionHandler = createActionHandler(appScopedRegistry, {
+    basePath: '/_valdevra/actions',
+    csrfManager: csrfMgr,
+    requireCsrf: true,
+    onRevalidateTag: (tag) => {
+      revalidated.push(tag);
+    },
+  });
+
+  // Cross-origin + missing CSRF rejected with 403
+  const csrfReject = await actionHandler(
+    new Request('https://valdevra.test/_valdevra/actions/projects.create', {
+      method: 'POST',
+      headers: {
+        origin: 'https://evil.example',
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ name: 'Acme' }),
+    })
+  );
+  assert.equal(csrfReject.status, 403);
+
+  // Oversized body -> 413
+  const smallCapHandler = createActionHandler(appScopedRegistry, { maxBodyBytes: 16, requireCsrf: false });
+  const tooLargeRes = await smallCapHandler(
+    new Request('https://valdevra.test/_valdevra/actions/projects.create', {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'WayTooLongPayloadBody' }),
+    })
+  );
+  assert.equal(tooLargeRes.status, 413);
+
+  // Unsupported content-type -> 415
+  const unsupCtRes = await smallCapHandler(
+    new Request('https://valdevra.test/_valdevra/actions/projects.create', {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'text/plain' },
+      body: 'raw',
+    })
+  );
+  assert.equal(unsupCtRes.status, 415);
+
+  // Progressive non-JS HTML <form> POST without Accept: application/json -> 303 See Other redirect
+  const formBody = new URLSearchParams({
+    __valdevra_csrf: csrfToken,
+    name: 'Progressive Form Project',
+    next: '/projects/doc_1',
+  });
+  const progressiveFormRes = await actionHandler(
+    new Request('https://valdevra.test/_valdevra/actions/projects.create', {
+      method: 'POST',
+      headers: {
+        origin: 'https://valdevra.test',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: formBody.toString(),
+    })
+  );
+  assert.equal(progressiveFormRes.status, 303);
+  assert.equal(progressiveFormRes.headers.get('location'), '/projects/doc_1');
+
+  // ActionClient using SafeWire protocol + ActionRunner + DataClient tag invalidation + optimistic rollback + Forms bridge
+  await dataClient.fetchLoader(projectLoader, { id: 'p2' });
+  assert.ok(dataClient.getQueryData(projectLoader, { id: 'p2' }));
+
+  const actionClient = createActionClient({
+    baseOrigin: 'https://valdevra.test',
+    csrfToken,
+    dataClient,
+    useWireProtocol: true,
+    fetch: (url, init) => actionHandler(new Request(url, init)),
+  });
+
+  const runner = actionClient.createRunner(createProjectRef);
+  let rolledBack = false;
+  const failRun = await runner.run(
+    { name: 'no' }, // violates min(3)
+    {
+      onOptimistic: () => () => {
+        rolledBack = true;
+      },
+    }
+  );
+  assert.equal(failRun.ok, false);
+  assert.equal(rolledBack, true);
+  assert.equal(runner.status.get(), 'error');
+  assert.ok(typeof runner.fieldErrors.get().name === 'string');
+
+  const okRun = await runner.run({ name: 'Atlas Platform' });
+  assert.equal(okRun.ok, true);
+  assert.equal(okRun.data?.id, 'doc_1');
+  assert.equal(okRun.data?.savedAt instanceof Date, true);
+  assert.equal(runner.status.get(), 'success');
+
+  const generatedActionRef = Object.assign(
+    async (_input: { name: string }): Promise<{ id: string }> => {
+      throw new Error('Client action references must use createActionClient');
+    },
+    { id: 'projects.create' }
+  );
+  const generatedRefResult = await actionClient.call(generatedActionRef, { name: 'Generated ref' });
+  assert.equal(generatedRefResult.ok, true);
+  assert.equal(generatedRefResult.data?.id, 'doc_1');
+
+  assert.equal(actionScopeDisposed, true);
+  assert.ok(revalidated.includes('projects'));
+  assert.equal(dataClient.getQueryData(projectLoader, { id: 'p2' }), undefined);
+
+  // Forms Engine bridge (`toFormRouterAdapter`) submits typed server action seamlessly
+  const form = createForm<{ name: string }>({
+    id: 'project-create-form',
+    action: '/_valdevra/actions/projects.create',
+    schema: v.object({ name: v.string().min(3) }),
+    router: actionClient.toFormRouterAdapter(),
+    initialValues: { name: 'Valdevra Bridge' },
+  });
+  const formSubRes = await form.handleSubmit();
+  assert.equal(formSubRes.ok, true);
+  form.destroy();
+
+  // 6. HTTP DataLoader Handler (SafeWire + Deferred NDJSON over Request/Response)
+  const deferredEndpointLoader = defineDataLoader<void, ReturnType<typeof deferData>>({
+    id: 'dashboard.summary',
+    run: () => deferData({ ready: true }, { metrics: Promise.resolve({ activeUsers: 42 }) }),
+  });
+  const dataHandler = createDataLoaderHandler([projectLoader, deferredEndpointLoader]);
+  const wireLoaderHttp = await dataHandler(
+    new Request('https://valdevra.test/_valdevra/data/project.detail?input=' + encodeURIComponent(JSON.stringify({ id: 'p9' })), {
+      headers: { accept: 'application/vnd.valdevra.wire+json' },
+    })
+  );
+  assert.equal(wireLoaderHttp.status, 200);
+  const wireHttpBody = deserializeWireData<{ ok: boolean; data: { id: string; ts: Date } }>(
+    await wireLoaderHttp.text()
+  );
+  assert.equal(wireHttpBody.data.id, 'p9');
+  assert.equal(wireHttpBody.data.ts instanceof Date, true);
+
+  const ndjsonHttp = await dataHandler(
+    new Request('https://valdevra.test/_valdevra/data/dashboard.summary')
+  );
+  assert.equal(ndjsonHttp.status, 200);
+  const streamedHttp = await consumeDeferredStream<{ ready: boolean }, { metrics: { activeUsers: number } }>(
+    ndjsonHttp
+  );
+  await streamedHttp.done;
+  assert.equal(streamedHttp.critical.ready, true);
+  assert.equal(streamedHttp.slots.metrics.get().data?.activeUsers, 42);
+
+  await app.stop();
+});
+
+test('@valdevra/core Phase 37: Native Component System & Rendering Engine (Slots, useId, Memo, Portal, Keyed LIS For, ErrorBoundary Reset, Non-Destructive Hydration & Security)', async () => {
+  const { MockElement, adapter } = createMockDom();
+
+  // 1. Named & Scoped Slots, Fallback Slots, normalizeChildren & deterministic useId()
+  assert.deepEqual(normalizeChildren(['a', [null, false, ['b', 2]], undefined]), ['a', 'b', 2]);
+
+  const Card = defineComponent<{ heading?: string; slots?: Record<string, any> }>(
+    (props) => {
+      const slots = useSlots();
+      const inputId = useId('field');
+      return h(
+        'article',
+        { 'data-has-footer': slots.has('footer') ? 'yes' : 'no', 'data-field-id': inputId },
+        h('header', null, h(Slot, { name: 'header', fallback: h('h2', null, props.heading ?? 'Untitled') })),
+        h('label', { htmlFor: inputId }, h(Slot, { slotProps: { fieldId: inputId } })),
+        h('footer', null, h(Slot, { name: 'footer', fallback: 'No Footer' }))
+      );
+    },
+    { name: 'Card' }
+  );
+
+  const cardTree = () =>
+    h(
+      Card,
+      {
+        heading: 'DefaultHeading',
+        slots: {
+          header: h('h1', null, 'Custom Header'),
+          footer: h('small', null, 'Footer OK'),
+        },
+      },
+      ((ctx: { fieldId: string }) => `Bound:${ctx.fieldId}`) as unknown as string
+    );
+
+  const ssrCard = renderViewToString(cardTree(), { idPrefix: 'v37' });
+  assert.ok(ssrCard.html.includes('data-has-footer="yes"'));
+  assert.ok(ssrCard.html.includes('data-field-id=":v37-field-0:"'));
+  assert.ok(ssrCard.html.includes('<label for=":v37-field-0:">Bound::v37-field-0:</label>'));
+  assert.ok(ssrCard.html.includes('<h1>Custom Header</h1>'));
+  assert.ok(ssrCard.html.includes('<small>Footer OK</small>'));
+
+  // Stream SSR emits identical deterministic useId() & fallback Slot
+  const fallbackCardStream = renderViewToStream(
+    h(Card, { heading: 'FallbackTitle' }, 'BodyContent'),
+    { idPrefix: 'v37' }
+  );
+  const dec = new TextDecoder();
+  let streamCardHtml = '';
+  const cardReader = fallbackCardStream.getReader();
+  while (true) {
+    const { done, value } = await cardReader.read();
+    if (done) break;
+    streamCardHtml += dec.decode(value, { stream: true });
+  }
+  assert.ok(streamCardHtml.includes('data-has-footer="no"'));
+  assert.ok(streamCardHtml.includes('data-field-id=":v37-field-0:"'));
+  assert.ok(streamCardHtml.includes('<h2>FallbackTitle</h2>'));
+  assert.ok(streamCardHtml.includes('<footer>No Footer</footer>'));
+
+  // 2. memoComponent skips DOM re-creation when shallow props are unchanged
+  let memoRenders = 0;
+  const MemoBadge = memoComponent(
+    defineComponent<{ label: string; count?: number }>((props) => {
+      memoRenders += 1;
+      return h('span', { className: 'memo-badge' }, `${props.label}:${props.count ?? 0}`);
+    })
+  );
+  assert.equal(shallowEqualProps({ a: 1, b: 'x' }, { a: 1, b: 'x' }), true);
+  assert.equal(shallowEqualProps({ a: 1 }, { a: 2 }), false);
+
+  const memoTrigger = signal(0);
+  const memoLabel = signal('Alpha');
+  const memoHost = new MockElement('div');
+  const memoHandle = mountView(
+    memoHost,
+    h('div', null, () => {
+      memoTrigger.get();
+      return h(MemoBadge, { label: memoLabel.get(), count: 1 });
+    }),
+    { document: adapter }
+  );
+  assert.equal(memoRenders, 1);
+  const firstBadgeEl = memoHost.children[0].children[0];
+  memoTrigger.set(1); // label stayed 'Alpha' -> memo skips re-render & keeps DOM node
+  assert.equal(memoRenders, 1);
+  assert.equal(memoHost.children[0].children[0], firstBadgeEl);
+  memoLabel.set('Beta');
+  assert.equal(memoRenders, 2);
+  assert.ok(memoHost.textContent.includes('Beta:1'));
+  memoHandle.unmount();
+
+  // 3. Portal mounts into external DOM target, keeps SSR clean, and cleans up target on unmount
+  const portalTarget = new MockElement('div');
+  const portalParent = new MockElement('div');
+  const portalText = signal('Modal v1');
+  const portalSsr = renderViewToString(
+    h(Portal, {
+      target: portalTarget,
+      ssrFallback: h('span', null, 'SSR Placeholder'),
+      children: h('div', { className: 'modal-box' }, () => portalText.get()),
+    })
+  );
+  assert.equal(portalSsr.html, '<span>SSR Placeholder</span>');
+
+  const portalHandle = mountView(
+    portalParent,
+    h(
+      'section',
+      null,
+      h('p', null, 'MainHost'),
+      h(Portal, {
+        target: portalTarget,
+        children: h('div', { className: 'modal-box' }, () => portalText.get()),
+      })
+    ),
+    { document: adapter }
+  );
+  assert.equal(portalParent.textContent, 'MainHost');
+  assert.equal(portalTarget.children.length, 1);
+  assert.equal(portalTarget.children[0].getAttribute('class'), 'modal-box');
+  assert.equal(portalTarget.textContent, 'Modal v1');
+  portalText.set('Modal v2');
+  assert.equal(portalTarget.textContent, 'Modal v2');
+  portalHandle.unmount();
+  assert.equal(portalTarget.children.length, 0);
+
+  // 4. Keyed LIS Reconciliation (<For>) preserves DOM node identity, minimizes moves, handles duplicates & fallback
+  const listSignal = signal<Array<{ id: string; text: string }>>([
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+    { id: 'c', text: 'C' },
+    { id: 'd', text: 'D' },
+  ]);
+  const listCleanedIds: string[] = [];
+  let listMountedCount = 0;
+  const RowItem = defineComponent<{ id: string; text: string }>(
+    (props) => {
+      onMount(() => {
+        listMountedCount += 1;
+        return () => listCleanedIds.push(props.id);
+      });
+      return h('li', { 'data-key': props.id }, props.text);
+    },
+    { name: 'RowItem' }
+  );
+
+  const listHost = new MockElement('ul');
+  const listHandle = mountView(
+    listHost,
+    h(For<{ id: string; text: string }>, {
+      each: () => listSignal.get(),
+      keyFn: (item) => item.id,
+      fallback: h('li', { className: 'empty-row' }, 'No items'),
+      children: (item) => h(RowItem, { id: item.id, text: item.text }),
+    }),
+    { document: adapter }
+  );
+  assert.equal(listMountedCount, 4);
+  const elA = listHost.children[0];
+  const elB = listHost.children[1];
+  const elC = listHost.children[2];
+  const elD = listHost.children[3];
+  const nodesAfterInitialList = listHandle.getStats().nodesCreated;
+
+  // Move D before B, keep B, C, prepend Z -> LIS preserves A/B/C/D instances and minimizes moves
+  listSignal.set([
+    { id: 'd', text: 'D' },
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+    { id: 'c', text: 'C' },
+  ]);
+  assert.deepEqual(
+    listHost.children.map((c) => c.getAttribute('data-key')),
+    ['d', 'a', 'b', 'c']
+  );
+  assert.equal(listHost.children[0], elD);
+  assert.equal(listHost.children[1], elA);
+  assert.equal(listHost.children[2], elB);
+  assert.equal(listHost.children[3], elC);
+  assert.equal(listHandle.getStats().nodesCreated, nodesAfterInitialList);
+  assert.equal(listHandle.getStats().nodesMoved, 1); // Only D moved thanks to LIS (A,B,C stayed in place!)
+  assert.ok(listHandle.getStats().nodesReused >= 4);
+
+  // Remove 'b' and add 'e'
+  listSignal.set([
+    { id: 'd', text: 'D' },
+    { id: 'e', text: 'E' },
+    { id: 'a', text: 'A' },
+    { id: 'c', text: 'C' },
+  ]);
+  assert.deepEqual(listCleanedIds, ['b']);
+  assert.deepEqual(
+    listHost.children.map((c) => c.getAttribute('data-key')),
+    ['d', 'e', 'a', 'c']
+  );
+  assert.equal(listHost.children[2], elA);
+
+  // Empty triggers fallback, then non-empty tears down fallback
+  listSignal.set([]);
+  assert.equal(listHost.children.length, 1);
+  assert.equal(listHost.children[0].getAttribute('class'), 'empty-row');
+  listSignal.set([
+    { id: 'dup', text: 'First' },
+    { id: 'dup', text: 'Second' },
+  ]);
+  assert.equal(listHost.children.length, 2);
+  assert.equal(listHost.textContent, 'FirstSecond');
+  listHandle.unmount();
+
+  // 5. Reactive ErrorBoundary + reset() + onErrorCaptured()
+  const shouldThrow = signal(false);
+  let capturedHookMsg = '';
+  const ebCapture: { resetFn: (() => void) | null; err: Error | null } = {
+    resetFn: null,
+    err: null,
+  };
+
+  const FaultyChild = defineComponent(() => {
+    return () => {
+      if (shouldThrow.get()) {
+        throw new Error('ReactiveBoom!');
+      }
+      return h('span', { className: 'ok-child' }, 'HealthySubtree');
+    };
+  });
+
+  const InterceptParent = defineComponent((props: { children?: any }) => {
+    onErrorCaptured((err) => {
+      capturedHookMsg = err.message;
+      // return undefined to allow ErrorBoundary ancestor to handle UI fallback
+    });
+    return props.children;
+  });
+
+  const ebHost = new MockElement('div');
+  const ebHandle = mountView(
+    ebHost,
+    h(ErrorBoundary, {
+      onError: (err) => {
+        ebCapture.err = err;
+      },
+      fallback: (err, reset) => {
+        ebCapture.resetFn = reset;
+        return h('div', { className: 'eb-fallback' }, `Err:${err.message}`);
+      },
+      children: h(InterceptParent, null, h(FaultyChild, null)),
+    }),
+    { document: adapter }
+  );
+  assert.equal(ebHost.textContent, 'HealthySubtree');
+
+  // Trigger reactive fault inside effect
+  shouldThrow.set(true);
+  assert.equal(capturedHookMsg, 'ReactiveBoom!');
+  assert.equal(ebCapture.err?.message, 'ReactiveBoom!');
+  assert.ok(ebHost.textContent.includes('Err:ReactiveBoom!'));
+  assert.ok(ebHandle.getStats().errorsRecovered >= 1);
+
+  // Recover and call reset()
+  shouldThrow.set(false);
+  assert.ok(ebCapture.resetFn !== null);
+  ebCapture.resetFn();
+  assert.equal(ebHost.textContent, 'HealthySubtree');
+
+  // Stop propagation when onErrorCaptured returns false
+  let innerCaptured = false;
+  let outerBoundaryHit = false;
+  const SwallowingParent = defineComponent(() => {
+    onErrorCaptured(() => {
+      innerCaptured = true;
+      return false;
+    });
+    return () => {
+      throw new Error('Swallowed');
+    };
+  });
+  const swallowHost = new MockElement('div');
+  const swallowHandle = mountView(
+    swallowHost,
+    h(ErrorBoundary, {
+      onError: () => {
+        outerBoundaryHit = true;
+      },
+      fallback: 'Fallback',
+      children: h(SwallowingParent, null),
+    }),
+    { document: adapter }
+  );
+  assert.equal(innerCaptured, true);
+  assert.equal(outerBoundaryHit, false);
+  swallowHandle.unmount();
+  ebHandle.unmount();
+
+  // 6. Non-destructive hydrateView() (markerless + marked SSR) & mismatch handling + hydrateIslands(mode: 'auto')
+  const buildSsrCardDom = (marked: boolean, initialCount: number, listItems: string[]) => {
+    const container = new MockElement('div');
+    const wrap = new MockElement('section');
+    wrap.setAttribute('class', 'hydrated-card');
+    wrap.setAttribute('data-id', ':hdr-uid-0:');
+    const p = new MockElement('p');
+    const countTxt = adapter.createTextNode(String(initialCount));
+    if (marked) {
+      p.appendChild(adapter.createTextNode('Count:'));
+      p.appendChild(adapter.createComment!('vwf-d'));
+      p.appendChild(countTxt);
+      p.appendChild(adapter.createComment!('/vwf-d'));
+    } else {
+      const mergedOrSplit = adapter.createTextNode(`Count:${initialCount}`);
+      // Match template structure where static text node + dynamic text node are separate
+      p.appendChild(adapter.createTextNode('Count:'));
+      p.appendChild(countTxt);
+      void mergedOrSplit;
+    }
+    const ul = new MockElement('ul');
+    const liNodes: InstanceType<typeof MockElement>[] = [];
+    if (marked) ul.appendChild(adapter.createComment!('vwf-for'));
+    for (const item of listItems) {
+      const li = new MockElement('li');
+      li.appendChild(adapter.createTextNode(item));
+      ul.appendChild(li);
+      liNodes.push(li);
+    }
+    if (marked) ul.appendChild(adapter.createComment!('/vwf-for'));
+    const btn = new MockElement('button');
+    btn.appendChild(adapter.createTextNode('Inc'));
+    wrap.appendChild(p);
+    wrap.appendChild(ul);
+    wrap.appendChild(btn);
+    container.appendChild(wrap);
+    return { container, wrap, p, countTxt, ul, liNodes, btn };
+  };
+
+  for (const marked of [false, true]) {
+    const sigCount = signal(5);
+    const sigList = signal(['x', 'y']);
+    const ssrDom = buildSsrCardDom(marked, 5, ['x', 'y']);
+    const mismatches: HydrationMismatchInfo[] = [];
+
+    const HydratableApp = defineComponent(() => {
+      const uid = useId('uid');
+      return h(
+        'section',
+        { className: 'hydrated-card', 'data-id': uid },
+        h('p', null, 'Count:', () => String(sigCount.get())),
+        h(
+          'ul',
+          null,
+          h(For<string>, {
+            each: () => sigList.get(),
+            keyFn: (x) => x,
+            children: (x) => h('li', null, x),
+          })
+        ),
+        h(
+          'button',
+          {
+            onClick: () => sigCount.set((n) => n + 1),
+          },
+          'Inc'
+        )
+      );
+    });
+
+    const hydHandle = hydrateView(ssrDom.container, h(HydratableApp, null), {
+      document: adapter,
+      idPrefix: 'hdr',
+      onMismatch: (m) => mismatches.push(m),
+    });
+    assert.equal(mismatches.length, 0);
+    // Non-destructive: exact SSR element & text instances remain attached!
+    assert.equal(ssrDom.container.children[0], ssrDom.wrap);
+    assert.equal(ssrDom.wrap.children[0], ssrDom.p);
+    assert.equal(ssrDom.wrap.children[1], ssrDom.ul);
+    assert.equal(ssrDom.wrap.children[2], ssrDom.btn);
+    assert.equal(ssrDom.ul.children[0], ssrDom.liNodes[0]);
+    assert.equal(ssrDom.ul.children[1], ssrDom.liNodes[1]);
+    const hStatsInitial: MountStats = hydHandle.getStats();
+    assert.ok(hStatsInitial.nodesAdopted >= 8);
+    assert.equal(hStatsInitial.hydrationMismatches, 0);
+
+    // Clicking adopted button updates adopted text node in-place without recreating DOM nodes
+    const createdBeforeClick = hStatsInitial.nodesCreated;
+    ssrDom.btn.dispatch('click');
+    assert.equal(ssrDom.countTxt.data, '6');
+    assert.equal(hydHandle.getStats().nodesCreated, createdBeforeClick);
+
+    // Reordering hydrated <For> reuses existing <li> nodes!
+    sigList.set(['y', 'x']);
+    assert.equal(ssrDom.ul.children[0], ssrDom.liNodes[1]);
+    assert.equal(ssrDom.ul.children[1], ssrDom.liNodes[0]);
+    assert.ok(hydHandle.getStats().nodesReused >= 2);
+    hydHandle.unmount();
+  }
+
+  // Hydration mismatch recovery & 'throw' mode
+  const badContainer = new MockElement('div');
+  const badSpan = new MockElement('span');
+  badSpan.appendChild(adapter.createTextNode('WrongTag'));
+  badContainer.appendChild(badSpan);
+  const recordedMismatches: HydrationMismatchInfo[] = [];
+  const recHandle = hydrateView(badContainer, h('div', null, 'Recovered'), {
+    document: adapter,
+    onMismatch: (m) => recordedMismatches.push(m),
+    onMismatchStrategy: 'recover',
+  });
+  assert.equal(recordedMismatches[0]?.reason, 'tag-mismatch');
+  assert.equal(badContainer.children[0].tagName, 'DIV');
+  assert.equal(badContainer.textContent, 'Recovered');
+  recHandle.unmount();
+
+  const strictBadContainer = new MockElement('div');
+  strictBadContainer.appendChild(new MockElement('span'));
+  assert.throws(
+    () =>
+      hydrateView(strictBadContainer, h('div', null, 'Strict'), {
+        document: adapter,
+        onMismatchStrategy: 'throw',
+      }),
+    (err: unknown) => err instanceof ValdevraViewError && err.code === 'HYDRATION_MISMATCH'
+  );
+
+  // hydrateIslands(mode: 'auto') non-destructively hydrates pre-rendered island DOM
+  const islandBadge = defineComponent<{ label: string }>(
+    (props) => h('span', { className: 'badge-isl' }, props.label),
+    { name: 'HydIsland', island: true }
+  );
+  const islandHost = new MockElement('div');
+  const populatedIsland = new MockElement('div');
+  populatedIsland.setAttribute('data-vwf-island', 'HydIsland');
+  populatedIsland.setAttribute('data-vwf-props', JSON.stringify({ label: 'Preserved' }));
+  const preRenderedSpan = new MockElement('span');
+  preRenderedSpan.setAttribute('class', 'badge-isl');
+  preRenderedSpan.appendChild(adapter.createTextNode('Preserved'));
+  populatedIsland.appendChild(preRenderedSpan);
+  islandHost.appendChild(populatedIsland);
+
+  const islandHandles = hydrateIslands(islandHost, { HydIsland: islandBadge }, { document: adapter });
+  assert.equal(islandHandles.length, 1);
+  assert.equal(populatedIsland.children[0], preRenderedSpan);
+  assert.ok(islandHandles[0].getStats().nodesAdopted >= 2);
+  islandHandles[0].unmount();
+
+  // 7. Streaming Suspense timeout, AbortSignal, Island parity & CSP Nonce + XSS URL/Attr hardening
+  const neverResolves = new Promise<any>(() => {});
+  const SlowLazy = lazyComponent(() => neverResolves, { name: 'SlowLazy' });
+  const StreamIsland = defineComponent<{ name: string }>(
+    (p) => h('strong', null, p.name),
+    { name: 'StreamIsland', island: true }
+  );
+  const timeoutStream = renderViewToStream(
+    h(
+      Fragment,
+      null,
+      h(StreamIsland, { name: 'Edge' }),
+      h(Suspense, {
+        fallback: h('span', null, 'Pending...'),
+        children: h(SlowLazy, null),
+      })
+    ),
+    { timeoutMs: 15, nonce: 'csp-nonce-37' }
+  );
+  let timeoutOut = '';
+  const tReader = timeoutStream.getReader();
+  while (true) {
+    const { done, value } = await tReader.read();
+    if (done) break;
+    timeoutOut += dec.decode(value, { stream: true });
+  }
+  assert.ok(timeoutOut.includes('data-vwf-island="StreamIsland"'));
+  assert.ok(timeoutOut.includes('data-vwf-stream-timeout="true"'));
+  assert.ok(timeoutOut.includes('<script nonce="csp-nonce-37">'));
+
+  const abortCtrl = new AbortController();
+  abortCtrl.abort();
+  const abortedStream = renderViewToStream(h('p', null, 'NeverEmitted'), { signal: abortCtrl.signal });
+  let abortedOut = '';
+  const aReader = abortedStream.getReader();
+  while (true) {
+    const { done, value } = await aReader.read();
+    if (done) break;
+    abortedOut += dec.decode(value, { stream: true });
+  }
+  assert.equal(abortedOut, '');
+
+  const noncePage = renderValdevraPage({
+    title: 'CSP Page',
+    body: h('main', null, 'Safe'),
+    styles: 'body{margin:0}',
+    nonce: 'nonce-abc',
+  });
+  assert.ok(noncePage.includes('<style nonce="nonce-abc">'));
+  assert.ok(noncePage.includes('<script id="__VALDEVRA_STATE__" nonce="nonce-abc"'));
+
+  // XSS URL & inline event attribute blocking + prototype pollution resistance
+  const xssAttempt = renderViewToString(
+    h('a', {
+      href: '  JaVaScRiPt:alert(1)',
+      onclick: 'alert(1)',
+      'data-safe': 'ok',
+    } as any, 'Click')
+  );
+  assert.equal(xssAttempt.html.includes('javascript:'), false);
+  assert.equal(xssAttempt.html.includes('onclick='), false);
+  assert.ok(xssAttempt.html.includes('data-safe="ok"'));
+  const xssDataUrl = renderViewToString(h('img', { src: 'data:text/html,<script>1</script>', alt: 'safe' }));
+  assert.equal(xssDataUrl.html.includes('data:text/html'), false);
+
+  const safeDataImg = renderViewToString(h('img', { src: 'data:image/png;base64,AAAA', alt: 'img' }));
+  assert.ok(safeDataImg.html.includes('data:image/png'));
+
+  const pollutedProps = JSON.parse('{"__proto__":{"polluted":"yes"},"title":"clean"}');
+  const protoSsr = renderViewToString(h('div', pollutedProps, 'Safe'));
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  assert.ok(protoSsr.html.includes('title="clean"'));
+});
+
+test('@valdevra/core Phase 38A: Validator combinators, superRefine, refineAsync, Standard Schema async & JSON Schema parity', async () => {
+  // 1. String & Number combinators + Object merge/passthrough/catchall
+  const idSchema = v.string().trim().uuid().toLowerCase();
+  assert.equal(
+    idSchema.parse('  550E8400-E29B-41D4-A716-446655440000  '),
+    '550e8400-e29b-41d4-a716-446655440000'
+  );
+  assert.equal(v.string().nonempty().length(4).startsWith('vw').endsWith('38').safeParse('vw38').success, true);
+  assert.equal(v.string().startsWith('vw').safeParse('bad').success, false);
+  assert.equal(v.number().nonnegative().finite().multipleOf(5).safeParse(15).success, true);
+  assert.equal(v.number().multipleOf(5).safeParse(12).success, false);
+  assert.equal(v.number().nonnegative().safeParse(-1).success, false);
+
+  const mergedObj = v
+    .object({ host: v.string().min(1) })
+    .merge(v.object({ port: v.number().int().min(1) }))
+    .passthrough();
+  assert.deepEqual(mergedObj.parse({ host: 'localhost', port: 3000, extra: 'kept' }), {
+    host: 'localhost',
+    port: 3000,
+    extra: 'kept',
+  });
+  const catchallObj = v.object({ id: v.string() }).catchall(v.number().int());
+  assert.equal(catchallObj.safeParse({ id: 'a', count: 2 }).success, true);
+  assert.equal(catchallObj.safeParse({ id: 'a', count: 'bad' }).success, false);
+
+  // 2. DiscriminatedUnion, Tuple, Intersection & JSON Schema generation
+  const eventSchema = v.discriminatedUnion('kind', [
+    v.object({ kind: v.literal('click'), x: v.number(), y: v.number() }),
+    v.object({ kind: v.literal('key'), code: v.string().min(1) }),
+  ]);
+  assert.deepEqual(eventSchema.parse({ kind: 'click', x: 10, y: 20 }), { kind: 'click', x: 10, y: 20 });
+  const badDisc = eventSchema.safeParse({ kind: 'scroll' });
+  assert.equal(badDisc.success, false);
+  assert.equal(badDisc.errors[0]?.code, 'invalid_union_discriminator');
+  assert.equal(eventSchema.toJsonSchema().discriminator?.propertyName, 'kind');
+
+  const coordTuple = v.tuple([v.string().min(1), v.number().int(), v.boolean().default(true)]);
+  assert.deepEqual(coordTuple.parse(['eu-west', 3, undefined]), ['eu-west', 3, true]);
+  assert.equal(coordTuple.safeParse(['eu-west']).success, false);
+  assert.equal(coordTuple.toJsonSchema().prefixItems?.length, 3);
+
+  const combined = v.intersection(
+    v.object({ workspace: v.string().min(2) }),
+    v.object({ replicas: v.number().int().min(1) })
+  );
+  assert.deepEqual(combined.parse({ workspace: 'edge', replicas: 2 }), {
+    workspace: 'edge',
+    replicas: 2,
+  });
+  assert.equal(combined.toJsonSchema().allOf?.length, 2);
+
+  // 3. superRefine multi-issue sub-paths + refineAsync + nested async + Standard Schema v1
+  const signupSchema = v
+    .object({
+      password: v.string().min(6),
+      confirm: v.string(),
+    })
+    .superRefine((val, ctx) => {
+      if (val.password !== val.confirm) {
+        ctx.addIssue({
+          path: 'confirm',
+          code: 'password_mismatch',
+          message: 'Passwords do not match',
+        });
+      }
+    });
+  const signupFail = signupSchema.safeParse({ password: 'secret123', confirm: 'other' });
+  assert.equal(signupFail.success, false);
+  assert.equal(signupFail.errors[0]?.path, 'confirm');
+  assert.equal(signupFail.errors[0]?.code, 'password_mismatch');
+
+  const asyncSlugSchema = v
+    .object({
+      slug: v.string().min(3).refineAsync(
+        async (val) => {
+          await new Promise((r) => setTimeout(r, 8));
+          return val !== 'reserved-slug';
+        },
+        'Slug already claimed',
+        'slug_taken'
+      ),
+      tags: v.array(v.string().min(1)),
+    });
+  // Sync safeParse rejects async-only refinement clearly instead of skipping silently
+  const syncAttempt = asyncSlugSchema.safeParse({ slug: 'valid-slug', tags: ['v1'] });
+  assert.equal(syncAttempt.success, false);
+  assert.equal(syncAttempt.errors[0]?.code, 'async_refinement_requires_async');
+
+  const asyncOk = await asyncSlugSchema.safeParseAsync({ slug: 'valid-slug', tags: ['v1'] });
+  assert.equal(asyncOk.success, true);
+  const asyncFail = await asyncSlugSchema.safeParseAsync({ slug: 'reserved-slug', tags: ['v1'] });
+  assert.equal(asyncFail.success, false);
+  assert.equal(asyncFail.errors[0]?.path, 'slug');
+  assert.equal(asyncFail.errors[0]?.code, 'slug_taken');
+
+  // Standard Schema v1 async delegation + adaptSchema()
+  const stdAsyncResult = await asyncSlugSchema['~standard'].validate({
+    slug: 'reserved-slug',
+    tags: ['v1'],
+  });
+  assert.equal(stdAsyncResult.issues?.[0]?.message, 'Slug already claimed');
+  const adaptedAsync = adaptSchema(asyncSlugSchema);
+  assert.equal((await adaptedAsync.safeParseAsync({ slug: 'clean-slug', tags: ['a'] })).success, true);
+});
+
+test('@valdevra/core Phase 38B: Form canonical paths, FormData round-trip, DOM binding, drafts, watch & submit policies', async () => {
+  // 1. Path canonicalization + cross-field stale error clearing + field/selector watch
+  assert.equal(canonicalizeFormPath('team.0.email'), 'team[0].email');
+  assert.equal(canonicalizeFormPath('a[0].b.1[c]'), 'a[0].b[1].c');
+
+  const draftStorage = createMemoryFormDraftStorage();
+  const focusedFields: string[] = [];
+
+  const form = createForm<{
+    workspaceName: string;
+    target: 'edge' | 'static';
+    replicas: number;
+    ownerEmail: string;
+    secret: string;
+    team: Array<{ email: string; role: string }>;
+  }>({
+    id: 'phase38-form',
+    schema: v
+      .object({
+        workspaceName: v.string().min(3),
+        target: v.enum(['edge', 'static']),
+        replicas: v.number().int().min(1).max(32),
+        ownerEmail: v.string().email(),
+        secret: v.string(),
+        team: v.array(
+          v.object({
+            email: v.string().email(),
+            role: v.string().min(1),
+          })
+        ),
+      })
+      .superRefine((vals, ctx) => {
+        if (vals.target === 'static' && vals.replicas > 2) {
+          ctx.addIssue({
+            path: 'replicas',
+            message: 'Static max 2 replicas',
+          });
+        }
+      }),
+    focusOnError: true,
+    onFocusField: (name) => focusedFields.push(name),
+    persistDraft: {
+      key: 'p38-draft',
+      storage: draftStorage,
+      debounceMs: 10,
+      exclude: ['secret'],
+    },
+    initialValues: {
+      workspaceName: 'alpha',
+      target: 'edge',
+      replicas: 2,
+      ownerEmail: 'ops@valdevra.dev',
+      secret: 'top-secret',
+      team: [{ email: 'one@valdevra.dev', role: 'owner' }],
+    },
+  });
+
+  const targetChanges: string[] = [];
+  const stopFieldWatch = form.watch('target', (next, prev) => {
+    targetChanges.push(`${prev ?? ''}->${next}`);
+  });
+  const sliceChanges: string[] = [];
+  const stopSliceWatch = form.watch(
+    (vals) => `${vals.target}:${vals.replicas}`,
+    (next) => sliceChanges.push(String(next))
+  );
+
+  // Manual error on unrelated field stays while dependent cross-field error clears cleanly
+  form.setError('team.0.email', 'Check alias');
+  assert.equal(form.getError('team[0].email'), 'Check alias');
+  form.setValue('target', 'static', { validate: true });
+  form.setValue('replicas', 5, { validate: true });
+  assert.equal(form.getError('replicas'), 'Static max 2 replicas');
+  form.setValue('replicas', 2, { validate: true });
+  assert.equal(form.getError('replicas'), undefined);
+  assert.equal(form.getError('team[0].email'), 'Check alias');
+  form.clearErrors(['team.0.email']);
+  assert.equal(form.getError('team[0].email'), undefined);
+  assert.deepEqual(targetChanges, ['edge->static']);
+  assert.ok(sliceChanges.includes('static:5') && sliceChanges.includes('static:2'));
+  stopFieldWatch();
+  stopSliceWatch();
+
+  // Draft save excludes sensitive keys and restores cleanly
+  form.setValue('workspaceName', 'beta-edge');
+  assert.equal(form.saveDraft(), true);
+  const rawSaved = JSON.parse(draftStorage.getItem('p38-draft') ?? '{}') as Record<string, unknown>;
+  assert.equal('secret' in rawSaved, false);
+  form.setValue('workspaceName', 'temporary');
+  assert.equal(form.restoreDraft(), true);
+  assert.equal(form.getValue('workspaceName'), 'beta-edge');
+
+  // setInitialValues({ keepDirtyValues }) + resetField + validateFields
+  form.setValue('ownerEmail', 'custom@valdevra.dev');
+  form.setInitialValues(
+    {
+      workspaceName: 'fresh-initial',
+      target: 'edge',
+      replicas: 1,
+      ownerEmail: 'baseline@valdevra.dev',
+      secret: 's2',
+      team: [{ email: 'one@valdevra.dev', role: 'owner' }],
+    },
+    { keepDirtyValues: true, resetErrors: true }
+  );
+  assert.equal(form.getValue('ownerEmail'), 'custom@valdevra.dev');
+  form.resetField('ownerEmail');
+  assert.equal(form.getValue('ownerEmail'), 'baseline@valdevra.dev');
+
+  // 2. Bidirectional FormData parsing + prototype pollution protection + form.fromFormData()
+  assert.throws(
+    () => parseFormData([['__proto__.polluted', 'evil']]),
+    /Unsafe form path segment/
+  );
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  const parsedFd = parseFormData(
+    [
+      ['workspaceName', 'edge-prod'],
+      ['replicas', '4'],
+      ['enabled', 'true'],
+      ['tags[]', 'fast'],
+      ['team[0].email', 'lead@valdevra.dev'],
+      ['team.1.email', 'sre@valdevra.dev'],
+      ['uploads', { name: 'spec.json', size: 128, type: 'application/json' }],
+    ],
+    { coercePrimitives: true }
+  );
+  assert.equal(parsedFd.values.replicas, 4);
+  assert.equal(parsedFd.values.enabled, true);
+  assert.deepEqual(parsedFd.values.tags, ['fast']);
+  assert.equal(
+    ((parsedFd.values.team as Array<Record<string, unknown>>)[1] as Record<string, unknown>).email,
+    'sre@valdevra.dev'
+  );
+  assert.equal(parsedFd.files.uploads?.[0]?.name, 'spec.json');
+
+  const wireFd = form.toFormData();
+  const decoded = form.fromFormData(wireFd, { coercePrimitives: true });
+  assert.equal(decoded.values.workspaceName, 'beta-edge');
+
+  // 3. Uncontrolled DOM binding & focusOnError
+  const listeners: Record<string, Array<(ev: unknown) => void>> = {};
+  const nameCtrlListeners: Record<string, Array<(ev: unknown) => void>> = {};
+  let focusedEl = false;
+  const mockInput: FormControlElementLike = {
+    name: 'workspaceName',
+    type: 'text',
+    value: '',
+    setAttribute() {},
+    removeAttribute() {},
+    addEventListener(type, fn) {
+      nameCtrlListeners[type] = nameCtrlListeners[type] ?? [];
+      nameCtrlListeners[type].push(fn);
+    },
+    removeEventListener() {},
+    focus() {
+      focusedEl = true;
+    },
+  };
+  const mockFormEl: FormDomElementLike = {
+    setAttribute() {},
+    querySelectorAll: () => [mockInput],
+    addEventListener(type, fn) {
+      listeners[type] = listeners[type] ?? [];
+      listeners[type].push(fn);
+    },
+    removeEventListener() {},
+  };
+  const unbindDom = form.bindFormElement(mockFormEl);
+  mockInput.value = 'x';
+  nameCtrlListeners.input?.forEach((fn) => fn({ target: mockInput }));
+  assert.equal(form.getValue('workspaceName'), 'x');
+  await form.handleSubmit();
+  assert.equal(form.getFirstErrorField(), 'workspaceName');
+  assert.equal(focusedEl, true);
+  assert.ok(focusedFields.includes('workspaceName'));
+  unbindDom();
+  form.destroy();
+
+  // 4. Submit concurrency policies ('ignore-while-submitting' & 'abort-previous')
+  let callCount = 0;
+  let abortedFirst = false;
+  const concurrentForm = createForm<{ name: string }, { run: number }>({
+    id: 'concurrent-form',
+    submitPolicy: 'abort-previous',
+    initialValues: { name: 'ok' },
+    onSubmit: async (_vals, ctx) => {
+      const idx = ++callCount;
+      await new Promise((resolve) => setTimeout(resolve, idx === 1 ? 35 : 5));
+      if (ctx.signal.aborted) {
+        abortedFirst = true;
+        throw new Error('aborted');
+      }
+      return { run: idx };
+    },
+  });
+  const firstSubmitPromise = concurrentForm.handleSubmit();
+  await new Promise((resolve) => setTimeout(resolve, 6));
+  const secondSubmitPromise = concurrentForm.handleSubmit();
+  const [r1, r2] = await Promise.all([firstSubmitPromise, secondSubmitPromise]);
+  assert.equal(abortedFirst, true);
+  assert.equal(r1.aborted, true);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.result?.run, 2);
+  concurrentForm.destroy();
+
+  const ignoreForm = createForm<{ name: string }, number>({
+    id: 'ignore-form',
+    submitPolicy: 'ignore-while-submitting',
+    initialValues: { name: 'ok' },
+    onSubmit: async () => {
+      await new Promise((r) => setTimeout(r, 25));
+      return 1;
+    },
+  });
+  const [i1, i2] = await Promise.all([ignoreForm.handleSubmit(), ignoreForm.handleSubmit()]);
+  assert.equal(i1.ok, true);
+  assert.equal(i2.aborted, true);
+  assert.equal(ignoreForm.isSubmitted.get(), true);
+  ignoreForm.destroy();
+});
+
+test('@valdevra/core Phase 39: Compiler lexical safety, define/DCE, VLQ names, shared chunks, plugins, dual-target & transitive HMR', () => {
+  // 1. Lexical comment/string/regex/template isolation & prologue directive discipline
+  const trickySrc = `// import('./fake-comment-dynamic')
+import * as nsUtils from './nsUtils';
+import './styles/theme.module.css';
+export * from './reexportTarget';
+export { helperFn as aliasedHelper } from './helperMod';
+const fakeTpl = "string literal <vwf-template><a>nope</a></vwf-template> and import('./fake-str')";
+const regexKeep = /\\s+keep\\/slash\\//gi;
+const spacedLiteral = '   preserve  /* inside */  // spaces  ';
+export function realView(flag: boolean) {
+  // h('div', null, 'commented-out')
+  const laterDir = () => {
+    'use server';
+    return 'not-module-prologue';
+  };
+  if (process.env.NODE_ENV === 'production' && !__DEV__) {
+    console.log('strip-this-log', { nested: [1, 2] });
+    return [nsUtils, fakeTpl, regexKeep, spacedLiteral, laterDir];
+  } else {
+    const devOnly = { deep: { level2: 'dead-branch' } };
+    return devOnly;
+  }
+}`;
+
+  const trickyAnalysis = analyzeValdevraSource('src/tricky.tsx', trickySrc);
+  assert.equal(trickyAnalysis.directives.length, 0);
+  assert.equal(trickyAnalysis.dynamicSplits.length, 0);
+  assert.ok(trickyAnalysis.imports.some((i) => i.specifier === './nsUtils' && i.namespace === true && i.bindings.includes('*')));
+  assert.ok(trickyAnalysis.imports.some((i) => i.specifier === './styles/theme.module.css' && i.sideEffectOnly));
+  assert.ok(trickyAnalysis.styleImports.includes('./styles/theme.module.css'));
+  assert.ok(trickyAnalysis.reexports.some((r) => r.specifier === './reexportTarget' && r.exportedNames === '*'));
+  assert.ok(
+    trickyAnalysis.reexports.some(
+      (r) => r.specifier === './helperMod' && Array.isArray(r.exportedNames) && r.exportedNames.includes('helperFn')
+    )
+  );
+  assert.ok(trickyAnalysis.exports.some((e) => e.name === 'aliasedHelper' && e.kind === 'reexport'));
+
+  // 2. Define folding, boolean/branch DCE (balanced nested braces), dropConsole & string/regex-safe minify
+  const compiledProd = compileValdevraSource({
+    file: 'src/tricky.tsx',
+    source: trickySrc,
+    target: 'client',
+    minify: true,
+    eliminateDeadBranches: true,
+    dropConsole: true,
+    define: {
+      'process.env.NODE_ENV': 'production',
+      __DEV__: false,
+    },
+  });
+  assert.ok(compiledProd.transforms.definedReplacements >= 2);
+  assert.ok(compiledProd.transforms.foldedBranches >= 1);
+  assert.equal(compiledProd.transforms.droppedConsoleCalls, 1);
+  assert.equal(compiledProd.code.includes('strip-this-log'), false);
+  assert.equal(compiledProd.code.includes('dead-branch'), false);
+  assert.equal(compiledProd.code.includes('   preserve  /* inside */  // spaces  '), true);
+  assert.equal(compiledProd.code.includes('/\\s+keep\\/slash\\//gi'), true);
+  assert.equal(compiledProd.code.includes('commented-out'), false);
+  assert.equal(compiledProd.transforms.templatesCompiled, 0);
+
+  // Balanced nested defineServerAction stripping with nested objects/strings
+  const actionWrapSrc = `import { defineServerAction } from '@valdevra/core';
+export const saveCfg = defineServerAction({
+  id: 'cfg.save',
+  handler: async (input) => {
+    const nested = { ok: true, msg: "brace } in string" };
+    return { nested, input };
+  },
+});`;
+  const strippedAction = compileValdevraSource({
+    file: 'src/clientActions.ts',
+    source: actionWrapSrc,
+    target: 'client',
+  });
+  assert.equal(strippedAction.transforms.strippedServerBlocks, 1);
+  assert.ok(strippedAction.code.includes('__vwfClientRpcStub: true'));
+  assert.equal(strippedAction.code.includes('brace } in string'), false);
+
+  // 3. Monotonic multi-segment Source Map v3 with symbol `names`
+  const sm = buildSourceMapV3({
+    file: 'src/Counter.ts',
+    source: 'export function Counter(step) {\n  const doubled = step + step;\n  return doubled;\n}',
+    compiled: 'export function Counter(step) { const doubled = step + step; return doubled; }',
+    names: ['Counter', 'step', 'doubled'],
+  });
+  assert.ok((sm.names ?? []).includes('Counter'));
+  assert.ok(sm.mappings.includes(','));
+
+  // 4. Project bundling: tsconfig aliases, plugins, shared common chunk splitting, tree-shaking & CSS metadata
+  const pluginEvents: string[] = [];
+  const demoPlugin = defineCompilerPlugin({
+    name: 'vwf-test-plugin',
+    enforce: 'pre',
+    resolveId(spec) {
+      if (spec === 'virtual:env') return 'src/virtualEnv.ts';
+      return null;
+    },
+    transform(code, file) {
+      if (file === 'src/virtualEnv.ts') {
+        pluginEvents.push(`transform:${file}`);
+        return code.replace('__PLUGIN_TOKEN__', '"verified"');
+      }
+      return null;
+    },
+    transformChunk(code, meta) {
+      pluginEvents.push(`chunk:${meta.kind}:${meta.id}`);
+      return `/* plugin:${meta.kind} */\n${code}`;
+    },
+    generateBundle(manifest) {
+      pluginEvents.push(`bundle:${manifest.chunks.length}`);
+    },
+  });
+
+  const sharedMods = [
+    {
+      file: 'src/main.ts',
+      source: `import './app.css';
+import { vTag } from 'virtual:env';
+export const boot = () => [vTag, () => import('@/routes/alpha'), () => import('@/routes/beta')];`,
+    },
+    { file: 'src/virtualEnv.ts', source: `export const vTag = __PLUGIN_TOKEN__;` },
+    { file: 'src/app.css', source: `.shell { display: grid; }` },
+    {
+      file: 'src/routes/alpha.ts',
+      source: `import { formatCost } from '../shared/math';
+export const AlphaRoute = () => formatCost(10);`,
+    },
+    {
+      file: 'src/routes/beta.ts',
+      source: `import { formatCost } from '../shared/math';
+import { reexportedVal } from '../shared/barrel';
+export const BetaRoute = () => [formatCost(25), reexportedVal];`,
+    },
+    {
+      file: 'src/shared/math.ts',
+      source: `export const formatCost = (n: number) => '$' + n;
+export const unusedExportFlag = 42;
+export function unusedExportFn() { return 'prune-me'; }`,
+    },
+    {
+      file: 'src/shared/barrel.ts',
+      source: `export * from './wildcardTarget';`,
+    },
+    {
+      file: 'src/shared/wildcardTarget.ts',
+      source: `export const reexportedVal = 'kept-via-export-star';`,
+    },
+  ];
+
+  const bundle = compileValdevraProject({
+    entry: 'src/main.ts',
+    modules: sharedMods,
+    aliases: { '@/*': 'src/*' },
+    plugins: [demoPlugin],
+    splitSharedChunks: true,
+    treeShakeExports: true,
+  });
+
+  const sharedChunkMeta = bundle.manifest.chunks.find((c) => c.kind === 'shared');
+  assert.ok(sharedChunkMeta, 'Expected shared common chunk to be extracted');
+  assert.ok(sharedChunkMeta.modules.includes('src/shared/math.ts'));
+  assert.ok((bundle.manifest.dceReport.sharedChunksCount ?? 0) >= 1);
+  assert.ok((bundle.manifest.dceReport.treeShakenExports ?? 0) >= 2);
+  const sharedAsset = bundle.assets.find((a) => a.kind === 'shared');
+  assert.ok(sharedAsset);
+  assert.equal(sharedAsset.code.includes('unusedExportFlag'), false);
+  assert.equal(sharedAsset.code.includes('unusedExportFn'), false);
+  assert.ok(sharedAsset.code.includes('/* plugin:shared */'));
+  assert.ok(
+    bundle.manifest.chunks
+      .filter((c) => c.id === 'alpha' || c.id === 'beta')
+      .every((c) => c.imports.includes(sharedChunkMeta.fileName))
+  );
+  assert.equal(
+    bundle.manifest.dceReport.eliminatedModules.includes('src/shared/wildcardTarget.ts'),
+    false
+  );
+  assert.ok(bundle.manifest.styleAssets?.some((s) => s.file === 'src/app.css'));
+  assert.ok(pluginEvents.includes('transform:src/virtualEnv.ts'));
+  assert.ok(pluginEvents.some((e) => e.startsWith('bundle:')));
+
+  // Unresolved local import -> warning by default, error with strictImports
+  const unresolvedMods = [
+    { file: 'src/main.ts', source: `import { x } from './doesNotExist';\nexport const y = x;` },
+  ];
+  const warnBuild = compileValdevraProject({ entry: 'src/main.ts', modules: unresolvedMods });
+  assert.ok(warnBuild.manifest.diagnostics.some((d) => d.code === 'VWF_UNRESOLVED_IMPORT' && d.severity === 'warning'));
+  const strictBuild = compileValdevraProject({
+    entry: 'src/main.ts',
+    modules: unresolvedMods,
+    strictImports: true,
+  });
+  assert.ok(strictBuild.manifest.diagnostics.some((d) => d.code === 'VWF_UNRESOLVED_IMPORT' && d.severity === 'error'));
+
+  // 5. Coordinated Dual-Target Build (Client + Server/Edge)
+  const dual = compileValdevraDualTarget({
+    entry: 'src/main.ts',
+    modules: [
+      {
+        file: 'src/main.ts',
+        source: `import { saveData } from './actions';\nexport const boot = () => [saveData, () => import('./ChartIsland')];`,
+      },
+      {
+        file: 'src/actions.ts',
+        source: `'use server';\nexport async function saveData(x: string) { return { saved: x }; }`,
+      },
+      {
+        file: 'src/ChartIsland.tsx',
+        source: `import { defineComponent, h } from '@valdevra/core';\nexport const ChartIsland = defineComponent(() => h('div', null, 'chart'), { name: 'ChartIsland', island: true });`,
+      },
+    ],
+  });
+  assert.equal(dual.client.manifest.target, 'client');
+  assert.equal(dual.server.manifest.target, 'server');
+  assert.ok(dual.sharedActionIds.includes('saveData'));
+  assert.equal(dual.islandChunks.length, 1);
+  assert.ok(dual.ssrPreloadLinks.length >= 1);
+
+  // 6. Incremental compiler transitive affectedFiles tracking
+  const inc = createIncrementalCompiler({
+    entry: 'src/main.ts',
+    modules: [
+      { file: 'src/main.ts', source: `import { mid } from './mid';\nexport const out = mid();` },
+      { file: 'src/mid.ts', source: `import { leaf } from './leaf';\nexport const mid = () => leaf();` },
+      { file: 'src/leaf.ts', source: `export const leaf = () => 'v1';` },
+    ],
+  });
+  inc.compile();
+  const revLeaf = inc.updateModule({ file: 'src/leaf.ts', source: `export const leaf = () => 'v2';` });
+  assert.ok(revLeaf.affectedFiles.includes('src/leaf.ts'));
+  assert.ok(revLeaf.affectedFiles.includes('src/mid.ts'));
+  assert.ok(revLeaf.affectedFiles.includes('src/main.ts'));
+});
+
+test('@valdevra/core Phase 40A: Styles Hardening — escaped utilities, CSS nesting, CSS Modules composes, design tokens, plugins, StyleRegistry, font-face, responsive picture & SRI', async () => {
+  // 1. Escaped utility selectors & CSS Nesting expansion in scopeCss
+  const nestedCss = `.card {
+  padding: 8px;
+  & .title:hover { color: red; }
+  > .badge { color: blue; }
+  @media (min-width: 768px) {
+    .inner { gap: 4px; }
+  }
+}
+.md\\:flex:hover { display: flex; }
+[data-attr="a.b"] { border: 1px solid #000; }`;
+
+  const scoped = scopeCss(nestedCss, 'Phase40Card', { mode: 'attribute', minify: false });
+  assert.equal(scoped.css.includes(`.md\\:flex[${scoped.scopeAttr}]:hover`), true);
+  assert.equal(scoped.css.includes(`.md[${scoped.scopeAttr}]\\:flex`), false);
+  assert.equal(scoped.css.includes(`.card[${scoped.scopeAttr}] .title[${scoped.scopeAttr}]:hover`), true);
+  assert.equal(scoped.css.includes(`.card[${scoped.scopeAttr}] > .badge[${scoped.scopeAttr}]`), true);
+  assert.equal(scoped.css.includes(`@media (min-width: 768px)`), true);
+  assert.equal(scoped.css.includes(`.inner[${scoped.scopeAttr}]`), true);
+  assert.equal(scoped.css.includes(`[data-attr="a.b"][${scoped.scopeAttr}]`), true);
+
+  // 2. CSS Modules composes:, :local(), quote/bracket safety, camelCaseLocals
+  const mod = compileCssModule(
+    `:local(.base-btn) { padding: 4px; }
+.primary-btn {
+  composes: base-btn;
+  color: white;
+}
+[data-cls="foo.bar"] { margin: 0; }`,
+    'Buttons.module.css',
+    { camelCaseLocals: true }
+  );
+  assert.ok(mod.classes['base-btn']?.startsWith('base-btn__'));
+  assert.ok(mod.classes.baseBtn?.startsWith('base-btn__'));
+  assert.ok(mod.classes.primaryBtn?.includes('primary-btn__'));
+  assert.ok(mod.classes.primaryBtn?.includes(mod.classes['base-btn'] ?? 'missing'));
+  assert.deepEqual(mod.composedFrom['primary-btn'], ['base-btn']);
+  assert.equal(mod.css.includes('composes:'), false);
+  assert.equal(mod.css.includes(':local('), false);
+  assert.equal(mod.css.includes('[data-cls="foo.bar"]'), true);
+
+  // 3. Design tokens + themes + prefers-color-scheme: dark
+  const tokens = defineDesignTokens({
+    prefix: 'vwf',
+    tokens: { surface: '#ffffff', accent: '#4f46e5', spaceMd: 16 },
+    themes: { dark: { surface: '#0f172a', accent: '#818cf8' } },
+    prefersDarkTheme: 'dark',
+  });
+  assert.equal(tokens.cssVars.accent, '--vwf-accent');
+  assert.equal(tokens.varRef('accent', '#000'), 'var(--vwf-accent, #000)');
+  assert.ok(tokens.css.includes('--vwf-space-md: 16;'));
+  assert.ok(tokens.css.includes('[data-theme="dark"], .theme-dark'));
+  assert.ok(tokens.css.includes('@media (prefers-color-scheme: dark)'));
+
+  // 4. processCss plugins + vendor prefixes + minify
+  const processed = processCss('.panel { user-select: none; backdrop-filter: blur(8px); }', {
+    componentName: 'Panel',
+    vendorPrefix: true,
+    minify: true,
+    plugins: [
+      defineCssPlugin({
+        name: 'banner-post',
+        order: 'post',
+        transform: (css) => `${css}\n.vwf-post { opacity: 1; }`,
+      }),
+    ],
+  });
+  assert.deepEqual(processed.pluginsApplied, ['banner-post']);
+  assert.ok(processed.css.includes('-webkit-user-select:none'));
+  assert.ok(processed.css.includes('-webkit-backdrop-filter:blur(8px)'));
+  assert.ok(processed.css.includes('.vwf-post{opacity:1}'));
+
+  // 5. StyleRegistry dedupe + CSP nonce + </style> escape
+  const registry = createStyleRegistry();
+  assert.equal(registry.register('b', '.b{color:red}', { layer: 'component' }), true);
+  assert.equal(registry.register('b', '.b{color:blue}', { layer: 'component' }), false);
+  assert.equal(registry.register('a', ':root{--x:1}', { layer: 'tokens' }), true);
+  assert.equal(registry.register('x', '.x{content:"</style>"}', { layer: 'override' }), true);
+  assert.equal(registry.size(), 3);
+  const styleTag = registry.toStyleTag({ nonce: 'n-123' });
+  assert.ok(styleTag.includes('nonce="n-123"'));
+  assert.equal(styleTag.indexOf(':root{--x:1}') < styleTag.indexOf('.b{color:red}'), true);
+  assert.equal(styleTag.includes('"</style>"'), false);
+  assert.ok(styleTag.includes('<\\/style'));
+
+  // 6. @font-face, responsive <picture>, SRI & fetchpriority
+  const fontCss = renderFontFaceCss([
+    { family: 'Plus Jakarta Sans', sources: [{ url: '/fonts/pjs.woff2', format: 'woff2' }], weight: 600 },
+  ]);
+  assert.ok(fontCss.includes('font-family: "Plus Jakarta Sans";'));
+  assert.ok(fontCss.includes('font-display: swap;'));
+
+  const picHtml = renderResponsivePicture({
+    src: '/img/hero.png',
+    alt: 'Valdevra Hero',
+    widths: [640, 1280],
+    sources: [{ format: 'avif', widths: [640, 1280] }, { format: 'webp', widths: [640, 1280] }],
+    fetchPriority: 'high',
+    loading: 'eager',
+  });
+  assert.ok(picHtml.includes('<picture>') && picHtml.includes('type="image/avif"') && picHtml.includes('fetchpriority="high"'));
+
+  const sri = await computeSriSha256('body{margin:0}');
+  assert.ok(sri.startsWith('sha256-'));
+  const asyncManifest = await buildAssetManifestAsync([
+    { path: 'app.css', content: 'body{margin:0}', preload: true, preloadAs: 'style', fetchPriority: 'high', crossOrigin: 'anonymous' },
+  ]);
+  const preloadTags = renderAssetPreloadTags(asyncManifest);
+  assert.ok(preloadTags.includes('fetchpriority="high"'));
+  assert.ok(preloadTags.includes(`integrity="${asyncManifest.entries['app.css']?.integrity}"`));
+});
+
+test('@valdevra/core Phase 40B: i18n Hardening — path detection, malformed cookies, tStrict, preloadLocales, formatList & hreflang', async () => {
+  const fromPath = detectLocaleFromRequest(
+    { url: 'https://valdevra.dev/ar/pricing', headers: { cookie: 'vwf_locale=%E0%A4%A', 'accept-language': 'es-MX' } },
+    { supportedLocales: ['en', 'es', 'ar'], defaultLocale: 'en' }
+  );
+  assert.deepEqual(fromPath, { locale: 'ar', source: 'path', direction: 'rtl' });
+
+  const fromQueryOverPath = detectLocaleFromRequest(
+    { url: 'https://valdevra.dev/es/pricing?locale=ar', headers: {} },
+    { supportedLocales: ['en', 'es', 'ar'], defaultLocale: 'en' }
+  );
+  assert.deepEqual(fromQueryOverPath, { locale: 'ar', source: 'query', direction: 'rtl' });
+
+  const i18n = createI18n({
+    defaultLocale: 'en',
+    supportedLocales: ['en', 'ar', 'fr'],
+    messages: { en: { greeting: 'Hello {{name}}' } },
+  });
+  assert.equal(i18n.isLocaleLoaded('en'), true);
+  assert.equal(i18n.isLocaleLoaded('fr'), false);
+  assert.equal(i18n.tStrict('greeting', { name: 'Valdevra' }), 'Hello Valdevra');
+  assert.throws(() => i18n.tStrict('missing.key'), /Missing i18n translation/);
+
+  const preloaded = await i18n.preloadLocales({
+    fr: async () => ({ greeting: 'Bonjour {{name}}' }),
+    ar: async () => ({ greeting: 'مرحباً {{name}}' }),
+  });
+  assert.deepEqual(preloaded, ['fr', 'ar']);
+  assert.deepEqual(i18n.loadingLocales.get(), []);
+  assert.equal(i18n.isLocaleLoaded('fr'), true);
+
+  i18n.setLocale('ar');
+  assert.deepEqual(i18n.getDocumentAttributes(), { lang: 'ar', dir: 'rtl' });
+  assert.ok(i18n.formatList(['Edge', 'Node', 'Browser']).length > 0);
+
+  const alternates = buildHreflangAlternates({
+    baseUrl: 'https://valdevra.dev',
+    path: '/docs',
+    locales: ['en', 'ar'],
+    defaultLocale: 'en',
+  });
+  assert.equal(alternates.length, 3);
+  assert.equal(alternates[0]?.href, 'https://valdevra.dev/docs');
+  assert.equal(alternates[1]?.href, 'https://valdevra.dev/ar/docs');
+  assert.equal(alternates[2]?.hreflang, 'x-default');
+
+  const cookie = serializeLocaleCookie('ar-EG', { sameSite: 'Strict', maxAgeSeconds: 3600 });
+  assert.ok(cookie.includes('vwf_locale=ar-EG'));
+  assert.ok(cookie.includes('SameSite=Strict'));
+  assert.ok(cookie.includes('Secure'));
+});
+
+test('@valdevra/core Phase 40C: SEO & A11y Hardening — quote/comment-safe DOM tokenizer, WCAG 2.1 rules, FocusTrap, Canonical & Schema.org', () => {
+  // Quote & comment resilience: > inside attribute and invalid tags in comments/script must not false-positive
+  const cleanHtml = `<html lang="en">
+    <head>
+      <title>Phase 40 Clean</title>
+      <meta name="description" content="Resilient HTML tokenization check for accessibility audits." />
+    </head>
+    <body>
+      <!-- <img src="/ignored-in-comment.png"> -->
+      <script>const html = "<img src='/ignored-in-script.png'>";</script>
+      <main>
+        <h1>Overview</h1>
+        <button type="button" title="1 > 0 check">Run Check</button>
+      </main>
+    </body>
+  </html>`;
+  const cleanA11y = auditAccessibilityHtml(cleanHtml);
+  assert.equal(cleanA11y.passed, true);
+  assert.equal(cleanA11y.errorCount, 0);
+
+  const expandedBadHtml = `<html lang="ar">
+    <head>
+      <title>One</title><title>Two</title>
+      <meta name="description" content="First" />
+      <meta name="description" content="Second" />
+      <meta name="viewport" content="width=device-width, user-scalable=no" />
+      <meta name="robots" content="noindex, nofollow" />
+    </head>
+    <body>
+      <main>
+        <h1 aria-labelledby="missing-heading-ref">Title</h1>
+        <fieldset><input id="f1" type="text" aria-label="Field" /></fieldset>
+        <div role="button" onclick="go()">Clickable Role</div>
+        <div aria-hidden="true"><button type="button">HiddenBtn</button></div>
+      </main>
+    </body>
+  </html>`;
+  const badA11y = auditAccessibilityHtml(expandedBadHtml);
+  const badCodes = new Set(badA11y.issues.map((i) => i.code));
+  for (const expectedCode of [
+    'A11Y_ARIA_HIDDEN_FOCUSABLE',
+    'A11Y_BROKEN_ARIA_REF',
+    'A11Y_VIEWPORT_ZOOM_LOCK',
+    'A11Y_RTL_DIR_MISSING',
+    'A11Y_FIELDSET_MISSING_LEGEND',
+    'A11Y_CLICKABLE_NO_TABINDEX',
+  ]) {
+    assert.ok(badCodes.has(expectedCode), `Expected WCAG 2.1 code ${expectedCode}`);
+  }
+
+  const trap = createFocusTrap(['btn-1', 'btn-2', 'btn-3'], { initialId: 'btn-1', restoreTargetId: 'trigger' });
+  assert.equal(trap.getActiveId(), 'btn-1');
+  assert.equal(trap.handleKeyDown('Tab', true).nextId, 'btn-3');
+  assert.equal(trap.handleKeyDown('Tab', false).nextId, 'btn-1');
+  const esc = trap.handleKeyDown('Escape');
+  assert.equal(esc.escaped, true);
+  assert.equal(esc.nextId, 'trigger');
+  assert.equal(trap.isActive(), false);
+
+  assert.equal(
+    normalizeCanonicalUrl('https://valdevra.dev/docs/?utm_source=x&fbclid=1&tab=api#sec', { trailingSlash: 'strip' }),
+    'https://valdevra.dev/docs?tab=api'
+  );
+  const orgLd = createOrganizationJsonLd({ name: 'Valdevra', url: 'https://valdevra.dev', sameAs: ['https://github.com/valdevra-studio'] });
+  const bcLd = createBreadcrumbJsonLd([{ name: 'Home', url: 'https://valdevra.dev/' }, { name: 'Docs', url: 'https://valdevra.dev/docs' }]);
+  const artLd = createArticleJsonLd({ headline: 'Phase 40', datePublished: '2026-12-17', authorName: 'Valdevra' });
+  const prodLd = createProductJsonLd({ name: 'Valdevra Pro', price: 0, currency: 'USD' });
+  assert.equal(orgLd['@type'], 'Organization');
+  assert.equal((bcLd.itemListElement as unknown[]).length, 2);
+  assert.equal(artLd['@type'], 'Article');
+  assert.equal(prodLd['@type'], 'Product');
+
+  const smIndex = generateSitemapIndexXml([{ loc: 'https://valdevra.dev/sitemap-1.xml', lastmod: '2026-12-17' }]);
+  assert.ok(smIndex.includes('<sitemapindex') && smIndex.includes('sitemap-1.xml'));
+
+  const seoBad = auditSeoMetadata(
+    { title: 'One | Valdevra', description: 'Short valid description for auditing duplicate title and noindex tags cleanly.' },
+    expandedBadHtml
+  );
+  const seoCodes = new Set(seoBad.issues.map((i) => i.code));
+  assert.ok(seoCodes.has('SEO_DUPLICATE_TITLE'));
+  assert.ok(seoCodes.has('SEO_DUPLICATE_DESCRIPTION'));
+  assert.ok(seoCodes.has('SEO_NOINDEX_DIRECTIVE'));
+});
+
+test('Phase 41: Security Infrastructure Hardening (HTML/URL Allowlist, DNS-Rebinding SSRF, Prototype Guards, CSRF, HMAC & Headers)', async () => {
+  // 1. Constant-time comparison
+  assert.equal(constantTimeEqual('abc123', 'abc123'), true);
+  assert.equal(constantTimeEqual('abc123', 'abc124'), false);
+  assert.equal(constantTimeEqual('short', 'much-longer-string'), false);
+  assert.equal(constantTimeEqual(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 3])), true);
+
+  // 2. Entity/control-obfuscated URLs & quote/comment-safe allowlist HTML sanitization
+  assert.equal(sanitizeUrl('javascript&#58;alert(1)'), '#blocked');
+  assert.equal(sanitizeUrl('jav&#x09;ascript:alert(1)'), '#blocked');
+  assert.equal(sanitizeUrl('vbscript:msgbox(1)'), '#blocked');
+  assert.equal(sanitizeUrl('https://evil.test\\path'), '#blocked');
+  assert.equal(sanitizeUrl('//evil.test/steal'), '#blocked');
+  assert.equal(sanitizeUrl('//cdn.valdevra.dev/app.js', { allowProtocolRelative: true }), '//cdn.valdevra.dev/app.js');
+  assert.equal(sanitizeUrl('https://valdevra.dev/docs?q=1'), 'https://valdevra.dev/docs?q=1');
+  assert.equal(sanitizeUrl('/dashboard#overview'), '/dashboard#overview');
+
+  const mXssSample = [
+    '<p title="1 > 0" onclick="alert(1)">Hello <strong>World</strong></p>',
+    '<ScRiPt>evil()</ScRiPt>',
+    '<scr<script>ipt>mXssMarker()</script>',
+    '<svg><onload=alert(1)><circle /></svg>',
+    '<style>body{background:url(javascript:alert(1))}</style>',
+    '<textarea><script>bad()</script></textarea>',
+    '<a href="jav&#x09;ascript&#58;alert(1)" target="_blank">BadLink</a>',
+    '<a href="https://docs.valdevra.dev" target="_blank">SafeDocs</a>',
+    '<img src="https://cdn.valdevra.dev/a.png" srcset="javascript:alert(1) 1x, https://cdn.valdevra.dev/a@2x.png 2x" onerror="x()">',
+    '<!-- hidden comment -->',
+  ].join('');
+  const cleanHtml = sanitizeHtmlSubset(mXssSample);
+  assert.ok(cleanHtml.includes('<p title="1 &gt; 0">Hello <strong>World</strong></p>'));
+  assert.ok(!cleanHtml.includes('<script'));
+  assert.ok(!cleanHtml.toLowerCase().includes('<scr'));
+  assert.ok(!cleanHtml.includes('evil()'));
+  assert.ok(!cleanHtml.includes('<svg'));
+  assert.ok(!cleanHtml.includes('background:url'));
+  assert.ok(!cleanHtml.includes('<textarea'));
+  assert.ok(!cleanHtml.includes('onclick='));
+  assert.ok(!cleanHtml.includes('onerror='));
+  assert.ok(!cleanHtml.includes('hidden comment'));
+  assert.ok(cleanHtml.includes('href="#blocked"'));
+  assert.ok(cleanHtml.includes('<a href="https://docs.valdevra.dev/" target="_blank" rel="noopener noreferrer">SafeDocs</a>'));
+  assert.ok(!cleanHtml.includes('javascript:'));
+  assert.ok(cleanHtml.includes('srcset="https://cdn.valdevra.dev/a@2x.png 2x"'));
+
+  const withComments = sanitizeHtmlSubset('<p>Hi</p><!-- keep --!> me -->', { preserveComments: true });
+  assert.ok(withComments.includes('<p>Hi</p>'));
+  assert.ok(!withComments.includes('--!>'));
+
+  // 3. BOM-prefixed MIME detection & path traversal control char defense
+  const bomSvg = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>')]);
+  assert.equal(detectSecurityMime(bomSvg), 'image/svg+xml');
+  assert.throws(() => resolveSafePath('/uploads', 'ok\x07bad.txt'), { code: 'PATH_NULL_BYTE' });
+
+  // 4. Extended IPv6/CGNAT SSRF, DNS-rebinding gate & cross-origin redirect credential stripping
+  for (const ssrfTarget of [
+    'https://[fd00:ec2::254]/latest/meta-data/',
+    'https://[fe80::1%25eth0]/admin',
+    'https://[64:ff9b::127.0.0.1]/metrics',
+    'https://[2002:7f00:0001::1]/internal',
+    'https://100.100.100.200/latest/meta-data',
+    'https://127.1/admin',
+    'https://metadata.goog/computeMetadata/v1/',
+    'https://api.example.com\\@127.0.0.1/',
+  ]) {
+    const blocked = validateOutboundUrl(ssrfTarget);
+    assert.equal(blocked.ok, false, `Expected SSRF block for ${ssrfTarget}`);
+  }
+
+  const rebindBlocked = await validateOutboundUrlAsync('https://rebind.valdevra.test/hook', {
+    resolveDns: async () => ['169.254.169.254'],
+  });
+  assert.equal(rebindBlocked.ok, false);
+  assert.equal(rebindBlocked.code, 'PRIVATE_NETWORK_BLOCKED');
+
+  const rebindEmpty = await validateOutboundUrlAsync('https://missing.valdevra.test/hook', {
+    resolveDns: async () => [],
+  });
+  assert.equal(rebindEmpty.ok, false);
+
+  const observedRedirectHeaders: Array<{ url: string; auth: string | null; cookie: string | null }> = [];
+  const redirectSafeFetch = createSafeFetch({
+    resolveDns: async () => ['93.184.216.34'],
+    fetchImpl: async (input, init) => {
+      const h = new Headers(init?.headers);
+      observedRedirectHeaders.push({
+        url: String(input),
+        auth: h.get('authorization'),
+        cookie: h.get('cookie'),
+      });
+      if (String(input).startsWith('https://origin-a.test')) {
+        return new Response(null, { status: 302, headers: { location: 'https://origin-b.test/final' } });
+      }
+      return new Response('ok', { status: 200 });
+    },
+  });
+  const redirectRes = await redirectSafeFetch('https://origin-a.test/start', {
+    headers: { authorization: 'Bearer super-secret', cookie: 'sid=abc' },
+  });
+  assert.equal(redirectRes.status, 200);
+  assert.equal(observedRedirectHeaders[0]?.auth, 'Bearer super-secret');
+  assert.equal(observedRedirectHeaders[0]?.cookie, 'sid=abc');
+  assert.equal(observedRedirectHeaders[1]?.auth, null);
+  assert.equal(observedRedirectHeaders[1]?.cookie, null);
+
+  // 5. Prototype-pollution-safe JSON parse & object sanitization
+  const maliciousJson = '{"user":{"name":"Ada"},"__proto__":{"polluted":true},"constructor":{"x":1},"prototype":{"y":2}}';
+  const cleanPayload = safeJsonParse<{ user: { name: string } }>(maliciousJson);
+  assert.equal(cleanPayload.user.name, 'Ada');
+  assert.equal(Object.prototype.hasOwnProperty.call(cleanPayload, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleanPayload, 'constructor'), false);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  assert.deepEqual(sanitizeObjectKeys({ keep: 1, __proto__: { bad: 2 }, stripMe: 3 } as Record<string, unknown>, { stripKeys: ['stripMe'] }), { keep: 1 });
+  assert.throws(() => safeJsonParse('{"a":{"b":{"c":1}}}', { maxDepth: 2 }), { code: 'MAX_DEPTH_EXCEEDED' });
+  assert.throws(() => safeJsonParse('{"a":"longpayload"}', { maxBytes: 8 }), { code: 'JSON_PAYLOAD_TOO_LARGE' });
+
+  // 6. Web Crypto double-submit CSRF & HMAC request/webhook signer
+  const csrf = createCsrfTokenManager({ secret: 'phase41-csrf-secret-key-min-32chars', ttlMs: 10_000 });
+  const issuedCsrf = await csrf.issueToken('u_41', 1_000);
+  assert.equal((await csrf.verifyToken(issuedCsrf.token, issuedCsrf.token, 5_000)).valid, true);
+  assert.equal((await csrf.verifyToken(issuedCsrf.token, 'wrong', 5_000)).valid, false);
+  assert.equal((await csrf.verifyToken(issuedCsrf.token, `${issuedCsrf.token}tamper`, 5_000)).valid, false);
+  assert.equal((await csrf.verifyToken(issuedCsrf.token, issuedCsrf.token, 20_000)).valid, false);
+  const csrfCookie = csrf.issueCookieHeader(issuedCsrf.token, { sameSite: 'Strict' });
+  assert.ok(csrfCookie.includes('vwf_csrf=') && csrfCookie.includes('SameSite=Strict') && csrfCookie.includes('Secure'));
+
+  const signer = createRequestSigner({ secret: 'webhook-signing-secret-phase41', toleranceMs: 60_000 });
+  const signed = await signer.sign('{"event":"deploy.done"}', 100_000);
+  assert.equal((await signer.verify({ payload: '{"event":"deploy.done"}', headerValue: signed.headerValue, nowMs: 120_000 })).valid, true);
+  assert.equal((await signer.verify({ payload: '{"event":"tampered"}', headerValue: signed.headerValue, nowMs: 120_000 })).valid, false);
+  assert.equal((await signer.verify({ payload: '{"event":"deploy.done"}', headerValue: signed.headerValue, nowMs: 200_000 })).valid, false);
+
+  // 7. Bounded rate limiter
+  const limiter = createRateLimiter({ windowMs: 1_000, max: 2, maxEntries: 16 });
+  assert.equal(limiter.consume('ip:1', 1, 100).allowed, true);
+  assert.equal(limiter.consume('ip:1', 1, 200).allowed, true);
+  const blockedRate = limiter.consume('ip:1', 1, 300);
+  assert.equal(blockedRate.allowed, false);
+  assert.equal(blockedRate.retryAfterMs, 800);
+  assert.equal(limiter.consume('ip:1', 1, 1_200).allowed, true);
+
+  // 8. Unified security headers builder + CRLF injection block + expanded auditSecurityConfig
+  const secHeaders = buildSecurityHeaders({
+    contentSecurityPolicy: { directives: { scriptSrc: ["'self'"] }, nonce: 'nonce41', reportOnly: true },
+    strictTransportSecurity: { maxAgeSec: 31_536_000, includeSubDomains: true, preload: true },
+    permissionsPolicy: { camera: [], geolocation: ['self'] },
+    crossOriginOpenerPolicy: 'same-origin',
+    crossOriginEmbedderPolicy: 'credentialless',
+    crossOriginResourcePolicy: 'same-origin',
+    dnsPrefetchControl: 'off',
+    originAgentCluster: true,
+    permittedCrossDomainPolicies: 'none',
+  });
+  assert.equal(secHeaders['x-content-type-options'], 'nosniff');
+  assert.equal(secHeaders['x-frame-options'], 'DENY');
+  assert.ok(secHeaders['content-security-policy-report-only']?.includes("'nonce-nonce41'"));
+  assert.equal(secHeaders['strict-transport-security'], 'max-age=31536000; includeSubDomains; preload');
+  assert.equal(secHeaders['permissions-policy'], 'camera=(), geolocation=(self)');
+  assert.equal(secHeaders['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(secHeaders['cross-origin-embedder-policy'], 'credentialless');
+  assert.equal(secHeaders['cross-origin-resource-policy'], 'same-origin');
+  assert.equal(secHeaders['origin-agent-cluster'], '?1');
+  assert.throws(() => buildSecurityHeaders({ referrerPolicy: 'no-referrer\r\nx-injected: 1' }), { code: 'HEADER_INJECTION' });
+
+  const expandedAudit = auditSecurityConfig({
+    corsOrigin: ['https://valdevra.dev'],
+    sessionSecret: 'super-strong-session-secret-32chars!!',
+    jwtSecret: 'super-strong-jwt-secret-key-32chars!!',
+    cookieSecure: true,
+    cookieHttpOnly: true,
+    cookieSameSite: 'Lax',
+    csrfEnabled: true,
+    rateLimitEnabled: true,
+    cspEnabled: true,
+    cspDirectives: { scriptSrc: ["'self'", "'unsafe-eval'", "'unsafe-inline'"] },
+    exposeStackTraces: false,
+    httpsEnforced: true,
+    hstsMaxAge: 3600,
+    hidePoweredBy: false,
+    coop: false,
+    corp: false,
+    webhookSignatureRequired: false,
+  });
+  const secCodes = new Set(expandedAudit.issues.map((i) => i.code));
+  for (const code of [
+    'SEC_CSP_UNSAFE_EVAL',
+    'SEC_CSP_WEAK_SCRIPT_SRC',
+    'SEC_HSTS_SHORT_MAX_AGE',
+    'SEC_POWERED_BY_EXPOSED',
+    'SEC_COOP_DISABLED',
+    'SEC_CORP_DISABLED',
+    'SEC_WEBHOOK_UNSIGNED',
+  ]) {
+    assert.ok(secCodes.has(code), `Expected expanded security code ${code}`);
+  }
+});
+
+test('Phase 42: Reactive Signals Push-Pull Zero-Glitch DAG, EffectScope, createSelector, Collections & Watchers', async () => {
+  // 1. Zero-glitch Diamond DAG (A -> B & C -> D -> effect) & per-listener batched subscribe coalescing
+  const a = signal(1, { name: 'dag.a' });
+  const b = computed(() => a.get() * 2, { name: 'dag.b' });
+  const c = computed(() => a.get() + 10, { name: 'dag.c' });
+  let dComputes = 0;
+  const d = computed(
+    () => {
+      dComputes += 1;
+      return b.get() + c.get();
+    },
+    { name: 'dag.d' }
+  );
+  const observedD: number[] = [];
+  const stopDagEffect = effect(() => {
+    observedD.push(d.get());
+  });
+  const subValues: number[] = [];
+  const unsubA = a.subscribe((vNext) => subValues.push(vNext));
+
+  assert.deepEqual(observedD, [13]);
+  assert.equal(dComputes, 1);
+
+  a.set(5); // Must run d ONCE and effect ONCE with final coherent value 25 (no 21 or 17 intermediate glitch)
+  assert.deepEqual(observedD, [13, 25]);
+  assert.equal(dComputes, 2);
+
+  batch(() => {
+    a.set(6);
+    a.set(10);
+  });
+  assert.deepEqual(observedD, [13, 25, 40]);
+  assert.deepEqual(subValues, [1, 5, 10]);
+  unsubA();
+  stopDagEffect();
+  a.dispose();
+  b.dispose();
+  c.dispose();
+  d.dispose();
+
+  // 2. Early cutoff memoization & dynamic conditional branch tracking
+  const toggle = signal(true);
+  const hotBranch = signal('hot-1');
+  const coldBranch = signal('cold-1');
+  let dynEffectRuns = 0;
+  let lastBranchVal = '';
+  const stopDyn = effect(() => {
+    dynEffectRuns += 1;
+    lastBranchVal = toggle.get() ? hotBranch.get() : coldBranch.get();
+  });
+  assert.equal(lastBranchVal, 'hot-1');
+  coldBranch.set('cold-2'); // coldBranch not currently tracked -> must NOT re-run effect!
+  assert.equal(dynEffectRuns, 1);
+  toggle.set(false);
+  assert.equal(lastBranchVal, 'cold-2');
+  assert.equal(dynEffectRuns, 2);
+  hotBranch.set('hot-2'); // hotBranch now unsubscribed -> must NOT re-run effect!
+  assert.equal(dynEffectRuns, 2);
+  stopDyn();
+
+  const numSig = signal(1);
+  const isPositive = computed(() => numSig.get() > 0);
+  const labelFromSign = computed(() => (isPositive.get() ? 'pos' : 'neg'));
+  let cutoffEffectRuns = 0;
+  const stopCutoff = effect(() => {
+    cutoffEffectRuns += 1;
+    void labelFromSign.get();
+  });
+  assert.equal(cutoffEffectRuns, 1);
+  numSig.set(2);
+  numSig.set(99);
+  // isPositive remains true across 1 -> 2 -> 99, so labelFromSign & effect are skipped completely!
+  assert.equal(cutoffEffectRuns, 1);
+  numSig.set(-1);
+  assert.equal(cutoffEffectRuns, 2);
+  stopCutoff();
+
+  // 3. Lazy computed, writableComputed, circular computed & infinite effect loop guard
+  let lazyRuns = 0;
+  const baseCount = signal(3);
+  const lazyQuad = computed(
+    () => {
+      lazyRuns += 1;
+      return baseCount.get() * 4;
+    },
+    { lazy: true }
+  );
+  assert.equal(lazyRuns, 0);
+  assert.equal(lazyQuad.get(), 12);
+  assert.equal(lazyRuns, 1);
+
+  const rwPercent = writableComputed({
+    get: () => baseCount.get() * 10,
+    set: (pct) => baseCount.set(Math.floor(pct / 10)),
+  });
+  rwPercent.set(70);
+  assert.equal(baseCount.get(), 7);
+  assert.equal(rwPercent.get(), 70);
+
+  let selfRef!: ComputedSignal<number>;
+  selfRef = computed(() => selfRef.get() + 1, { lazy: true });
+  assert.throws(() => selfRef.get(), (err) => err instanceof ValdevraSignalError && err.code === 'CIRCULAR_DEPENDENCY');
+
+  const ping = signal(0);
+  const pong = signal(0);
+  const loopScope = effectScope();
+  assert.throws(
+    () => {
+      loopScope.run(() => {
+        effect(() => {
+          pong.set(ping.get() + 1);
+        });
+        effect(() => {
+          ping.set(pong.get() + 1);
+        });
+      });
+    },
+    (err) => err instanceof ValdevraSignalError && err.code === 'INFINITE_EFFECT_LOOP'
+  );
+  loopScope.stop();
+
+  // 4. effectScope (nested, detached, LIFO cleanups, pause/resume) & createSelector O(1)
+  const parentScope = effectScope();
+  const childScope = effectScope(); // detached or nested? Created outside right now; let's nest inside parentScope
+  void childScope.stop();
+  const cleanupOrder: string[] = [];
+  const scopedCount = signal(1);
+  let scopedObserved = 0;
+  let nestedChildScope!: ReturnType<typeof effectScope>;
+  let detachedScope!: ReturnType<typeof effectScope>;
+
+  parentScope.run(() => {
+    assert.equal(getCurrentScope(), parentScope);
+    onScopeDispose(() => cleanupOrder.push('parent-1'));
+    nestedChildScope = effectScope();
+    nestedChildScope.run(() => {
+      onScopeDispose(() => cleanupOrder.push('child-1'));
+      effect(() => {
+        scopedObserved = scopedCount.get() * 10;
+      });
+    });
+    detachedScope = effectScope(true);
+    detachedScope.run(() => {
+      onScopeDispose(() => cleanupOrder.push('detached-1'));
+    });
+    onScopeDispose(() => cleanupOrder.push('parent-2'));
+  });
+
+  assert.equal(scopedObserved, 10);
+  parentScope.pause();
+  assert.equal(parentScope.paused, true);
+  assert.equal(nestedChildScope.paused, true);
+  scopedCount.set(4);
+  assert.equal(scopedObserved, 10); // paused: deferred
+  parentScope.resume();
+  assert.equal(scopedObserved, 40); // resumed: flushed
+
+  parentScope.stop();
+  assert.equal(parentScope.active, false);
+  assert.equal(nestedChildScope.active, false);
+  assert.equal(detachedScope.active, true); // detached survives parent stop
+  scopedCount.set(9);
+  assert.equal(scopedObserved, 40); // stopped
+  // Children tear down first, followed by parent cleanups in strict LIFO order
+  assert.deepEqual(cleanupOrder, ['child-1', 'parent-2', 'parent-1']);
+  detachedScope.stop();
+  assert.deepEqual(cleanupOrder, ['child-1', 'parent-2', 'parent-1', 'detached-1']);
+
+  const selectedId = signal(1);
+  const isRowSelected = createSelector(() => selectedId.get());
+  const rowChecks = [0, 0, 0, 0];
+  const selScope = effectScope();
+  selScope.run(() => {
+    for (let id = 0; id < 4; id++) {
+      effect(() => {
+        rowChecks[id] += 1;
+        void isRowSelected(id);
+      });
+    }
+  });
+  assert.deepEqual(rowChecks, [1, 1, 1, 1]);
+  selectedId.set(3); // ONLY row 1 (deselected) and row 3 (selected) should re-run!
+  assert.deepEqual(rowChecks, [1, 2, 1, 2]);
+  selScope.stop();
+
+  // 5. Reactive Map, Set, Array batched mutators + toRaw identity, shallowReactive, readonly, shallowReadonly, markRaw
+  const rMap = reactive(new Map<string, { score: number }>([['alpha', { score: 10 }], ['beta', { score: 20 }]]));
+  let alphaRuns = 0;
+  let alphaScore = 0;
+  let mapSizeRuns = 0;
+  const stopMapEff = effect(() => {
+    alphaRuns += 1;
+    alphaScore = rMap.get('alpha')?.score ?? 0;
+  });
+  const stopMapSize = effect(() => {
+    mapSizeRuns += 1;
+    void rMap.size;
+  });
+  rMap.set('beta', { score: 25 }); // Same size & different key: must NOT re-run alphaRuns or mapSizeRuns!
+  assert.equal(alphaRuns, 1);
+  assert.equal(mapSizeRuns, 1);
+  rMap.get('alpha')!.score = 42;
+  assert.equal(alphaScore, 42);
+  assert.equal(alphaRuns, 2);
+  rMap.set('gamma', { score: 30 });
+  assert.equal(mapSizeRuns, 2);
+  stopMapEff();
+  stopMapSize();
+
+  const rSet = reactive(new Set<string>(['init']));
+  let hasProdRuns = 0;
+  let hasProdVal = false;
+  const stopSetEff = effect(() => {
+    hasProdRuns += 1;
+    hasProdVal = rSet.has('prod');
+  });
+  rSet.add('dev'); // unrelated item -> has('prod') effect should NOT re-run
+  assert.equal(hasProdRuns, 1);
+  rSet.add('prod');
+  assert.equal(hasProdRuns, 2);
+  assert.equal(hasProdVal, true);
+  stopSetEff();
+
+  const rawItem = { id: 'x' };
+  const rArr = reactive([rawItem]);
+  let arrPushRuns = 0;
+  const stopArrEff = effect(() => {
+    arrPushRuns += 1;
+    void rArr.length;
+  });
+  rArr.push({ id: 'y' }, { id: 'z' }); // batched -> only 1 effect re-run
+  assert.equal(arrPushRuns, 2);
+  assert.equal(rArr.includes(rawItem), true);
+  assert.equal(rArr.includes(rArr[0]), true);
+  assert.equal(rArr.indexOf(rawItem), 0);
+  stopArrEff();
+
+  const shState = shallowReactive({ top: 1, nested: { deep: 10 } });
+  assert.equal(isShallow(shState), true);
+  assert.equal(isReactive(shState.nested), false);
+  let shRuns = 0;
+  const stopShEff = effect(() => {
+    shRuns += 1;
+    void shState.top;
+    void shState.nested.deep;
+  });
+  shState.nested.deep = 20; // shallow: nested mutation is non-reactive
+  assert.equal(shRuns, 1);
+  shState.top = 2;
+  assert.equal(shRuns, 2);
+  stopShEff();
+
+  const roDeep = readonly({ cfg: { mode: 'strict' }, list: new Map([['a', 1]]) });
+  assert.equal(isReadonly(roDeep), true);
+  assert.equal(isReadonly(roDeep.cfg), true);
+  assert.equal(isProxy(roDeep), true);
+  assert.throws(() => {
+    (roDeep.cfg as { mode: string }).mode = 'loose';
+  });
+  assert.throws(() => {
+    (roDeep.list as Map<string, number>).set('a', 2);
+  }, { code: 'READONLY_MUTATION' });
+  const roShallow = shallowReadonly({ inner: { mutable: 1 } });
+  assert.equal(isReadonly(roShallow.inner), false);
+
+  const nonReactiveRaw = markRaw({ heavyBuffer: new Uint8Array([1, 2, 3]) });
+  const holder = reactive({ raw: nonReactiveRaw });
+  assert.equal(isReactive(holder.raw), false);
+  assert.equal(holder.raw, nonReactiveRaw);
+
+  // 6. Multi-source, deep (with cyclic safety), once, flush: 'microtask' watch() & watchEffect()
+  const wA = signal(1);
+  const wB = signal('a');
+  const multiLog: string[] = [];
+  const stopMulti = watch([wA, wB], ([na, nb], prevTuple) => {
+    multiLog.push(`${prevTuple?.[0] ?? 0}:${prevTuple?.[1] ?? 'init'}->${na}:${nb}`);
+  });
+  wA.set(2);
+  wB.set('b');
+  assert.deepEqual(multiLog, ['1:a->2:a', '2:a->2:b']);
+  stopMulti();
+
+  const cyclicObj: { count: number; self?: unknown } = { count: 1 };
+  cyclicObj.self = cyclicObj;
+  const rDeep = reactive(cyclicObj);
+  let deepHits = 0;
+  const stopDeepWatch = watch(
+    rDeep,
+    () => {
+      deepHits += 1;
+    },
+    { once: true, flush: 'microtask' }
+  );
+  rDeep.count = 2;
+  rDeep.count = 3; // Coalesced in microtask & triggered once with { once: true }
+  assert.equal(deepHits, 0);
+  await nextTick();
+  assert.equal(deepHits, 1);
+  rDeep.count = 4; // once: true disposed after firing once
+  await nextTick();
+  assert.equal(deepHits, 1);
+  stopDeepWatch();
+
+  const weSrc = signal(10);
+  const weLog: number[] = [];
+  const weCleanups: number[] = [];
+  const stopWe = watchEffect(
+    (onCleanupCb) => {
+      const snap = weSrc.get();
+      weLog.push(snap);
+      onCleanupCb(() => weCleanups.push(snap));
+    },
+    { flush: 'microtask' }
+  );
+  assert.deepEqual(weLog, [10]); // initial sync collection
+  weSrc.set(20);
+  weSrc.set(30);
+  assert.deepEqual(weLog, [10]); // deferred until microtask
+  await nextTick();
+  assert.deepEqual(weLog, [10, 30]);
+  assert.deepEqual(weCleanups, [10]);
+  stopWe();
+  assert.deepEqual(weCleanups, [10, 30]);
+});
+
+test('@valdevra/core Phase 43 DI: captive dependency guard, child containers, multi-binding, async factories, tags & transient disposal', async () => {
+  // 1. Conflict policies ('throw' | 'keep' | 'replace') + error codes
+  const CfgTok = createToken<string>('Cfg');
+  const dupDi = createContainer().registerValue(CfgTok, 'v1', { tags: ['config', 'boot'] });
+  assert.throws(
+    () => dupDi.registerValue(CfgTok, 'v2', { ifRegistered: 'throw' }),
+    (err: unknown) => err instanceof ValdevraDIError && err.code === 'DUPLICATE_SERVICE'
+  );
+  dupDi.registerValue(CfgTok, 'v2', { ifRegistered: 'keep' });
+  assert.equal(dupDi.resolve(CfgTok), 'v1');
+  assert.equal(dupDi.hasTag('boot'), true);
+  assert.equal(dupDi.findByTag('config').length, 1);
+
+  // 2. Captive dependency detection (singleton -> scoped / transient)
+  const ScopedCtxTok = createToken<{ reqId: string }>('ReqCtx');
+  const TransientTok = createToken<{ tick: number }>('TransientTick');
+  const LeakySingleton = createToken('Leaky');
+  const strictDi = createContainer({ strict: true })
+    .register(ScopedCtxTok, () => ({ reqId: 'r1' }), { lifetime: 'scoped' })
+    .register(TransientTok, () => ({ tick: 1 }), { lifetime: 'transient' })
+    .register(LeakySingleton, () => ({}), {
+      lifetime: 'singleton',
+      dependencies: [ScopedCtxTok],
+    });
+  assert.equal(strictDi.detectCaptiveDependencies().length, 1);
+  assert.throws(
+    () => strictDi.validateGraph(),
+    (err: unknown) => err instanceof ValdevraDIError && err.code === 'CAPTIVE_DEPENDENCY'
+  );
+
+  // 3. Hierarchical child containers & isolated overrides + disposal
+  const ParentOnlyTok = createToken<string>('ParentSvc');
+  let parentDisposed = false;
+  let childDisposed = false;
+  const root = createContainer()
+    .registerValue(CfgTok, 'root-cfg')
+    .register(ParentOnlyTok, () => 'parent-inst')
+    .register(
+      createToken('DisposableRoot'),
+      () => ({
+        dispose: () => {
+          parentDisposed = true;
+        },
+      }),
+      { lifetime: 'singleton' }
+    );
+  const child = root.createChildContainer();
+  const ChildOnlyTok = createToken<{ dispose: () => void }>('ChildSvc');
+  child
+    .registerValue(CfgTok, 'child-cfg')
+    .register(
+      ChildOnlyTok,
+      () => ({
+        dispose: () => {
+          childDisposed = true;
+        },
+      }),
+      { lifetime: 'singleton' }
+    );
+  assert.equal(child.resolve(CfgTok), 'child-cfg');
+  assert.equal(root.resolve(CfgTok), 'root-cfg');
+  assert.equal(child.resolve(ParentOnlyTok), 'parent-inst');
+  child.resolve(ChildOnlyTok);
+  await child.dispose();
+  assert.equal(childDisposed, true);
+  assert.equal(parentDisposed, false);
+  assert.throws(
+    () => child.resolve(CfgTok),
+    (err: unknown) => err instanceof ValdevraDIError && err.code === 'CONTAINER_DISPOSED'
+  );
+
+  // 4. Multi-binding & async singleton coalescing + sync guard
+  const HookTok = createToken<string>('Hook');
+  const AsyncDbTok = createToken<{ connected: boolean }>('AsyncDb');
+  let asyncFactoryRuns = 0;
+  const appDi = createContainer()
+    .register(HookTok, () => 'first', { multi: true, tags: ['hook'] })
+    .register(HookTok, () => 'second', { multi: true, tags: ['hook'] })
+    .registerAsync(AsyncDbTok, async () => {
+      asyncFactoryRuns += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return { connected: true };
+    });
+  assert.deepEqual(appDi.resolveAll(HookTok), ['first', 'second']);
+  assert.throws(
+    () => appDi.resolve(AsyncDbTok),
+    (err: unknown) => err instanceof ValdevraDIError && err.code === 'ASYNC_RESOLUTION_REQUIRED'
+  );
+  const [db1, db2] = await Promise.all([
+    appDi.resolveAsync(AsyncDbTok),
+    appDi.resolveAsync(AsyncDbTok),
+  ]);
+  assert.equal(db1 === db2, true);
+  assert.equal(asyncFactoryRuns, 1);
+
+  // 5. Transient disposable tracking & post-dispose scope safety
+  let transientDisposedCount = 0;
+  const TempResTok = createToken<{ dispose: () => void }>('TempRes');
+  appDi.register(
+    TempResTok,
+    () => ({
+      dispose: () => {
+        transientDisposedCount += 1;
+      },
+    }),
+    { lifetime: 'transient' }
+  );
+  const scope = appDi.createScope();
+  scope.resolve(TempResTok);
+  scope.resolve(TempResTok);
+  assert.equal(transientDisposedCount, 0);
+  await scope.dispose();
+  assert.equal(transientDisposedCount, 2);
+  assert.equal(scope.isDisposed(), true);
+  assert.throws(
+    () => scope.resolve(TempResTok),
+    (err: unknown) => err instanceof ValdevraDIError && err.code === 'CONTAINER_DISPOSED'
+  );
+  await appDi.dispose();
+  assert.equal(appDi.isDisposed(), true);
+});
+
+test('@valdevra/core Phase 43 Governance & Runtime: HMAC audit log anchors, deep secret redaction, rate-limited capabilities & parallel health timeouts', async () => {
+  // 1. Audit log ring-buffer eviction anchor & Web Crypto HMAC-SHA256 verification
+  const audit = createAuditLog({ maxEvents: 10, signingSecret: 'phase43-hmac-key' });
+  for (let i = 0; i < 14; i++) {
+    await audit.recordAsync({
+      category: 'auth',
+      action: `login:${i}`,
+      outcome: 'allowed',
+      actorId: `u_${i}`,
+    });
+  }
+  assert.equal(audit.count(), 10);
+  const status = audit.getChainStatus();
+  assert.equal(status.prunedCount, 4);
+  assert.equal(status.totalRecorded, 14);
+  assert.ok(status.anchorHash && status.anchorHash !== '0000000000000000');
+  assert.equal(audit.verifyIntegrity().valid, true);
+  const cryptoOk = await audit.verifyCryptographicIntegrity();
+  assert.equal(cryptoOk.valid, true);
+  assert.equal(cryptoOk.signedCount, 10);
+  assert.equal(cryptoOk.prunedCount, 4);
+  const ndjsonLines = audit.exportNdjson().trim().split('\n');
+  assert.equal(ndjsonLines.length, 10);
+  const wrongSecret = await audit.verifyCryptographicIntegrity({ signingSecret: 'wrong-key' });
+  assert.equal(wrongSecret.valid, false);
+  assert.equal(wrongSecret.reason, 'invalid_hmac');
+
+  // 2. Deep circular-safe redactObject, patterns & secret rotation
+  const memProvider = createMemorySecretProvider({ DB_PASS: 'ultra-secret-pw' });
+  const secrets = createSecretManager({
+    providers: [memProvider],
+    auditLog: audit,
+    redactPatterns: [/sk_live_[a-zA-Z0-9]+/],
+  });
+  await secrets.requireSecret('DB_PASS', { actorId: 'svc' });
+  const cyclicPayload: Record<string, unknown> = {
+    msg: 'Failed with ultra-secret-pw and sk_live_abc123XYZ',
+    nested: { apiKey: 'raw-key-value', err: new Error('leak ultra-secret-pw') },
+  };
+  cyclicPayload.self = cyclicPayload;
+  const redacted = secrets.redactObject(cyclicPayload) as Record<string, unknown>;
+  assert.equal(redacted.msg, 'Failed with [REDACTED] and [REDACTED]');
+  assert.equal((redacted.nested as { apiKey: string }).apiKey, '[REDACTED]');
+  assert.equal((redacted.nested as { err: Error }).err.message, 'leak [REDACTED]');
+  assert.equal(redacted.self, redacted);
+
+  const rotated = await secrets.rotateSecret('DB_PASS', 'rotated-pw-999', { actorId: 'admin' });
+  assert.equal(rotated.reveal(), 'rotated-pw-999');
+  assert.equal((await secrets.requireSecret('DB_PASS')).reveal(), 'rotated-pw-999');
+
+  // 3. Capability rate limiting, dry-run validateInput, hooks & metrics
+  const hookEvents: string[] = [];
+  const caps = createCapabilityRegistry({
+    auditLog: audit,
+    hooks: {
+      beforeInvoke: ({ capabilityId }) => {
+        hookEvents.push(`before:${capabilityId}`);
+      },
+      afterInvoke: ({ capabilityId }) => {
+        hookEvents.push(`after:${capabilityId}`);
+      },
+    },
+  });
+  caps.register(
+    defineCapability({
+      id: 'ai:summarize',
+      inputSchema: v.object({ text: v.string().min(3) }),
+      rateLimit: { maxCalls: 2, windowMs: 60_000 },
+      execute: ({ text }) => ({ len: text.length }),
+    })
+  );
+  const dryBad = await caps.validateInput('ai:summarize', { text: 'no' });
+  assert.equal(dryBad.valid, false);
+  await caps.invoke('ai:summarize', { text: 'hello' }, { actorId: 'u1' });
+  await caps.invoke('ai:summarize', { text: 'world' }, { actorId: 'u1' });
+  await assert.rejects(
+    () => caps.invoke('ai:summarize', { text: 'third' }, { actorId: 'u1' }),
+    (err: unknown) => err instanceof ValdevraCapabilityError && err.code === 'RATE_LIMIT_EXCEEDED'
+  );
+  assert.equal(caps.getMetrics().totalInvocations, 2);
+  assert.deepEqual(hookEvents, [
+    'before:ai:summarize',
+    'after:ai:summarize',
+    'before:ai:summarize',
+    'after:ai:summarize',
+  ]);
+
+  // 4. Runtime strictDi captive dep guard, schema extension points, timeout health checks, scope tracking & restart
+  const MenuItemExt = defineExtensionPoint<{ label: string; order: number }>('menu:items', {
+    description: 'Schema-validated navigation items',
+    schema: v.object({ label: v.string().min(2), order: v.number().int() }),
+  });
+  const app = createValdevraApp({
+    config: { appName: 'phase43-kernel' },
+    strictDi: true,
+    healthCheckTimeoutMs: 40,
+  });
+  app.registerExtensionPoint(MenuItemExt);
+  app.contributeExtension(MenuItemExt, { label: 'Home', order: 1 });
+  assert.throws(
+    () => app.contributeExtension(MenuItemExt, { label: '', order: 2 }),
+    (err: unknown) =>
+      err instanceof VwfLifecycleError && err.code === 'INVALID_EXTENSION_CONTRIBUTION'
+  );
+
+  app.registerHealthCheck('fast', () => true);
+  app.registerHealthCheck('slow', async () => {
+    await new Promise((r) => setTimeout(r, 200));
+    return true;
+  }, { critical: false, timeoutMs: 25 });
+
+  await app.start();
+  const health = await app.checkHealth();
+  assert.equal(health.status, 'degraded');
+  assert.equal(health.checks.fast.ok, true);
+  assert.equal(health.checks.slow.ok, false);
+  assert.equal(health.checks.slow.timedOut, true);
+
+  const danglingScope = app.createRequestScope({ requestId: 'req_dangling' });
+  assert.equal(app.getActiveRequestCount(), 1);
+  await app.stop();
+  assert.equal(app.getActiveRequestCount(), 0);
+  assert.equal(danglingScope.container.isDisposed(), true);
+
+  // Restartability check
+  await app.start();
+  assert.equal(app.getPhase(), 'ready');
+  await app.stop();
+});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 

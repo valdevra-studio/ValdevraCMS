@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as valdevraCoreNamespace from '@valdevra/core';
 import {
+  VALDEVRA_RELEASE,
   VALDEVRA_SDK_VERSION,
   batch,
   computed,
@@ -16,6 +17,10 @@ import {
   signal,
   v,
 } from '@valdevra/core';
+import { signal as subpathSignal } from '@valdevra/core/signals';
+import { v as subpathValidator } from '@valdevra/core/validator';
+import { createStore as subpathCreateStore } from '@valdevra/core/store';
+import { createTestSuite } from '@valdevra/core/testing';
 import {
   API_VERSION,
   VALDEVRA_SDK_VERSION as SDK_REEXPORTED_VWF_VERSION,
@@ -91,7 +96,13 @@ function createDummyTheme(id = 'valdevra-core-theme'): ValdevraTheme {
 }
 
 test('@valdevra/core primitives work natively, enforce core-only exports, and power CMS reactive store', async () => {
+  assert.equal(VALDEVRA_RELEASE, '1.1.0');
+  assert.equal(VALDEVRA_SDK_VERSION, '1.1.0');
   assert.equal(SDK_REEXPORTED_VWF_VERSION, VALDEVRA_SDK_VERSION);
+  assert.equal(subpathSignal, signal);
+  assert.equal(subpathValidator, v);
+  assert.equal(typeof subpathCreateStore, 'function');
+  assert.equal(typeof createTestSuite, 'function');
   assert.equal(typeof ValdevraErrorBoundary, 'function');
   assert.notEqual(
     ValdevraCoreValidationError as unknown,
@@ -294,50 +305,81 @@ test('ValdevraKernel boots through @valdevra/core VwfApplication, DI, Structured
   assert.equal(activated, true);
   assert.equal(kernel.valdevraSignals.activeCoreModuleCount.get(), 1);
   assert.ok(vwfApp.hasCapability('core-module:valdevra-core-cache-pro'));
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'core-module:valdevra-core-cache-pro')?.metadata
+      ?.status,
+    'active'
+  );
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'core-module:valdevra-core-cache-pro')?.metadata
+      ?.docked,
+    true
+  );
   assert.equal(vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT).length, 1);
-  assert.equal(vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT)[0]?.docked, true);
 
   await kernel.activateCorePlugin('valdevra-core-i18n-pro');
   assert.equal(kernel.valdevraSignals.activeCoreModuleCount.get(), 2);
   assert.ok(vwfApp.hasCapability('core-module:valdevra-core-i18n-pro'));
   assert.equal(vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT).length, 2);
 
-  // Deactivating a Core Module removes its capability and extension contribution cleanly
+  // Deactivating a Core Module marks its capability inactive without duplicating extension entries
   await kernel.deactivateCorePlugin('valdevra-core-i18n-pro');
-  assert.equal(vwfApp.hasCapability('core-module:valdevra-core-i18n-pro'), false);
-  assert.equal(vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT).length, 1);
+  assert.equal(kernel.valdevraSignals.activeCoreModuleCount.get(), 1);
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'core-module:valdevra-core-i18n-pro')?.metadata
+      ?.status,
+    'inactive'
+  );
+  assert.equal(vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT).length, 2);
 
-  // Unlinking updates docked metadata without duplicates
+  // Unlinking updates capability docked metadata without duplicates
   await kernel.unlinkModuleFromCorePro('valdevra-core-cache-pro');
-  const coreModsAfterUnlink = vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT);
-  assert.equal(coreModsAfterUnlink.length, 1);
-  assert.equal(coreModsAfterUnlink[0]?.docked, false);
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'core-module:valdevra-core-cache-pro')?.metadata
+      ?.docked,
+    false
+  );
+  assert.equal(vwfApp.getExtensions(CMS_CORE_MODULE_EXTENSION_POINT).length, 2);
 
-  // Dynamic theme registration + switchTheme stay synced without duplicates
+  // Dynamic theme registration + switchTheme stay synced via capabilities & signals without duplicates
   kernel.registerTheme(createDummyTheme('valdevra-obsidian'));
   await kernel.switchTheme('valdevra-obsidian');
+  assert.equal(kernel.valdevraSignals.activeThemeId.get(), 'valdevra-obsidian');
   const themeExts = vwfApp.getExtensions(CMS_THEME_EXTENSION_POINT);
   assert.equal(themeExts.length, 3);
-  assert.equal(themeExts.find((t) => t.themeId === 'valdevra-obsidian')?.active, true);
-  assert.equal(themeExts.filter((t) => t.active).length, 1);
+  const themeCaps = vwfApp.getCapabilities().filter((c) => c.id.startsWith('theme:'));
+  assert.equal(themeCaps.find((c) => c.id === 'theme:valdevra-obsidian')?.metadata?.active, true);
+  assert.equal(themeCaps.filter((c) => c.metadata?.active === true).length, 1);
 
   // Standard plugin activation, quarantine, restore, and deactivation keep capabilities & extensions synced
   const seoActivated = await kernel.activatePlugin('valdevra-seo-pro');
   assert.equal(seoActivated, true);
-  assert.ok(vwfApp.hasCapability('plugin:valdevra-seo-pro'));
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'plugin:valdevra-seo-pro')?.metadata?.status,
+    'active'
+  );
   assert.equal(vwfApp.getExtensions(CMS_PLUGIN_EXTENSION_POINT).length, 2);
 
   await kernel.quarantinePlugin('valdevra-seo-pro', 'Audit test quarantine');
-  assert.equal(vwfApp.hasCapability('plugin:valdevra-seo-pro'), false);
-  assert.equal(vwfApp.getExtensions(CMS_PLUGIN_EXTENSION_POINT).length, 1);
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'plugin:valdevra-seo-pro')?.metadata?.status,
+    'quarantined'
+  );
+  assert.equal(vwfApp.getExtensions(CMS_PLUGIN_EXTENSION_POINT).length, 2);
 
   await kernel.restoreQuarantinedPlugin('valdevra-seo-pro', true);
-  assert.equal(vwfApp.hasCapability('plugin:valdevra-seo-pro'), true);
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'plugin:valdevra-seo-pro')?.metadata?.status,
+    'active'
+  );
   assert.equal(vwfApp.getExtensions(CMS_PLUGIN_EXTENSION_POINT).length, 2);
 
   await kernel.deactivatePlugin('valdevra-seo-pro');
-  assert.equal(vwfApp.hasCapability('plugin:valdevra-seo-pro'), false);
-  assert.equal(vwfApp.getExtensions(CMS_PLUGIN_EXTENSION_POINT).length, 1);
+  assert.equal(
+    vwfApp.getCapabilities().find((c) => c.id === 'plugin:valdevra-seo-pro')?.metadata?.status,
+    'inactive'
+  );
+  assert.equal(vwfApp.getExtensions(CMS_PLUGIN_EXTENSION_POINT).length, 2);
 
   // Clean teardown stops VwfApplication and disposes all 6 kernel signals from registry
   const registeredSignalIdsBeforeDestroy = new Set(getSignalSnapshots().map((s) => s.id));

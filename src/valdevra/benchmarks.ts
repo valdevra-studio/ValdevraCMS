@@ -1,0 +1,368 @@
+import { batch, computed, signal } from './signals.ts';
+import { createRouter } from './router.ts';
+import { v } from './validator.ts';
+import { createPipeline, cors } from './middleware.ts';
+import { defineComponent, h, renderViewToString } from './view.ts';
+import { compileValdevraProject, compileValdevraSource, createCompilerCache } from './compiler.ts';
+import { createTagCache } from './store.ts';
+import { buildStaticSite, createIsrEngine, defineStaticRoute } from './staticRender.ts';
+
+export interface BenchmarkResult {
+  id: string;
+  suite: string;
+  iterations: number;
+  elapsedMs: number;
+  opsPerSec: number;
+  avgLatencyUs: number;
+}
+
+export interface BenchmarkMemoryStats {
+  rssMb: number;
+  heapUsedMb: number;
+  heapTotalMb: number;
+}
+
+export interface BenchmarkSnapshot {
+  measuredAt: string;
+  benchmarks: BenchmarkResult[];
+  memory: BenchmarkMemoryStats | null;
+}
+
+export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
+  const results: BenchmarkResult[] = [];
+
+  // 1. Signal Propagation Benchmark
+  {
+    const iterations = 50_000;
+    const count = signal(0);
+    const doubled = computed(() => count.get() * 2);
+    const quadrupled = computed(() => doubled.get() * 2);
+    let sink = 0;
+
+    const start = performance.now();
+    for (let i = 1; i <= iterations; i++) {
+      count.set(i);
+      sink += quadrupled.get();
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+    if (sink < 0) throw new Error('Unreachable');
+
+    results.push({
+      id: 'signals-propagation',
+      suite: 'Signals DAG Propagation (signal -> 2x computed)',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 2. Batched Signal Updates Benchmark
+  {
+    const iterations = 25_000;
+    const a = signal(1);
+    const b = signal(2);
+    const sum = computed(() => a.get() + b.get());
+    let sink = 0;
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      batch(() => {
+        a.set(i);
+        b.set(i + 1);
+      });
+      sink += sum.get();
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+    if (sink < 0) throw new Error('Unreachable');
+
+    results.push({
+      id: 'signals-batch',
+      suite: 'Batched Dual-Signal Coalescing',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 3. Dynamic Route Matching Benchmark
+  {
+    const iterations = 50_000;
+    const router = createRouter([
+      { path: '/' },
+      { path: '/pricing' },
+      { path: '/users/:id' },
+      { path: '/orgs/:org/projects/:project/deployments/:deployId' },
+      { path: '/docs/*slug' },
+    ]);
+
+    const paths = [
+      '/',
+      '/users/usr_8492',
+      '/orgs/valdevra/projects/core/deployments/dep_991?env=prod',
+      '/docs/guides/zero-config/signals',
+    ];
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const m = router.match(paths[i % paths.length]);
+      if (!m) throw new Error('Expected route match');
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+
+    results.push({
+      id: 'router-match',
+      suite: 'Parametric & Wildcard Route Resolution',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 4. Zero-Dep Schema Validation Benchmark
+  {
+    const iterations = 25_000;
+    const UserSchema = v.object({
+      id: v.string().min(3),
+      email: v.string().email(),
+      role: v.enum(['admin', 'developer', 'viewer']),
+      quota: v.number().int().min(1),
+      tags: v.array(v.string().min(1)),
+    });
+    const sample = {
+      id: 'usr_101',
+      email: 'dev@valdevra.dev',
+      role: 'developer',
+      quota: 250,
+      tags: ['edge', 'pro'],
+    };
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const res = UserSchema.safeParse(sample);
+      if (!res.success) throw new Error('Unexpected validation failure');
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+
+    results.push({
+      id: 'schema-parse',
+      suite: 'Nested Object & Array Schema Validation',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 5. Async Middleware Pipeline Benchmark
+  {
+    const iterations = 7_500;
+    const pipeline = createPipeline()
+      .use(cors())
+      .use('authContext', async (ctx, next) => {
+        ctx.state.requestId = 'req_bench';
+        await next();
+      });
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      await pipeline.handle({ method: 'GET', path: '/api/health' }, (ctx) => {
+        ctx.res.body = { ok: true };
+      });
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+
+    results.push({
+      id: 'middleware-pipeline',
+      suite: 'Async Onion Middleware Dispatch',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 6. Native Component SSR Rendering Benchmark
+  {
+    const iterations = 7_500;
+    const Card = defineComponent<{ title: string; items: string[] }>(
+      (props) =>
+        h(
+          'article',
+          { className: 'vwf-card' },
+          h('h2', null, props.title),
+          h(
+            'ul',
+            null,
+            ...props.items.map((item) => h('li', null, item))
+          )
+        ),
+      { name: 'BenchCard', island: true }
+    );
+    const items = ['alpha', 'beta', 'gamma', 'delta'];
+    let bytes = 0;
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const out = renderViewToString(h(Card, { title: `Node #${i}`, items }));
+      bytes += out.html.length;
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+    if (bytes <= 0) throw new Error('Expected rendered view HTML');
+
+    results.push({
+      id: 'view-ssr',
+      suite: 'Native View SSR String & Island Render',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 7. Standalone Template Compiler Throughput
+  {
+    const iterations = 500;
+    const sampleSrc = `import { h, signal } from '@valdevra/core/signals';
+const n = signal(1);
+export function MetricCard() {
+  const windowMs = 60 * 1000;
+  return <vwf-template><section className="card"><h3>Latency</h3><span data-win={windowMs}>{n()}</span></section></vwf-template>;
+}`;
+    let outLen = 0;
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const res = compileValdevraSource({
+        file: `src/MetricCard${i}.tsx`,
+        source: sampleSrc,
+        target: 'client',
+      });
+      outLen += res.code.length;
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+    if (outLen <= 0) throw new Error('Expected compiler output');
+
+    results.push({
+      id: 'compiler-transform',
+      suite: 'Template Lowering, Hoist & SourceMap v3 Compile',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 8. Incremental Compiler Cache Hit Benchmark
+  {
+    const iterations = 1_500;
+    const cache = createCompilerCache();
+    const modules = [
+      {
+        file: 'src/main.ts',
+        source: `import { Card } from './Card'; export function boot() { return Card(); }`,
+      },
+      {
+        file: 'src/Card.tsx',
+        source: `export function Card() { return <vwf-template><div><span>Ready</span></div></vwf-template>; }`,
+      },
+    ];
+    // Warm incremental cache once
+    compileValdevraProject({ entry: 'src/main.ts', modules, target: 'client', cache });
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const res = compileValdevraProject({ entry: 'src/main.ts', modules, target: 'client', cache });
+      if (res.cacheStats.hits < 2) throw new Error('Expected incremental cache hits');
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+
+    results.push({
+      id: 'compiler-cache',
+      suite: 'Incremental Compiler Project Cache Hit',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 9. Bounded Tag LRU Cache Benchmark
+  {
+    const iterations = 25_000;
+    const cache = createTagCache({ maxEntries: 512, defaultTtlMs: 60_000 });
+    for (let i = 0; i < 256; i++) {
+      cache.set(`item:${i}`, { i }, { tags: [`tag:${i % 16}`] });
+    }
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const idx = i % 256;
+      const got = cache.get<{ i: number }>(`item:${idx}`);
+      if (!got.hit) throw new Error('Expected cache hit');
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+
+    results.push({
+      id: 'tag-cache-lru',
+      suite: 'Bounded Tag LRU Cache Read & Promotion',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  // 10. ISR Route Resolution Benchmark
+  {
+    const iterations = 7_500;
+    const route = defineStaticRoute({
+      path: '/bench',
+      mode: 'isr',
+      revalidateSeconds: 60,
+      title: 'Bench ISR',
+      render: () => '<main><h1>Cached ISR</h1></main>',
+    });
+    const ssg = await buildStaticSite({ routes: [route] });
+    const isr = createIsrEngine({ routes: [route], initialArtifacts: ssg.artifacts });
+
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const hit = await isr.resolve('/bench');
+      if (hit.cacheStatus !== 'HIT') throw new Error('Expected ISR HIT');
+    }
+    const elapsedMs = Math.max(0.01, performance.now() - start);
+
+    results.push({
+      id: 'isr-engine-hit',
+      suite: 'ISR Single-Flight Cache HIT Resolution',
+      iterations,
+      elapsedMs: Number(elapsedMs.toFixed(2)),
+      opsPerSec: Math.round((iterations / elapsedMs) * 1000),
+      avgLatencyUs: Number(((elapsedMs * 1000) / iterations).toFixed(3)),
+    });
+  }
+
+  return results;
+}
+
+export async function captureBenchmarkSnapshot(): Promise<BenchmarkSnapshot> {
+  const benchmarks = await runValdevraBenchmarks();
+  let memory: BenchmarkMemoryStats | null = null;
+  if (typeof process !== 'undefined' && typeof process.memoryUsage === 'function') {
+    const usage = process.memoryUsage();
+    memory = {
+      rssMb: Number((usage.rss / (1024 * 1024)).toFixed(2)),
+      heapUsedMb: Number((usage.heapUsed / (1024 * 1024)).toFixed(2)),
+      heapTotalMb: Number((usage.heapTotal / (1024 * 1024)).toFixed(2)),
+    };
+  }
+  return {
+    measuredAt: new Date().toISOString(),
+    benchmarks,
+    memory,
+  };
+}
+

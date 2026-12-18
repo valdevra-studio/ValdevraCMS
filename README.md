@@ -6,9 +6,9 @@
 
 - **Project Name:** ValdevraCMS
 - **Repository:** `github.com/valdevra/ValdevraCMS`
-- **Runtime Framework:** [Valdevra.js](https://github.com/valdevra/valdevra.js) (`@valdevra/core`, `@valdevra/react`, `@valdevra/server`, `@valdevra/cli`, `@valdevra/types`)
+- **Runtime Framework:** [Valdevra.js](https://github.com/valdevra-studio/valdevra.js) `v1.1.0` (`@valdevra/core`, `@valdevra/react`, `@valdevra/server`, `@valdevra/cli`, `@valdevra/types`)
 - **Extension Contract:** `@cmsvaldevra/sdk` (`v1.0.0`)
-- **Runtime Requirements:** Node.js `>=20.11.0`, TypeScript `5.9+`, React `19`
+- **Runtime Requirements:** Node.js `^20.19.0 || >=22.12.0`, TypeScript `5.9+`, React `19`
 - **License:** MIT
 
 ## Architecture Highlights
@@ -49,7 +49,7 @@ npm run lint
 npm test
 
 # Node native test runner suites (kernel, routing, server migration, framework packages)
-npx tsx --test src/core/__tests__/*.test.ts packages/valdevra/*.test.ts packages/cli/src/cli.test.ts packages/core/src/core.test.ts packages/types/src/types.test.ts packages/server/src/server.test.ts packages/react/src/react.test.tsx
+npx tsx --test src/core/__tests__/*.test.ts src/valdevra/valdevra.test.ts packages/cli/src/cli.test.ts packages/core/src/core.test.ts packages/types/src/types.test.ts packages/server/src/server.test.ts packages/react/src/react.test.tsx
 
 # Valdevra CLI diagnostics & 12-check Pro audit
 npm run valdevra -- doctor
@@ -63,10 +63,12 @@ npm run valdevra -- inspect
 ├── server.ts                  # Valdevra.js + Express production & dev entrypoint (port 3000)
 ├── valdevra.config.ts         # Declarative Valdevra.js application configuration
 ├── index.html                 # SPA entry document & OpenGraph metadata
-├── packages/                  # Embedded Valdevra.js workspace packages (@valdevra/*)
+├── packages/                  # Embedded Valdevra.js v1.1.0 workspace packages (@valdevra/*)
 ├── public/assets/images/      # Local editorial & review static media assets
+├── docs/VALDEVRA_FRAMEWORK.md # Authoritative valdevra-studio/valdevra.js v1.1.0 verification
 ├── docs/VALDEVRA_SDK_GUIDE.md # Authoritative @cmsvaldevra/sdk extension handbook
 └── src/
+    ├── valdevra/              # Official Valdevra.js v1.1.0 runtime core modules
     ├── core/                  # Microkernel, hook engine, compliance, security & IndexedDB/LS persistence
     ├── sdk/                   # Frozen @cmsvaldevra/sdk contract, auditor, sandbox, and standards
     ├── server/                # Valdevra.js server routes, SSR, OpenAPI, and middleware pipeline

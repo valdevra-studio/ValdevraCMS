@@ -4,7 +4,7 @@ Thank you for contributing to **ValdevraCMS**!
 
 ## Development Setup
 
-- Requires **Node.js `>=20.11.0`** and npm.
+- Requires **Node.js `^20.19.0 || >=22.12.0`** and npm.
 - Install dependencies with `npm install`.
 - Start the local development server on port `3000` with `npm run dev`.
 
@@ -23,7 +23,7 @@ Run all checks locally and verify zero errors:
 npm run typecheck
 npm run lint
 npm test
-npx tsx --test src/core/__tests__/kernel.test.ts src/core/__tests__/routing.test.ts src/core/__tests__/valdevra-js-core.test.ts src/core/__tests__/valdevra-server-migration.test.ts packages/valdevra/valdevra.test.ts packages/valdevra/aiServerRuntime.test.ts packages/cli/src/cli.test.ts packages/core/src/core.test.ts packages/types/src/types.test.ts packages/server/src/server.test.ts packages/react/src/react.test.tsx
+npx tsx --test src/core/__tests__/kernel.test.ts src/core/__tests__/routing.test.ts src/core/__tests__/valdevra-js-core.test.ts src/core/__tests__/valdevra-server-migration.test.ts src/valdevra/valdevra.test.ts packages/cli/src/cli.test.ts packages/core/src/core.test.ts packages/types/src/types.test.ts packages/server/src/server.test.ts packages/react/src/react.test.tsx
 npm run valdevra -- doctor
 npm run valdevra -- audit
 npm run build

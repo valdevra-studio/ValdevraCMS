@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createToken } from '../../valdevra/di.ts';
-import { createValdevraApp } from '../../valdevra/runtime.ts';
-import { computed, signal } from '../../valdevra/signals.ts';
-import { createStore } from '../../valdevra/store.ts';
+import { createToken } from '../../../src/valdevra/di.ts';
+import { createValdevraApp } from '../../../src/valdevra/runtime.ts';
+import { computed, signal } from '../../../src/valdevra/signals.ts';
+import { createStore } from '../../../src/valdevra/store.ts';
 import {
   AiExecutionInspector,
   consumeRscFlightStream,
@@ -12,7 +12,12 @@ import {
   readValdevraSsrData,
   useAiAgentRun,
   useComputed,
+  useDataQuery,
+  useFieldArray,
+  useForm,
+  useFormField,
   useOptionalService,
+  useServerAction,
   useService,
   useSignal,
   useStore,
@@ -24,6 +29,14 @@ import {
   VwfErrorBoundary,
   VwfSuspenseBoundary,
 } from './index.tsx';
+import { createForm } from '../../../src/valdevra/form.ts';
+import { v } from '../../../src/valdevra/validator.ts';
+import {
+  createActionClient,
+  createDataClient,
+  defineAction,
+  defineDataLoader,
+} from '../../../src/valdevra/data.ts';
 import {
   defineClientReference,
   renderReactElementToSsrDocument,
@@ -191,4 +204,122 @@ test('@valdevra/react Phase 12: RSC Flight Wire decoder, ReadableStream consumer
   );
   assert.equal(textPayload.frames.length, decodedStream.frames.length);
 });
+
+
+test('@valdevra/react Phase 36: useDataQuery & useServerAction hooks SSR and reactive runner integration', async () => {
+  const userLoader = defineDataLoader<void, { name: string }>({
+    id: 'react.user',
+    run: () => ({ name: 'Grace Hopper' }),
+  });
+  const saveAction = defineAction<{ title: string }, { saved: string }>({
+    id: 'react.save',
+    handler: (input) => ({ saved: input.title }),
+  });
+
+  const dataClient = createDataClient();
+  dataClient.setQueryData(userLoader, { name: 'Ada Lovelace' });
+  const queryHandle = dataClient.query(userLoader, undefined, { immediate: false });
+
+  const actionClient = createActionClient({
+    fetch: async (_url, init) =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          actionId: 'react.save',
+          status: 200,
+          data: { saved: JSON.parse(String(init?.body ?? '{}')).title },
+          revalidatedTags: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      ),
+  });
+  const runner = actionClient.createRunner(saveAction);
+
+  function DataPanel() {
+    const q = useDataQuery(queryHandle);
+    const qDirect = useDataQuery(dataClient, userLoader, undefined, { immediate: false });
+    const a = useServerAction(runner);
+    return (
+      <section data-query-status={q.status} data-action-status={a.status}>
+        <h1>{q.data?.name ?? 'empty'}</h1>
+        <span>{qDirect.data?.name ?? 'missing'}</span>
+        <span>{a.data?.saved ?? 'unsaved'}</span>
+      </section>
+    );
+  }
+
+  const preHtml = renderToStaticMarkup(<DataPanel />);
+  assert.ok(preHtml.includes('data-query-status="success"'));
+  assert.ok(preHtml.includes('data-action-status="idle"'));
+  assert.ok(preHtml.includes('Ada Lovelace'));
+
+  const runOut = await runner.run({ title: 'Valdevra 36' });
+  assert.equal(runOut.ok, true);
+  queryHandle.mutate({ name: 'Margaret Hamilton' });
+
+  const postHtml = renderToStaticMarkup(<DataPanel />);
+  assert.ok(postHtml.includes('data-action-status="success"'));
+  assert.ok(postHtml.includes('Margaret Hamilton'));
+  assert.ok(postHtml.includes('Valdevra 36'));
+  queryHandle.dispose();
+});
+
+test('@valdevra/react Phase 38: useForm, useFormField & useFieldArray SSR and reactive form state hooks', async () => {
+  const form = createForm<{
+    workspaceName: string;
+    team: Array<{ email: string }>;
+  }>({
+    id: 'react-p38-form',
+    schema: v.object({
+      workspaceName: v.string().min(3),
+      team: v.array(v.object({ email: v.string().email() })).min(1),
+    }),
+    initialValues: {
+      workspaceName: 'acme-pro',
+      team: [{ email: 'lead@valdevra.dev' }],
+    },
+  });
+
+  function FormPanel() {
+    const f = useForm(form);
+    const slugField = useFormField(form, 'workspaceName', { required: true });
+    const teamArr = useFieldArray<{ workspaceName: string; team: Array<{ email: string }> }, { email: string }>(
+      form,
+      'team'
+    );
+    return (
+      <section data-valid={String(f.isValid)} data-team-count={String(teamArr.length)}>
+        <input
+          {...slugField.getA11yProps()}
+          value={String(slugField.value ?? '')}
+          readOnly
+        />
+        {slugField.error && <span data-slug-err="true">{slugField.error}</span>}
+        <ul>
+          {teamArr.fields.map((entry) => (
+            <li key={entry.key} data-path={entry.path}>
+              {entry.value.email}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  const initialHtml = renderToStaticMarkup(<FormPanel />);
+  assert.ok(initialHtml.includes('data-valid="true"'));
+  assert.ok(initialHtml.includes('data-team-count="1"'));
+  assert.ok(initialHtml.includes('value="acme-pro"'));
+  assert.ok(initialHtml.includes('data-path="team[0]"'));
+
+  form.setValue('workspaceName', 'x', { validate: true });
+  form.fieldArray<{ email: string }>('team').prepend({ email: 'new@valdevra.dev' });
+  const updatedHtml = renderToStaticMarkup(<FormPanel />);
+  assert.ok(updatedHtml.includes('data-valid="false"'));
+  assert.ok(updatedHtml.includes('data-team-count="2"'));
+  assert.ok(updatedHtml.includes('data-slug-err="true"'));
+  assert.ok(updatedHtml.includes('new@valdevra.dev'));
+  form.destroy();
+});
+
 

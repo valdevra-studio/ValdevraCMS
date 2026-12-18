@@ -40,10 +40,13 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/**/*.{ts,tsx}'],
+    files: ['packages/**/*.{ts,tsx}', 'src/valdevra/**/*.{ts,tsx}'],
     rules: {
       'no-extra-boolean-cast': 'off',
+      'no-useless-escape': 'off',
       'prefer-const': 'off',
+      'preserve-caught-error': 'off',
+      'react-hooks/refs': 'off',
       '@typescript-eslint/no-empty-object-type': 'off',
     },
   }

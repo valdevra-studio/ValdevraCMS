@@ -1,34 +1,63 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { v } from '../../valdevra/validator.ts';
-import { adaptSqlPool } from '../../valdevra/adapters.ts';
-import { ValdevraHttpError } from '../../valdevra/telemetry.ts';
+import fsPromises from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { v } from '../../../src/valdevra/validator.ts';
+import { adaptSqlPool } from '../../../src/valdevra/adapters.ts';
+import { ValdevraHttpError } from '../../../src/valdevra/telemetry.ts';
 import {
   authenticateJwtOrApiKey,
   buildHref,
   buildStaticSite,
+  compileAggregateSql,
   compileAppRoutes,
+  compileDeleteWhereSql,
   compileFileRoutes,
+  compileInsertManySql,
+  compileUpdateWhereSql,
+  compileUpsertSql,
+  compress,
+  compressWebResponse,
   cors,
   createApiKeyStore,
   createArtifactStore,
+  createChannelClient,
   createDataLoader,
   createDeploymentPlan,
+  createEventBus,
   createFetchHandler,
   createGcsArtifactBackend,
   createGraphqlHandler,
   createIsrEngine,
+  createJobQueue,
   createJwtManager,
+  createAccountLockoutManager,
   createMemoryCheckpointStore,
+  createMemoryRealtimeAdapter,
+  createMemorySessionBackend,
   createMigrationRunner,
+  createOAuth2Client,
+  createOidcClient,
+  createOneTimeTokenStore,
+  createPasswordHasher,
   createPipeline,
+  createRealtimeHub,
   createRepository,
   createRouter,
   createRscHandler,
   createS3ArtifactBackend,
+  createScheduler,
+  createSeedRunner,
+  createServerSessionStore,
   createSseStream,
+  createTagCache,
   createTenantRegistry,
+  createTotpManager,
   createWorkflowEngine,
+  createGenericOAuthConfig,
+  createGitHubOAuthConfig,
+  createGoogleOidcConfig,
   defineClientReference,
   defineComponent,
   defineEndpoint,
@@ -42,14 +71,26 @@ import {
   defineWorkflowStep,
   Dynamic,
   ErrorBoundary,
+  fetchOidcDiscovery,
   For,
   formatSseFrame,
   Fragment,
+  generateDeployBundle,
+  generateOpenApiSpec,
   generateResourceScaffold,
+  generateTypeScriptClient,
   graphqlMutation,
   graphqlQuery,
   h,
   lazyComponent,
+  matchesCronExpression,
+  mountEndpoints,
+  negotiateAccept,
+  negotiateEncoding,
+  negotiateLanguage,
+  negotiateResponse,
+  parseCookies,
+  parseRequestBody,
   rateLimit,
   renderRscFlightStream,
   renderStreamingSsr,
@@ -68,13 +109,55 @@ import {
   schemaToGraphqlFields,
   scopeArtifactKeyForTenant,
   scopeWhereByTenant,
+  sessionMiddleware,
   Show,
   signAwsV4Request,
   Suspense,
   tenantMiddleware,
+  timeout,
   ValdevraArtifactError,
+  ValdevraOAuthError,
+  ValdevraSecurityError,
   ValdevraTenantError,
   ValdevraWorkflowError,
+  validateBody,
+  validateOutboundUrl,
+  verifyJwtWithJwks,
+  createTestHttpClient,
+  ValdevraDatabaseError,
+  createConnectionPool,
+  isTransientDatabaseError,
+  withDatabaseRetry,
+  createRetryableDriver,
+  createInstrumentedDriver,
+  createReadWriteDatabase,
+  createDatabaseRegistry,
+  createUnitOfWork,
+  checkDatabaseHealth,
+  createDatabaseHealthProbe,
+  ValdevraStorageError,
+  normalizeStorageKey,
+  createMemoryStorageAdapter,
+  createLocalStorageAdapter,
+  createArtifactStorageAdapter,
+  createArtifactBackendFromStorage,
+  createStorageDisk,
+  checkStorageHealth,
+  createStorageHealthProbe,
+  createStorageRegistry,
+  responseCache,
+  isImmutableAssetPath,
+  resolveStaticAssetCachePolicy,
+  createStaticAssetResponse,
+  createRenderCache,
+  buildCacheKey,
+  createDistributedCache,
+  createTieredCache,
+  createRequestCache,
+  createCacheRegistry,
+  checkCacheHealth,
+  type AuthEvent,
+  type DatabaseLogEvent,
 } from './index.ts';
 import {
   createDataLoader as createAdapterDataLoader,
@@ -85,9 +168,21 @@ import {
   createMemoryCacheAdapter as createAdapterCache,
   createRscHandler as createAdapterRscHandler,
   createS3ArtifactBackend as createAdapterS3Backend,
+  createTestHttpClient as createAdapterTestHttpClient,
   renderRscFlightStream as renderAdapterRscFlightStream,
+  createConnectionPool as createAdapterConnectionPool,
+  createReadWriteDatabase as createAdapterReadWriteDatabase,
+  createUnitOfWork as createAdapterUnitOfWork,
+  createMemoryStorageAdapter as createAdapterMemoryStorage,
+  createLocalStorageAdapter as createAdapterLocalStorage,
+  createStorageDisk as createAdapterStorageDisk,
+  createStorageRegistry as createAdapterStorageRegistry,
+  createTieredCache as createAdapterTieredCache,
+  createRenderCache as createAdapterRenderCache,
+  responseCache as adapterResponseCache,
+  type DatabaseDriverAdapter,
 } from './adapters.ts';
-import { defineConfig } from '../../valdevra/config.ts';
+import { defineConfig } from '../../../src/valdevra/config.ts';
 
 test('@valdevra/server workspace package: Edge Fetch, Repository, JWT/RBAC, Streaming SSR & Codegen', async () => {
   const table = defineTable<{ id: string; name: string }>({
@@ -1069,6 +1164,29 @@ test('@valdevra/server Phase 12: GraphQL API Engine, DataLoader & React Server C
   };
   assert.equal(okActionJson.ok, true);
   assert.equal(okActionJson.result.acknowledgedBy, 'ops-lead');
+
+  const guardedRscHandler = createRscHandler({
+    actions: [ackAction],
+    maxActionBodyBytes: 64,
+    resolveRoot: () => null,
+  });
+  const crossOriginActionRes = await guardedRscHandler(
+    new Request('https://edge.valdevra.dev/api/valdevra/rsc/action', {
+      method: 'POST',
+      headers: { origin: 'https://attacker.example', 'content-type': 'application/json' },
+      body: JSON.stringify({ actionId: 'ackCluster', args: { operator: 'ops-lead' } }),
+    })
+  );
+  assert.equal(crossOriginActionRes.status, 403);
+
+  const oversizedActionRes = await guardedRscHandler(
+    new Request('https://edge.valdevra.dev/api/valdevra/rsc/action', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ actionId: 'ackCluster', args: { operator: 'a'.repeat(100) } }),
+    })
+  );
+  assert.equal(oversizedActionRes.status, 413);
 });
 
 test('@valdevra/server Phase 13: Native View SSR, Streaming Suspense & Page Document Exports', async () => {
@@ -1368,6 +1486,3366 @@ test('@valdevra/server Phase 14: Nested Layouts, Route Groups, Optional Params, 
   assert.equal(edgeRes.status, 200);
   assert.equal(edgeRes.headers.get('x-valdevra-cache'), 'HIT');
 });
+
+test('@valdevra/server Phase 17: PBKDF2 hashing, Account Lockout, JWT jti revocation/rotation & idempotent SeedRunner', async () => {
+  const hasher = createPasswordHasher({ iterations: 15_000 });
+  const hashed = await hasher.hashPassword('Valdevra#2026!');
+  assert.ok(hashed.startsWith('$valdevra-pbkdf2$sha256$15000$'));
+  assert.equal(await hasher.verifyPassword('Valdevra#2026!', hashed), true);
+  assert.equal(await hasher.verifyPassword('wrong-password', hashed), false);
+
+  const lockout = createAccountLockoutManager({ maxAttempts: 2, windowMs: 10_000, lockoutMs: 5_000 });
+  const t0 = 1_000_000;
+  assert.equal(lockout.isLocked('alice@valdevra.dev', t0), false);
+  const f1 = lockout.recordFailure('alice@valdevra.dev', t0 + 100);
+  assert.equal(f1.locked, false);
+  assert.equal(f1.attemptsRemaining, 1);
+  const f2 = lockout.recordFailure('alice@valdevra.dev', t0 + 200);
+  assert.equal(f2.locked, true);
+  assert.equal(lockout.isLocked('alice@valdevra.dev', t0 + 1000), true);
+  assert.equal(lockout.isLocked('alice@valdevra.dev', t0 + 6000), false); // lockout expired
+
+  const jwt = createJwtManager({ secret: 'server_phase17_jwt_secret_key_32bytes', defaultTtlSec: 120 });
+  const tok1 = await jwt.sign({ sub: 'usr_1', roles: ['admin'] });
+  const ver1 = await jwt.verify(tok1);
+  assert.equal(ver1.valid, true);
+  assert.ok(ver1.valid && ver1.claims.jti);
+
+  const rotated = await jwt.rotateToken(tok1, 120);
+  assert.equal(rotated.ok, true);
+  if (!rotated.ok) throw new Error('Rotation failed');
+  const checkOld = await jwt.verify(tok1);
+  assert.equal(checkOld.valid, false);
+  assert.equal(checkOld.valid ? '' : checkOld.reason, 'JWT token revoked');
+  const checkNew = await jwt.verify(rotated.token);
+  assert.equal(checkNew.valid, true);
+  jwt.revokeToken(rotated.token, 120);
+  assert.equal((await jwt.verify(rotated.token)).valid, false);
+
+  const seededRoles: string[] = [];
+  const runner = createSeedRunner([
+    {
+      id: '001_roles',
+      check: () => seededRoles.length > 0,
+      run: () => {
+        seededRoles.push('admin', 'editor');
+        return 2;
+      },
+    },
+  ]);
+  const run1 = await runner.run({});
+  assert.equal(run1[0].status, 'seeded');
+  assert.equal(run1[0].recordsAffected, 2);
+  const run2 = await runner.run({});
+  assert.equal(run2[0].status, 'skipped');
+  const forced = await runner.run({}, { force: true });
+  assert.equal(forced[0].status, 'seeded');
+  assert.equal(runner.status()[0].seeded, true);
+
+  // Confirm @valdevra/server re-exports security & cache cleanly
+  assert.equal(validateOutboundUrl('http://10.0.0.5', { allowHttp: true }).ok, false);
+  assert.equal(typeof ValdevraSecurityError, 'function');
+  const tagCache = createTagCache({ maxEntries: 8 });
+  tagCache.set('srv:1', { ok: true }, { tags: ['srv'] });
+  assert.equal(tagCache.invalidateTag('srv'), 1);
+});
+
+test('@valdevra/server Phase 18C: WS reconnect/backpressure, ISR thundering-herd & invalidation fence, TagCache race & SQL rollbackOn', async () => {
+  // 1. WebSocket Channel Client reconnect, bufferedAmount backpressure, room switch & bounded seenEventIds
+  interface FakeSocketInstance {
+    url: string;
+    readyState: number;
+    bufferedAmount: number;
+    sent: string[];
+    onopen: (() => void) | null;
+    onmessage: ((evt: { data: string }) => void) | null;
+    onclose: (() => void) | null;
+    onerror: (() => void) | null;
+    send(data: string): void;
+    close(): void;
+  }
+
+  const sockets: FakeSocketInstance[] = [];
+  class MockWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    url: string;
+    readyState = MockWebSocket.CONNECTING;
+    bufferedAmount = 0;
+    sent: string[] = [];
+    onopen: (() => void) | null = null;
+    onmessage: ((evt: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor(url: string) {
+      this.url = url;
+      sockets.push(this);
+    }
+    send(data: string) {
+      this.sent.push(data);
+    }
+    close() {
+      this.readyState = MockWebSocket.CLOSED;
+    }
+  }
+
+  const origWs = (globalThis as { WebSocket?: unknown }).WebSocket;
+  (globalThis as { WebSocket?: unknown }).WebSocket = MockWebSocket;
+  try {
+    const statuses: string[] = [];
+    const dropped: string[] = [];
+    const receivedEvents: string[] = [];
+    const pongs: Array<{ ts: number; serverTime: number }> = [];
+
+    const client = createChannelClient({
+      url: 'wss://valdevra.test/ws/channels',
+      room: 'room-a',
+      clientId: 'cli_stress',
+      displayName: 'StressUser',
+      token: 'client-jwt-token',
+      maxPendingQueue: 4,
+      maxBufferedAmountBytes: 2048,
+      maxSeenEvents: 16,
+      reconnectBaseDelayMs: 15,
+      reconnectMaxDelayMs: 40,
+      onStatusChange: (s) => statuses.push(s),
+      onEvent: (rec) => receivedEvents.push(rec.id),
+      onPong: (info) => pongs.push(info),
+      onBackpressureDrop: (raw) => dropped.push(raw),
+    });
+
+    // Offline switchRoom must not emit duplicate channel:join frames; queue caps at 4
+    client.switchRoom('room-b');
+    for (let i = 0; i < 7; i++) {
+      client.publish('tick', { seq: i });
+    }
+    const preStats = client.getStats();
+    assert.equal(preStats.pendingQueueSize, 4);
+    assert.equal(preStats.droppedMessages, 3);
+    assert.equal(dropped.length, 3);
+    assert.equal(client.getRoom(), 'room-b');
+
+    client.connect();
+    assert.equal(sockets.length, 1);
+    const sock1 = sockets[0];
+    // Simulate congested socket buffer before open -> join sends directly, queued publishes pause under backpressure
+    sock1.bufferedAmount = 4096;
+    sock1.readyState = MockWebSocket.OPEN;
+    sock1.onopen?.();
+    assert.equal(sock1.sent.length, 1);
+    assert.equal(JSON.parse(sock1.sent[0]).room, 'room-b');
+    assert.equal(JSON.parse(sock1.sent[0]).token, 'client-jwt-token');
+    assert.equal(client.getStats().pendingQueueSize, 4);
+
+    // Client ping & server channel:pong handling
+    assert.equal(client.ping(), true);
+    assert.equal(JSON.parse(sock1.sent[1]).type, 'channel:ping');
+    sock1.onmessage?.({ data: JSON.stringify({ type: 'channel:pong', ts: 777, serverTime: 1700000001234 }) });
+    assert.equal(pongs.length, 1);
+    assert.equal(pongs[0]?.serverTime, 1700000001234);
+    assert.equal(client.getStats().lastPongAt, 1700000001234);
+
+    // Drain once socket buffer clears
+    sock1.bufferedAmount = 0;
+    client.flushQueue();
+    assert.equal(sock1.sent.length, 6);
+    assert.equal(client.getStats().pendingQueueSize, 0);
+
+    // Verify bounded seenEventIds eviction (16 cap across 24 distinct inbound events + duplicate rejection)
+    for (let i = 0; i < 24; i++) {
+      const rec = {
+        id: `ev_${i}`,
+        room: 'room-b',
+        event: 'tick',
+        payload: i,
+        senderId: 'other',
+        senderName: 'Other',
+        timestamp: Date.now(),
+      };
+      sock1.onmessage?.({ data: JSON.stringify({ type: 'channel:event', room: 'room-b', record: rec }) });
+      // Duplicate immediate delivery must be ignored
+      sock1.onmessage?.({ data: JSON.stringify({ type: 'channel:event', room: 'room-b', record: rec }) });
+    }
+    assert.equal(receivedEvents.length, 24);
+    assert.equal(client.getStats().seenEventsCount, 16);
+
+    // Drop connection -> exponential backoff reconnect -> second socket connects
+    sock1.readyState = MockWebSocket.CLOSED;
+    sock1.onclose?.();
+    assert.equal(statuses.at(-1), 'reconnecting');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(sockets.length, 2);
+    const sock2 = sockets[1];
+    sock2.readyState = MockWebSocket.OPEN;
+    sock2.onopen?.();
+    assert.equal(client.getStats().status, 'connected');
+    assert.equal(JSON.parse(sock2.sent[0]).type, 'channel:join');
+
+    client.disconnect();
+    assert.equal(client.getStats().status, 'disconnected');
+  } finally {
+    (globalThis as { WebSocket?: unknown }).WebSocket = origWs;
+  }
+
+  // 2. ISR Single-Flight Thundering Herd & Concurrent Invalidation Fence
+  let isrDataRev = 1;
+  let loaderInvocations = 0;
+  const herdRoutes = [
+    defineStaticRoute({
+      path: '/posts/:slug',
+      mode: 'isr',
+      revalidateSeconds: 5,
+      staleWhileRevalidateSeconds: 15,
+      tags: ['herd-posts'],
+      title: (data) => `Post ${data.slug}`,
+      loader: async ({ params }) => {
+        loaderInvocations += 1;
+        const capturedRev = isrDataRev;
+        await new Promise((r) => setTimeout(r, 25));
+        return { slug: params.slug, rev: capturedRev };
+      },
+      render: (data) => `<article data-rev="${data.rev}">${data.slug}:v${data.rev}</article>`,
+    }),
+  ];
+
+  const isrEngine = createIsrEngine({ routes: herdRoutes });
+  // 40-way cold thundering herd -> exactly 1 loader invocation
+  const herdResults = await Promise.all(Array.from({ length: 40 }, () => isrEngine.resolve('/posts/stress')));
+  assert.equal(loaderInvocations, 1);
+  assert.ok(herdResults.every((r) => r.status === 200 && r.html.includes('stress:v1')));
+
+  // Race: trigger miss regeneration while v1 is in-flight, invalidate mid-flight after switching source to v2
+  await isrEngine.revalidatePath('/posts/stress');
+  isrDataRev = 1;
+  const staleInFlightPromise = isrEngine.resolve('/posts/stress');
+  await new Promise((r) => setTimeout(r, 5));
+  isrDataRev = 2;
+  await isrEngine.revalidatePath('/posts/stress'); // bumps invalidation epoch while v1 is still running!
+  const staleResolved = await staleInFlightPromise;
+  assert.ok(staleResolved.html.includes('stress:v1'));
+
+  // Cache MUST NOT contain v1 stale write-back; next resolve builds fresh v2!
+  const postInvalidation = await isrEngine.resolve('/posts/stress');
+  assert.equal(postInvalidation.cacheStatus, 'MISS');
+  assert.ok(postInvalidation.html.includes('stress:v2'));
+
+  // Same race check for revalidateTag while flight is running
+  await isrEngine.revalidatePath('/posts/tagged');
+  isrDataRev = 10;
+  const tagFlightPromise = isrEngine.resolve('/posts/tagged');
+  await new Promise((r) => setTimeout(r, 5));
+  isrDataRev = 11;
+  await isrEngine.revalidateTag('herd-posts');
+  await tagFlightPromise;
+  const freshAfterTagRace = await isrEngine.resolve('/posts/tagged');
+  assert.ok(freshAfterTagRace.html.includes('tagged:v11'));
+
+  // 3. TagCache concurrent getOrSet stampede & invalidation race fence
+  const tagCacheStress = createTagCache({ maxEntries: 16 });
+  let cacheFetchCount = 0;
+  let cacheBackendVersion = 1;
+  const stampede = await Promise.all(
+    Array.from({ length: 30 }, () =>
+      tagCacheStress.getOrSet(
+        'hot-key',
+        async () => {
+          cacheFetchCount += 1;
+          const vSnap = cacheBackendVersion;
+          await new Promise((r) => setTimeout(r, 15));
+          return { v: vSnap };
+        },
+        { tags: ['hot-tag'] }
+      )
+    )
+  );
+  assert.equal(cacheFetchCount, 1);
+  assert.equal(stampede.filter((s) => s.source === 'miss').length, 1);
+  assert.equal(stampede.filter((s) => s.source === 'deduped').length, 29);
+
+  // Invalidate mid-flight -> stale v1 must NOT persist in cache
+  tagCacheStress.invalidateTag('hot-tag');
+  cacheBackendVersion = 1;
+  const midFlightGetOrSet = tagCacheStress.getOrSet(
+    'race-key',
+    async () => {
+      const snap = cacheBackendVersion;
+      await new Promise((r) => setTimeout(r, 25));
+      return { v: snap };
+    },
+    { tags: ['race-tag'] }
+  );
+  // Register tag entry cleanly then start another fetch to race invalidateTag
+  await midFlightGetOrSet;
+  tagCacheStress.delete('race-key');
+  cacheBackendVersion = 1;
+  const racingSet = tagCacheStress.getOrSet(
+    'race-key',
+    async () => {
+      const snap = cacheBackendVersion;
+      await new Promise((r) => setTimeout(r, 25));
+      return { v: snap };
+    },
+    { tags: ['race-tag'] }
+  );
+  await new Promise((r) => setTimeout(r, 5));
+  cacheBackendVersion = 2;
+  tagCacheStress.delete('race-key');
+  await racingSet;
+  assert.equal(tagCacheStress.get('race-key').hit, false);
+  const recovered = await tagCacheStress.getOrSet(
+    'race-key',
+    async () => ({ v: cacheBackendVersion }),
+    { tags: ['race-tag'] }
+  );
+  assert.equal(recovered.source, 'miss');
+  assert.equal(recovered.value.v, 2);
+
+  // 4. Transactional SQL migration apply & rollbackOn(driver) + failure rollback guard
+  const appliedMigRows: Array<{ version: number; name: string; applied_at: string }> = [];
+  const sqlLog: string[] = [];
+  let failNextDown = false;
+  const sqlDriver = adaptSqlPool(
+    {
+      query: async (sql, params = []) => {
+        sqlLog.push(sql);
+        if (sql.includes('SELECT version, name, applied_at') && sql.includes('ORDER BY version DESC')) {
+          return { rows: [...appliedMigRows].sort((a, b) => b.version - a.version) as Array<Record<string, unknown>>, rowCount: appliedMigRows.length };
+        }
+        if (sql.includes('SELECT version, name, applied_at')) {
+          return { rows: [...appliedMigRows].sort((a, b) => a.version - b.version) as Array<Record<string, unknown>>, rowCount: appliedMigRows.length };
+        }
+        if (sql.startsWith('INSERT INTO _valdevra_migrations')) {
+          appliedMigRows.push({
+            version: Number(params[0]),
+            name: String(params[1]),
+            applied_at: String(params[2]),
+          });
+        }
+        if (sql.startsWith('DELETE FROM _valdevra_migrations')) {
+          const targetVer = Number(params[0]);
+          const idx = appliedMigRows.findIndex((r) => r.version === targetVer);
+          if (idx >= 0) appliedMigRows.splice(idx, 1);
+        }
+        if (sql === 'DROP INDEX idx_orders_org;' && failNextDown) {
+          throw new Error('Lock timeout during DROP INDEX');
+        }
+        return { rows: [], rowCount: 1 };
+      },
+    },
+    'postgres'
+  );
+
+  const migRunner = createMigrationRunner([
+    {
+      version: 1,
+      name: 'create_orders',
+      sqlUp: 'CREATE TABLE orders (id TEXT PRIMARY KEY, org_id TEXT);',
+      sqlDown: 'DROP TABLE orders;',
+      up: () => {},
+      down: () => {},
+    },
+    {
+      version: 2,
+      name: 'add_orders_idx',
+      sqlUp: 'CREATE INDEX idx_orders_org ON orders(org_id);',
+      sqlDown: 'DROP INDEX idx_orders_org;',
+      up: () => {},
+      down: () => {},
+    },
+  ]);
+
+  const upRes = await migRunner.migrateUpOn(sqlDriver);
+  assert.deepEqual(upRes.map((r) => r.version), [1, 2]);
+  assert.equal(appliedMigRows.length, 2);
+
+  // Failed rollback transaction keeps migration record intact!
+  failNextDown = true;
+  await assert.rejects(() => migRunner.rollbackOn(sqlDriver, 1), /Lock timeout/);
+  assert.equal(appliedMigRows.length, 2);
+  assert.ok(sqlLog.includes('ROLLBACK'));
+
+  // Healthy rollback executes sqlDown & deletes version 2 cleanly inside transaction
+  failNextDown = false;
+  const downRes = await migRunner.rollbackOn(sqlDriver, 1);
+  assert.deepEqual(downRes.map((r) => r.version), [2]);
+  assert.deepEqual(appliedMigRows.map((r) => r.version), [1]);
+});
+
+test('@valdevra/server deployers: sanitizes TOML, JSON, Dockerfile & shell values against malformed inputs', () => {
+  const dirtyConfig = defineConfig({
+    appName: 'Acme "API"\n$(whoami)',
+    target: 'edge',
+    routing: 'file-based"\nfoo' as never,
+    port: 99999, // out of 1-65535 -> clamps to 3000
+  });
+
+  const cfFiles = generateDeployBundle({
+    platform: 'cloudflare-workers',
+    config: dirtyConfig,
+    compatibilityDate: 'invalid-date"; rm -rf /',
+  });
+  const wrangler = cfFiles.find((f) => f.path === 'wrangler.toml')?.content ?? '';
+  assert.match(wrangler, /name = "acme-api-whoami"/);
+  assert.match(wrangler, /compatibility_date = "2026-01-15"/);
+  assert.equal(wrangler.includes('$(whoami)'), false);
+  assert.equal(wrangler.includes('rm -rf'), false);
+
+  const flyPlan = createDeploymentPlan({
+    platform: 'fly-io',
+    config: dirtyConfig,
+    region: 'ord"\n[env]\nEVIL="1',
+  });
+  const flyToml = flyPlan.files.find((f) => f.path === 'fly.toml')?.content ?? '';
+  const dockerfile = flyPlan.files.find((f) => f.path === 'Dockerfile')?.content ?? '';
+  assert.match(flyToml, /app = "acme-api-whoami"/);
+  assert.match(flyToml, /primary_region = "ord-env-evil-1"/);
+  assert.match(flyToml, /internal_port = 3000/);
+  assert.match(dockerfile, /FROM node:22\.18-alpine AS builder/);
+  assert.match(dockerfile, /COPY --from=builder --chown=valdevra:valdevra \/app\/src \.\/src/);
+  assert.match(dockerfile, /EXPOSE 3000/);
+
+  const dockerPlan = createDeploymentPlan({
+    platform: 'docker-node',
+    config: dirtyConfig,
+  });
+  assert.equal(dockerPlan.appName, 'acme-api-whoami');
+  assert.match(dockerPlan.deployCommand, /^docker build -t acme-api-whoami:latest \. && docker run -p 3000:3000/);
+});
+
+test('@valdevra/server Phase 21: Edge multi-format body parsing, upload security & RFC content negotiation', async () => {
+  // 1. application/x-www-form-urlencoded + prototype-pollution guard + Edge Fetch endpoint integration
+  const formEp = defineEndpoint({
+    id: 'form-submit',
+    method: 'POST',
+    path: '/api/contact',
+    summary: 'Form submit',
+    requestSchema: v.object({
+      email: v.string().email(),
+      topic: v.string(),
+    }),
+    handler: ({ body }) => ({ accepted: true, body }),
+  });
+
+  // 2. multipart/form-data upload endpoint with security validation & path sanitization
+  const uploadEp = defineEndpoint<{ title?: string }>({
+    id: 'upload-asset',
+    method: 'POST',
+    path: '/api/upload',
+    summary: 'Multipart upload',
+    handler: ({ body, files }) => ({
+      title: body.title,
+      files: (files ?? []).map((f) => ({
+        fieldName: f.fieldName,
+        name: f.name,
+        originalName: f.originalName,
+        detectedMime: f.detectedMime,
+        size: f.size,
+      })),
+    }),
+  });
+
+  // 3. text/plain endpoint
+  const textEp = defineEndpoint<string>({
+    id: 'ingest-log',
+    method: 'POST',
+    path: '/api/logs',
+    summary: 'Text ingest',
+    handler: ({ body }) => ({ chars: body.length, line: body }),
+  });
+
+  const handler = createFetchHandler({
+    endpoints: [formEp, uploadEp, textEp],
+    maxBodyBytes: 64 * 1024,
+    maxUploadFiles: 2,
+    allowedUploadMimes: ['image/png', 'text/plain'],
+  });
+
+  const urlEncodedRes = await handler(
+    new Request('https://edge.valdevra.dev/api/contact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'email=ops%40valdevra.dev&topic=edge&__proto__=polluted',
+    })
+  );
+  assert.equal(urlEncodedRes.status, 201);
+  const urlEncodedJson = (await urlEncodedRes.json()) as { accepted: boolean; body: Record<string, unknown> };
+  assert.equal(urlEncodedJson.accepted, true);
+  assert.equal(urlEncodedJson.body.email, 'ops@valdevra.dev');
+  assert.equal(Object.prototype.hasOwnProperty.call(urlEncodedJson.body, '__proto__'), false);
+
+  // Valid PNG magic bytes with traversal filename -> sanitized filename, accepted
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const goodForm = new FormData();
+  goodForm.append('title', 'Release Banner');
+  goodForm.append('avatar', new File([pngBytes], '../../secrets/banner.png', { type: 'image/png' }));
+
+  const goodUploadRes = await handler(
+    new Request('https://edge.valdevra.dev/api/upload', {
+      method: 'POST',
+      body: goodForm,
+    })
+  );
+  assert.equal(goodUploadRes.status, 201);
+  const goodUploadJson = (await goodUploadRes.json()) as {
+    title: string;
+    files: Array<{ name: string; detectedMime: string; size: number }>;
+  };
+  assert.equal(goodUploadJson.title, 'Release Banner');
+  assert.equal(goodUploadJson.files[0].name, 'banner.png');
+  assert.equal(goodUploadJson.files[0].detectedMime, 'image/png');
+  assert.equal(goodUploadJson.files[0].size, pngBytes.byteLength);
+
+  // Spoofed Windows PE executable disguised as image/png -> fail-closed 400 INVALID_UPLOAD
+  const exeBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03]);
+  const evilForm = new FormData();
+  evilForm.append('title', 'Trojan');
+  evilForm.append('avatar', new File([exeBytes], 'logo.png', { type: 'image/png' }));
+  const spoofedRes = await handler(
+    new Request('https://edge.valdevra.dev/api/upload', {
+      method: 'POST',
+      body: evilForm,
+    })
+  );
+  assert.equal(spoofedRes.status, 400);
+  const spoofedJson = (await spoofedRes.json()) as { code: string };
+  assert.equal(spoofedJson.code, 'INVALID_UPLOAD');
+
+  // Text & binary direct parseRequestBody checks + chunked maxBodyBytes enforcement
+  const textRes = await handler(
+    new Request('https://edge.valdevra.dev/api/logs', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+      body: 'READY worker-1',
+    })
+  );
+  assert.equal(textRes.status, 201);
+  assert.deepEqual(await textRes.json(), { chars: 14, line: 'READY worker-1' });
+
+  const binParsed = await parseRequestBody(
+    new Request('https://edge.valdevra.dev/bin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: new Uint8Array([10, 20, 30]),
+    })
+  );
+  assert.equal(binParsed.kind, 'binary');
+  assert.deepEqual(Array.from(binParsed.body as Uint8Array), [10, 20, 30]);
+
+  await assert.rejects(
+    () =>
+      parseRequestBody(
+        new Request('https://edge.valdevra.dev/form', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: 'a=1&b=2&c=3',
+        }),
+        { maxFields: 2 }
+      ),
+    (err: unknown) => err instanceof ValdevraHttpError && err.code === 'TOO_MANY_FIELDS'
+  );
+
+  // 4. Content negotiation (Accept, Accept-Encoding, Accept-Language, 406 Not Acceptable)
+  assert.equal(
+    negotiateAccept('text/html;q=0.7, application/json;q=0.95, */*;q=0.1', ['text/html', 'application/json']),
+    'application/json'
+  );
+  assert.equal(
+    negotiateAccept('text/html;q=0, */*;q=0.8', ['text/html', 'text/plain']),
+    'text/plain'
+  );
+  assert.equal(
+    negotiateAccept('application/xml', ['application/json', 'text/html']),
+    null
+  );
+  assert.equal(
+    negotiateEncoding('br, deflate;q=0.9, gzip;q=0.6'),
+    'deflate'
+  );
+  assert.equal(
+    negotiateEncoding('gzip;q=0, *;q=0.5', ['gzip', 'deflate']),
+    'deflate'
+  );
+  assert.equal(
+    negotiateLanguage('es-MX, en-US;q=0.8, *;q=0.1', ['en', 'fr', 'es']),
+    'es'
+  );
+
+  const htmlNeg = negotiateResponse(
+    new Request('https://edge.valdevra.dev/item', { headers: { accept: 'text/html' } }),
+    { ok: true },
+    { htmlRenderer: () => '<h1>Item OK</h1>' }
+  );
+  assert.equal(htmlNeg.status, 200);
+  assert.equal(htmlNeg.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(htmlNeg.headers.get('vary'), 'Accept');
+  assert.equal(await htmlNeg.text(), '<h1>Item OK</h1>');
+
+  const notAcc = negotiateResponse(
+    new Request('https://edge.valdevra.dev/item', { headers: { accept: 'application/pdf' } }),
+    { ok: true },
+    { strict: true }
+  );
+  assert.equal(notAcc.status, 406);
+});
+
+test('@valdevra/server Phase 21: Web CompressionStream gzip/deflate middleware, HEAD & AbortSignal timeout middleware', async () => {
+  // 1. compress() middleware inside createPipeline() & createFetchHandler({ compress, timeoutMs })
+  const bigMessage = 'valdevra-edge-payload-'.repeat(40);
+  const compPipe = createPipeline().use(compress({ thresholdBytes: 64 }));
+
+  const gzPipeRes = await compPipe.handle(
+    { method: 'GET', path: '/big', headers: { 'accept-encoding': 'gzip, deflate' } },
+    (ctx) => {
+      ctx.res.body = { message: bigMessage };
+    }
+  );
+  assert.equal(gzPipeRes.response.headers['content-encoding'], 'gzip');
+  assert.ok(gzPipeRes.response.headers['vary']?.includes('Accept-Encoding'));
+  assert.ok(gzPipeRes.response.body instanceof Uint8Array);
+
+  // Decompress via Web DecompressionStream to confirm valid RFC 1952 gzip bytes
+  const decompressedStream = new Blob([new Uint8Array(gzPipeRes.response.body as Uint8Array)])
+    .stream()
+    .pipeThrough(new DecompressionStream('gzip'));
+  const decodedJson = JSON.parse(await new Response(decompressedStream).text()) as { message: string };
+  assert.equal(decodedJson.message, bigMessage);
+
+  // Respect Cache-Control: no-transform & below threshold
+  const noTransformRes = await compPipe.handle(
+    {
+      method: 'GET',
+      path: '/no-transform',
+      headers: { 'accept-encoding': 'gzip', 'cache-control': 'no-transform' },
+    },
+    (ctx) => {
+      ctx.res.body = { message: bigMessage };
+    }
+  );
+  assert.equal(noTransformRes.response.headers['content-encoding'], undefined);
+
+  // End-to-end Edge Fetch handler with compression, HEAD semantics & timeout
+  const bigEp = defineEndpoint({
+    id: 'big-ep',
+    method: 'GET',
+    path: '/api/big',
+    summary: 'Big compressed payload',
+    handler: () => ({ message: bigMessage }),
+  });
+  const slowEp = defineEndpoint({
+    id: 'slow-ep',
+    method: 'GET',
+    path: '/api/slow',
+    summary: 'Slow route',
+    handler: async () => {
+      await new Promise((r) => setTimeout(r, 80));
+      return { ok: true };
+    },
+  });
+
+  const edge = createFetchHandler({
+    endpoints: [bigEp, slowEp],
+    compress: { thresholdBytes: 64 },
+    timeoutMs: 25,
+  });
+
+  const compressedFetch = await edge(
+    new Request('https://edge.valdevra.dev/api/big', {
+      headers: { 'accept-encoding': 'deflate' },
+    })
+  );
+  assert.equal(compressedFetch.status, 200);
+  assert.equal(compressedFetch.headers.get('content-encoding'), 'deflate');
+  const deflatedBody = new Uint8Array(await compressedFetch.arrayBuffer());
+  const inflated = await new Response(
+    new Blob([deflatedBody]).stream().pipeThrough(new DecompressionStream('deflate'))
+  ).json();
+  assert.deepEqual(inflated, { message: bigMessage });
+
+  // HEAD request preserves headers & omits body
+  const headRes = await edge(
+    new Request('https://edge.valdevra.dev/api/big', {
+      method: 'HEAD',
+      headers: { 'accept-encoding': 'gzip' },
+    })
+  );
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get('content-encoding'), null);
+  assert.equal((await headRes.text()).length, 0);
+
+  // Timeout triggers 504 cleanly with Cache-Control: no-store
+  const timedOutRes = await edge(new Request('https://edge.valdevra.dev/api/slow'));
+  assert.equal(timedOutRes.status, 504);
+  assert.equal(timedOutRes.headers.get('cache-control'), 'no-store');
+  const timedOutJson = (await timedOutRes.json()) as { code: string };
+  assert.equal(timedOutJson.code, 'REQUEST_TIMEOUT');
+
+  // Direct timeout() middleware aborts ctx.state.abortSignal & respects custom 408 statusCode
+  let observedAbort = false;
+  const timeoutPipe = createPipeline().use(timeout({ ms: 15, statusCode: 408 }));
+  const customTimeout = await timeoutPipe.handle({ method: 'GET', path: '/hang' }, async (ctx) => {
+    const sig = ctx.state.abortSignal as AbortSignal;
+    sig.addEventListener('abort', () => {
+      observedAbort = true;
+    });
+    await new Promise((r) => setTimeout(r, 60));
+    ctx.res.body = { late: true };
+  });
+  assert.equal(customTimeout.response.status, 408);
+  assert.equal(observedAbort, true);
+  // Wait briefly for downstream slow timer to finish cleanly without unhandled errors
+  await new Promise((r) => setTimeout(r, 70));
+
+  // Direct compressWebResponse() streaming Response wrapper
+  const rawStreamRes = new Response('streaming-'.repeat(30), {
+    status: 200,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  });
+  const compressedStreamRes = await compressWebResponse(
+    new Request('https://edge.valdevra.dev/stream', { headers: { 'accept-encoding': 'gzip' } }),
+    rawStreamRes,
+    { thresholdBytes: 32 }
+  );
+  assert.equal(compressedStreamRes.headers.get('content-encoding'), 'gzip');
+  const gzBytes = new Uint8Array(await compressedStreamRes.arrayBuffer());
+  const roundtripText = await new Response(
+    new Blob([gzBytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+  ).text();
+  assert.equal(roundtripText, 'streaming-'.repeat(30));
+});
+
+test('Phase 22: RFC 6238 TOTP MFA, salted recovery codes & single-use one-time token store', async () => {
+  // 1. RFC 6238 Appendix B SHA-1 8-digit test vectors (ASCII "12345678901234567890")
+  const rfcSecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  const rfcTotp = createTotpManager({
+    algorithm: 'SHA-1',
+    digits: 8,
+    periodSec: 30,
+    preventReplay: false,
+  });
+  assert.equal(await rfcTotp.generateCode(rfcSecret, 59_000), '94287082');
+  assert.equal(await rfcTotp.generateCode(rfcSecret, 1_111_111_109_000), '07081804');
+
+  // 2. SHA-256 6-digit TOTP flow, otpauth URI, clock-skew window, and replay prevention
+  const mfa = createTotpManager({
+    issuer: 'Valdevra Cloud',
+    algorithm: 'SHA-256',
+    digits: 6,
+    periodSec: 30,
+    window: 1,
+    preventReplay: true,
+  });
+  const enrolled = mfa.generateSecret('alice@valdevra.dev');
+  assert.ok(enrolled.secret.length >= 26);
+  assert.ok(enrolled.uri.startsWith('otpauth://totp/Valdevra%20Cloud:alice%40valdevra.dev?'));
+  assert.ok(enrolled.uri.includes(`secret=${enrolled.secret}`));
+  assert.ok(enrolled.uri.includes('algorithm=SHA256&digits=6&period=30'));
+
+  const step0Ms = 1_700_000_010_000;
+  const codeAtStep0 = await mfa.generateCode(enrolled.secret, step0Ms);
+  assert.match(codeAtStep0, /^\d{6}$/);
+
+  // Accepted within +1 window step (verify at step0 + 30s -> delta -1)
+  const skewOk = await mfa.verifyCode(enrolled.secret, codeAtStep0, {
+    nowMs: step0Ms + 30_000,
+    subjectId: 'user-alice',
+  });
+  assert.equal(skewOk.valid, true);
+  assert.equal(skewOk.delta, -1);
+
+  // Replay at the same or earlier time step is rejected when preventReplay is enabled
+  const replayBlocked = await mfa.verifyCode(enrolled.secret, codeAtStep0, {
+    nowMs: step0Ms + 30_000,
+    subjectId: 'user-alice',
+  });
+  assert.equal(replayBlocked.valid, false);
+  assert.match(replayBlocked.reason ?? '', /replay/i);
+
+  // Next time step succeeds (delta +1)
+  const step2Ms = step0Ms + 60_000;
+  const codeAtStep2 = await mfa.generateCode(enrolled.secret, step2Ms);
+  const nextStepOk = await mfa.verifyCode(enrolled.secret, codeAtStep2, {
+    nowMs: step0Ms + 30_000,
+    subjectId: 'user-alice',
+  });
+  assert.equal(nextStepOk.valid, true);
+  assert.equal(nextStepOk.delta, 1);
+
+  // Malformed codes rejected cleanly
+  const badDigits = await mfa.verifyCode(enrolled.secret, '12345', { nowMs: step2Ms });
+  assert.equal(badDigits.valid, false);
+
+  // 3. Salted single-use recovery codes
+  const recovery = await mfa.generateRecoveryCodes(8);
+  assert.equal(recovery.plaintextCodes.length, 8);
+  assert.equal(recovery.hashedCodes.length, 8);
+  assert.match(recovery.plaintextCodes[0], /^[A-Z2-7]{4}-[A-Z2-7]{4}$/);
+
+  const wrongRecovery = await mfa.verifyRecoveryCode('ZZZZ-ZZZZ', recovery.hashedCodes);
+  assert.equal(wrongRecovery.valid, false);
+  assert.equal(wrongRecovery.remainingHashes.length, 8);
+
+  const normalizedInput = recovery.plaintextCodes[3].toLowerCase().replace('-', ' ');
+  const usedRecovery = await mfa.verifyRecoveryCode(normalizedInput, recovery.hashedCodes);
+  assert.equal(usedRecovery.valid, true);
+  assert.equal(usedRecovery.matchedIndex, 3);
+  assert.equal(usedRecovery.remainingHashes.length, 7);
+
+  const reusedRecovery = await mfa.verifyRecoveryCode(
+    recovery.plaintextCodes[3],
+    usedRecovery.remainingHashes
+  );
+  assert.equal(reusedRecovery.valid, false);
+  assert.equal(reusedRecovery.remainingHashes.length, 7);
+
+  // 4. Single-use expiring verification & password-reset token store
+  const tokenStore = createOneTimeTokenStore<{ ip: string }>({
+    defaultTtlSec: 600,
+    singleActivePerSubject: true,
+  });
+
+  const baseNow = 1_700_000_000_000;
+  const emailVerify = await tokenStore.issue({
+    subjectId: 'user-alice',
+    purpose: 'email-verify',
+    metadata: { ip: '203.0.113.10' },
+    nowMs: baseNow,
+  });
+  assert.ok(emailVerify.token.startsWith('vwt_'));
+  assert.equal('tokenHash' in emailVerify.record, false);
+  assert.equal(emailVerify.record.purpose, 'email-verify');
+
+  const reset1 = await tokenStore.issue({
+    subjectId: 'user-alice',
+    purpose: 'password-reset',
+    ttlSec: 300,
+    nowMs: baseNow,
+  });
+  // Issuing a second password-reset token revokes reset1 without touching email-verify
+  const reset2 = await tokenStore.issue({
+    subjectId: 'user-alice',
+    purpose: 'password-reset',
+    ttlSec: 300,
+    nowMs: baseNow + 1000,
+  });
+
+  const revokedCheck = await tokenStore.verify(reset1.token, 'password-reset', baseNow + 2000);
+  assert.equal(revokedCheck.valid, false);
+  if (!revokedCheck.valid) assert.equal(revokedCheck.code, 'TOKEN_REVOKED');
+
+  const mismatchCheck = await tokenStore.verify(
+    emailVerify.token,
+    'password-reset',
+    baseNow + 2000
+  );
+  assert.equal(mismatchCheck.valid, false);
+  if (!mismatchCheck.valid) assert.equal(mismatchCheck.code, 'TOKEN_PURPOSE_MISMATCH');
+
+  // Non-destructive verify keeps emailVerify usable; atomic consume burns it once
+  const verifyOk = await tokenStore.verify(emailVerify.token, 'email-verify', baseNow + 2000);
+  assert.equal(verifyOk.valid, true);
+
+  const consumeOk = await tokenStore.consume(emailVerify.token, 'email-verify', baseNow + 3000);
+  assert.equal(consumeOk.valid, true);
+  if (consumeOk.valid) {
+    assert.ok(consumeOk.record.consumedAt !== null);
+    assert.equal(consumeOk.record.metadata?.ip, '203.0.113.10');
+  }
+
+  const consumeAgain = await tokenStore.consume(emailVerify.token, 'email-verify', baseNow + 4000);
+  assert.equal(consumeAgain.valid, false);
+  if (!consumeAgain.valid) assert.equal(consumeAgain.code, 'TOKEN_ALREADY_USED');
+
+  // Expiration enforcement & pruneExpired()
+  const expiredCheck = await tokenStore.consume(
+    reset2.token,
+    'password-reset',
+    baseNow + 1000 + 301_000
+  );
+  assert.equal(expiredCheck.valid, false);
+  if (!expiredCheck.valid) assert.equal(expiredCheck.code, 'TOKEN_EXPIRED');
+
+  const pruned = tokenStore.pruneExpired(baseNow + 1_000_000);
+  assert.ok(pruned >= 2);
+
+  // Malformed & missing tokens + manual subject revocation
+  const malformed = await tokenStore.verify('invalid-raw-token');
+  assert.equal(malformed.valid, false);
+  if (!malformed.valid) assert.equal(malformed.code, 'TOKEN_MALFORMED');
+
+  const missing = await tokenStore.verify('vwt_not_stored_anywhere');
+  assert.equal(missing.valid, false);
+  if (!missing.valid) assert.equal(missing.code, 'TOKEN_NOT_FOUND');
+
+  const activeTok = await tokenStore.issue({
+    subjectId: 'user-bob',
+    purpose: 'mfa-stepup',
+    nowMs: baseNow,
+  });
+  assert.equal(tokenStore.revokeForSubject('user-bob', 'mfa-stepup', baseNow + 500), 1);
+  const afterRevoke = await tokenStore.consume(activeTok.token, 'mfa-stepup', baseNow + 600);
+  assert.equal(afterRevoke.valid, false);
+  if (!afterRevoke.valid) assert.equal(afterRevoke.code, 'TOKEN_REVOKED');
+});
+
+test('@valdevra/server Phase 24: OpenAPI 3.1 query/header validation, custom status codes & typed SDK parity', async () => {
+  const jwt = createJwtManager({ issuer: 'openapi-parity-test' });
+  const bearer = await jwt.sign({ sub: 'user_ops', roles: ['admin'] });
+
+  const deployQueueEndpoint = defineEndpoint({
+    id: 'queueDeploy',
+    method: 'POST',
+    path: '/api/orgs/:orgId/deployments',
+    summary: 'Queue deployment */ safely',
+    description: 'Enqueues a rolling deployment with validated query and tenant header.',
+    tags: ['deployments'],
+    deprecated: true,
+    statusCode: 202,
+    authRequired: true,
+    querySchema: v.object({
+      limit: v.coerce.number().int().min(1).max(50),
+      channel: v.enum(['canary', 'stable']).optional(),
+    }),
+    headersSchema: v.object({
+      'x-tenant-id': v.string().min(2),
+    }),
+    requestSchema: v.object({
+      releaseTag: v.string().min(2),
+      dryRun: v.boolean().optional(),
+    }),
+    responseSchema: v.object({
+      deploymentId: v.string(),
+      orgId: v.string(),
+      tenantId: v.string(),
+      limit: v.number(),
+      channel: v.string(),
+      releaseTag: v.string(),
+    }),
+    handler: ({ params, query, headers, body }) => ({
+      deploymentId: 'dep_202',
+      orgId: params.orgId,
+      tenantId: headers?.['x-tenant-id'] ?? '',
+      limit: query.limit,
+      channel: query.channel ?? 'stable',
+      releaseTag: body.releaseTag,
+    }),
+  });
+
+  const purgeDeploymentEndpoint = defineEndpoint({
+    id: 'purgeDeployment',
+    method: 'DELETE',
+    path: '/api/orgs/:orgId/deployments/:deployId',
+    summary: 'Purge deployment',
+    statusCode: 204,
+    handler: () => undefined,
+  });
+
+  const handler = createFetchHandler({
+    endpoints: [deployQueueEndpoint, purgeDeploymentEndpoint],
+    verifyAuth: async (token) => {
+      const res = await jwt.verify(token);
+      return res.valid ? (res.claims as Record<string, unknown>) : null;
+    },
+  });
+
+  // 1. Edge runtime querySchema validation -> 400 Query validation failed
+  const badQueryRes = await handler(
+    new Request('https://edge.valdevra.dev/api/orgs/org_1/deployments?limit=0', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json',
+        'x-tenant-id': 'tnt_acme',
+      },
+      body: JSON.stringify({ releaseTag: 'v2.4.0' }),
+    })
+  );
+  assert.equal(badQueryRes.status, 400);
+  const badQueryJson = (await badQueryRes.json()) as { error: string };
+  assert.equal(badQueryJson.error, 'Query validation failed');
+
+  // 2. Edge runtime headersSchema validation -> 400 Header validation failed
+  const badHeaderRes = await handler(
+    new Request('https://edge.valdevra.dev/api/orgs/org_1/deployments?limit=10', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json',
+        'x-tenant-id': 'x',
+      },
+      body: JSON.stringify({ releaseTag: 'v2.4.0' }),
+    })
+  );
+  assert.equal(badHeaderRes.status, 400);
+  const badHeaderJson = (await badHeaderRes.json()) as { error: string };
+  assert.equal(badHeaderJson.error, 'Header validation failed');
+
+  // 3. Valid Edge request returns custom 202 status + coerced numeric query + validated header
+  const okRes = await handler(
+    new Request('https://edge.valdevra.dev/api/orgs/org_1/deployments?limit=25&channel=canary', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json',
+        'x-tenant-id': 'tnt_acme',
+      },
+      body: JSON.stringify({ releaseTag: 'v2.4.0' }),
+    })
+  );
+  assert.equal(okRes.status, 202);
+  const okJson = (await okRes.json()) as {
+    deploymentId: string;
+    orgId: string;
+    tenantId: string;
+    limit: number;
+    channel: string;
+    releaseTag: string;
+  };
+  assert.deepEqual(okJson, {
+    deploymentId: 'dep_202',
+    orgId: 'org_1',
+    tenantId: 'tnt_acme',
+    limit: 25,
+    channel: 'canary',
+    releaseTag: 'v2.4.0',
+  });
+
+  // 4. DELETE endpoint with statusCode: 204 yields empty body
+  const delRes = await handler(
+    new Request('https://edge.valdevra.dev/api/orgs/org_1/deployments/dep_202', {
+      method: 'DELETE',
+    })
+  );
+  assert.equal(delRes.status, 204);
+  assert.equal(await delRes.text(), '');
+
+  // 5. mountEndpoints parity (Express-like adapter validates query/headers and respects 202/204)
+  type ExpressHandler = (
+    req: {
+      headers?: Record<string, string | string[] | undefined>;
+      body?: unknown;
+      query?: Record<string, unknown>;
+      params?: Record<string, string>;
+    },
+    res: {
+      status(code: number): typeof res;
+      json(body: unknown): unknown;
+      end(): unknown;
+    }
+  ) => unknown;
+  const routes = new Map<string, ExpressHandler>();
+  const mockExpressApp = {
+    get: (p: string, hFn: ExpressHandler) => routes.set(`GET:${p}`, hFn),
+    post: (p: string, hFn: ExpressHandler) => routes.set(`POST:${p}`, hFn),
+    put: (p: string, hFn: ExpressHandler) => routes.set(`PUT:${p}`, hFn),
+    patch: (p: string, hFn: ExpressHandler) => routes.set(`PATCH:${p}`, hFn),
+    delete: (p: string, hFn: ExpressHandler) => routes.set(`DELETE:${p}`, hFn),
+  };
+  const mountedCount = mountEndpoints(mockExpressApp, [deployQueueEndpoint, purgeDeploymentEndpoint], {
+    verifyAuth: async (token) => {
+      const res = await jwt.verify(token);
+      return res.valid ? (res.claims as Record<string, unknown>) : null;
+    },
+  });
+  assert.equal(mountedCount, 2);
+
+  const postHandler = routes.get('POST:/api/orgs/:orgId/deployments')!;
+  let capturedStatus = 0;
+  let capturedBody: unknown = null;
+  await postHandler(
+    {
+      params: { orgId: 'org_node' },
+      query: { limit: '15' },
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+        'X-Tenant-Id': ['tnt_node'],
+      },
+      body: { releaseTag: 'v3.0.0' },
+    },
+    {
+      status(code) {
+        capturedStatus = code;
+        return this;
+      },
+      json(body) {
+        capturedBody = body;
+        return this;
+      },
+      end() {
+        return this;
+      },
+    }
+  );
+  assert.equal(capturedStatus, 202);
+  assert.equal((capturedBody as { limit: number; tenantId: string }).limit, 15);
+  assert.equal((capturedBody as { limit: number; tenantId: string }).tenantId, 'tnt_node');
+
+  const deleteHandler = routes.get('DELETE:/api/orgs/:orgId/deployments/:deployId')!;
+  let ended = false;
+  let delStatus = 0;
+  await deleteHandler(
+    { params: { orgId: 'org_node', deployId: 'dep_202' } },
+    {
+      status(code) {
+        delStatus = code;
+        return this;
+      },
+      json() {
+        return this;
+      },
+      end() {
+        ended = true;
+        return this;
+      },
+    }
+  );
+  assert.equal(delStatus, 204);
+  assert.equal(ended, true);
+
+  // 6. OpenAPI 3.1.0 specification parity
+  const spec = generateOpenApiSpec({
+    title: 'Valdevra Control Plane',
+    version: '2.4.0',
+    endpoints: [deployQueueEndpoint, purgeDeploymentEndpoint],
+  });
+  assert.equal(spec.openapi, '3.1.0');
+  const postOp = spec.paths['/api/orgs/{orgId}/deployments']?.post as {
+    deprecated?: boolean;
+    description?: string;
+    parameters?: Array<{ name: string; in: string; required: boolean }>;
+    responses: Record<string, unknown>;
+  };
+  assert.equal(postOp.deprecated, true);
+  assert.ok(postOp.description?.includes('validated query and tenant header'));
+  assert.ok(postOp.parameters?.some((p) => p.in === 'path' && p.name === 'orgId' && p.required));
+  assert.ok(postOp.parameters?.some((p) => p.in === 'query' && p.name === 'limit' && p.required));
+  assert.ok(postOp.parameters?.some((p) => p.in === 'query' && p.name === 'channel' && !p.required));
+  assert.ok(postOp.parameters?.some((p) => p.in === 'header' && p.name === 'x-tenant-id' && p.required));
+  assert.ok(postOp.responses['202']);
+  assert.ok(postOp.responses['400']);
+  assert.ok(postOp.responses['401']);
+  assert.ok(postOp.responses['403']);
+  assert.ok(spec.components.schemas?.queueDeployRequest);
+  assert.ok(spec.components.schemas?.queueDeployResponse);
+
+  const deleteOp = spec.paths['/api/orgs/{orgId}/deployments/{deployId}']?.delete as {
+    responses: Record<string, { description: string; content?: unknown }>;
+  };
+  assert.equal(deleteOp.responses['204']?.description, 'No Content');
+  assert.equal(deleteOp.responses['204']?.content, undefined);
+
+  // 7. Typed TypeScript SDK generation parity
+  const sdk = generateTypeScriptClient(spec, [deployQueueEndpoint, purgeDeploymentEndpoint]);
+  assert.ok(sdk.includes('export class ValdevraClientError extends Error'));
+  assert.ok(sdk.includes('/** Queue deployment *\\/ safely @deprecated */'));
+  assert.ok(sdk.includes('async queueDeploy(params: { orgId: string }, body:'));
+  assert.ok(sdk.includes('"x-tenant-id": string;'));
+  assert.ok(sdk.includes('channel?: "canary" | "stable";'));
+  assert.ok(sdk.includes('signal?: AbortSignal'));
+  assert.ok(sdk.includes('Promise<void>'));
+  assert.ok(sdk.includes('private serializeQuery(query?: Record<string, unknown>): string'));
+});
+
+test('@valdevra/server Phase 25: EventBus emitSettled, JobQueue timeouts/AbortSignal/dedupe/cancel & Scheduler resilience', async () => {
+  // 1. EventBus emitSettled & scoped clear(event)
+  const bus = createEventBus<{ alpha: { n: number }; beta: { ok: boolean } }>();
+  const delivered: string[] = [];
+  bus.on('alpha', () => {
+    throw new Error('Listener 1 failed');
+  });
+  bus.on('alpha', (p) => {
+    delivered.push(`alpha:${p.n}`);
+  });
+  bus.on('beta', (p) => {
+    delivered.push(`beta:${p.ok}`);
+  });
+  const anyTraces: string[] = [];
+  bus.onAny((trace) => {
+    anyTraces.push(`${String(trace.event)}:${trace.listenersInvoked}`);
+  });
+
+  const settled = await bus.emitSettled('alpha', { n: 42 });
+  assert.equal(settled.invoked, 2);
+  assert.equal(settled.fulfilled, 1);
+  assert.equal(settled.rejected, 1);
+  assert.equal(settled.errors.length, 1);
+  assert.deepEqual(delivered, ['alpha:42']);
+  assert.deepEqual(anyTraces, ['alpha:2']);
+
+  bus.clear('alpha');
+  assert.equal(bus.listenerCount('alpha'), 0);
+  assert.equal(bus.listenerCount('beta'), 1);
+
+  // 2. JobQueue dedupeKey, AbortSignal timeout, cancelJob, bounded retention, purge & concurrent processReady safety
+  const settledIds: string[] = [];
+  const queue = createJobQueue({
+    concurrency: 2,
+    defaultMaxRetries: 0,
+    baseBackoffMs: 1,
+    maxRetainedJobs: 4,
+    onJobSettled: (job) => settledIds.push(`${job.id}:${job.status}`),
+  });
+
+  let hangAborted = false;
+  queue.register('slow-hang', (_payload, _job, ctx) => {
+    return new Promise((_resolve, reject) => {
+      ctx.signal.addEventListener('abort', () => {
+        hangAborted = true;
+        reject(ctx.signal.reason instanceof Error ? ctx.signal.reason : new Error('aborted'));
+      });
+    });
+  });
+
+  let cancellableAborted = false;
+  queue.register('cancellable', (_payload, _job, ctx) => {
+    return new Promise((resolve) => {
+      ctx.signal.addEventListener('abort', () => {
+        cancellableAborted = true;
+        resolve('stopped');
+      });
+    });
+  });
+
+  let workCount = 0;
+  queue.register('fast-echo', async (payload: { v: number }) => {
+    workCount += 1;
+    await new Promise((r) => setTimeout(r, 5));
+    return payload.v * 2;
+  });
+
+  // Dedupe active jobs with identical dedupeKey
+  const d1 = queue.enqueue('fast-echo', { v: 7 }, { dedupeKey: 'sync:org_1' });
+  const d2 = queue.enqueue('fast-echo', { v: 99 }, { dedupeKey: 'sync:org_1' });
+  assert.equal(d1.id, d2.id);
+
+  // Concurrent processReady() claims job atomically once only
+  await Promise.all([queue.processReady(), queue.processReady()]);
+  assert.equal(workCount, 1);
+  assert.equal(d1.status, 'completed');
+  assert.equal(d1.result, 14);
+
+  // Once settled, same dedupeKey allows new enqueue
+  const d3 = queue.enqueue('fast-echo', { v: 8 }, { dedupeKey: 'sync:org_1' });
+  assert.notEqual(d3.id, d1.id);
+  await queue.drain();
+  assert.equal(d3.result, 16);
+
+  // Per-job timeoutMs triggers AbortSignal & fails/dead-letters cleanly
+  const timeoutJob = queue.enqueue('slow-hang', {}, { timeoutMs: 25, maxRetries: 0 });
+  await queue.drain();
+  assert.equal(hangAborted, true);
+  assert.equal(timeoutJob.status, 'failed');
+  assert.ok(timeoutJob.lastError?.includes('timed out after 25ms'));
+
+  // cancelJob() on queued job and active job
+  const queuedCancel = queue.enqueue('fast-echo', { v: 100 });
+  assert.equal(queue.cancelJob(queuedCancel.id, 'User aborted'), true);
+  assert.equal(queuedCancel.status, 'cancelled');
+
+  const activeCancel = queue.enqueue('cancellable', {}, { timeoutMs: 5000 });
+  const processingActive = queue.processReady();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(queue.cancelJob(activeCancel.id, 'Graceful cancel'), true);
+  await processingActive;
+  assert.equal(cancellableAborted, true);
+  assert.equal(activeCancel.status, 'cancelled');
+
+  // Bounded retention (maxRetainedJobs: 4) + explicit purge()
+  for (let i = 0; i < 4; i += 1) {
+    queue.enqueue('fast-echo', { v: i });
+  }
+  await queue.drain();
+  assert.ok(queue.listJobs().length <= 4);
+  const purged = queue.purge({ statuses: ['completed', 'failed', 'cancelled'] });
+  assert.ok(purged > 0);
+  assert.equal(queue.listJobs().length, 0);
+  assert.ok(settledIds.length >= 4);
+
+  // 3. Scheduler strict cron syntax, pause/resume/unschedule/runNow & error isolation
+  assert.throws(() => matchesCronExpression('*/0 * * * *', new Date()), /Invalid cron step/);
+
+  const schedErrors: string[] = [];
+  const sched = createScheduler({
+    onError: (taskName) => schedErrors.push(taskName),
+  });
+  const ran: string[] = [];
+
+  sched.schedule('failing-job', '* * * * *', () => {
+    throw new Error('Boom during cron');
+  });
+  sched.schedule('healthy-job', '* * * * *', () => {
+    ran.push('healthy');
+  });
+  sched.schedule('paused-job', '* * * * *', () => {
+    ran.push('paused');
+  });
+
+  assert.equal(sched.pause('paused-job'), true);
+  const triggered = await sched.tick(new Date('2026-07-01T08:00:00Z'));
+  assert.deepEqual(triggered, ['failing-job', 'healthy-job']);
+  assert.deepEqual(schedErrors, ['failing-job']);
+  assert.deepEqual(ran, ['healthy']);
+
+  const taskInfos = sched.listTasks();
+  const failInfo = taskInfos.find((t) => t.name === 'failing-job')!;
+  assert.equal(failInfo.lastStatus, 'error');
+  assert.equal(failInfo.lastError, 'Boom during cron');
+
+  assert.equal(sched.resume('paused-job'), true);
+  assert.equal(await sched.runNow('paused-job'), true);
+  assert.deepEqual(ran, ['healthy', 'paused']);
+  assert.equal(sched.unschedule('failing-job'), true);
+  assert.equal(sched.listTasks().some((t) => t.name === 'failing-job'), false);
+});
+
+test('@valdevra/server Phase 26: SQL Repository aggregates, batch insertMany, upsert, cursor pagination, soft deletes & WHERE operators', async () => {
+  type InvoiceRow = {
+    id: string;
+    org: string;
+    region: string;
+    amount: number;
+    seq: number;
+    deletedAt?: string | null;
+  };
+
+  const invoicesTable = defineTable<InvoiceRow>({
+    name: 'invoices',
+    primaryKey: 'id',
+    uniqueFields: ['seq'],
+    softDeleteField: 'deletedAt',
+    schema: v.object({
+      id: v.string(),
+      org: v.string().min(2),
+      region: v.string(),
+      amount: v.number().min(0),
+      seq: v.number().int().min(1),
+      deletedAt: v.string().nullable().optional(),
+    }),
+  });
+
+  const repo = createRepository(invoicesTable, { dialect: 'postgres' });
+
+  // 1. Atomic insertMany rollback on duplicate unique field
+  assert.throws(
+    () =>
+      repo.insertMany([
+        { id: 'inv_bad_1', org: 'acme-one', region: 'eu', amount: 10, seq: 1 },
+        { id: 'inv_bad_2', org: 'acme-two', region: 'eu', amount: 20, seq: 1 },
+      ]),
+    /Duplicate unique value/
+  );
+  assert.equal(repo.count(), 0);
+
+  const inserted = repo.insertMany([
+    { id: 'inv_1', org: 'acme-eu', region: 'eu', amount: 100, seq: 1, deletedAt: null },
+    { id: 'inv_2', org: 'acme-eu', region: 'eu', amount: 250, seq: 2, deletedAt: null },
+    { id: 'inv_3', org: 'beta-us', region: 'us', amount: 400, seq: 3, deletedAt: null },
+    { id: 'inv_4', org: 'beta_ops', region: 'us', amount: 150, seq: 4, deletedAt: null },
+  ]);
+  assert.equal(inserted.length, 4);
+
+  // 2. upsert updates existing PK cleanly and preserves unique checks
+  const upserted = repo.upsert({
+    id: 'inv_2',
+    org: 'acme-eu',
+    region: 'eu',
+    amount: 300,
+    seq: 2,
+    deletedAt: null,
+  });
+  assert.equal(upserted.amount, 300);
+  assert.equal(repo.findById('inv_2')?.amount, 300);
+
+  // 3. Extended WHERE predicates: startsWith, endsWith, notIn, isNull
+  const startsWithBeta = repo.query().where({ org: { startsWith: 'beta' } }).execute();
+  assert.equal(startsWithBeta.rows.length, 2);
+  const notEu = repo.query().where({ region: { notIn: ['eu'] } }).execute();
+  assert.equal(notEu.rows.length, 2);
+  assert.ok(notEu.sql.includes('region NOT IN'));
+  const likeEscapeSql = repo.query().where({ org: { startsWith: 'beta_ops' } }).toSql();
+  assert.ok(likeEscapeSql.sql.includes("ESCAPE '\\'"));
+  assert.equal(likeEscapeSql.params[0], 'beta\\_ops%');
+
+  // 4. Aggregates & GROUP BY (in-memory + SQL compiler)
+  const grouped = repo
+    .query()
+    .aggregate({ fn: 'sum', field: 'amount', groupBy: ['region'], alias: 'totalAmount' });
+  const euGroup = grouped.find((g) => g.region === 'eu')!;
+  const usGroup = grouped.find((g) => g.region === 'us')!;
+  assert.equal(euGroup.totalAmount, 400);
+  assert.equal(usGroup.totalAmount, 550);
+
+  const aggSql = compileAggregateSql<InvoiceRow>({
+    table: 'invoices',
+    fn: 'avg',
+    field: 'amount',
+    groupBy: ['region'],
+    where: { deletedAt: { isNull: true } },
+    alias: 'avg_amount',
+    dialect: 'postgres',
+  });
+  assert.equal(
+    aggSql.sql,
+    'SELECT region, AVG(amount) AS avg_amount FROM invoices WHERE deletedAt IS NULL GROUP BY region'
+  );
+
+  // 5. Cursor / keyset pagination
+  const page1 = repo.query().paginate({ field: 'seq', limit: 2, direction: 'asc' });
+  assert.equal(page1.items.length, 2);
+  assert.equal(page1.hasMore, true);
+  assert.equal(page1.nextCursor, 2);
+
+  const page2 = repo.query().paginate({ field: 'seq', cursor: page1.nextCursor, limit: 2, direction: 'asc' });
+  assert.equal(page2.items.length, 2);
+  assert.equal(page2.hasMore, false);
+  assert.equal(page2.nextCursor, null);
+  assert.deepEqual(
+    page2.items.map((r) => r.seq),
+    [3, 4]
+  );
+
+  // 6. Soft delete, default active filtering, withTrashed(), and restore
+  repo.softDelete('inv_1');
+  assert.equal(repo.query().count(), 3);
+  assert.equal(repo.query().withTrashed().count(), 4);
+  assert.equal(repo.query().first()?.id !== undefined, true);
+  repo.restore('inv_1');
+  assert.equal(repo.query().count(), 4);
+
+  // 7. updateWhere & deleteWhere + exists
+  assert.equal(repo.exists({ region: 'eu', amount: { gte: 300 } }), true);
+  const updatedBatch = repo.updateWhere({ region: 'eu' }, { region: 'emea' });
+  assert.equal(updatedBatch.length, 2);
+  assert.equal(repo.count({ region: 'emea' }), 2);
+  assert.equal(repo.deleteWhere({ region: 'emea' }), 2);
+  assert.equal(repo.count(), 2);
+
+  // 8. SQL Driver integration (insertManyOn, upsertOn, aggregateOn, paginateOn, updateWhereOn, deleteWhereOn)
+  const executedSql: Array<{ sql: string; params?: readonly unknown[] }> = [];
+  const mockDriver = adaptSqlPool(
+    {
+      query: async (sql, params) => {
+        executedSql.push({ sql, params });
+        if (sql.includes('COUNT(*) AS total')) return { rows: [{ total: 2 }], rowCount: 1 };
+        if (sql.includes('SUM(amount)')) return { rows: [{ region: 'us', totalAmount: 550 }], rowCount: 1 };
+        return {
+          rows: [
+            { id: 'inv_3', org: 'beta-us', region: 'us', amount: 400, seq: 3, deletedAt: null },
+            { id: 'inv_4', org: 'beta_ops', region: 'us', amount: 150, seq: 4, deletedAt: null },
+            { id: 'inv_5', org: 'gamma', region: 'us', amount: 50, seq: 5, deletedAt: null },
+          ],
+          rowCount: 3,
+        };
+      },
+    },
+    'sqlite'
+  );
+
+  await repo.insertManyOn(mockDriver, [
+    { id: 'inv_5', org: 'gamma', region: 'us', amount: 50, seq: 5, deletedAt: null },
+    { id: 'inv_6', org: 'delta', region: 'us', amount: 75, seq: 6, deletedAt: null },
+  ]);
+  await repo.upsertOn(mockDriver, {
+    id: 'inv_5',
+    org: 'gamma',
+    region: 'us',
+    amount: 60,
+    seq: 5,
+    deletedAt: null,
+  });
+  const driverAgg = await repo
+    .query()
+    .aggregateOn(mockDriver, { fn: 'sum', field: 'amount', groupBy: ['region'], alias: 'totalAmount' });
+  assert.equal(driverAgg.rows[0].totalAmount, 550);
+
+  const driverPage = await repo.query().paginateOn(mockDriver, { field: 'seq', cursor: 2, limit: 2 });
+  assert.equal(driverPage.items.length, 2);
+  assert.equal(driverPage.hasMore, true);
+  assert.equal(driverPage.nextCursor, 4);
+
+  assert.equal(await repo.existsOn(mockDriver, { region: 'us' }), true);
+  await repo.updateWhereOn(mockDriver, { region: 'us' }, { region: 'na' });
+  await repo.deleteWhereOn(mockDriver, { region: 'na' });
+
+  const batchSql = compileInsertManySql('invoices', [{ id: 'a', org: 'x' }, { id: 'b', org: 'y' }], 'sqlite');
+  assert.equal(batchSql.sql, 'INSERT INTO invoices (id, org) VALUES (?, ?), (?, ?)');
+  const upsertSql = compileUpsertSql('invoices', { id: 'a', org: 'x', amount: 10 }, 'id', 'postgres');
+  assert.ok(upsertSql.sql.includes('ON CONFLICT (id) DO UPDATE SET org = EXCLUDED.org, amount = EXCLUDED.amount'));
+  const updWhereSql = compileUpdateWhereSql('invoices', { region: 'na' }, { region: 'us' }, 'id', 'postgres');
+  assert.equal(updWhereSql.sql, 'UPDATE invoices SET region = $1 WHERE region = $2');
+  const delWhereSql = compileDeleteWhereSql('invoices', { region: 'na' }, 'sqlite');
+  assert.equal(delWhereSql.sql, 'DELETE FROM invoices WHERE region = ?');
+  assert.ok(executedSql.some((e) => e.sql.includes('ON CONFLICT (id) DO UPDATE SET')));
+});
+
+test('@valdevra/server Phase 28: createRealtimeHub auth/RBAC, ping/pong heartbeats, rate limits, scaling adapter & SSE channel bridge', async () => {
+  interface FakeHubSocket {
+    readyState: number;
+    sent: string[];
+    closedWith: Array<{ code?: number; reason?: string }>;
+    send(data: string): void;
+    close(code?: number, reason?: string): void;
+  }
+
+  function makeSocket(): FakeHubSocket {
+    const sock: FakeHubSocket = {
+      readyState: 1,
+      sent: [],
+      closedWith: [],
+      send(data: string) {
+        this.sent.push(data);
+      },
+      close(code?: number, reason?: string) {
+        this.readyState = 3;
+        this.closedWith.push({ code, reason });
+      },
+    };
+    return sock;
+  }
+
+  let clock = 1_700_000_000_000;
+  const scalingAdapter = createMemoryRealtimeAdapter();
+
+  const hubA = createRealtimeHub({
+    instanceId: 'node_a',
+    maxRooms: 8,
+    maxMembersPerRoom: 2,
+    maxHistoryPerRoom: 5,
+    maxSeenIdsPerRoom: 32,
+    maxPayloadBytes: 2048,
+    heartbeatTimeoutMs: 5_000,
+    requireAuth: true,
+    publishRateLimit: { windowMs: 1_000, maxMessages: 3 },
+    scalingAdapter,
+    now: () => clock,
+    authenticateConnection: async ({ token }) => {
+      await new Promise((r) => setTimeout(r, 5));
+      if (token === 'alice-token') return { id: 'usr_alice', roles: ['editor'] };
+      if (token === 'bob-token') return { id: 'usr_bob', roles: ['viewer'] };
+      if (token === 'carol-token') return { id: 'usr_carol', roles: ['editor'] };
+      return null;
+    },
+    authorizeRoom: ({ room, action, principal }) => {
+      if (!principal) return false;
+      if (room === 'admin-only' && !principal.roles?.includes('admin')) {
+        return { allow: false, reason: 'Admin role required' };
+      }
+      if (action === 'publish' && !principal.roles?.includes('editor')) {
+        return { allow: false, reason: 'Read-only viewer cannot publish' };
+      }
+      return true;
+    },
+  });
+
+  const hubB = createRealtimeHub({
+    instanceId: 'node_b',
+    scalingAdapter,
+    now: () => clock,
+  });
+
+  // 1. Unauthenticated connection fails closed with UNAUTHORIZED + 4001
+  const unauthSock = makeSocket();
+  const unauthConn = hubA.attachConnection(unauthSock, { headers: {} });
+  await unauthConn.handleMessage(
+    JSON.stringify({ type: 'channel:join', room: 'general', clientId: 'c0', displayName: 'Anon' })
+  );
+  assert.equal(unauthSock.readyState, 3);
+  assert.equal(unauthSock.closedWith[0]?.code, 4001);
+  assert.equal(JSON.parse(unauthSock.sent[0]).code, 'UNAUTHORIZED');
+
+  // 2. Async auth gate orders before immediate channel:join, plus room authorization & publish ACL
+  const aliceSock = makeSocket();
+  const aliceConn = hubA.attachConnection(aliceSock, {
+    headers: { Authorization: 'Bearer alice-token' },
+  });
+  // Send join immediately while async authenticateConnection is still pending
+  await aliceConn.handleMessage(
+    JSON.stringify({ type: 'channel:join', room: 'admin-only', clientId: 'c_alice', displayName: 'Alice' })
+  );
+  assert.equal(JSON.parse(aliceSock.sent[0]).code, 'FORBIDDEN');
+  assert.equal(JSON.parse(aliceSock.sent[0]).message, 'Admin role required');
+
+  await aliceConn.handleMessage(
+    JSON.stringify({ type: 'channel:join', room: 'deployments', clientId: 'c_alice', displayName: 'Alice' })
+  );
+  assert.equal(JSON.parse(aliceSock.sent[1]).type, 'channel:state');
+  assert.equal(JSON.parse(aliceSock.sent[2]).type, 'channel:presence');
+
+  const bobSock = makeSocket();
+  const bobConn = hubA.attachConnection(bobSock, { token: 'bob-token' });
+  await bobConn.handleMessage(
+    JSON.stringify({ type: 'channel:join', room: 'deployments', clientId: 'c_bob', displayName: 'Bob' })
+  );
+  // Bob is viewer -> publish denied
+  await bobConn.handleMessage(
+    JSON.stringify({
+      type: 'channel:publish',
+      id: 'evt_denied',
+      room: 'deployments',
+      event: 'deploy:kick',
+      payload: {},
+      clientId: 'c_bob',
+      displayName: 'Bob',
+    })
+  );
+  assert.equal(JSON.parse(bobSock.sent.at(-1)!).code, 'FORBIDDEN');
+
+  // 3. Room member capacity guard (maxMembersPerRoom = 2)
+  const carolSock = makeSocket();
+  const carolConn = hubA.attachConnection(carolSock, { token: 'carol-token' });
+  await carolConn.handleMessage(
+    JSON.stringify({ type: 'channel:join', room: 'deployments', clientId: 'c_carol', displayName: 'Carol' })
+  );
+  assert.equal(JSON.parse(carolSock.sent[0]).code, 'ROOM_FULL');
+
+  // 4. Cross-instance fanout (hubA -> scalingAdapter -> hubB) + SSE subscriber + idempotency + rate limit
+  const hubBSock = makeSocket();
+  const hubBConn = hubB.attachConnection(hubBSock);
+  await hubBConn.handleMessage(
+    JSON.stringify({ type: 'channel:join', room: 'deployments', clientId: 'c_edge_b', displayName: 'EdgeB' })
+  );
+
+  const sseAc = new AbortController();
+  const sseSub = await hubA.createSseSubscription('deployments', {
+    signal: sseAc.signal,
+    token: 'bob-token',
+  });
+  assert.equal(sseSub.ok, true);
+  if (!sseSub.ok) throw new Error('Expected SSE subscription to succeed');
+  const sseReader = sseSub.stream.getReader();
+  const sseRetryFrame = new TextDecoder().decode((await sseReader.read()).value);
+  assert.ok(sseRetryFrame.includes('retry:'));
+  const firstSseFrame = new TextDecoder().decode((await sseReader.read()).value);
+  assert.ok(firstSseFrame.includes('event: channel:state'));
+
+  // Alice publishes valid event (1/3 in window) + duplicate idempotency check (2/3)
+  const pubFrame = JSON.stringify({
+    type: 'channel:publish',
+    id: 'evt_dep_1',
+    room: 'deployments',
+    event: 'deploy:started',
+    payload: { sha: 'abc123' },
+    clientId: 'c_alice',
+    displayName: 'Alice',
+  });
+  await aliceConn.handleMessage(pubFrame);
+  await aliceConn.handleMessage(pubFrame); // duplicate id ignored
+  assert.equal(hubA.getRoomSnapshot('deployments')?.events.length, 1);
+
+  // SSE stream receives channel:event
+  const sseEventChunk = new TextDecoder().decode((await sseReader.read()).value);
+  assert.ok(sseEventChunk.includes('event: channel:event'));
+  assert.ok(sseEventChunk.includes('evt_dep_1'));
+
+  // HubB receives replicated event via scalingAdapter (without duplicating back to HubA)
+  const hubBReceived = hubBSock.sent.map((raw) => JSON.parse(raw) as { type: string; record?: { id: string } });
+  assert.ok(hubBReceived.some((m) => m.type === 'channel:event' && m.record?.id === 'evt_dep_1'));
+
+  // Second distinct publish succeeds (3/3 in window), third triggers RATE_LIMITED
+  await aliceConn.handleMessage(
+    JSON.stringify({
+      type: 'channel:publish',
+      id: 'evt_dep_2',
+      room: 'deployments',
+      event: 'deploy:done',
+      payload: { ok: true },
+      clientId: 'c_alice',
+      displayName: 'Alice',
+    })
+  );
+  assert.equal(hubA.getRoomSnapshot('deployments')?.events.length, 2);
+  await aliceConn.handleMessage(
+    JSON.stringify({
+      type: 'channel:publish',
+      id: 'evt_dep_3',
+      room: 'deployments',
+      event: 'deploy:extra',
+      payload: {},
+      clientId: 'c_alice',
+      displayName: 'Alice',
+    })
+  );
+  assert.equal(JSON.parse(aliceSock.sent.at(-1)!).code, 'RATE_LIMITED');
+
+  // Oversized frame rejected before JSON parse
+  await aliceConn.handleMessage('x'.repeat(3000));
+  assert.equal(JSON.parse(aliceSock.sent.at(-1)!).code, 'PAYLOAD_TOO_LARGE');
+
+  // 5. Heartbeat channel:ping -> channel:pong and stale connection pruning
+  await aliceConn.handleMessage(JSON.stringify({ type: 'channel:ping', ts: 12345 }));
+  const pongFrame = JSON.parse(aliceSock.sent.at(-1)!) as { type: string; ts: number; serverTime: number };
+  assert.equal(pongFrame.type, 'channel:pong');
+  assert.equal(pongFrame.ts, 12345);
+  assert.equal(pongFrame.serverTime, clock);
+
+  // Advance clock past heartbeatTimeoutMs (5000ms) -> Alice, Bob, Carol sockets pruned cleanly
+  clock += 6_000;
+  const pruned = hubA.pruneStaleConnections(clock);
+  assert.equal(pruned, 3);
+  assert.equal(hubA.getStats().activeConnections, 0);
+  assert.equal(hubA.getStats().heartbeatsPruned, 3);
+  assert.equal(hubA.getStats().rateLimitedCount, 1);
+
+  sseAc.abort();
+  await hubA.close();
+  await hubB.close();
+});
+
+test('@valdevra/server Phase 29: server session store, rotation/revocation, middleware & auth events', async () => {
+  let clock = 1_700_000_000_000;
+  const events: AuthEvent[] = [];
+  const backend = createMemorySessionBackend<{ theme: string; mfaVerified?: boolean }>({ maxEntries: 64 });
+  const store = createServerSessionStore<{ theme: string; mfaVerified?: boolean }>({
+    backend,
+    cookieName: 'vwf_sid',
+    idleTimeoutSec: 30,
+    absoluteTtlSec: 90,
+    sliding: true,
+    crossOriginPreview: true,
+    now: () => clock,
+    onAuthEvent: (ev) => {
+      events.push(ev);
+    },
+  });
+
+  // 1. Create session: raw vses_* token is NOT stored in backend (SHA-256 digest only)
+  const s1 = await store.create({
+    subjectId: 'usr_101',
+    roles: ['member'],
+    scopes: ['projects:read'],
+    data: { theme: 'dark' },
+  });
+  assert.ok(s1.sessionId.startsWith('vses_'));
+  assert.equal(await backend.getByHash(s1.sessionId), null);
+  assert.equal((s1.record as unknown as { tokenHash?: string }).tokenHash, undefined);
+  assert.equal(events.at(-1)?.type, 'session:created');
+
+  // 2. Sliding idle expiration advances, capped strictly at absoluteTtlSec (90s)
+  clock += 20_000; // +20s -> still active, idle advances to +50s
+  const touched = await store.get(s1.sessionId);
+  assert.ok(touched);
+  assert.equal(touched.expiresAtMs, 1_700_000_050_000);
+
+  clock += 25_000; // +45s total -> within +50s idle, idle advances to +75s
+  const touched2 = await store.get(s1.sessionId);
+  assert.ok(touched2);
+  assert.equal(touched2.expiresAtMs, 1_700_000_075_000);
+
+  clock += 25_000; // +70s total -> within +75s idle, idle capped at +90s absolute deadline
+  const capped = await store.get(s1.sessionId);
+  assert.ok(capped);
+  assert.equal(capped.expiresAtMs, capped.absoluteExpiresAtMs);
+
+  // 3. Rotation prevents session fixation & invalidates previous token
+  const rotated = await store.rotate(s1.sessionId, {
+    roles: ['admin'],
+    data: { theme: 'dark', mfaVerified: true },
+  });
+  assert.ok(rotated);
+  assert.notEqual(rotated.sessionId, s1.sessionId);
+  assert.equal(await store.get(s1.sessionId), null);
+  assert.equal(rotated.record.data.mfaVerified, true);
+  assert.deepEqual(rotated.record.roles, ['admin']);
+  assert.equal(events.at(-1)?.type, 'session:rotated');
+
+  // 4. Multi-device listing and "sign out other devices" revocation
+  const s2 = await store.create({ subjectId: 'usr_101', roles: ['member'], data: { theme: 'light' } });
+  const activeSessions = await store.listSubjectSessions('usr_101');
+  assert.equal(activeSessions.length, 2);
+
+  const revokedOthers = await store.revokeSubjectSessions('usr_101', {
+    exceptPublicId: rotated.record.publicId,
+  });
+  assert.equal(revokedOthers, 1);
+  assert.equal(await store.get(s2.sessionId), null);
+  assert.ok(await store.get(rotated.sessionId));
+
+  // 5. sessionMiddleware integrates with Cookie + Bearer and cross-origin attributes
+  const pipeline = createPipeline()
+    .use(sessionMiddleware(store, { requireAuth: true }))
+    .use('profile', async (ctx) => {
+      ctx.res.status = 200;
+      ctx.res.body = { user: ctx.state.user, session: ctx.state.session };
+    });
+
+  const unauthRes = await pipeline.handle({
+    method: 'GET',
+    path: '/me',
+    headers: {},
+  });
+  assert.equal(unauthRes.response.status, 401);
+
+  const cookieRes = await pipeline.handle({
+    method: 'GET',
+    path: '/me',
+    headers: { Cookie: `vwf_sid=${encodeURIComponent(rotated.sessionId)}` },
+  });
+  assert.equal(cookieRes.response.status, 200);
+  assert.equal((cookieRes.response.body as { user: { id: string } }).user.id, 'usr_101');
+  assert.ok(cookieRes.response.headers['set-cookie'].includes('HttpOnly'));
+  assert.ok(cookieRes.response.headers['set-cookie'].includes('SameSite=None'));
+  assert.ok(cookieRes.response.headers['set-cookie'].includes('Partitioned'));
+
+  const bearerRes = await pipeline.handle({
+    method: 'GET',
+    path: '/me',
+    headers: { authorization: `Bearer ${rotated.sessionId}` },
+  });
+  assert.equal(bearerRes.response.status, 200);
+  assert.equal((bearerRes.response.body as { user: { id: string } }).user.id, 'usr_101');
+
+  // 6. Expiry after absolute TTL emits session:expired
+  clock += 25_000; // +95s -> past +90s absolute deadline
+  assert.equal(await store.get(rotated.sessionId), null);
+  assert.equal(events.at(-1)?.type, 'session:expired');
+});
+
+test('@valdevra/server Phase 29: OAuth2 / OIDC PKCE adapters, RS256 JWKS verification & replay guards', async () => {
+  function b64u(bytes: Uint8Array): string {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  // Generate real RS256 keypair for deterministic offline OIDC id_token signing + JWKS verification
+  const kp = await globalThis.crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify']
+  );
+  const pubJwk = (await globalThis.crypto.subtle.exportKey('jwk', kp.publicKey)) as Record<string, unknown>;
+  const jwks = {
+    keys: [
+      {
+        ...(pubJwk as { kty: string; n?: string; e?: string }),
+        kid: 'key-2026-01',
+        alg: 'RS256',
+        use: 'sig',
+      },
+    ],
+  };
+
+  async function signRs256Jwt(claims: Record<string, unknown>, headerOverrides?: Record<string, unknown>): Promise<string> {
+    const header = { alg: 'RS256', typ: 'JWT', kid: 'key-2026-01', ...(headerOverrides ?? {}) };
+    const signingInput = `${b64u(new TextEncoder().encode(JSON.stringify(header)))}.${b64u(
+      new TextEncoder().encode(JSON.stringify(claims))
+    )}`;
+    const sig = await globalThis.crypto.subtle.sign(
+      'RSASSA-PKCS1-v1_5',
+      kp.privateKey,
+      new TextEncoder().encode(signingInput)
+    );
+    return `${signingInput}.${b64u(new Uint8Array(sig))}`;
+  }
+
+  // Reject unsafe non-HTTPS provider URLs
+  assert.throws(
+    () =>
+      createOAuth2Client(
+        createGenericOAuthConfig({
+          provider: 'bad',
+          clientId: 'c1',
+          redirectUri: 'https://app.test/cb',
+          authorizationEndpoint: 'http://insecure.example.com/auth',
+          tokenEndpoint: 'https://secure.example.com/token',
+        })
+      ),
+    (err: unknown) => err instanceof ValdevraOAuthError && err.code === 'INVALID_PROVIDER_URL'
+  );
+
+  // Reject alg: 'none' downgrade attacks in verifyJwtWithJwks
+  const algNoneToken = `${b64u(new TextEncoder().encode(JSON.stringify({ alg: 'none', typ: 'JWT' })))}.${b64u(
+    new TextEncoder().encode(JSON.stringify({ sub: 'attacker' }))
+  )}.`;
+  const algNoneResult = await verifyJwtWithJwks(algNoneToken, { jwks });
+  assert.equal(algNoneResult.valid, false);
+
+  // OIDC Discovery + Google OIDC PKCE + RS256 JWKS verification + UserInfo + Refresh + Revoke
+  let clock = 1_700_000_000_000;
+  let capturedNonce = '';
+  let capturedCodeVerifier = '';
+  const authEvents: AuthEvent[] = [];
+
+  const mockFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+    if (urlStr.endsWith('/.well-known/openid-configuration')) {
+      return new Response(
+        JSON.stringify({
+          issuer: 'https://accounts.google.com',
+          authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+          token_endpoint: 'https://oauth2.googleapis.com/token',
+          userinfo_endpoint: 'https://openidconnect.googleapis.com/v1/userinfo',
+          jwks_uri: 'https://www.googleapis.com/oauth2/v3/certs',
+          revocation_endpoint: 'https://oauth2.googleapis.com/revoke',
+          scopes_supported: ['openid', 'email', 'profile'],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
+    if (urlStr === 'https://www.googleapis.com/oauth2/v3/certs') {
+      return new Response(JSON.stringify(jwks), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+
+    if (urlStr === 'https://oauth2.googleapis.com/token') {
+      const form = new URLSearchParams(String(init?.body ?? ''));
+      if (form.get('grant_type') === 'authorization_code') {
+        capturedCodeVerifier = form.get('code_verifier') ?? '';
+        const idToken = await signRs256Jwt({
+          iss: 'https://accounts.google.com',
+          sub: 'google-sub-999',
+          aud: 'google-client-id',
+          exp: Math.floor(clock / 1000) + 3600,
+          iat: Math.floor(clock / 1000),
+          nonce: capturedNonce,
+          email: 'ada@valdevra.dev',
+          email_verified: true,
+        });
+        return new Response(
+          JSON.stringify({
+            access_token: 'ya29.mock-access',
+            refresh_token: '1//mock-refresh',
+            token_type: 'Bearer',
+            expires_in: 3600,
+            id_token: idToken,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (form.get('grant_type') === 'refresh_token') {
+        return new Response(
+          JSON.stringify({
+            access_token: 'ya29.refreshed-access',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+    }
+
+    if (urlStr === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      return new Response(
+        JSON.stringify({
+          sub: 'google-sub-999',
+          email: 'ada@valdevra.dev',
+          email_verified: true,
+          name: 'Ada Lovelace',
+          picture: 'https://cdn.valdevra.dev/ada.png',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
+    if (urlStr === 'https://oauth2.googleapis.com/revoke') {
+      return new Response('', { status: 200 });
+    }
+
+    return new Response('Not Found', { status: 404 });
+  };
+
+  const discovery = await fetchOidcDiscovery('https://accounts.google.com', { fetchFn: mockFetch });
+  assert.equal(discovery.issuer, 'https://accounts.google.com');
+
+  const googleCfg = createGoogleOidcConfig({
+    clientId: 'google-client-id',
+    clientSecret: 'google-client-secret',
+    redirectUri: 'https://app.valdevra.dev/auth/google/callback',
+  });
+  const oidcClient = createOidcClient(googleCfg, {
+    fetchFn: mockFetch,
+    now: () => clock,
+    onAuthEvent: (ev) => {
+      authEvents.push(ev);
+    },
+  });
+
+  const authz = await oidcClient.createAuthorizationUrl({
+    loginHint: 'ada@valdevra.dev',
+    metadata: { returnTo: '/studio' },
+  });
+  const authUrl = new URL(authz.url);
+  assert.equal(authUrl.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(authUrl.searchParams.get('code_challenge'));
+  assert.ok(authz.codeVerifier);
+  assert.ok(authz.nonce);
+  capturedNonce = authz.nonce;
+
+  // Verify PKCE S256 challenge matches verifier
+  const expectedChallengeBuf = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(authz.codeVerifier)
+  );
+  assert.equal(authUrl.searchParams.get('code_challenge'), b64u(new Uint8Array(expectedChallengeBuf)));
+
+  const callbackResult = await oidcClient.handleCallback(
+    `https://app.valdevra.dev/auth/google/callback?code=auth_code_1&state=${encodeURIComponent(authz.state)}`
+  );
+  assert.equal(capturedCodeVerifier, authz.codeVerifier);
+  assert.equal(callbackResult.profile.provider, 'google');
+  assert.equal(callbackResult.profile.providerAccountId, 'google-sub-999');
+  assert.equal(callbackResult.profile.email, 'ada@valdevra.dev');
+  assert.equal(callbackResult.profile.emailVerified, true);
+  assert.equal(callbackResult.profile.name, 'Ada Lovelace');
+  assert.deepEqual(callbackResult.metadata, { returnTo: '/studio' });
+
+  // Single-use state replay must fail closed
+  await assert.rejects(
+    () =>
+      oidcClient.handleCallback(
+        `https://app.valdevra.dev/auth/google/callback?code=auth_code_1&state=${encodeURIComponent(authz.state)}`
+      ),
+    (err: unknown) => err instanceof ValdevraOAuthError && err.code === 'INVALID_STATE'
+  );
+
+  // Wrong nonce in stateless overrideContext mode must fail with NONCE_MISMATCH
+  const authz2 = await oidcClient.createAuthorizationUrl();
+  capturedNonce = authz2.nonce!;
+  await assert.rejects(
+    () =>
+      oidcClient.handleCallback(
+        { code: 'auth_code_2', state: authz2.state },
+        {
+          expectedState: authz2.state,
+          codeVerifier: authz2.codeVerifier,
+          expectedNonce: 'tampered-nonce',
+        }
+      ),
+    (err: unknown) => err instanceof ValdevraOAuthError && err.code === 'NONCE_MISMATCH'
+  );
+
+  // Refresh & revoke token
+  const refreshed = await oidcClient.refreshAccessToken(callbackResult.tokens.refreshToken!);
+  assert.equal(refreshed.accessToken, 'ya29.refreshed-access');
+  assert.equal(await oidcClient.revokeToken(refreshed.accessToken, 'access_token'), true);
+  assert.ok(authEvents.some((e) => e.type === 'oauth:callback_success'));
+  assert.ok(authEvents.some((e) => e.type === 'oauth:callback_failed'));
+  assert.ok(authEvents.some((e) => e.type === 'oauth:token_refreshed'));
+
+  // GitHub OAuth2 preset (non-OIDC + URL-encoded or JSON token payload)
+  const githubClient = createOAuth2Client(
+    createGitHubOAuthConfig({
+      clientId: 'gh-client',
+      clientSecret: 'gh-secret',
+      redirectUri: 'https://app.valdevra.dev/auth/github/callback',
+    }),
+    {
+      fetchFn: async (input) => {
+        const u = String(input);
+        if (u === 'https://github.com/login/oauth/access_token') {
+          return new Response(JSON.stringify({ access_token: 'gho_123', token_type: 'bearer' }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            id: 42,
+            login: 'octocat',
+            email: 'octo@github.com',
+            avatar_url: 'https://avatars.githubusercontent.com/u/42',
+          }),
+          { status: 200 }
+        );
+      },
+    }
+  );
+  const ghAuth = await githubClient.createAuthorizationUrl();
+  const ghRes = await githubClient.handleCallback({ code: 'gh_code', state: ghAuth.state });
+  assert.equal(ghRes.profile.provider, 'github');
+  assert.equal(ghRes.profile.providerAccountId, '42');
+  assert.equal(ghRes.profile.name, 'octocat');
+});
+
+test('@valdevra/server Phase 30: createTestHttpClient endpoint, cookie jar & pipeline integration harness', async () => {
+  const sessions = createServerSessionStore<{ tier: string }>({
+    cookieName: 'vwf_test_sid',
+    idleTimeoutSec: 600,
+    absoluteTtlSec: 3600,
+  });
+
+  const echoEndpoint = defineEndpoint({
+    id: 'testEcho',
+    method: 'GET',
+    path: '/api/echo',
+    summary: 'Echo query and header',
+    querySchema: v.object({ tag: v.string().min(2) }),
+    handler: ({ query }) => ({ ok: true, tag: query.tag }),
+  });
+
+  // 1. Direct Fetch handler target + cookie jar & logout deletion
+  const authApiHandler = async (req: Request): Promise<Response> => {
+    const url = new URL(req.url);
+    const cookies = parseCookies(req.headers.get('cookie'));
+    const sid = cookies.vwf_test_sid;
+
+    if (req.method === 'POST' && url.pathname === '/auth/login') {
+      const body = (await req.json()) as { user: string };
+      const issued = await sessions.create({ subjectId: body.user, data: { tier: 'pro' } });
+      return new Response(JSON.stringify({ signedIn: body.user }), {
+        status: 201,
+        headers: {
+          'content-type': 'application/json',
+          'set-cookie': sessions.buildSetCookieHeader(issued.sessionId),
+          'x-auth-flow': 'issued',
+        },
+      });
+    }
+    if (req.method === 'GET' && url.pathname === '/auth/me') {
+      const record = sid ? await sessions.get(sid) : null;
+      if (!record) {
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ subjectId: record.subjectId, data: record.data }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/auth/logout') {
+      if (sid) await sessions.revoke(sid);
+      return new Response(JSON.stringify({ loggedOut: true }), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+          'set-cookie': sessions.buildClearCookieHeader(),
+        },
+      });
+    }
+    return new Response('Not Found', { status: 404 });
+  };
+
+  const client = createTestHttpClient(authApiHandler);
+  const unauthRes = await client.get('/auth/me');
+  unauthRes.expectStatus(401);
+
+  const loginRes = await client.post('/auth/login', { json: { user: 'usr_tester' } });
+  loginRes
+    .expectStatus(201)
+    .expectHeader('x-auth-flow', 'issued')
+    .expectCookie('vwf_test_sid');
+  await loginRes.expectJson({ signedIn: 'usr_tester' });
+  assert.ok(client.getCookies().vwf_test_sid);
+
+  const meRes = await client.get('/auth/me');
+  meRes.expectStatus(200);
+  await meRes.expectJson((data: { subjectId: string; data: { tier: string } }) => {
+    assert.equal(data.subjectId, 'usr_tester');
+    assert.equal(data.data.tier, 'pro');
+  });
+
+  const logoutRes = await client.post('/auth/logout');
+  logoutRes.expectStatus(200);
+  assert.equal(client.getCookies().vwf_test_sid, undefined);
+  (await client.get('/auth/me')).expectStatus(401);
+
+  // 2. FetchHandlerOptions target
+  const epClient = createAdapterTestHttpClient({ endpoints: [echoEndpoint] });
+  const echoRes = await epClient.get('/api/echo', { query: { tag: 'v1.0' } });
+  echoRes.expectStatus(200);
+  await echoRes.expectJson({ ok: true, tag: 'v1.0' });
+
+  // 3. MiddlewarePipeline target
+  const pipe = createPipeline().use(validateBody(v.object({ name: v.string().trim().min(2) })));
+  const pipeClient = createTestHttpClient({
+    pipeline: pipe,
+    finalHandler: (ctx) => {
+      ctx.res.status = 201;
+      ctx.res.body = { created: ctx.state.validatedBody };
+    },
+  });
+  const pipeOk = await pipeClient.post('/items', {
+    json: { name: '  Widget  ' },
+    bearerToken: 'tok_demo',
+  });
+  pipeOk.expectStatus(201);
+  await pipeOk.expectJson({ created: { name: 'Widget' } });
+
+  const pipeBad = await pipeClient.post('/items', { json: { name: 'x' } });
+  pipeBad.expectStatus(400);
+  await pipeBad.expectText('Validation failed');
+});
+
+test('@valdevra/server Phase 32: Connection Pool concurrency, timeouts, idle eviction, validation, drain & adaptSqlPool client pinning', async () => {
+  assert.equal(typeof createAdapterConnectionPool, 'function');
+  assert.equal(typeof createAdapterReadWriteDatabase, 'function');
+  assert.equal(typeof createAdapterUnitOfWork, 'function');
+
+  // 1. adaptSqlPool client pinning via pool.connect()
+  const pinnedLog: string[] = [];
+  let clientSeq = 0;
+  const pinnedPoolDriver = adaptSqlPool(
+    {
+      query: async (sql) => {
+        pinnedLog.push(`pool:${sql}`);
+        return { rows: [], rowCount: 1 };
+      },
+      connect: async () => {
+        const cid = ++clientSeq;
+        return {
+          query: async (sql) => {
+            pinnedLog.push(`c${cid}:${sql}`);
+            return { rows: [{ id: '1' }], rowCount: 1 };
+          },
+          release: () => {
+            pinnedLog.push(`c${cid}:release`);
+          },
+        };
+      },
+    },
+    'postgres'
+  );
+  await pinnedPoolDriver.transaction(async (tx) => {
+    await tx.execute('INSERT INTO logs VALUES ($1)', ['ok']);
+  });
+  assert.deepEqual(pinnedLog, [
+    'c1:BEGIN',
+    'c1:INSERT INTO logs VALUES ($1)',
+    'c1:COMMIT',
+    'c1:release',
+  ]);
+
+  // 2. Pooled concurrency, FIFO queueing, validation on acquire, idle eviction & drain
+  let clock = 1000;
+  let created = 0;
+  let destroyed = 0;
+  const brokenConnIds = new Set<string>();
+  const pool = createConnectionPool(
+    {
+      dialect: 'postgres',
+      createConnection: async () => {
+        created += 1;
+        const connNum = created;
+        const idToken = `conn-${connNum}`;
+        const conn: DatabaseDriverAdapter = {
+          dialect: 'postgres',
+          async query<Row extends Record<string, unknown>>(sql: string) {
+            if (brokenConnIds.has(idToken)) {
+              throw new Error('ECONNRESET: broken socket');
+            }
+            return { rows: [{ connNum, sql } as unknown as Row], rowCount: 1 };
+          },
+          async execute() {
+            return { affectedRows: 1 };
+          },
+          async transaction<T>(fn: (tx: DatabaseDriverAdapter) => Promise<T>): Promise<T> {
+            return fn(conn);
+          },
+        };
+        return conn;
+      },
+      validateConnection: async (conn) => {
+        await conn.query('SELECT 1');
+        return true;
+      },
+      destroyConnection: async () => {
+        destroyed += 1;
+      },
+    },
+    {
+      min: 1,
+      max: 2,
+      acquireTimeoutMs: 60,
+      idleTimeoutMs: 500,
+      validateOnAcquire: true,
+      now: () => clock,
+    }
+  );
+
+  const warmed = await pool.warmUp();
+  assert.equal(warmed, 1);
+  assert.equal(pool.getStats().idle, 1);
+
+  // Hold both max=2 connections; 3rd & 4th queue cleanly, 4th times out if held too long
+  const c1 = await pool.acquire();
+  const c2 = await pool.acquire();
+  assert.equal(pool.getStats().active, 2);
+  assert.equal(pool.getStats().total, 2);
+
+  let c3Resolved = false;
+  const c3Promise = pool.acquire({ timeoutMs: 250 }).then((c) => {
+    c3Resolved = true;
+    return c;
+  });
+  await assert.rejects(
+    () => pool.acquire({ timeoutMs: 20 }),
+    (err: unknown) => err instanceof ValdevraDatabaseError && err.code === 'POOL_TIMEOUT'
+  );
+  assert.equal(pool.getStats().timeoutCount, 1);
+  assert.equal(c3Resolved, false);
+
+  c1.release();
+  // Use-after-release must fail closed, and double release must be idempotent
+  c1.release();
+  await assert.rejects(
+    () => c1.query('SELECT 1'),
+    (err: unknown) => err instanceof ValdevraDatabaseError && err.code === 'CONNECTION_FAILED'
+  );
+
+  const c3 = await c3Promise;
+  assert.equal(c3Resolved, true);
+  c2.release();
+  c3.release();
+
+  // Idle eviction respects min=1
+  assert.equal(pool.getStats().idle, 2);
+  clock += 600;
+  const evictedCount = await pool.evictIdle();
+  assert.equal(evictedCount, 1);
+  assert.equal(pool.getStats().idle, 1);
+  assert.equal(destroyed, 1);
+
+  // validateOnAcquire replaces broken idle connection seamlessly
+  brokenConnIds.add('conn-1');
+  brokenConnIds.add('conn-2');
+  const healthyRes = await pool.query<{ connNum: number }>('SELECT 42');
+  assert.equal(healthyRes.rows[0]?.connNum, 3);
+
+  // Graceful drain waits for active lease, rejects waiting callers, closes cleanly
+  const activeForDrain = await pool.acquire();
+  const drainPromise = pool.drain();
+  await assert.rejects(
+    () => pool.acquire(),
+    (err: unknown) => err instanceof ValdevraDatabaseError && err.code === 'POOL_CLOSED'
+  );
+  assert.equal(pool.getStats().draining, true);
+  assert.equal(typeof (activeForDrain as unknown as Record<symbol, unknown>)[(Symbol as unknown as { asyncDispose: symbol }).asyncDispose], 'function');
+  await activeForDrain.dispose();
+  await drainPromise;
+  assert.equal(pool.getStats().closed, true);
+  assert.equal(pool.getStats().total, 0);
+});
+
+test('@valdevra/server Phase 32: Safe Retry Policies, Instrumented Query Logging & Read/Write Replicas', async () => {
+  // 1. Retry classification & safe mutation guard
+  assert.equal(isTransientDatabaseError({ code: '40001', message: 'could not serialize' }), true);
+  assert.equal(isTransientDatabaseError({ code: 'SQLITE_BUSY', message: 'database is locked' }), true);
+  assert.equal(isTransientDatabaseError({ code: '23505', message: 'duplicate key' }), false);
+  assert.equal(isTransientDatabaseError({ code: 'VALIDATION_ERROR', message: 'bad input' }), false);
+
+  let readAttempts = 0;
+  const retryDelays: number[] = [];
+  const val = await withDatabaseRetry(
+    () => {
+      readAttempts += 1;
+      if (readAttempts < 3) {
+        throw Object.assign(new Error('Deadlock detected'), { code: '40P01' });
+      }
+      return 'recovered';
+    },
+    {
+      maxAttempts: 4,
+      baseDelayMs: 10,
+      jitterRatio: 0,
+      delayFn: async (ms) => {
+        retryDelays.push(ms);
+      },
+    }
+  );
+  assert.equal(val, 'recovered');
+  assert.equal(readAttempts, 3);
+  assert.deepEqual(retryDelays, [10, 20]);
+
+  // Retryable driver does NOT retry unsafe mutations by default, DOES retry reads
+  let execCalls = 0;
+  let qCalls = 0;
+  const rawFlaky: DatabaseDriverAdapter = {
+    dialect: 'postgres',
+    async query<Row extends Record<string, unknown>>() {
+      qCalls += 1;
+      if (qCalls === 1) throw Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+      return { rows: [{ ok: true } as unknown as Row], rowCount: 1 };
+    },
+    async execute() {
+      execCalls += 1;
+      throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' });
+    },
+    async transaction<T>(fn: (tx: DatabaseDriverAdapter) => Promise<T>) {
+      return fn(rawFlaky);
+    },
+  };
+  const flakyDriver = createRetryableDriver(
+    rawFlaky,
+    { maxAttempts: 3, baseDelayMs: 1, delayFn: async () => {} }
+  );
+  assert.equal((await flakyDriver.query('SELECT 1')).rowCount, 1);
+  assert.equal(qCalls, 2);
+  await assert.rejects(() => flakyDriver.execute('INSERT INTO x VALUES (1)'));
+  assert.equal(execCalls, 1); // safety invariant: mutation NOT retried without explicit opt-in
+
+  // 2. Instrumented driver redacts params by default & flags slow queries
+  let metricClock = 0;
+  const events: DatabaseLogEvent[] = [];
+  const slowEvents: DatabaseLogEvent[] = [];
+  const rawInstrTarget: DatabaseDriverAdapter = {
+    dialect: 'postgres',
+    async query<Row extends Record<string, unknown>>() {
+      metricClock += 250; // triggers slowQueryMs >= 200
+      return { rows: [{ id: 'u1' } as unknown as Row], rowCount: 1 };
+    },
+    async execute() {
+      metricClock += 15;
+      return { affectedRows: 1 };
+    },
+    async transaction<T>(fn: (tx: DatabaseDriverAdapter) => Promise<T>) {
+      return fn(rawInstrTarget);
+    },
+  };
+  const instrumented = createInstrumentedDriver(
+    rawInstrTarget,
+    {
+      slowQueryMs: 200,
+      now: () => metricClock,
+      onLog: (ev) => events.push(ev),
+      onSlowQuery: (ev) => slowEvents.push(ev),
+    }
+  );
+  await instrumented.transaction(async (tx) => {
+    await tx.query('SELECT * FROM users WHERE email = $1 AND password = $2', [
+      'alice@valdevra.dev',
+      'SuperSecret#123',
+    ]);
+    await tx.execute('UPDATE users SET last_seen = NOW() WHERE id = $1', ['u1']);
+  });
+  assert.equal(events.length, 3); // query, execute, outer transaction
+  assert.equal(slowEvents.length, 2); // query (250ms) and wrapping transaction (265ms)
+  assert.equal(events[0].paramsSummary, '[REDACTED x2]');
+  assert.equal(JSON.stringify(events).includes('SuperSecret#123'), false);
+  const metrics = instrumented.getMetrics();
+  assert.equal(metrics.totalQueries, 1);
+  assert.equal(metrics.totalExecutes, 1);
+  assert.equal(metrics.totalTransactions, 1);
+  assert.equal(metrics.slowCount, 2);
+
+  // 3. Read/Write replica routing, failover, cooldown recovery & read-your-own-writes stickiness
+  let rwClock = 10_000;
+  let replica1Fail = false;
+  let replica2Fail = false;
+  const routeHits: string[] = [];
+
+  const mkTarget = (tag: string, shouldFail?: () => boolean) => ({
+    dialect: 'postgres' as const,
+    async query<Row extends Record<string, unknown>>(): Promise<{ rows: Row[]; rowCount: number }> {
+      if (shouldFail?.()) throw new Error(`${tag} offline`);
+      routeHits.push(`read:${tag}`);
+      return { rows: [{ node: tag } as unknown as Row], rowCount: 1 };
+    },
+    async execute() {
+      routeHits.push(`write:${tag}`);
+      return { affectedRows: 1 };
+    },
+    async transaction<T>(fn: (tx: typeof this) => Promise<T>): Promise<T> {
+      routeHits.push(`tx:${tag}`);
+      return fn(this);
+    },
+  });
+
+  const rw = createReadWriteDatabase({
+    primary: mkTarget('primary'),
+    replicas: [mkTarget('rep-0', () => replica1Fail), mkTarget('rep-1', () => replica2Fail)],
+    strategy: 'round-robin',
+    stickToPrimaryMs: 500,
+    replicaCooldownMs: 2000,
+    now: () => rwClock,
+  });
+
+  await rw.query('SELECT 1');
+  await rw.query('SELECT 2');
+  assert.deepEqual(routeHits, ['read:rep-0', 'read:rep-1']);
+
+  // Strong consistency override & sticky primary read-your-own-writes after execute()
+  await rw.query('SELECT 3', [], { consistency: 'strong' });
+  assert.equal(routeHits[routeHits.length - 1], 'read:primary');
+
+  await rw.execute('UPDATE orders SET status = $1', ['paid']);
+  rwClock += 100; // within stickToPrimaryMs (500ms)
+  await rw.query('SELECT * FROM orders');
+  assert.deepEqual(routeHits.slice(-2), ['write:primary', 'read:primary']);
+
+  // Past stick window -> replica failover to primary when both replicas fail, then auto-recovery after cooldown
+  rwClock += 600;
+  replica1Fail = true;
+  replica2Fail = true;
+  const fallbackRes = await rw.query<{ node: string }>('SELECT 4');
+  assert.equal(fallbackRes.rows[0]?.node, 'primary');
+  assert.equal(rw.getReplicaStatus().every((r) => !r.healthy), true);
+
+  replica1Fail = false;
+  replica2Fail = false;
+  rwClock += 2100; // past replicaCooldownMs (2000ms)
+  const recoveredRes = await rw.query<{ node: string }>('SELECT 5');
+  assert.ok(recoveredRes.rows[0]?.node.startsWith('rep-'));
+  assert.equal(rw.getReplicaStatus().every((r) => r.healthy), true);
+});
+
+test('@valdevra/server Phase 32: Multi-DB Registry, Unit-of-Work atomic rollback & Database Health Probes', async () => {
+  // 1. UnitOfWork in-memory atomic commit & multi-repo rollback
+  const Accounts = defineTable<{ id: string; balance: number }>({
+    name: 'accounts',
+    primaryKey: 'id',
+    schema: v.object({ id: v.string(), balance: v.number().min(0) }),
+  });
+  const Ledger = defineTable<{ id: string; accountId: string; amount: number }>({
+    name: 'ledger',
+    primaryKey: 'id',
+    schema: v.object({ id: v.string(), accountId: v.string(), amount: v.number() }),
+  });
+
+  const accRepo = createRepository(Accounts, {
+    initialRows: [{ id: 'a_1', balance: 100 }],
+  });
+  const ledgerRepo = createRepository(Ledger);
+
+  const memUow = createUnitOfWork();
+  let rollbackTriggered = 0;
+  memUow.onRollback(() => {
+    rollbackTriggered += 1;
+  });
+
+  memUow
+    .registerDirty(accRepo, 'a_1', { balance: 25 })
+    .registerNew(ledgerRepo, { id: 'l_1', accountId: 'a_1', amount: -75 });
+  assert.equal(memUow.getPendingCount(), 2);
+  const okCommit = await memUow.commit();
+  assert.equal(okCommit.operationsCommitted, 2);
+  assert.equal(accRepo.findById('a_1')?.balance, 25);
+  assert.equal(ledgerRepo.count(), 1);
+
+  memUow.reset();
+  // Stage valid ledger insert BEFORE invalid account negative balance -> whole UoW must roll back!
+  memUow
+    .registerNew(ledgerRepo, { id: 'l_bad', accountId: 'a_1', amount: -50 })
+    .registerDirty(accRepo, 'a_1', { balance: -25 });
+  await assert.rejects(() => memUow.commit());
+  assert.equal(rollbackTriggered, 1);
+  assert.equal(memUow.getStatus(), 'rolled_back');
+  assert.equal(accRepo.findById('a_1')?.balance, 25);
+  assert.equal(ledgerRepo.findById('l_bad'), null); // rolled back cleanly!
+
+  // 2. SQL-backed UnitOfWork runs all staged repo & custom ops inside one driver.transaction
+  const txOps: string[] = [];
+  const sqlDriver = adaptSqlPool(
+    {
+      query: async (sql) => {
+        txOps.push(sql);
+        if (sql.startsWith('SELECT * FROM accounts')) {
+          return { rows: [{ id: 'a_1', balance: 25 }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      },
+    },
+    'postgres'
+  );
+  const sqlUow = createUnitOfWork(sqlDriver);
+  sqlUow
+    .registerDirty(accRepo, 'a_1', { balance: 40 })
+    .registerNew(ledgerRepo, { id: 'l_2', accountId: 'a_1', amount: 15 })
+    .addOperation(async (tx) => {
+      await tx?.execute('INSERT INTO audit VALUES ($1)', ['uow-ok']);
+    }, 'audit-insert');
+  const sqlRes = await sqlUow.commit();
+  assert.equal(sqlRes.operationsCommitted, 3);
+  assert.equal(txOps[0], 'BEGIN');
+  assert.equal(txOps[txOps.length - 1], 'COMMIT');
+  assert.ok(txOps.some((s) => s.startsWith('INSERT INTO ledger')));
+  assert.ok(txOps.includes('INSERT INTO audit VALUES ($1)'));
+
+  // 3. DatabaseRegistry + Health Checks (healthy, degraded, unhealthy timeout)
+  let primaryHealthy = true;
+  let replicaHealthy = false;
+  const rep0: DatabaseDriverAdapter = {
+    dialect: 'postgres',
+    async query() {
+      throw new Error('replica lag timeout');
+    },
+    async execute() {
+      return { affectedRows: 0 };
+    },
+    async transaction(fn) {
+      return fn(rep0);
+    },
+  };
+  const primaryAdapter: DatabaseDriverAdapter = {
+    dialect: 'postgres',
+    async query<Row extends Record<string, unknown>>() {
+      if (!primaryHealthy) throw new Error('primary unreachable');
+      return { rows: [{ ok: 1 } as unknown as Row], rowCount: 1 };
+    },
+    async execute() {
+      return { affectedRows: 1 };
+    },
+    async transaction(fn) {
+      return fn(primaryAdapter);
+    },
+  };
+  const rwCluster = createReadWriteDatabase({
+    primary: primaryAdapter,
+    replicas: [rep0],
+  });
+  // Trigger replica failure once so status marks replica unhealthy while primary remains up
+  if (!replicaHealthy) {
+    await rwCluster.query('SELECT 1');
+  }
+
+  let closedNames: string[] = [];
+  const analyticsPool = createConnectionPool(
+    {
+      dialect: 'sqlite',
+      createConnection: () => {
+        const conn: DatabaseDriverAdapter = {
+          dialect: 'sqlite',
+          query: async <Row extends Record<string, unknown>>() => ({
+            rows: [{ ok: 1 } as unknown as Row],
+            rowCount: 1,
+          }),
+          execute: async () => ({ affectedRows: 1 }),
+          transaction: async (fn) => fn(conn),
+        };
+        return conn;
+      },
+      destroyConnection: () => {
+        closedNames.push('analytics');
+      },
+    },
+    { min: 1, max: 2 }
+  );
+  await analyticsPool.warmUp();
+
+  const slowHangingDriver: DatabaseDriverAdapter = {
+    dialect: 'postgres',
+    query: () => new Promise(() => {}),
+    execute: async () => ({ affectedRows: 0 }),
+    transaction: async (fn) => fn(slowHangingDriver),
+  };
+
+  const dbRegistry = createDatabaseRegistry()
+    .register('main', rwCluster, { role: 'oltp' })
+    .register('analytics', analyticsPool, { role: 'olap' });
+  assert.equal(dbRegistry.list().length, 2);
+  assert.equal(dbRegistry.require('main'), rwCluster);
+  assert.throws(
+    () => dbRegistry.require('nonexistent'),
+    (err: unknown) => err instanceof ValdevraDatabaseError && err.code === 'CONNECTION_NOT_FOUND'
+  );
+
+  const healthAll = await dbRegistry.checkAllHealth();
+  assert.equal(healthAll.status, 'degraded'); // main replica degraded, analytics healthy
+  assert.equal(healthAll.connections.analytics.status, 'healthy');
+  assert.equal(healthAll.connections.main.status, 'degraded');
+
+  // Timeout check on unresponsive driver + telemetry health probe adapter
+  const probe = createDatabaseHealthProbe(slowHangingDriver, { timeoutMs: 25 });
+  const probeRes = await probe();
+  assert.equal(probeRes.status, 'unhealthy');
+  assert.ok(probeRes.message.includes('timed out'));
+
+  const directReport = await checkDatabaseHealth(analyticsPool);
+  assert.equal(directReport.status, 'healthy');
+  assert.equal(directReport.pool?.idle, 1);
+
+  await dbRegistry.closeAll();
+  assert.deepEqual(closedNames, ['analytics']);
+  assert.equal(dbRegistry.list().length, 0);
+});
+
+test('@valdevra/server Phase 33: Storage Disk validation, MIME magic-bytes, traversal rejection, quotas & real Local FS adapter', async () => {
+  assert.equal(typeof createAdapterMemoryStorage, 'function');
+  assert.equal(typeof createAdapterLocalStorage, 'function');
+  assert.equal(typeof createAdapterStorageDisk, 'function');
+  assert.equal(typeof createAdapterStorageRegistry, 'function');
+
+  // 1. Key normalization & path traversal protection
+  assert.equal(normalizeStorageKey('/avatars//user-1/pic.png/'), 'avatars/user-1/pic.png');
+  for (const bad of ['../secret.txt', 'a/../b', 'a\\b', 'C:\\Windows\\win.ini', '.valdevra-meta/x', 'bad%00.png', 'bad%ZZ', '']) {
+    assert.throws(
+      () => normalizeStorageKey(bad),
+      (err: unknown) => err instanceof ValdevraStorageError && err.code === 'INVALID_KEY'
+    );
+  }
+
+  // 2. Real Node.js local disk adapter (atomic write, stream, range, copy, move, delete)
+  const tempRoot = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'valdevra-storage-'));
+  try {
+    const localAdapter = createLocalStorageAdapter({ rootDir: tempRoot, chunkSizeBytes: 5 });
+    const localDisk = createStorageDisk({
+      name: 'local-uploads',
+      adapter: localAdapter,
+      validation: {
+        maxFileSizeBytes: 128,
+        maxTotalBytes: 256,
+        allowedMimeTypes: ['text/plain', 'image/png', 'application/json'],
+      },
+    });
+
+    const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const uploaded = await localDisk.uploadFile({
+      prefix: 'avatars',
+      filename: '../../evil/avatar.png',
+      bytes: pngHeader,
+      declaredMime: 'image/png',
+      ownerId: 'u_alice',
+      acl: 'owner-only',
+    });
+    assert.ok(uploaded.key.startsWith('avatars/'));
+    assert.ok(uploaded.key.endsWith('-avatar.png'));
+    assert.equal(uploaded.contentType, 'image/png');
+
+    // Stream write & range stream read on real local disk
+    const payload = '0123456789abcdefghij';
+    const incomingStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(payload.slice(0, 8)));
+        controller.enqueue(new TextEncoder().encode(payload.slice(8)));
+        controller.close();
+      },
+    });
+    const streamedMeta = await localDisk.putStream('logs/run-1.txt', incomingStream, {
+      contentType: 'text/plain',
+      ownerId: 'u_alice',
+    });
+    assert.equal(streamedMeta.sizeBytes, 20);
+
+    const rangeRead = await localDisk.getStream('logs/run-1.txt', {
+      actorId: 'u_alice',
+      range: { start: 4, end: 11 },
+    });
+    assert.ok(rangeRead);
+    assert.deepEqual(rangeRead.range, { start: 4, end: 11, total: 20 });
+    assert.equal(await new Response(rangeRead.stream).text(), '456789ab');
+
+    // Paginated listing, copy, move, updateMetadata, delete
+    const page1 = await localDisk.list({ limit: 1, context: { actorId: 'u_alice' } });
+    assert.equal(page1.objects.length, 1);
+    assert.equal(page1.truncated, true);
+    assert.ok(page1.cursor);
+    const page2 = await localDisk.list({ cursor: page1.cursor, limit: 1, context: { actorId: 'u_alice' } });
+    assert.equal(page2.objects.length, 1);
+
+    await localDisk.copy('logs/run-1.txt', 'logs/run-1-copy.txt', { context: { actorId: 'u_alice' } });
+    await localDisk.move('logs/run-1-copy.txt', 'archive/run-1.txt', { context: { actorId: 'u_alice' } });
+    assert.equal(await localDisk.exists('logs/run-1-copy.txt', { actorId: 'u_alice' }), false);
+    assert.equal(await localDisk.exists('archive/run-1.txt', { actorId: 'u_alice' }), true);
+
+    const updatedMeta = await localDisk.updateMetadata(
+      'archive/run-1.txt',
+      { metadata: { stage: 'archived' }, acl: 'public-read' },
+      { actorId: 'u_alice' }
+    );
+    assert.equal(updatedMeta?.acl, 'public-read');
+    assert.equal(updatedMeta?.customMetadata.stage, 'archived');
+
+    // 3. Security validations: spoofed MIME, executable signature, dangerous extension, size & quota limits
+    await assert.rejects(
+      () =>
+        localDisk.uploadFile({
+          filename: 'shell.php',
+          bytes: new TextEncoder().encode('<?php echo 1; ?>'),
+          declaredMime: 'text/plain',
+          ownerId: 'u_alice',
+        }),
+      (err: unknown) => err instanceof ValdevraStorageError && err.code === 'VALIDATION_FAILED'
+    );
+    await assert.rejects(
+      () =>
+        localDisk.uploadFile({
+          filename: 'fake.png',
+          bytes: new Uint8Array([0x4d, 0x5a, 0x90, 0x00]), // MZ binary
+          declaredMime: 'image/png',
+          ownerId: 'u_alice',
+        }),
+      (err: unknown) => err instanceof ValdevraStorageError && err.code === 'VALIDATION_FAILED'
+    );
+    await assert.rejects(
+      () =>
+        localDisk.put({
+          key: 'docs/spoof.png',
+          data: 'just plain text',
+          contentType: 'image/png',
+          ownerId: 'u_alice',
+        }),
+      (err: unknown) => err instanceof ValdevraStorageError && err.code === 'MIME_REJECTED'
+    );
+    await assert.rejects(
+      () =>
+        localDisk.put({
+          key: 'docs/too-big.txt',
+          data: new Uint8Array(129),
+          contentType: 'text/plain',
+          ownerId: 'u_alice',
+        }),
+      (err: unknown) => err instanceof ValdevraStorageError && err.code === 'SIZE_LIMIT_EXCEEDED'
+    );
+
+    // Exhaust total quota (256B; currently holding ~11 + 20 + 20 = 51B; 2x120B exceeds 256B)
+    await localDisk.put({ key: 'q/a.txt', data: new Uint8Array(110).fill(65), contentType: 'text/plain', ownerId: 'u_alice' });
+    await assert.rejects(
+      () => localDisk.put({ key: 'q/b.txt', data: new Uint8Array(120).fill(66), contentType: 'text/plain', ownerId: 'u_alice' }),
+      (err: unknown) => err instanceof ValdevraStorageError && err.code === 'QUOTA_EXCEEDED'
+    );
+
+    await localDisk.close();
+  } finally {
+    await fsPromises.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('@valdevra/server Phase 33: Storage ACLs, single-use Signed URLs, HTTP 206/304/416 & Fetch Upload/Download handler', async () => {
+  const disk = createStorageDisk({
+    name: 'edge-assets',
+    adapter: createMemoryStorageAdapter(),
+    signingSecret: 'storage-hmac-secret-v1',
+    defaultAcl: 'private',
+  });
+
+  await disk.put({
+    key: 'public/logo.txt',
+    data: 'VALDEVRA-LOGO',
+    contentType: 'text/plain',
+    acl: 'public-read',
+    ownerId: 'u_alice',
+  });
+  await disk.put({
+    key: 'private/payroll.json',
+    data: '{"total":9900}',
+    contentType: 'application/json',
+    acl: 'owner-only',
+    ownerId: 'u_alice',
+    tenantId: 't_acme',
+    allowedActors: ['u_auditor'],
+  });
+
+  // Public read allowed without actor; private/tenant blocked for unauthorized actor
+  const pubObj = await disk.get('public/logo.txt');
+  assert.equal(new TextDecoder().decode(pubObj?.data), 'VALDEVRA-LOGO');
+
+  await assert.rejects(
+    () => disk.get('private/payroll.json', { actorId: 'u_bob', tenantId: 't_acme' }),
+    (err: unknown) => err instanceof ValdevraStorageError && err.code === 'FORBIDDEN'
+  );
+  await assert.rejects(
+    () => disk.get('private/payroll.json', { actorId: 'u_alice', tenantId: 't_other' }),
+    (err: unknown) => err instanceof ValdevraStorageError && err.code === 'FORBIDDEN'
+  );
+  const auditorObj = await disk.get('private/payroll.json', { actorId: 'u_auditor', tenantId: 't_acme' });
+  assert.ok(auditorObj);
+
+  // HTTP download serving: 200, HEAD, 304 ETag, 206 Partial Content, 416 Bad Range
+  const fullRes = await disk.serveDownloadResponse(
+    new Request('https://cdn.valdevra.dev/files/public/logo.txt'),
+    'public/logo.txt',
+    { disposition: 'inline' }
+  );
+  assert.equal(fullRes.status, 200);
+  assert.equal(fullRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(fullRes.headers.get('accept-ranges'), 'bytes');
+  const etag = fullRes.headers.get('etag')!;
+  assert.equal(await fullRes.text(), 'VALDEVRA-LOGO');
+
+  const notModRes = await disk.serveDownloadResponse(
+    new Request('https://cdn.valdevra.dev/files/public/logo.txt', { headers: { 'if-none-match': etag } }),
+    'public/logo.txt'
+  );
+  assert.equal(notModRes.status, 304);
+
+  const rangeRes = await disk.serveDownloadResponse(
+    new Request('https://cdn.valdevra.dev/files/public/logo.txt', { headers: { range: 'bytes=0-7' } }),
+    'public/logo.txt'
+  );
+  assert.equal(rangeRes.status, 206);
+  assert.equal(rangeRes.headers.get('content-range'), 'bytes 0-7/13');
+  assert.equal(await rangeRes.text(), 'VALDEVRA');
+
+  const badRangeRes = await disk.serveDownloadResponse(
+    new Request('https://cdn.valdevra.dev/files/public/logo.txt', { headers: { range: 'bytes=999-1000' } }),
+    'public/logo.txt'
+  );
+  assert.equal(badRangeRes.status, 416);
+
+  // Signed upload URL (single-use + maxBytes + contentType) & Signed download URL via HTTP Fetch Handler
+  const httpHandler = disk.createHttpHandler({
+    basePath: '/api/storage',
+    resolveActor: (req) => ({
+      actorId: req.headers.get('x-actor') ?? undefined,
+      tenantId: req.headers.get('x-tenant') ?? undefined,
+    }),
+  });
+
+  const signedUpload = await disk.createSignedUrl({
+    key: 'uploads/u_bob/note.txt',
+    baseUrl: 'https://edge.valdevra.dev/api/storage',
+    action: 'write',
+    actorId: 'u_bob',
+    tenantId: 't_acme',
+    maxBytes: 32,
+    contentType: 'text/plain',
+    singleUse: true,
+    ttlSeconds: 60,
+  });
+
+  // Wrong key query fails closed
+  const tamperedUrl = new URL(signedUpload.url);
+  tamperedUrl.searchParams.set('key', 'uploads/u_bob/other.txt');
+  const tamperedRes = await httpHandler(
+    new Request(tamperedUrl.toString(), {
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: 'hi',
+    })
+  );
+  assert.equal(tamperedRes.status, 403);
+
+  // Oversized upload rejected against signed maxBytes
+  const oversizedRes = await httpHandler(
+    new Request(signedUpload.url, {
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: 'x'.repeat(40),
+    })
+  );
+  // Note: token wasn't marked replayed before? Wait: verifySignedToken marks singleUse on check -> let's test fresh single-use PUT!
+  assert.equal(oversizedRes.status, 413);
+
+  const signedUpload2 = await disk.createSignedUrl({
+    key: 'uploads/u_bob/note2.txt',
+    baseUrl: 'https://edge.valdevra.dev/api/storage',
+    action: 'write',
+    actorId: 'u_bob',
+    tenantId: 't_acme',
+    maxBytes: 64,
+    contentType: 'text/plain',
+    singleUse: true,
+  });
+  const uploadOk = await httpHandler(
+    new Request(signedUpload2.url, {
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: 'signed upload ok!',
+    })
+  );
+  assert.equal(uploadOk.status, 201);
+
+  // Replaying single-use signed token fails with 403 TOKEN_REPLAYED
+  const replayRes = await httpHandler(
+    new Request(signedUpload2.url, {
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: 'replay',
+    })
+  );
+  assert.equal(replayRes.status, 403);
+  const replayJson = (await replayRes.json()) as { code?: string };
+  assert.equal(replayJson.code, 'TOKEN_REPLAYED');
+
+  // Signed download URL reads private tenant object cleanly
+  const signedDownload = await disk.createSignedUrl({
+    key: 'uploads/u_bob/note2.txt',
+    baseUrl: 'https://edge.valdevra.dev/api/storage',
+    action: 'read',
+    actorId: 'u_bob',
+    tenantId: 't_acme',
+  });
+  const downloadRes = await httpHandler(new Request(signedDownload.url));
+  assert.equal(downloadRes.status, 200);
+  assert.equal(await downloadRes.text(), 'signed upload ok!');
+
+  await disk.close();
+});
+
+test('@valdevra/server Phase 33: Storage Lifecycle, Diagnostics, Health Probes, Registry & S3/GCS/Artifact Bridges', async () => {
+  // 1. Lifecycle TTL & prefix rules + diagnostics + health probes + registry
+  const primaryMem = createMemoryStorageAdapter({ name: 'primary-disk' });
+  const primaryDisk = createStorageDisk({
+    name: 'primary-disk',
+    adapter: primaryMem,
+    validation: { maxTotalBytes: 100 },
+    lifecycleRules: [{ id: 'expire-tmp', prefix: 'tmp', maxAgeSeconds: 0.01, action: 'delete' }],
+  });
+
+  await primaryDisk.put({ key: 'tmp/scratch.txt', data: '1234567890', contentType: 'text/plain' });
+  await primaryDisk.put({ key: 'keep/data.txt', data: new Uint8Array(90).fill(65), contentType: 'text/plain' });
+  await new Promise((r) => setTimeout(r, 20));
+  const lifecycle = await primaryDisk.runLifecycle();
+  assert.equal(lifecycle.ruleDeleted, 1);
+  assert.equal(lifecycle.freedBytes, 10);
+
+  // Utilization >= 90% triggers degraded health status
+  const diag = await primaryDisk.getDiagnostics();
+  assert.equal(diag.objectCount, 1);
+  assert.equal(diag.totalBytes, 90);
+  assert.ok((diag.utilizationRatio ?? 0) >= 0.9);
+  assert.equal(diag.lifecycleRuns, 1);
+
+  const probe = createStorageHealthProbe(primaryDisk, { roundtripTest: true, degradedUtilizationThreshold: 0.9 });
+  const probeRes = await probe();
+  assert.equal(probeRes.status, 'degraded');
+
+  // Timeout check for unresponsive storage adapter
+  const slowAdapter = createMemoryStorageAdapter({ name: 'slow' });
+  slowAdapter.ping = () => new Promise(() => {});
+  const slowDisk = createStorageDisk({ name: 'slow', adapter: slowAdapter });
+
+  const storageReg = createStorageRegistry()
+    .register('primary', primaryDisk, { default: true })
+    .register('slow', slowDisk);
+  assert.equal(storageReg.require(), primaryDisk);
+  assert.throws(
+    () => storageReg.require('missing'),
+    (err: unknown) => err instanceof ValdevraStorageError && err.code === 'DISK_NOT_FOUND'
+  );
+  const allHealth = await storageReg.checkAllHealth({ timeoutMs: 25 });
+  assert.equal(allHealth.status, 'unhealthy');
+  assert.equal(allHealth.disks.primary.status, 'degraded');
+  assert.equal(allHealth.disks.slow.status, 'unhealthy');
+
+  // 2. S3 presignPutUrl + ArtifactStorageAdapter bridge + Storage->ArtifactBackend reverse bridge
+  const s3Objects = new Map<string, { body: Uint8Array; headers: Record<string, string> }>();
+  const mockS3: typeof globalThis.fetch = async (input, init) => {
+    const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const key = u.pathname.replace(/^\/+/, '');
+    if (method === 'GET' && u.searchParams.get('list-type') === '2') {
+      const pfx = u.searchParams.get('prefix') ?? '';
+      const keys = Array.from(s3Objects.entries())
+        .filter(([k]) => !pfx || k.startsWith(pfx))
+        .sort(([a], [b]) => a.localeCompare(b));
+      // Simulate 2-page ListObjectsV2 pagination when >1 items & no continuation-token
+      const token = u.searchParams.get('continuation-token');
+      const slice = !token && keys.length > 1 ? keys.slice(0, 1) : token ? keys.slice(1) : keys;
+      const truncated = !token && keys.length > 1;
+      const xml =
+        `<ListBucketResult><IsTruncated>${truncated}</IsTruncated>` +
+        (truncated ? '<NextContinuationToken>page2</NextContinuationToken>' : '') +
+        slice
+          .map(([k, v]) => `<Contents><Key>${k}</Key><Size>${v.body.byteLength}</Size><LastModified>2026-01-15T12:00:00Z</LastModified></Contents>`)
+          .join('') +
+        `</ListBucketResult>`;
+      return new Response(xml, { status: 200 });
+    }
+    if (method === 'PUT') {
+      const raw = init?.body instanceof Uint8Array ? init.body : new TextEncoder().encode(String(init?.body ?? ''));
+      const hdrs: Record<string, string> = {};
+      for (const [k, v] of Object.entries((init?.headers ?? {}) as Record<string, string>)) {
+        if (k.startsWith('x-amz-meta-') || k === 'content-type') hdrs[k] = v;
+      }
+      s3Objects.set(key, { body: raw, headers: hdrs });
+      return new Response('', { status: 200 });
+    }
+    if (method === 'HEAD') {
+      const item = s3Objects.get(key);
+      return item ? new Response(null, { status: 200, headers: item.headers }) : new Response(null, { status: 404 });
+    }
+    if (method === 'GET') {
+      const item = s3Objects.get(key);
+      return item ? new Response(new Uint8Array(item.body), { status: 200, headers: item.headers }) : new Response('', { status: 404 });
+    }
+    if (method === 'DELETE') {
+      s3Objects.delete(key);
+      return new Response('', { status: 204 });
+    }
+    return new Response('', { status: 400 });
+  };
+
+  const s3Backend = createS3ArtifactBackend({
+    bucket: 'vwf-storage-bucket',
+    region: 'eu-west-2',
+    accessKeyId: 'AKIATEST',
+    secretAccessKey: 'SECRETKEY',
+    fetch: mockS3,
+  });
+  const presignedPut = await s3Backend.presignPutUrl('media/video.txt', {
+    version: 1,
+    expiresSeconds: 300,
+    contentType: 'text/plain',
+  });
+  assert.ok(presignedPut.includes('X-Amz-Algorithm=AWS4-HMAC-SHA256'));
+  assert.ok(presignedPut.includes('X-Amz-SignedHeaders=content-type%3Bhost'));
+
+  const s3Disk = createStorageDisk({
+    name: 's3-disk',
+    adapter: createArtifactStorageAdapter(s3Backend, { kind: 's3' }),
+  });
+  await s3Disk.put({ key: 'a/one.txt', data: 'page-one', contentType: 'text/plain', ownerId: 'u_1' });
+  await s3Disk.put({ key: 'a/two.txt', data: 'page-two', contentType: 'text/plain', ownerId: 'u_1' });
+  const listedS3 = await s3Disk.list({ prefix: 'a' });
+  assert.equal(listedS3.objects.length, 2);
+  const nativePutSigned = await s3Disk.createSignedUrl({
+    key: 'a/one.txt',
+    action: 'write',
+    actorId: 'u_1',
+    native: true,
+    contentType: 'text/plain',
+  });
+  assert.equal(nativePutSigned.native, true);
+  assert.ok(nativePutSigned.url.includes('X-Amz-Signature='));
+
+  // Reverse bridge: StorageAdapter -> ArtifactStorageBackend
+  const reverseBackend = createArtifactBackendFromStorage(createMemoryStorageAdapter({ name: 'backing' }));
+  const bridgedArtifactStore = createArtifactStore({ backend: reverseBackend });
+  const savedV1 = await bridgedArtifactStore.save({ key: 'reports/q1.txt', ownerId: 'u_1', data: 'v1-data' });
+  const savedV2 = await bridgedArtifactStore.save({ key: 'reports/q1.txt', ownerId: 'u_1', data: 'v2-data' });
+  assert.equal(savedV1.version, 1);
+  assert.equal(savedV2.version, 2);
+  const loadedV1 = await bridgedArtifactStore.load('reports/q1.txt', { version: 1, actorId: 'u_1' });
+  assert.equal(new TextDecoder().decode(loadedV1?.data), 'v1-data');
+
+  await storageReg.closeAll();
+  await s3Disk.close();
+});
+
+test('@valdevra/server Phase 34: HTTP Response Cache (Vary/HEAD/Private/SWR/LRU), Static Asset Policies, RenderCache & ISR Bounds', async () => {
+  assert.equal(typeof createAdapterTieredCache, 'function');
+  assert.equal(typeof createAdapterRenderCache, 'function');
+  assert.equal(typeof adapterResponseCache, 'function');
+
+  // 1. responseCache: sorted query keys, HEAD strip, Vary variants, fail-closed private/Set-Cookie bypass, SWR, tags & LRU
+  let httpNow = 10_000_000;
+  let originCalls = 0;
+  let originPayloadRev = 1;
+  const httpCache = responseCache({
+    ttlMs: 1_000,
+    staleWhileRevalidateMs: 2_000,
+    maxEntries: 4,
+    maxMemoryBytes: 4096,
+    varyHeaders: ['accept-encoding'],
+    tags: (req) => [`path:${req.path.split('?')[0]}`, 'api'],
+    now: () => httpNow,
+  });
+
+  const pipe = createPipeline().use(httpCache);
+  const runOrigin = (req: { method: 'GET' | 'HEAD'; path: string; headers?: Record<string, string> }) =>
+    pipe.handle(req, async (ctx) => {
+      originCalls += 1;
+      if (req.path === '/private') {
+        ctx.res.headers['cache-control'] = 'private, max-age=60';
+        ctx.res.body = { secret: true };
+        return;
+      }
+      if (req.path === '/cookie') {
+        ctx.res.headers['set-cookie'] = 'sid=abc; HttpOnly';
+        ctx.res.body = { session: 'abc' };
+        return;
+      }
+      const enc = req.headers?.['accept-encoding'] ?? 'identity';
+      ctx.res.headers['vary'] = 'Accept-Encoding, Accept-Language';
+      ctx.res.body = {
+        rev: originPayloadRev,
+        enc,
+        lang: req.headers?.['accept-language'] ?? 'en',
+      };
+    });
+
+  // Sorted query normalization (?b=2&a=1 shares key with ?a=1&b=2) + Vary isolation
+  const missRes = await runOrigin({
+    method: 'GET',
+    path: '/catalog?b=2&a=1',
+    headers: { 'accept-encoding': 'gzip', 'accept-language': 'en' },
+  });
+  assert.equal(missRes.response.headers['x-valdevra-cache'], 'MISS');
+  assert.ok(missRes.response.headers['etag']);
+
+  const hitRes = await runOrigin({
+    method: 'GET',
+    path: '/catalog?a=1&b=2',
+    headers: { 'accept-encoding': 'gzip', 'accept-language': 'en' },
+  });
+  assert.equal(hitRes.response.headers['x-valdevra-cache'], 'HIT');
+  assert.equal(originCalls, 1);
+
+  // Different Accept-Language must miss & cache distinct variant
+  const esRes = await runOrigin({
+    method: 'GET',
+    path: '/catalog?a=1&b=2',
+    headers: { 'accept-encoding': 'gzip', 'accept-language': 'es' },
+  });
+  assert.equal(esRes.response.headers['x-valdevra-cache'], 'MISS');
+  assert.equal((esRes.response.body as { lang: string }).lang, 'es');
+  assert.equal(originCalls, 2);
+
+  // HEAD shares GET cache & strips body; If-None-Match yields 304
+  const headRes = await runOrigin({
+    method: 'HEAD',
+    path: '/catalog?a=1&b=2',
+    headers: { 'accept-encoding': 'gzip', 'accept-language': 'en' },
+  });
+  assert.equal(headRes.response.status, 200);
+  assert.equal(headRes.response.body, null);
+  assert.equal(headRes.response.headers['x-valdevra-cache'], 'HIT');
+
+  const etag304 = await runOrigin({
+    method: 'GET',
+    path: '/catalog?a=1&b=2',
+    headers: {
+      'accept-encoding': 'gzip',
+      'accept-language': 'en',
+      'if-none-match': hitRes.response.headers['etag'],
+    },
+  });
+  assert.equal(etag304.response.status, 304);
+  assert.equal(etag304.response.body, null);
+
+  // Fail-closed private & Set-Cookie bypass (never stored!)
+  const privRes = await runOrigin({ method: 'GET', path: '/private' });
+  assert.equal(privRes.response.headers['x-valdevra-cache'], 'BYPASS');
+  const cookieRes = await runOrigin({ method: 'GET', path: '/cookie' });
+  assert.equal(cookieRes.response.headers['x-valdevra-cache'], 'BYPASS');
+
+  // Request Cache-Control: no-cache forces origin refresh; SWR background refresh updates stored payload
+  const noCacheRes = await runOrigin({
+    method: 'GET',
+    path: '/catalog?a=1&b=2',
+    headers: { 'accept-encoding': 'gzip', 'accept-language': 'en', 'cache-control': 'no-cache' },
+  });
+  assert.equal(noCacheRes.response.headers['x-valdevra-cache'], 'MISS');
+
+  httpNow += 1_500; // stale window (ttl 1000ms + swr 2000ms)
+  originPayloadRev = 2;
+  const staleRes = await runOrigin({
+    method: 'GET',
+    path: '/catalog?a=1&b=2',
+    headers: { 'accept-encoding': 'gzip', 'accept-language': 'en' },
+  });
+  assert.equal(staleRes.response.headers['x-valdevra-cache'], 'STALE');
+  assert.equal((staleRes.response.body as { rev: number }).rev, 1);
+  await httpCache.waitForRevalidations();
+
+  const postSwrHit = await runOrigin({
+    method: 'GET',
+    path: '/catalog?a=1&b=2',
+    headers: { 'accept-encoding': 'gzip', 'accept-language': 'en' },
+  });
+  assert.equal(postSwrHit.response.headers['x-valdevra-cache'], 'HIT');
+  assert.equal((postSwrHit.response.body as { rev: number }).rev, 2);
+
+  assert.ok(httpCache.inspect().topTags.some((t) => t.tag === 'api'));
+  assert.ok(httpCache.invalidateTag('api') >= 1);
+  assert.equal(httpCache.getStats().entries, 0);
+
+  // 2. Static Asset Cache Policy & HTTP Response
+  assert.equal(isImmutableAssetPath('/assets/main.a1b2c3d4.js'), true);
+  assert.equal(isImmutableAssetPath('/assets/logo.png'), false);
+  assert.equal(isImmutableAssetPath('/index.html'), false);
+  assert.equal(isImmutableAssetPath('/sw.js'), false);
+
+  const hashedPolicy = resolveStaticAssetCachePolicy('/assets/app.9f8e7d6c.css', 'body{color:#000}');
+  assert.equal(hashedPolicy.immutable, true);
+  assert.equal(hashedPolicy.cacheControl, 'public, max-age=31536000, immutable');
+
+  const htmlPolicy = resolveStaticAssetCachePolicy('/index.html', '<h1>Hi</h1>', {
+    sMaxAgeSec: 60,
+    staleWhileRevalidateSec: 300,
+  });
+  assert.equal(htmlPolicy.immutable, false);
+  assert.equal(htmlPolicy.cacheControl, 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300');
+
+  const assetRes = createStaticAssetResponse(
+    new Request('https://cdn.valdevra.dev/assets/app.9f8e7d6c.css'),
+    '/assets/app.9f8e7d6c.css',
+    'body{color:#000}',
+    { contentType: 'text/css; charset=utf-8' }
+  );
+  assert.equal(assetRes.status, 200);
+  assert.equal(assetRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(assetRes.headers.get('vary'), 'Accept-Encoding');
+
+  const asset304 = createStaticAssetResponse(
+    new Request('https://cdn.valdevra.dev/assets/app.9f8e7d6c.css', {
+      headers: { 'if-none-match': assetRes.headers.get('etag')! },
+    }),
+    '/assets/app.9f8e7d6c.css',
+    'body{color:#000}'
+  );
+  assert.equal(asset304.status, 304);
+
+  // 3. RenderCache (HTML + Native ViewChild fragment caching, 304/HEAD/tags)
+  let viewRenders = 0;
+  const FragmentBadge = defineComponent<{ title: string }>(
+    (props) => {
+      viewRenders += 1;
+      return h('section', { className: 'cached-view' }, props.title);
+    },
+    { name: 'FragmentBadge' }
+  );
+  const renderCache = createRenderCache({ maxEntries: 10, maxMemoryBytes: 8192 });
+  const r1 = await renderCache.getOrRenderView(
+    'hero:home',
+    () => h(FragmentBadge, { title: 'Fast Edge' }),
+    { tags: ['home'] }
+  );
+  const r2 = await renderCache.getOrRenderView(
+    'hero:home',
+    () => h(FragmentBadge, { title: 'ShouldNotRun' }),
+    { tags: ['home'] }
+  );
+  assert.equal(viewRenders, 1);
+  assert.equal(r1.source, 'miss');
+  assert.equal(r2.source, 'hit');
+  assert.ok(r2.artifact.html.includes('Fast Edge'));
+
+  const webHtmlRes = renderCache.toResponse(
+    new Request('https://edge.valdevra.dev/'),
+    r2,
+    { cacheControl: 'public, max-age=30' }
+  );
+  assert.equal(webHtmlRes.headers.get('x-valdevra-cache'), 'HIT');
+  assert.equal(webHtmlRes.headers.get('x-valdevra-tags'), 'home');
+  const web304 = renderCache.toResponse(
+    new Request('https://edge.valdevra.dev/', { headers: { 'if-none-match': r2.artifact.etag } }),
+    r2
+  );
+  assert.equal(web304.status, 304);
+  assert.equal(renderCache.invalidateTag('home'), 1);
+  renderCache.dispose();
+
+  // 4. ISR Engine memory & entry capacity bounds + pruneExpired
+  let isrClock = 2_000_000;
+  const boundedIsr = createIsrEngine({
+    routes: [
+      defineStaticRoute({
+        path: '/docs/:slug',
+        mode: 'isr',
+        revalidateSeconds: 5,
+        staleWhileRevalidateSeconds: 0,
+        title: (d) => `Doc ${d.slug}`,
+        loader: ({ params }) => ({ slug: params.slug }),
+        render: (d) => `<article>${d.slug}</article>`,
+      }),
+    ],
+    maxCachedPages: 2,
+    now: () => isrClock,
+  });
+  await boundedIsr.resolve('/docs/one');
+  await boundedIsr.resolve('/docs/two');
+  await boundedIsr.resolve('/docs/three');
+  const isrStats = boundedIsr.getStats();
+  assert.equal(isrStats.cachedPages, 2);
+  assert.ok(isrStats.evictions >= 1);
+  assert.ok(isrStats.memoryBytes > 0);
+  isrClock += 20_000;
+  assert.equal(boundedIsr.pruneExpired(isrClock), 2);
+
+  // Confirm request + cache registry + distributed/tiered re-exports from @valdevra/server work seamlessly
+  const srvReqCache = createRequestCache();
+  assert.equal((await srvReqCache.getOrCompute(buildCacheKey(['k', 1]), () => 'ok')).value, 'ok');
+  const srvDist = createDistributedCache({ adapter: createAdapterCache() });
+  const srvTiered = createTieredCache({ l2: srvDist });
+  const srvReg = createCacheRegistry().register('main', srvTiered);
+  assert.equal((await checkCacheHealth(srvReg.require('main'))).status, 'healthy');
+  await srvReg.closeAll();
+  srvReqCache.dispose();
+});
+
+
 
 
 

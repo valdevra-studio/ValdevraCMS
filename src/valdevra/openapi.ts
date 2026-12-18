@@ -1,0 +1,354 @@
+import type { EndpointDefinition, EndpointSchema } from './ssr.ts';
+import type { JsonSchemaNode } from './validator.ts';
+
+export interface OpenApiSpec {
+  openapi: '3.1.0';
+  info: {
+    title: string;
+    version: string;
+    description?: string;
+  };
+  servers: Array<{ url: string; description?: string }>;
+  paths: Record<string, Record<string, unknown>>;
+  components: {
+    securitySchemes: Record<string, unknown>;
+    schemas?: Record<string, unknown>;
+  };
+}
+
+export interface GenerateOpenApiOptions {
+  title: string;
+  version: string;
+  description?: string;
+  serverUrl?: string;
+  servers?: Array<{ url: string; description?: string }>;
+  endpoints: EndpointDefinition<any, any, any, any>[];
+}
+
+function toOpenApiPath(expressPath: string): string {
+  return expressPath.replace(/:([a-zA-Z0-9_]+)/g, '{$1}');
+}
+
+function extractSchemaJson(schema?: EndpointSchema<any>): JsonSchemaNode | null {
+  if (!schema) return null;
+  if ('toJsonSchema' in schema && typeof schema.toJsonSchema === 'function') {
+    return schema.toJsonSchema() as JsonSchemaNode;
+  }
+  return { type: 'object' };
+}
+
+function extractPathParams(expressPath: string): Array<Record<string, unknown>> {
+  const params: Array<Record<string, unknown>> = [];
+  const regex = /:([a-zA-Z0-9_]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(expressPath)) !== null) {
+    params.push({
+      name: match[1],
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    });
+  }
+  return params;
+}
+
+function extractStructuredParams(
+  location: 'query' | 'header',
+  schema?: EndpointSchema<any>
+): Array<Record<string, unknown>> {
+  const json = extractSchemaJson(schema);
+  if (!json || !json.properties) return [];
+  const requiredSet = new Set(json.required ?? []);
+  return Object.entries(json.properties).map(([name, propSchema]) => ({
+    name,
+    in: location,
+    required: requiredSet.has(name),
+    schema: propSchema,
+  }));
+}
+
+export function generateOpenApiSpec(options: GenerateOpenApiOptions): OpenApiSpec {
+  const paths: Record<string, Record<string, unknown>> = {};
+  const componentSchemas: Record<string, unknown> = {};
+
+  for (const ep of options.endpoints) {
+    const openApiPath = toOpenApiPath(ep.path);
+    if (!paths[openApiPath]) paths[openApiPath] = {};
+
+    const methodLower = ep.method.toLowerCase();
+    const pathParams = extractPathParams(ep.path);
+    const queryParams = extractStructuredParams('query', ep.querySchema);
+    const headerParams = extractStructuredParams('header', ep.headersSchema);
+    const allParams = [...pathParams, ...queryParams, ...headerParams];
+
+    const primaryStatus = String(ep.statusCode ?? (ep.method === 'POST' ? 201 : 200));
+    const responseJson = extractSchemaJson(ep.responseSchema);
+    const requestJson =
+      ep.method !== 'GET' && ep.method !== 'DELETE' ? extractSchemaJson(ep.requestSchema) : null;
+
+    if (responseJson) {
+      componentSchemas[`${ep.id}Response`] = responseJson;
+    }
+    if (requestJson) {
+      componentSchemas[`${ep.id}Request`] = requestJson;
+    }
+
+    const responses: Record<string, unknown> = {
+      [primaryStatus]:
+        primaryStatus === '204'
+          ? { description: 'No Content' }
+          : {
+              description: 'Successful response',
+              content: {
+                'application/json': {
+                  schema: responseJson ?? { type: 'object' },
+                },
+              },
+            },
+    };
+
+    if (ep.requestSchema || ep.querySchema || ep.headersSchema) {
+      responses['400'] = {
+        description: 'Validation failed',
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                error: { type: 'string' },
+                issues: { type: 'array', items: { type: 'object' } },
+              },
+              required: ['error'],
+            },
+          },
+        },
+      };
+    }
+
+    if (ep.authRequired) {
+      responses['401'] = { description: 'Missing or invalid authentication token' };
+      responses['403'] = { description: 'Forbidden' };
+    }
+
+    const operation: Record<string, unknown> = {
+      operationId: ep.id,
+      summary: ep.summary,
+      ...(ep.description ? { description: ep.description } : {}),
+      tags: ep.tags ?? ['default'],
+      ...(ep.deprecated ? { deprecated: true } : {}),
+      ...(allParams.length > 0 ? { parameters: allParams } : {}),
+      ...(ep.authRequired ? { security: [{ bearerAuth: [] }] } : {}),
+      responses,
+    };
+
+    if (requestJson) {
+      operation.requestBody = {
+        required: true,
+        content: {
+          'application/json': {
+            schema: requestJson,
+          },
+        },
+      };
+    }
+
+    paths[openApiPath][methodLower] = operation;
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: options.title,
+      version: options.version,
+      description: options.description ?? 'Auto-compiled by Valdevra.js Pro OpenAPI Generator',
+    },
+    servers:
+      options.servers && options.servers.length > 0
+        ? options.servers
+        : [{ url: options.serverUrl ?? 'http://localhost:3000', description: 'Primary Runtime' }],
+    paths,
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+        },
+      },
+      ...(Object.keys(componentSchemas).length > 0 ? { schemas: componentSchemas } : {}),
+    },
+  };
+}
+
+function formatTsPropertyKey(key: string): string {
+  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
+}
+
+function jsonSchemaToTsType(node: JsonSchemaNode, indent = 0): string {
+  const pad = '  '.repeat(indent);
+  const extended = node as JsonSchemaNode & {
+    anyOf?: JsonSchemaNode[];
+    allOf?: JsonSchemaNode[];
+  };
+  if (extended.oneOf && extended.oneOf.length > 0) {
+    return extended.oneOf.map((variant) => jsonSchemaToTsType(variant, indent)).join(' | ');
+  }
+  if (extended.anyOf && extended.anyOf.length > 0) {
+    return extended.anyOf.map((variant) => jsonSchemaToTsType(variant, indent)).join(' | ');
+  }
+  if (extended.allOf && extended.allOf.length > 0) {
+    return extended.allOf.map((variant) => jsonSchemaToTsType(variant, indent)).join(' & ');
+  }
+  if (node.const !== undefined) return JSON.stringify(node.const);
+  if (node.enum) return node.enum.map((v) => JSON.stringify(v)).join(' | ');
+  if ((node.type as string) === 'null') return 'null';
+  if (node.type === 'string') return 'string';
+  if (node.type === 'number' || node.type === 'integer') return 'number';
+  if (node.type === 'boolean') return 'boolean';
+  if (node.type === 'array') {
+    const inner = node.items ? jsonSchemaToTsType(node.items, indent) : 'unknown';
+    return `Array<${inner}>`;
+  }
+  if (node.type === 'object' && node.properties) {
+    const requiredSet = new Set(node.required ?? []);
+    const entries = Object.entries(node.properties);
+    if (entries.length === 0) return 'Record<string, unknown>';
+    const lines = entries.map(([key, propSchema]) => {
+      const opt = requiredSet.has(key) ? '' : '?';
+      return `${pad}  ${formatTsPropertyKey(key)}${opt}: ${jsonSchemaToTsType(propSchema, indent + 1)};`;
+    });
+    return `{\n${lines.join('\n')}\n${pad}}`;
+  }
+  if (
+    node.type === 'object' &&
+    node.additionalProperties &&
+    typeof node.additionalProperties === 'object'
+  ) {
+    return `Record<string, ${jsonSchemaToTsType(node.additionalProperties, indent)}>`;
+  }
+  if (!node.type) return 'unknown';
+  return 'Record<string, unknown>';
+}
+
+function escapeJsDoc(text: string): string {
+  return text.replace(/\*\//g, '*\\/');
+}
+
+export function generateTypeScriptClient(
+  spec: OpenApiSpec,
+  endpoints: EndpointDefinition<any, any, any, any>[]
+): string {
+  const methodBlocks = endpoints.map((ep) => {
+    const paramNames = Array.from(ep.path.matchAll(/:([a-zA-Z0-9_]+)/g)).map((m) => m[1]);
+    const args: string[] = [];
+
+    if (paramNames.length > 0) {
+      args.push(`params: { ${paramNames.map((p) => `${formatTsPropertyKey(p)}: string`).join('; ')} }`);
+    }
+
+    const reqType =
+      ep.requestSchema && ep.method !== 'GET' && ep.method !== 'DELETE'
+        ? jsonSchemaToTsType(extractSchemaJson(ep.requestSchema) ?? { type: 'object' }, 2)
+        : null;
+    if (reqType) {
+      args.push(`body: ${reqType}`);
+    }
+
+    const queryType = ep.querySchema
+      ? jsonSchemaToTsType(extractSchemaJson(ep.querySchema) ?? { type: 'object' }, 3)
+      : null;
+    const headersType = ep.headersSchema
+      ? jsonSchemaToTsType(extractSchemaJson(ep.headersSchema) ?? { type: 'object' }, 3)
+      : null;
+
+    const optionFields: string[] = [
+      ...(queryType ? [`query?: ${queryType}`] : []),
+      ...(headersType ? [`headers?: ${headersType}`] : ['headers?: Record<string, string>']),
+      'signal?: AbortSignal',
+    ];
+    args.push(`options?: { ${optionFields.join('; ')} }`);
+
+    const isNoContent = ep.statusCode === 204;
+    const resType = isNoContent
+      ? 'void'
+      : ep.responseSchema
+      ? jsonSchemaToTsType(extractSchemaJson(ep.responseSchema) ?? { type: 'object' }, 2)
+      : 'unknown';
+
+    let interpolatedPath = ep.path;
+    for (const p of paramNames) {
+      interpolatedPath = interpolatedPath.replace(`:${p}`, `\${encodeURIComponent(params.${p})}`);
+    }
+
+    const querySuffix = queryType
+      ? `\${this.serializeQuery(options?.query as Record<string, unknown> | undefined)}`
+      : '';
+    const headersExpr = reqType
+      ? `this.headers({ 'content-type': 'application/json', ...(options?.headers as Record<string, string> | undefined) })`
+      : `this.headers(options?.headers as Record<string, string> | undefined)`;
+
+    const fetchOptions = reqType
+      ? `{ method: '${ep.method}', headers: ${headersExpr}, body: JSON.stringify(body), signal: options?.signal }`
+      : `{ method: '${ep.method}', headers: ${headersExpr}, signal: options?.signal }`;
+
+    const docText = escapeJsDoc(ep.summary);
+    const deprecatedTag = ep.deprecated ? ' @deprecated' : '';
+
+    return `  /** ${docText}${deprecatedTag} */
+  async ${ep.id}(${args.join(', ')}): Promise<${resType}> {
+    const res = await fetch(\`\${this.baseUrl}${interpolatedPath}${querySuffix}\`, ${fetchOptions});
+    if (!res.ok) throw new ValdevraClientError(res.status, await res.text());
+    ${
+      isNoContent
+        ? 'return;'
+        : `if (res.status === 204) return undefined as ${resType};
+    const ct = res.headers.get('content-type') ?? '';
+    if (ct.includes('application/json')) return res.json() as Promise<${resType}>;
+    return res.text() as unknown as Promise<${resType}>;`
+    }
+  }`;
+  });
+
+  return `// Auto-generated typed client for ${spec.info.title} (${spec.info.version})
+// OpenAPI ${spec.openapi}
+
+export class ValdevraClientError extends Error {
+  readonly status: number;
+  readonly responseText: string;
+
+  constructor(status: number, responseText: string) {
+    super(\`HTTP \${status}: \${responseText}\`);
+    this.name = 'ValdevraClientError';
+    this.status = status;
+    this.responseText = responseText;
+  }
+}
+
+export class ValdevraApiClient {
+  constructor(
+    private readonly baseUrl = ${JSON.stringify(spec.servers[0]?.url ?? '')},
+    private readonly token?: string
+  ) {}
+
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
+    return {
+      ...(this.token ? { authorization: \`Bearer \${this.token}\` } : {}),
+      ...extra,
+    };
+  }
+
+  private serializeQuery(query?: Record<string, unknown>): string {
+    if (!query) return '';
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === null) continue;
+      sp.set(k, String(v));
+    }
+    const encoded = sp.toString();
+    return encoded ? \`?\${encoded}\` : '';
+  }
+
+${methodBlocks.join('\n\n')}
+}
+`;
+}

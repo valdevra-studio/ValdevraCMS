@@ -1,1 +1,1 @@
-export * from '../../valdevra/react.tsx';
+export * from '../../../src/valdevra/react.tsx';

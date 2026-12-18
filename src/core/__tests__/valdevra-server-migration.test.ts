@@ -55,11 +55,15 @@ test('ValdevraCMS Pro Valdevra.js server runtime serves health, runtime, manifes
       ok: boolean;
       status: string;
       framework: string;
+      release: string;
+      sdkVersion: string;
       capabilities: string[];
     };
     assert.equal(health.ok, true);
     assert.equal(health.status, 'healthy');
     assert.equal(health.framework, 'Valdevra.js Pro');
+    assert.equal(health.release, '1.1.0');
+    assert.equal(health.sdkVersion, '1.1.0');
     assert.ok(health.capabilities.includes('cms:microkernel'));
     assert.ok(health.capabilities.includes('cms:ssr-routes'));
 
@@ -208,10 +212,31 @@ test('Repository is 100% free of Next.js files, imports, directives, and depende
     'next-env.d.ts must not exist'
   );
 
+  assert.equal(
+    fs.existsSync(path.join(root, 'packages/valdevra')),
+    false,
+    'Legacy packages/valdevra directory must not exist'
+  );
+  assert.equal(fs.existsSync(path.join(root, 'src/valdevra/runtime.ts')), true);
+  assert.equal(fs.existsSync(path.join(root, 'docs/VALDEVRA_FRAMEWORK.md')), true);
   assert.equal(fs.existsSync(path.join(root, 'valdevra.config.ts')), true);
   assert.equal(fs.existsSync(path.join(root, 'server.ts')), true);
   assert.equal(fs.existsSync(path.join(root, 'index.html')), true);
   assert.equal(fs.existsSync(path.join(root, 'vite.config.ts')), true);
+
+  for (const docRel of ['README.md', 'CONTRIBUTING.md', '.github/workflows/ci.yml', 'docs/VALDEVRA_FRAMEWORK.md']) {
+    const docContent = fs.readFileSync(path.join(root, docRel), 'utf8');
+    assert.equal(
+      docContent.includes('github.com/valdevra/valdevra.js'),
+      false,
+      `Legacy framework URL must not appear in ${docRel}`
+    );
+    assert.equal(
+      docContent.includes('packages/valdevra'),
+      false,
+      `Legacy packages/valdevra reference must not appear in ${docRel}`
+    );
+  }
 
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
     scripts: Record<string, string>;

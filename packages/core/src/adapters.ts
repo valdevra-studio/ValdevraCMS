@@ -1,4 +1,4 @@
-export * from '../../valdevra/adapters.ts';
+export * from '../../../src/valdevra/adapters.ts';
 export {
   createEnvSecretProvider,
   createMemorySecretProvider,
@@ -6,4 +6,4 @@ export {
   ValdevraSecretError,
   type SecretEnvelope,
   type SecretProvider,
-} from '../../valdevra/governance.ts';
+} from '../../../src/valdevra/governance.ts';

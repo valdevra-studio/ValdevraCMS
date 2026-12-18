@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runValdevraCli } from './index.ts';
+import { createValdevraDevServer, runValdevraCli } from './index.ts';
 
 test('@valdevra/cli: version, doctor, create, generate resource & generate plugin to disk', async () => {
   const logs: string[] = [];
@@ -17,7 +18,7 @@ test('@valdevra/cli: version, doctor, create, generate resource & generate plugi
       error: (e) => errors.push(e),
     });
     assert.equal(verCode, 0);
-    assert.ok(logs.some((l) => l.includes('valdevra 1.0.0')));
+    assert.ok(logs.some((l) => l.includes('valdevra 1.1.0')));
 
     const docCode = await runValdevraCli(['doctor'], {
       cwd: tmpRoot,
@@ -25,7 +26,7 @@ test('@valdevra/cli: version, doctor, create, generate resource & generate plugi
       error: (e) => errors.push(e),
     });
     assert.equal(docCode, 0);
-    assert.ok(logs.some((l) => l.includes('Universal Pro Audit: 12/12')));
+    assert.ok(logs.some((l) => l.includes('Universal Pro Audit: 15/15')));
 
     const createCode = await runValdevraCli(
       ['create', 'acme-api', '--target', 'node', '--port', '4000'],
@@ -35,6 +36,27 @@ test('@valdevra/cli: version, doctor, create, generate resource & generate plugi
     const projectDir = path.join(tmpRoot, 'acme-api');
     assert.ok(fs.existsSync(path.join(projectDir, 'package.json')));
     assert.ok(fs.existsSync(path.join(projectDir, 'server.ts')));
+    const starterPackage = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8')) as {
+      engines: { node: string };
+    };
+    assert.equal(starterPackage.engines.node, '>=22.18.0');
+    assert.match(fs.readFileSync(path.join(projectDir, 'README.md'), 'utf8'), /Quick Start \(Node\.js 22\.18\+\)/);
+    const starterCore = fs.readFileSync(path.join(projectDir, 'src/lib/valdevra-core.ts'), 'utf8');
+    assert.match(starterCore, /closeIdleConnections\?\.\(\)/);
+    assert.match(starterCore, /closeAllConnections\?\.\(\)/);
+    const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+    if (nodeMajor >= 24 || (nodeMajor === 23 && nodeMinor >= 6) || (nodeMajor === 22 && nodeMinor >= 18)) {
+      const childEnv = Object.fromEntries(
+        Object.entries(process.env).filter(([k]) => !k.startsWith('NODE_TEST'))
+      );
+      const nativeTestOut = execFileSync(process.execPath, ['--test', 'src/app.test.ts'], {
+        cwd: projectDir,
+        env: childEnv,
+        encoding: 'utf8',
+      });
+      assert.match(nativeTestOut, /portable Edge Fetch and health endpoint work offline/);
+      assert.match(nativeTestOut, /# pass 1/);
+    }
 
     const genResCode = await runValdevraCli(
       ['generate', 'resource', 'Ticket', '--fields', 'subject:string,priority:number', '--auth', '--out', projectDir],
@@ -381,8 +403,709 @@ test('@valdevra/cli: version, doctor, create, generate resource & generate plugi
     assert.ok(fs.existsSync(path.join(projectDir, '.valdevra/dist/manifest.json')));
     assert.ok(fs.existsSync(path.join(projectDir, '.valdevra/dist', buildOut.manifest.chunks[0].fileName)));
     assert.ok(fs.existsSync(path.join(projectDir, '.valdevra/dist', `${buildOut.manifest.chunks[0].fileName}.map`)));
+
+    // Phase 16: Scoped CSS asset manifest in build, generate i18n & audit a11y/seo
+    fs.mkdirSync(path.join(projectDir, 'src/styles'), { recursive: true });
+    fs.writeFileSync(
+      path.join(projectDir, 'src/styles/card.css'),
+      '@keyframes fadeCard { from { opacity: 0; } to { opacity: 1; } }\n.card { animation: fadeCard 0.2s; color: #1e293b; }\n',
+      'utf8'
+    );
+    const buildCssLogs: string[] = [];
+    const buildCssCode = await runValdevraCli(
+      ['build', projectDir, '--target', 'client', '--compile-only', '--json'],
+      { cwd: tmpRoot, log: (l) => buildCssLogs.push(l), error: (e) => errors.push(e) }
+    );
+    assert.equal(buildCssCode, 0);
+    assert.ok(fs.existsSync(path.join(projectDir, '.valdevra/dist/assets.manifest.json')));
+    const assetManifestJson = JSON.parse(
+      fs.readFileSync(path.join(projectDir, '.valdevra/dist/assets.manifest.json'), 'utf8')
+    ) as { entries: Record<string, { hashedPath: string }> };
+    assert.ok(assetManifestJson.entries['src/styles/card.css']?.hashedPath.includes('/assets/src/styles/card.'));
+
+    const genI18nCode = await runValdevraCli(
+      ['generate', 'i18n', 'portal', '--locales', 'en,es,ar', '--out', projectDir],
+      { cwd: tmpRoot, log: (l) => logs.push(l), error: (e) => errors.push(e) }
+    );
+    assert.equal(genI18nCode, 0);
+    const i18nFile = path.join(projectDir, 'src/i18n/portal.i18n.ts');
+    const i18nTestFile = path.join(projectDir, 'src/tests/portal.i18n.test.ts');
+    assert.ok(fs.existsSync(i18nFile));
+    assert.ok(fs.existsSync(i18nTestFile));
+    assert.ok(fs.readFileSync(i18nFile, 'utf8').includes('createI18n'));
+
+    const auditDir = path.join(projectDir, 'audit-html');
+    fs.mkdirSync(auditDir, { recursive: true });
+    const badHtmlPath = path.join(auditDir, 'index.html');
+    fs.writeFileSync(badHtmlPath, '<html><body><img src="/logo.png" /><button></button></body></html>', 'utf8');
+    const a11yFailLogs: string[] = [];
+    const a11yFailCode = await runValdevraCli(['audit', 'a11y', auditDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => a11yFailLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(a11yFailCode, 1);
+    const a11yFailReport = JSON.parse(a11yFailLogs.join('\n')) as {
+      report: { passed: boolean; issues: Array<{ code: string }> };
+    };
+    assert.equal(a11yFailReport.report.passed, false);
+    assert.ok(a11yFailReport.report.issues.some((i) => i.code === 'A11Y_IMG_MISSING_ALT'));
+
+    fs.writeFileSync(
+      badHtmlPath,
+      '<html lang="en"><head><title>Portal Ready | Valdevra</title><meta name="description" content="Valdevra full-stack TypeScript application ready for accessible production deployments." /><link rel="canonical" href="https://valdevra.dev/" /></head><body><main><h1>Portal</h1><img src="/logo.png" alt="Logo" /><button type="button">Open</button></main></body></html>',
+      'utf8'
+    );
+    const a11yPassLogs: string[] = [];
+    const a11yPassCode = await runValdevraCli(['audit', 'a11y', auditDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => a11yPassLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(a11yPassCode, 0);
+
+    const seoPassLogs: string[] = [];
+    const seoPassCode = await runValdevraCli(['audit', 'seo', auditDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => seoPassLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(seoPassCode, 0);
+    const seoPassOut = JSON.parse(seoPassLogs.join('\n')) as { report: { passed: boolean } };
+    assert.equal(seoPassOut.report.passed, true);
+
+    // Phase 17: valdevra audit security
+    const secDir = path.join(projectDir, 'audit-sec');
+    fs.mkdirSync(secDir, { recursive: true });
+    const secFile = path.join(secDir, 'handler.ts');
+    fs.writeFileSync(
+      secFile,
+      `export const corsCfg = cors({ origin: '*' });\nexport function run(code: string) { return eval(code); }\n`,
+      'utf8'
+    );
+    const secFailLogs: string[] = [];
+    const secFailCode = await runValdevraCli(['audit', 'security', secDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => secFailLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(secFailCode, 1);
+    const secFailOut = JSON.parse(secFailLogs.join('\n')) as {
+      kind: string;
+      passed: boolean;
+      issues: Array<{ code: string }>;
+    };
+    assert.equal(secFailOut.kind, 'security');
+    assert.equal(secFailOut.passed, false);
+    assert.ok(secFailOut.issues.some((i) => i.code === 'SEC_STATIC_EVAL'));
+    assert.ok(secFailOut.issues.some((i) => i.code === 'SEC_CORS_WILDCARD'));
+
+    fs.writeFileSync(
+      secFile,
+      `export const corsCfg = cors({ origin: ['https://app.valdevra.dev'] });\nexport function run() { return 'safe'; }\n`,
+      'utf8'
+    );
+    const secPassLogs: string[] = [];
+    const secPassCode = await runValdevraCli(['audit', 'security', secDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => secPassLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(secPassCode, 0);
+    const secPassOut = JSON.parse(secPassLogs.join('\n')) as { passed: boolean };
+    assert.equal(secPassOut.passed, true);
+
+    // Phase 18B: distinct valdevra lint, preview, cache & bench commands
+    const cleanLintDir = path.join(tmpRoot, 'lint-clean');
+    const cleanCreateCode = await runValdevraCli(['create', 'lint-clean', '--target', 'node', '--out', cleanLintDir], {
+      cwd: tmpRoot,
+      log: (l) => logs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(cleanCreateCode, 0);
+
+    const lintPassLogs: string[] = [];
+    const lintPassCode = await runValdevraCli(['lint', cleanLintDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => lintPassLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(lintPassCode, 0);
+    const lintPassReport = JSON.parse(lintPassLogs.join('\n')) as {
+      passed: boolean;
+      errorCount: number;
+      filesScanned: number;
+    };
+    assert.equal(lintPassReport.passed, true);
+    assert.equal(lintPassReport.errorCount, 0);
+    assert.ok(lintPassReport.filesScanned >= 1);
+
+    // Inject cycle, directive conflict, and dynamic eval -> lint must fail cleanly
+    fs.mkdirSync(path.join(cleanLintDir, 'src/lint-bad'), { recursive: true });
+    fs.writeFileSync(
+      path.join(cleanLintDir, 'src/lint-bad/a.ts'),
+      `'use client';\n'use server';\nimport { bVal } from './b';\nexport const aVal = bVal;\nexport function unsafe(x: string) { return eval(x); }\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(cleanLintDir, 'src/lint-bad/b.ts'),
+      `import { aVal } from './a';\nexport const bVal = () => aVal;\n`,
+      'utf8'
+    );
+    const lintFailLogs: string[] = [];
+    const lintFailCode = await runValdevraCli(['lint', cleanLintDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => lintFailLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(lintFailCode, 1);
+    const lintFailReport = JSON.parse(lintFailLogs.join('\n')) as {
+      passed: boolean;
+      cyclesDetected: number;
+      issues: Array<{ code: string }>;
+    };
+    assert.equal(lintFailReport.passed, false);
+    assert.ok(lintFailReport.cyclesDetected >= 1);
+    assert.ok(lintFailReport.issues.some((i) => i.code === 'VWF_DIRECTIVE_CONFLICT'));
+    assert.ok(lintFailReport.issues.some((i) => i.code === 'VWF_LINT_DYNAMIC_EVAL'));
+    assert.ok(lintFailReport.issues.some((i) => i.code === 'VWF_LINT_CIRCULAR_DEP'));
+
+    // Remove injected broken lint fixture before clean production build -> preview -> cache prune
+    fs.rmSync(path.join(cleanLintDir, 'src/lint-bad'), { recursive: true, force: true });
+    const cleanBuildCode = await runValdevraCli(['build', cleanLintDir, '--target', 'client', '--compile-only'], {
+      cwd: tmpRoot,
+      log: (l) => logs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(cleanBuildCode, 0);
+
+    const previewDryLogs: string[] = [];
+    const previewDryCode = await runValdevraCli(['preview', cleanLintDir, '--dry-run', '--json'], {
+      cwd: tmpRoot,
+      log: (l) => previewDryLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(previewDryCode, 0);
+    const previewDryOut = JSON.parse(previewDryLogs.join('\n')) as { mode: string; files: number; bytes: number };
+    assert.equal(previewDryOut.mode, 'dry-run');
+    assert.ok(previewDryOut.files >= 2);
+    assert.ok(previewDryOut.bytes > 0);
+
+    const previewSmokeLogs: string[] = [];
+    const previewSmokeCode = await runValdevraCli(['preview', cleanLintDir, '--smoke', '--json'], {
+      cwd: tmpRoot,
+      log: (l) => previewSmokeLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(previewSmokeCode, 0);
+    const previewSmokeOut = JSON.parse(previewSmokeLogs.join('\n')) as {
+      mode: string;
+      status: number;
+      etag: string;
+      bytes: number;
+    };
+    assert.equal(previewSmokeOut.mode, 'smoke');
+    assert.equal(previewSmokeOut.status, 200);
+    assert.ok(previewSmokeOut.etag.startsWith('W/"'));
+    assert.ok(previewSmokeOut.bytes > 0);
+
+    const cacheStatsLogs: string[] = [];
+    const cacheStatsCode = await runValdevraCli(['cache', 'stats', cleanLintDir, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => cacheStatsLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(cacheStatsCode, 0);
+    const cacheStatsOut = JSON.parse(cacheStatsLogs.join('\n')) as {
+      action: string;
+      totalFiles: number;
+      totalBytes: number;
+      scopes: { dist: { chunks: number } };
+    };
+    assert.equal(cacheStatsOut.action, 'stats');
+    assert.ok(cacheStatsOut.totalFiles >= 2);
+    assert.ok(cacheStatsOut.scopes.dist.chunks >= 1);
+
+    const cachePruneLogs: string[] = [];
+    const cachePruneCode = await runValdevraCli(['cache', 'prune', cleanLintDir, '--scope', 'all', '--json'], {
+      cwd: tmpRoot,
+      log: (l) => cachePruneLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(cachePruneCode, 0);
+    const cachePruneOut = JSON.parse(cachePruneLogs.join('\n')) as {
+      freedBytes: number;
+      removedPaths: string[];
+      after: { totalBytes: number };
+    };
+    assert.ok(cachePruneOut.freedBytes > 0);
+    assert.ok(cachePruneOut.removedPaths.includes('.valdevra/dist'));
+    assert.equal(cachePruneOut.after.totalBytes, 0);
+
+    const benchLogs: string[] = [];
+    const benchCode = await runValdevraCli(['bench', '--json'], {
+      cwd: tmpRoot,
+      log: (l) => benchLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(benchCode, 0);
+    const benchOut = JSON.parse(benchLogs.join('\n')) as {
+      benchmarks: Array<{ id: string; opsPerSec: number }>;
+      memory: { rssMb: number; heapUsedMb: number } | null;
+    };
+    assert.equal(benchOut.benchmarks.length, 10);
+    assert.ok(benchOut.benchmarks.every((b) => b.opsPerSec > 0));
+    assert.ok(benchOut.memory !== null && benchOut.memory.heapUsedMb > 0);
+
+    // Phase 18C: SQL migration checksum drift detection + end-to-end generated app pipeline
+    const driftProj = path.join(tmpRoot, 'drift-e2e');
+    assert.equal(
+      await runValdevraCli(['create', 'drift-e2e', '--target', 'node', '--out', driftProj], {
+        cwd: tmpRoot,
+        log: (l) => logs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+    assert.equal(
+      await runValdevraCli(
+        ['generate', 'resource', 'Invoice', '--fields', 'amount:number,currency:string', '--out', driftProj],
+        { cwd: tmpRoot, log: (l) => logs.push(l), error: (e) => errors.push(e) }
+      ),
+      0
+    );
+    assert.equal(
+      await runValdevraCli(['generate', 'view', 'invoice-row', '--out', driftProj], {
+        cwd: tmpRoot,
+        log: (l) => logs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+
+    const e2eMigDir = path.join(driftProj, 'migrations');
+    fs.mkdirSync(e2eMigDir, { recursive: true });
+    const mig1Path = path.join(e2eMigDir, '0001_invoices.sql');
+    const origMig1 = 'CREATE TABLE invoices (id TEXT PRIMARY KEY, amount NUMERIC);\n';
+    fs.writeFileSync(mig1Path, origMig1, 'utf8');
+    fs.writeFileSync(path.join(e2eMigDir, '0002_idx.sql'), 'CREATE INDEX idx_inv_amt ON invoices(amount);\n', 'utf8');
+
+    assert.equal(
+      await runValdevraCli(['migrate', 'up', driftProj], {
+        cwd: tmpRoot,
+        log: (l) => logs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+
+    // Mutate applied migration on disk -> status flags [DRIFT] and migrate up fails closed!
+    fs.writeFileSync(mig1Path, 'CREATE TABLE invoices (id TEXT PRIMARY KEY, amount BIGINT);\n', 'utf8');
+    const driftStatusLogs: string[] = [];
+    assert.equal(
+      await runValdevraCli(['migrate', 'status', driftProj], {
+        cwd: tmpRoot,
+        log: (l) => driftStatusLogs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+    assert.ok(driftStatusLogs.some((l) => l.includes('[DRIFT] 0001 invoices')));
+
+    const driftUpErrors: string[] = [];
+    const driftUpCode = await runValdevraCli(['migrate', 'up', driftProj], {
+      cwd: tmpRoot,
+      log: (l) => logs.push(l),
+      error: (e) => driftUpErrors.push(e),
+    });
+    assert.equal(driftUpCode, 1);
+    assert.ok(driftUpErrors.some((e) => e.includes('Checksum drift detected')));
+
+    // Restore file and rollback 1 step cleanly
+    fs.writeFileSync(mig1Path, origMig1, 'utf8');
+    assert.equal(
+      await runValdevraCli(['migrate', 'down', driftProj, '--steps', '1'], {
+        cwd: tmpRoot,
+        log: (l) => logs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+
+    // Full end-to-end build -> lint -> preview --smoke -> cache prune on generated project
+    assert.equal(
+      await runValdevraCli(['lint', driftProj, '--json'], {
+        cwd: tmpRoot,
+        log: (l) => logs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+    assert.equal(
+      await runValdevraCli(['build', driftProj, '--target', 'node', '--compile-only'], {
+        cwd: tmpRoot,
+        log: (l) => logs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+    const e2ePreviewLogs: string[] = [];
+    assert.equal(
+      await runValdevraCli(['preview', driftProj, '--smoke', '--json'], {
+        cwd: tmpRoot,
+        log: (l) => e2ePreviewLogs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+    const e2ePrev = JSON.parse(e2ePreviewLogs.join('\n')) as { status: number; etag: string };
+    assert.equal(e2ePrev.status, 200);
+    assert.ok(e2ePrev.etag.startsWith('W/"'));
+    assert.equal(
+      await runValdevraCli(['cache', 'prune', driftProj, '--scope', 'all'], {
+        cwd: tmpRoot,
+        log: (l) => logs.push(l),
+        error: (e) => errors.push(e),
+      }),
+      0
+    );
+
+    // valdevra lint respects valdevra-lint-ignore suppression comments
+    const suppressedFile = path.join(driftProj, 'src/suppressed-dom.ts');
+    fs.writeFileSync(
+      suppressedFile,
+      `export function applyHtml(el: { innerHTML: string }, safeHtml: string) {\n  // valdevra-lint-ignore VWF_LINT_RAW_HTML: sanitized upstream\n  el.innerHTML = safeHtml;\n}\n`,
+      'utf8'
+    );
+    const lintSuppressedLogs: string[] = [];
+    const lintSuppressedCode = await runValdevraCli(['lint', driftProj, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => lintSuppressedLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(lintSuppressedCode, 0);
+    const lintReport = JSON.parse(lintSuppressedLogs.join('\n')) as {
+      score: number;
+      warningCount: number;
+      errorCount: number;
+    };
+    assert.equal(lintReport.score, 100);
+    assert.equal(lintReport.warningCount, 0);
+    assert.equal(lintReport.errorCount, 0);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('@valdevra/cli Phase 23: native compiler watch mode, SSE live reload, error overlay & static security', async () => {
+  const logs: string[] = [];
+  const errors: string[] = [];
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'valdevra-dev-watch-'));
+
+  try {
+    const appDir = path.join(tmpRoot, 'native-app');
+    fs.mkdirSync(path.join(appDir, 'src/styles'), { recursive: true });
+    fs.writeFileSync(
+      path.join(appDir, 'src/main.ts'),
+      `import { badge } from './badge';\nexport const boot = () => badge('ready');\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(appDir, 'src/badge.ts'),
+      `export const badge = (s: string) => '[ok:' + s + ']';\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(appDir, 'src/styles/app.css'),
+      `.badge { color: #0f172a; }\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(appDir, 'index.html'),
+      `<!doctype html><html><head><link rel="stylesheet" href="/styles/src_styles_app.css" /></head><body><main>Native App</main></body></html>`,
+      'utf8'
+    );
+
+    // 1. CLI dry-run & smoke verification (auto-selects native watch when no server.ts/vite)
+    const dryLogs: string[] = [];
+    const dryCode = await runValdevraCli(['dev', appDir, '--port', '4210', '--dry-run', '--json'], {
+      cwd: tmpRoot,
+      log: (l) => dryLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(dryCode, 0);
+    const dryOut = JSON.parse(dryLogs.join('\n')) as { mode: string; port: number; ssePath: string };
+    assert.equal(dryOut.mode, 'native-watch-dry-run');
+    assert.equal(dryOut.port, 4210);
+    assert.equal(dryOut.ssePath, '/__valdevra/hmr');
+
+    const smokeLogs: string[] = [];
+    const smokeCode = await runValdevraCli(['dev', appDir, '--smoke', '--json'], {
+      cwd: tmpRoot,
+      log: (l) => smokeLogs.push(l),
+      error: (e) => errors.push(e),
+    });
+    assert.equal(smokeCode, 0);
+    const smokeOut = JSON.parse(smokeLogs.join('\n')) as {
+      mode: string;
+      hasHmrScript: boolean;
+      sseReceivedCssUpdate: boolean;
+      chunks: number;
+    };
+    assert.equal(smokeOut.mode, 'native-watch-smoke');
+    assert.equal(smokeOut.hasHmrScript, true);
+    assert.equal(smokeOut.sseReceivedCssUpdate, true);
+    assert.ok(smokeOut.chunks >= 1);
+
+    // 2. Full interactive SSE + FS watch + cache hits + error overlay + security checks
+    fs.writeFileSync(path.join(appDir, '.env'), 'SECRET=top-secret\n', 'utf8');
+    const devServer = await createValdevraDevServer({
+      projectDir: appDir,
+      port: 0,
+      debounceMs: 25,
+      log: (l) => logs.push(l),
+      error: (e) => errors.push(e),
+    });
+
+    const abortCtrl = new AbortController();
+    let sseBuffer = '';
+    const decoder = new TextDecoder();
+
+    try {
+      // HTML live reload injection & entry chunk accessibility
+      const htmlRes = await fetch(`${devServer.url}/`);
+      assert.equal(htmlRes.status, 200);
+      const htmlText = await htmlRes.text();
+      assert.ok(htmlText.includes('data-valdevra-hmr="1"'));
+      assert.ok(htmlText.includes('/__valdevra/hmr'));
+
+      // Dotfiles and path traversal blocked cleanly
+      const dotfileRes = await fetch(`${devServer.url}/.env`);
+      assert.equal(dotfileRes.status, 404);
+      const statusRes = await fetch(`${devServer.url}/__valdevra/status`);
+      assert.equal(statusRes.status, 200);
+      const initialStatus = (await statusRes.json()) as { revision: number; outDir: string };
+      assert.equal(initialStatus.revision, 1);
+
+      // Connect SSE listener
+      const sseRes = await fetch(devServer.sseUrl, {
+        signal: abortCtrl.signal,
+        headers: { accept: 'text/event-stream' },
+      });
+      assert.equal(sseRes.status, 200);
+      const reader = sseRes.body!.getReader();
+      let pendingSseRead: Promise<void> | undefined;
+      const pumpUntil = async (needle: string, timeoutMs = 2000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (!sseBuffer.includes(needle) && Date.now() < deadline) {
+          if (!pendingSseRead) {
+            pendingSseRead = reader
+              .read()
+              .then(({ done, value }) => {
+                if (value) sseBuffer += decoder.decode(value, { stream: true });
+                if (done) throw new Error('SSE stream closed before the expected event arrived');
+              })
+              .finally(() => {
+                pendingSseRead = undefined;
+              });
+          }
+
+          const pendingRead = pendingSseRead;
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            pendingRead,
+            new Promise<void>((resolve) => {
+              timeout = setTimeout(resolve, 50);
+            }),
+          ]);
+          if (timeout) clearTimeout(timeout);
+        }
+        assert.ok(sseBuffer.includes(needle), `Expected SSE frame containing "${needle}", got:\n${sseBuffer}`);
+      };
+
+      await pumpUntil('event: connected');
+
+      // CSS-only change triggers non-destructive css-update without full reload
+      fs.writeFileSync(path.join(appDir, 'src/styles/app.css'), `.badge { color: #2563eb; }\n`, 'utf8');
+      await pumpUntil('event: css-update');
+
+      // TS edit on disk triggers fs.watch incremental rebuild with cache hit on untouched src/main.ts
+      fs.writeFileSync(
+        path.join(appDir, 'src/badge.ts'),
+        `export const badge = (s: string) => '[live:' + s + ']';\n`,
+        'utf8'
+      );
+      await pumpUntil('event: reload');
+      const afterTsState = devServer.getState();
+      assert.ok((afterTsState.lastUpdate?.cacheStats.hits ?? 0) >= 1);
+
+      // Compiler diagnostic error triggers error-overlay; fixing clears overlay and reloads
+      fs.writeFileSync(
+        path.join(appDir, 'src/badge.ts'),
+        `'use client';\n'use server';\nexport const badge = (s: string) => s;\n`,
+        'utf8'
+      );
+      await pumpUntil('event: error-overlay');
+
+      fs.writeFileSync(
+        path.join(appDir, 'src/badge.ts'),
+        `export const badge = (s: string) => '[fixed:' + s + ']';\n`,
+        'utf8'
+      );
+      await pumpUntil('event: overlay-clear');
+    } finally {
+      abortCtrl.abort();
+      await devServer.stop();
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Phase 31 CLI inspect env scans .env hierarchy, checks .env.example parity, and redacts secrets', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'valdevra-cli-env-'));
+  try {
+    fs.writeFileSync(path.join(tmpRoot, '.env'), 'PUBLIC_NAME=ValdevraStudio\nAPI_SECRET=super-secret-value\n', 'utf8');
+    fs.writeFileSync(path.join(tmpRoot, '.env.example'), 'PUBLIC_NAME=\nAPI_SECRET=\nDATABASE_URL=\n', 'utf8');
+
+    const logs: string[] = [];
+    const errs: string[] = [];
+    const code = await runValdevraCli(['inspect', 'env', tmpRoot, '--json'], {
+      cwd: tmpRoot,
+      log: (l) => logs.push(l),
+      error: (e) => errs.push(e),
+    });
+    assert.equal(code, 0);
+    assert.equal(errs.length, 0);
+
+    const parsed = JSON.parse(logs.join('\n')) as {
+      target: string;
+      env: {
+        envFiles: string[];
+        missingFromExample: string[];
+        redactedVariables: Record<string, string>;
+      };
+    };
+    assert.equal(parsed.target, 'env');
+    assert.ok(parsed.env.envFiles.includes('.env'));
+    assert.ok(parsed.env.missingFromExample.includes('DATABASE_URL'));
+    assert.equal(parsed.env.redactedVariables.PUBLIC_NAME, 'ValdevraStudio');
+    assert.equal(parsed.env.redactedVariables.API_SECRET, '[REDACTED]');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Phase 39 CLI build: tsconfig paths aliases, --define, --dual, shared chunks, --tree-shake & fail-closed diagnostics', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'valdevra-cli-p39-'));
+  try {
+    fs.mkdirSync(path.join(tmpRoot, 'src/routes'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'src/shared'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpRoot, 'tsconfig.json'),
+      JSON.stringify(
+        {
+          compilerOptions: {
+            baseUrl: '.',
+            paths: { '@/*': ['src/*'] },
+          },
+        },
+        null,
+        2
+      ),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmpRoot, 'src/main.ts'),
+      `const mode = process.env.NODE_ENV;\nexport const boot = () => [mode, () => import('@/routes/a'), () => import('@/routes/b')];\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmpRoot, 'src/routes/a.ts'),
+      `import { fmt } from '@/shared/fmt';\nexport const A = () => fmt('a');\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmpRoot, 'src/routes/b.ts'),
+      `import { fmt } from '@/shared/fmt';\nexport const B = () => fmt('b');\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmpRoot, 'src/shared/fmt.ts'),
+      `export const fmt = (s: string) => s.toUpperCase();\nexport const unusedExportInCli = 99;\n`,
+      'utf8'
+    );
+
+    const buildLogs: string[] = [];
+    const buildErrs: string[] = [];
+    const code = await runValdevraCli(
+      [
+        'build',
+        tmpRoot,
+        '--compile-only',
+        '--dual',
+        '--tree-shake',
+        '--define',
+        'process.env.NODE_ENV=production',
+        '--json',
+      ],
+      {
+        cwd: tmpRoot,
+        log: (l) => buildLogs.push(l),
+        error: (e) => buildErrs.push(e),
+      }
+    );
+    assert.equal(code, 0);
+    assert.equal(buildErrs.length, 0);
+
+    const out = JSON.parse(buildLogs.join('\n')) as {
+      manifest: {
+        chunks: Array<{ kind: string; fileName: string }>;
+        dceReport: { sharedChunksCount?: number; treeShakenExports?: number };
+      };
+      serverManifest?: { target: string };
+    };
+    assert.ok(out.manifest.chunks.some((c) => c.kind === 'shared'));
+    assert.ok((out.manifest.dceReport.sharedChunksCount ?? 0) >= 1);
+    assert.ok((out.manifest.dceReport.treeShakenExports ?? 0) >= 1);
+    assert.equal(out.serverManifest?.target, 'server');
+    assert.ok(fs.existsSync(path.join(tmpRoot, '.valdevra/dist/dual.manifest.json')));
+    assert.ok(fs.existsSync(path.join(tmpRoot, '.valdevra/dist/server/manifest.json')));
+
+    // Missing local import fails under --strict-imports
+    fs.writeFileSync(
+      path.join(tmpRoot, 'src/routes/b.ts'),
+      `import { missing } from './missingMod';\nexport const B = () => missing;\n`,
+      'utf8'
+    );
+    const strictErrLogs: string[] = [];
+    const strictFail = await runValdevraCli(['build', tmpRoot, '--compile-only', '--strict-imports'], {
+      cwd: tmpRoot,
+      log: () => {},
+      error: (e) => strictErrLogs.push(e),
+    });
+    assert.equal(strictFail, 1);
+    assert.ok(strictErrLogs.some((e) => e.includes('VWF_UNRESOLVED_IMPORT')));
+
+    // Conflicting directives fail build cleanly
+    fs.writeFileSync(
+      path.join(tmpRoot, 'src/routes/b.ts'),
+      `'use client';\n'use server';\nexport const B = () => 'bad';\n`,
+      'utf8'
+    );
+    const conflictErrLogs: string[] = [];
+    const conflictFail = await runValdevraCli(['build', tmpRoot, '--compile-only'], {
+      cwd: tmpRoot,
+      log: () => {},
+      error: (e) => conflictErrLogs.push(e),
+    });
+    assert.equal(conflictFail, 1);
+    assert.ok(conflictErrLogs.some((e) => e.includes('VWF_DIRECTIVE_CONFLICT')));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+
+
 

@@ -25,7 +25,7 @@
     "react"
   ],
   "engines": {
-    "node": ">=20.11.0"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "type": "module",
   "scripts": {
@@ -37,7 +37,7 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "test": "vitest run",
-    "valdevra": "node packages/cli/src/bin.ts"
+    "valdevra": "tsx packages/cli/src/bin.ts"
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",
