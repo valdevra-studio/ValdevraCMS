@@ -1,0 +1,67 @@
+{
+  "name": "@valdevra-cms/shared",
+  "version": "1.0.0",
+  "description": "Shared domain contracts, errors, security sanitizers, SemVer utilities, event bus, rate limiter, and disposal primitives for ValdevraCMS.",
+  "license": "MIT",
+  "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
+  "homepage": "https://github.com/valdevra/ValdevraCMS#readme",
+  "bugs": {
+    "url": "https://github.com/valdevra/ValdevraCMS/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/valdevra/ValdevraCMS.git",
+    "directory": "packages/cms/shared"
+  },
+  "keywords": [
+    "valdevra",
+    "valdevracms",
+    "cms",
+    "shared",
+    "types",
+    "sanitizer",
+    "semver",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./sanitizer": {
+      "types": "./dist/sanitizer.d.ts",
+      "default": "./dist/sanitizer.js"
+    },
+    "./semver": {
+      "types": "./dist/semver.d.ts",
+      "default": "./dist/semver.js"
+    },
+    "./resilience": {
+      "types": "./dist/resilience.d.ts",
+      "default": "./dist/resilience.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit",
+    "test": "tsx --test src/shared.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {}
+}

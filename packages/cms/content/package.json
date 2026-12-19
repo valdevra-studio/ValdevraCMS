@@ -1,0 +1,40 @@
+{
+  "name": "@valdevra-cms/content",
+  "version": "1.0.0",
+  "description": "Content CRUD, querying, pagination, revisions, scheduling, and review metadata helpers for ValdevraCMS.",
+  "license": "MIT",
+  "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
+  "homepage": "https://github.com/valdevra/ValdevraCMS#readme",
+  "bugs": {
+    "url": "https://github.com/valdevra/ValdevraCMS/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/valdevra/ValdevraCMS.git",
+    "directory": "packages/cms/content"
+  },
+  "keywords": ["valdevra", "valdevracms", "content", "cms", "revisions", "typescript"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./review": { "types": "./dist/review.d.ts", "default": "./dist/review.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit",
+    "test": "tsx --test src/content.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@valdevra-cms/content-types": "^1.0.0",
+    "@valdevra-cms/scheduler": "^1.0.0",
+    "@valdevra-cms/shared": "^1.0.0",
+    "@valdevra-cms/validation": "^1.0.0"
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "name": "@valdevra-cms/api",
+  "version": "1.0.0",
+  "description": "Typed Valdevra.js endpoints, SSR page definitions, OpenAPI schema generator, and SDK client compiler for ValdevraCMS.",
+  "license": "MIT",
+  "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
+  "homepage": "https://github.com/valdevra/ValdevraCMS#readme",
+  "bugs": {
+    "url": "https://github.com/valdevra/ValdevraCMS/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/valdevra/ValdevraCMS.git",
+    "directory": "packages/cms/api"
+  },
+  "keywords": [
+    "valdevra",
+    "valdevracms",
+    "valdevra-js",
+    "api",
+    "openapi",
+    "ssr",
+    "endpoints",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./endpoints": {
+      "types": "./dist/endpoints.d.ts",
+      "default": "./dist/endpoints.js"
+    },
+    "./pages": {
+      "types": "./dist/pages.d.ts",
+      "default": "./dist/pages.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit",
+    "test": "tsx --test src/api.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@valdevra-cms/config": "^1.0.0",
+    "@valdevra-cms/content": "^1.0.0",
+    "@valdevra-cms/content-types": "^1.0.0",
+    "@valdevra-cms/core": "^1.0.0",
+    "@valdevra-cms/media": "^1.0.0",
+    "@valdevra-cms/navigation": "^1.0.0",
+    "@valdevra-cms/seo": "^1.0.0",
+    "@valdevra-cms/shared": "^1.0.0",
+    "@valdevra-cms/themes": "^1.0.0",
+    "@valdevra-cms/users": "^1.0.0",
+    "@valdevra/core": "^1.1.0",
+    "@valdevra/server": "^1.1.0"
+  },
+  "peerDependencies": {
+    "@valdevra/types": "^1.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@valdevra/types": {
+      "optional": true
+    }
+  }
+}

@@ -13,6 +13,15 @@ export default defineConfig(({ command }) => {
     resolve: {
       alias: [
         { find: '@cmsvaldevra/sdk', replacement: path.resolve(import.meta.dirname, './src/sdk/index.ts') },
+        { find: '@valdevra-cms/core/disposal', replacement: path.resolve(import.meta.dirname, './packages/cms/core/src/disposal.ts') },
+        { find: '@valdevra-cms/core/proxy', replacement: path.resolve(import.meta.dirname, './packages/cms/core/src/proxy.ts') },
+        { find: '@valdevra-cms/core/runtime', replacement: path.resolve(import.meta.dirname, './packages/cms/core/src/valdevraRuntime.ts') },
+        { find: '@valdevra-cms/api/endpoints', replacement: path.resolve(import.meta.dirname, './packages/cms/api/src/endpoints.ts') },
+        { find: '@valdevra-cms/api/pages', replacement: path.resolve(import.meta.dirname, './packages/cms/api/src/pages.ts') },
+        { find: '@valdevra-cms/valdevra/fetch', replacement: path.resolve(import.meta.dirname, './packages/cms/valdevra/src/fetch.ts') },
+        { find: '@valdevra-cms/valdevra/express', replacement: path.resolve(import.meta.dirname, './packages/cms/valdevra/src/express.ts') },
+        { find: '@valdevra-cms/themes/audit', replacement: path.resolve(import.meta.dirname, './packages/cms/themes/src/audit.ts') },
+        { find: /^@valdevra-cms\/([^/]+)$/, replacement: path.resolve(import.meta.dirname, './packages/cms/$1/src/index.ts') },
         { find: '@valdevra/types', replacement: path.resolve(import.meta.dirname, './packages/types/src/index.ts') },
         { find: '@valdevra/core/react', replacement: path.resolve(import.meta.dirname, './packages/react/src/index.tsx') },
         { find: /^@valdevra\/core\/(.+)$/, replacement: path.resolve(import.meta.dirname, './packages/core/src/$1.ts') },

@@ -503,13 +503,13 @@ export function HomeTemplate(props: ValdevraThemeTemplateProps) {
               ) : null}
 
               <div
-                className={`relative z-10 mx-auto w-full px-4 sm:px-6 py-10 sm:py-14 flex flex-col lg:flex-row lg:items-end justify-between gap-8 ${
+                className={`relative z-10 mx-auto w-full px-4 sm:px-6 pb-10 sm:pb-14 flex flex-col lg:flex-row lg:items-end justify-between gap-8 ${
                   cfg.scoreCirclePosition === 'top-right' &&
                   cfg.showScoreCircleOnImages &&
                   heroItem.review.showHeaderScoreCircle &&
                   heroItem.review.score !== null
-                    ? 'pt-36 sm:pt-28 lg:pt-14'
-                    : ''
+                    ? 'pt-48 sm:pt-44 lg:pt-14'
+                    : 'pt-10 sm:pt-14'
                 }`}
                 style={{ maxWidth: 'var(--valdevra-container-max)' }}
               >

@@ -1,0 +1,62 @@
+name: ValdevraCMS Release Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run npm publish --dry-run (safe default; never auto-publishes)'
+        required: true
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify-and-release:
+    name: Verify & Stage @valdevra-cms/* Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify DAG, build, test, pack & readiness
+        run: |
+          npm run deps:check
+          npm run build:packages
+          npm run test:packages
+          npm run pack:verify
+          npm run release:check
+          node tools/release/generate-changelog.mjs --check
+
+      - name: Publish packages (dry-run by default; requires manual workflow_dispatch dry_run=false + NPM_TOKEN)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == false && 'false' || 'true' }}
+        run: |
+          for dir in packages/cms/*; do
+            if [ "$DRY_RUN" = "true" ]; then
+              npm publish --workspace="$dir" --dry-run --access public
+            else
+              if [ -z "$NODE_AUTH_TOKEN" ]; then
+                echo "Missing NPM_TOKEN secret for live publish."
+                exit 1
+              fi
+              npm publish --workspace="$dir" --provenance --access public
+            fi
+          done

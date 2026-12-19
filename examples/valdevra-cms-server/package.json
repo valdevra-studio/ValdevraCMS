@@ -1,0 +1,17 @@
+{
+  "name": "@valdevra-cms/example-valdevra-cms-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Valdevra.js HTTP/Edge Fetch CMS server example powered by @valdevra-cms/valdevra and @valdevra/core.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@valdevra-cms/core": "^1.0.0",
+    "@valdevra-cms/valdevra": "^1.0.0",
+    "@valdevra/core": "^1.1.0",
+    "@valdevra/server": "^1.1.0"
+  }
+}

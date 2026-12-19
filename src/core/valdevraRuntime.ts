@@ -1,219 +1,79 @@
 import {
   VALDEVRA_SDK_VERSION,
-  adaptLogger,
-  computed,
-  createLogger,
   createMemoryCacheAdapter,
   createMetricsRegistry,
   createQueryClient,
   createToken,
   createTracer,
   createValdevraApp,
-  defineExtensionPoint,
   defineModule,
-  signal,
   type CacheAdapter,
-  type ComputedSignal,
   type InjectionToken,
-  type QueryStats,
-  type ServiceGraphNode,
-  type Signal,
-  type SignalSnapshot,
-  type TraceRecord,
   type ValdevraLoggerAdapter,
   type VwfApplication,
-  type VwfCapabilityRecord,
-  type VwfDiagnosticsReport,
-  type VwfExtensionPoint,
-  type VwfExtensionPointRecord,
-  type VwfHealthReport,
-  type VwfLifecyclePhase,
 } from '@valdevra/core';
+import {
+  CMS_CACHE_TOKEN,
+  CMS_LOGGER_TOKEN,
+  CMS_QUERY_CLIENT_TOKEN,
+  CMS_DISPOSAL_TOKEN,
+  CMS_TRACER_TOKEN,
+  CMS_METRICS_TOKEN,
+  CMS_THEME_EXTENSION_POINT,
+  CMS_PLUGIN_EXTENSION_POINT,
+  CMS_CORE_MODULE_EXTENSION_POINT,
+  createCmsCoreLogger,
+  createCmsValdevraSignals as createCoreCmsValdevraSignals,
+  type CmsQueryClient,
+  type CmsThemeContribution,
+  type CmsPluginContribution,
+  type CmsCoreModuleContribution,
+  type CmsValdevraSignals as CoreCmsValdevraSignals,
+  type ValdevraCoreRuntimeSummary,
+} from '@valdevra-cms/core/runtime';
 import type { IValdevraDataAdapter } from '@cmsvaldevra/sdk';
 import type { DisposalRegistry } from './disposal';
 import type { IsolatedHookEngine } from './hooks';
 import type { KernelSnapshot, ValdevraKernel } from './kernel';
 import type { ValdevraNpmLibraryRegistry } from './npmRegistry';
 
-export type CmsQueryClient = ReturnType<typeof createQueryClient>;
+export {
+  CMS_CACHE_TOKEN,
+  CMS_LOGGER_TOKEN,
+  CMS_QUERY_CLIENT_TOKEN,
+  CMS_DISPOSAL_TOKEN,
+  CMS_TRACER_TOKEN,
+  CMS_METRICS_TOKEN,
+  CMS_THEME_EXTENSION_POINT,
+  CMS_PLUGIN_EXTENSION_POINT,
+  CMS_CORE_MODULE_EXTENSION_POINT,
+  createCmsCoreLogger,
+  type CmsQueryClient,
+  type CmsThemeContribution,
+  type CmsPluginContribution,
+  type CmsCoreModuleContribution,
+  type ValdevraCoreRuntimeSummary,
+};
 
 /**
- * Typed Valdevra.js Core DI Injection Tokens for CMS subsystems.
+ * Typed Valdevra.js Core DI Injection Tokens for root CMS kernel subsystems.
  */
 export const CMS_ADAPTER_TOKEN: InjectionToken<IValdevraDataAdapter> =
   createToken<IValdevraDataAdapter>('cms.storage.adapter');
 
-export const CMS_CACHE_TOKEN: InjectionToken<CacheAdapter> =
-  createToken<CacheAdapter>('cms.cache.adapter');
-
-export const CMS_LOGGER_TOKEN: InjectionToken<ValdevraLoggerAdapter> =
-  createToken<ValdevraLoggerAdapter>('cms.logger');
-
-export const CMS_QUERY_CLIENT_TOKEN: InjectionToken<CmsQueryClient> =
-  createToken<CmsQueryClient>('cms.query.client');
-
 export const CMS_HOOKS_TOKEN: InjectionToken<IsolatedHookEngine> =
   createToken<IsolatedHookEngine>('cms.hooks.engine');
-
-export const CMS_DISPOSAL_TOKEN: InjectionToken<DisposalRegistry> =
-  createToken<DisposalRegistry>('cms.disposal.registry');
 
 export const CMS_NPM_REGISTRY_TOKEN: InjectionToken<ValdevraNpmLibraryRegistry> =
   createToken<ValdevraNpmLibraryRegistry>('cms.npm.registry');
 
-export const CMS_TRACER_TOKEN: InjectionToken<ReturnType<typeof createTracer>> =
-  createToken<ReturnType<typeof createTracer>>('cms.telemetry.tracer');
-
-export const CMS_METRICS_TOKEN: InjectionToken<ReturnType<typeof createMetricsRegistry>> =
-  createToken<ReturnType<typeof createMetricsRegistry>>('cms.telemetry.metrics');
-
 export const CMS_KERNEL_TOKEN: InjectionToken<ValdevraKernel> =
   createToken<ValdevraKernel>('cms.kernel');
 
-/**
- * Typed Valdevra.js Core Extension Points for themes, plugins, and Core Catalog modules.
- */
-export interface CmsThemeContribution {
-  themeId: string;
-  name: string;
-  version: string;
-  active: boolean;
-}
-
-export interface CmsPluginContribution {
-  pluginId: string;
-  name: string;
-  version: string;
-  isCoreModule: boolean;
-}
-
-export interface CmsCoreModuleContribution {
-  moduleId: string;
-  name: string;
-  version: string;
-  exclusiveDomain?: string;
-  docked: boolean;
-}
-
-export const CMS_THEME_EXTENSION_POINT: VwfExtensionPoint<CmsThemeContribution> =
-  defineExtensionPoint<CmsThemeContribution>(
-    'cms:themes',
-    'Hot-swappable frontend themes registered on Valdevra.js Core.'
-  );
-
-export const CMS_PLUGIN_EXTENSION_POINT: VwfExtensionPoint<CmsPluginContribution> =
-  defineExtensionPoint<CmsPluginContribution>(
-    'cms:plugins',
-    'Capability-isolated CMS plugins running on Valdevra.js Core.'
-  );
-
-export const CMS_CORE_MODULE_EXTENSION_POINT: VwfExtensionPoint<CmsCoreModuleContribution> =
-  defineExtensionPoint<CmsCoreModuleContribution>(
-    'cms:core-modules',
-    'Core SDK Pro extension modules from Core Catalog docked into Core Pro.'
-  );
-
-export interface CmsValdevraSignals {
-  readonly snapshot: Signal<KernelSnapshot | null>;
-  readonly phase: Signal<VwfLifecyclePhase>;
-  readonly revision: ComputedSignal<number>;
-  readonly activeThemeId: ComputedSignal<string>;
-  readonly activePluginCount: ComputedSignal<number>;
-  readonly activeCoreModuleCount: ComputedSignal<number>;
-  readonly dispose: () => void;
-}
+export type CmsValdevraSignals = CoreCmsValdevraSignals<KernelSnapshot>;
 
 export function createCmsValdevraSignals(): CmsValdevraSignals {
-  const snapshot = signal<KernelSnapshot | null>(null, {
-    name: 'cms.kernelSnapshot',
-  });
-  const phase = signal<VwfLifecyclePhase>('idle', {
-    name: 'vwf.phase',
-  });
-  const revision = computed(() => snapshot.get()?.revision ?? 0, {
-    name: 'cms.revision',
-  });
-  const activeThemeId = computed(
-    () => snapshot.get()?.activeThemeId ?? 'valdevra-core-theme',
-    { name: 'cms.activeThemeId' }
-  );
-  const activePluginCount = computed(
-    () => snapshot.get()?.enabledPlugins.length ?? 0,
-    { name: 'cms.activePluginCount' }
-  );
-  const activeCoreModuleCount = computed(
-    () => snapshot.get()?.enabledCorePlugins.length ?? 0,
-    { name: 'cms.activeCoreModuleCount' }
-  );
-
-  return {
-    snapshot,
-    phase,
-    revision,
-    activeThemeId,
-    activePluginCount,
-    activeCoreModuleCount,
-    dispose: () => {
-      revision.dispose();
-      activeThemeId.dispose();
-      activePluginCount.dispose();
-      activeCoreModuleCount.dispose();
-      snapshot.dispose();
-      phase.dispose();
-    },
-  };
-}
-
-function formatLogContextDetails(context?: Record<string, unknown>): string | undefined {
-  if (!context || Object.keys(context).length === 0) return undefined;
-  const filtered: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(context)) {
-    if (k === 'source' || k === 'details' || v === undefined) continue;
-    filtered[k] = v;
-  }
-  if (typeof context.details === 'string' && context.details.trim().length > 0) {
-    return Object.keys(filtered).length > 0
-      ? `${context.details} ${JSON.stringify(filtered)}`
-      : context.details;
-  }
-  if (Object.keys(filtered).length === 0) return undefined;
-  try {
-    return JSON.stringify(filtered);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Builds the CMS structured logger powered directly by @valdevra/core's
- * `createLogger()` + `adaptLogger()` with a silent structured sink into kernel diagnostics.
- */
-export function createCmsCoreLogger(
-  onLog: (
-    level: 'info' | 'warn' | 'error',
-    source: string,
-    message: string,
-    details?: string
-  ) => void
-): ValdevraLoggerAdapter {
-  const rawLogger = createLogger({
-    service: 'valdevracms',
-    minLevel: 'info',
-    format: 'json',
-    sink: (entry) => {
-      const ctx = entry.context ?? {};
-      const src =
-        typeof ctx.source === 'string' && ctx.source.trim().length > 0
-          ? ctx.source
-          : typeof ctx.pluginId === 'string' && ctx.pluginId.trim().length > 0
-            ? `valdevra-core:${ctx.pluginId}`
-            : 'valdevra-core';
-      const mappedLevel: 'info' | 'warn' | 'error' =
-        entry.level === 'error' ? 'error' : entry.level === 'warn' ? 'warn' : 'info';
-      onLog(mappedLevel, src, entry.message, formatLogContextDetails(ctx));
-    },
-  });
-  return adaptLogger(rawLogger, { style: 'valdevra' });
+  return createCoreCmsValdevraSignals<KernelSnapshot>();
 }
 
 export interface CreateCmsVwfAppDeps {
@@ -587,26 +447,3 @@ export function createCmsValdevraApp(deps: CreateCmsVwfAppDeps): VwfApplication 
   return app;
 }
 
-export interface ValdevraCoreRuntimeSummary {
-  framework: string;
-  sdkVersion: string;
-  phase: VwfLifecyclePhase;
-  appName: string;
-  uptimeMs: number;
-  modulesCount: number;
-  servicesCount: number;
-  capabilitiesCount: number;
-  extensionPointsCount: number;
-  tracesCount: number;
-  diagnostics: VwfDiagnosticsReport;
-  capabilities: VwfCapabilityRecord[];
-  diGraph: ServiceGraphNode[];
-  extensionPoints: VwfExtensionPointRecord[];
-  queryStats: QueryStats;
-  latestHealth: VwfHealthReport | null;
-  telemetry: {
-    traces: TraceRecord[];
-    metrics: ReturnType<ReturnType<typeof createMetricsRegistry>['snapshot']>;
-    signals: SignalSnapshot[];
-  };
-}

@@ -1,0 +1,38 @@
+{
+  "name": "@valdevra-cms/validation",
+  "version": "1.0.0",
+  "description": "Zod schemas, JSON Schemas, extension folder validation, static security auditing, HMAC signing, and safe ZIP archive handling for ValdevraCMS.",
+  "license": "MIT",
+  "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
+  "homepage": "https://github.com/valdevra/ValdevraCMS#readme",
+  "bugs": { "url": "https://github.com/valdevra/ValdevraCMS/issues" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/valdevra/ValdevraCMS.git",
+    "directory": "packages/cms/validation"
+  },
+  "keywords": ["valdevra", "valdevracms", "validation", "zod", "json-schema", "security", "hmac", "zip"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./schemas": { "types": "./dist/schemas.d.ts", "default": "./dist/schemas.js" },
+    "./signing": { "types": "./dist/signing.d.ts", "default": "./dist/signing.js" },
+    "./archive": { "types": "./dist/archive.d.ts", "default": "./dist/archive.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit",
+    "test": "tsx --test src/validation.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@valdevra-cms/shared": "^1.0.0",
+    "zod": "^4.0.0"
+  }
+}

@@ -7,9 +7,12 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      'packages/**/dist/**',
+      'examples/**/dist/**',
       'node_modules/**',
       '.playwright-cli/**',
       'tsconfig.tsbuildinfo',
+      '**/.tsbuildinfo',
     ],
   },
   js.configs.recommended,

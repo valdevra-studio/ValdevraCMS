@@ -28,14 +28,24 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "type": "module",
+  "workspaces": [
+    "packages/cms/*",
+    "examples/*"
+  ],
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "build:packages": "node tools/build/build-packages.mjs",
+    "typecheck:packages": "node tools/build/build-packages.mjs --typecheck-only",
+    "deps:check": "node tools/build/build-packages.mjs --check-cycles",
+    "test:packages": "node tools/testing/run-package-tests.mjs",
+    "pack:verify": "node tools/testing/verify-external-install.mjs",
+    "release:check": "node tools/release/check-readiness.mjs",
     "start": "node server.ts",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo packages/cms/*/dist packages/types/dist packages/core/dist packages/server/dist",
     "test": "vitest run",
     "valdevra": "tsx packages/cli/src/bin.ts"
   },

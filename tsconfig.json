@@ -19,6 +19,15 @@
     "baseUrl": ".",
     "paths": {
       "@cmsvaldevra/sdk": ["./src/sdk/index.ts"],
+      "@valdevra-cms/core/disposal": ["./packages/cms/core/src/disposal.ts"],
+      "@valdevra-cms/core/proxy": ["./packages/cms/core/src/proxy.ts"],
+      "@valdevra-cms/core/runtime": ["./packages/cms/core/src/valdevraRuntime.ts"],
+      "@valdevra-cms/api/endpoints": ["./packages/cms/api/src/endpoints.ts"],
+      "@valdevra-cms/api/pages": ["./packages/cms/api/src/pages.ts"],
+      "@valdevra-cms/valdevra/fetch": ["./packages/cms/valdevra/src/fetch.ts"],
+      "@valdevra-cms/valdevra/express": ["./packages/cms/valdevra/src/express.ts"],
+      "@valdevra-cms/themes/audit": ["./packages/cms/themes/src/audit.ts"],
+      "@valdevra-cms/*": ["./packages/cms/*/src/index.ts"],
       "@valdevra/types": ["./packages/types/src/index.ts"],
       "@valdevra/core": ["./packages/core/src/index.ts"],
       "@valdevra/core/react": ["./packages/react/src/index.tsx"],
@@ -32,5 +41,5 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["node_modules", "dist", "packages/cms/*/dist", "examples/*/dist"]
 }

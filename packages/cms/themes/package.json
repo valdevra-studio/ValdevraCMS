@@ -1,0 +1,38 @@
+{
+  "name": "@valdevra-cms/themes",
+  "version": "1.0.0",
+  "description": "Theme design token mappers, WCAG 2.1 contrast auditor, customizer normalization, and headless theme registry for ValdevraCMS.",
+  "license": "MIT",
+  "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
+  "homepage": "https://github.com/valdevra/ValdevraCMS#readme",
+  "bugs": {
+    "url": "https://github.com/valdevra/ValdevraCMS/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/valdevra/ValdevraCMS.git",
+    "directory": "packages/cms/themes"
+  },
+  "keywords": ["valdevra", "valdevracms", "themes", "wcag", "design-tokens", "css-variables", "typescript"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./audit": { "types": "./dist/audit.d.ts", "default": "./dist/audit.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit",
+    "test": "tsx --test src/themes.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@valdevra-cms/shared": "^1.0.0",
+    "@valdevra-cms/validation": "^1.0.0"
+  }
+}

@@ -1,8 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { z } from 'zod';
+import type { API_VERSION } from '@valdevra-cms/shared';
 import type { ValdevraPluginLibrariesAPI } from './npmLibraries';
-
-export const API_VERSION = '1.0.0' as const;
 
 export type ValdevraPermission =
   | 'hooks:read'
@@ -43,15 +42,6 @@ export type ValdevraSlotName =
   | 'admin.dashboard.widgets'
   | 'editor.sidebar'
   | 'editor.toolbar';
-
-export const MANDATORY_THEME_SLOTS: readonly ValdevraSlotName[] = [
-  'frontend.head',
-  'frontend.header',
-  'frontend.beforeContent',
-  'frontend.afterContent',
-  'frontend.sidebar',
-  'frontend.footer',
-] as const;
 
 export type ValdevraContentStatus = 'draft' | 'published' | 'scheduled' | 'archived';
 
@@ -1015,107 +1005,25 @@ export interface IValdevraDataAdapter {
   clearState(): Promise<void>;
 }
 
-export const SUPPORTED_LOCALES: readonly ValdevraLocale[] = Object.freeze(['en', 'fr', 'es', 'de']);
-
-export const PLUGIN_STORAGE_MAX_BYTES = 2 * 1024 * 1024; // 2 MB isolated quota per plugin bucket
-
-export const PLUGIN_CACHE_MAX_ENTRIES = 250; // Max cached entries per isolated plugin cache
-
-export const PLUGIN_SCHEDULER_MAX_TIMERS = 25; // Max concurrent scheduled timers per plugin
-
-export const PLUGIN_SCHEDULER_MIN_INTERVAL_MS = 100; // Minimum safe interval floor (prevents spin loops)
-
-export const PLUGIN_SCHEDULER_MAX_DELAY_MS = 24 * 60 * 60 * 1000; // 24 hour safe cap
-
-export const PLUGIN_JOBS_MAX_QUEUED = 50; // Max pending + running background jobs per plugin
-
-export const PLUGIN_JOBS_DEFAULT_CONCURRENCY = 2; // Default concurrent async tasks per plugin
-
-export const PLUGIN_JOBS_MAX_CONCURRENCY = 10; // Hard cap on per-plugin concurrent tasks
-
-export const VALDEVRA_ERROR_CODES = Object.freeze({
-  GENERIC: 'VALDEVRA_ERROR',
-  PERMISSION_DENIED: 'VALDEVRA_PERMISSION_DENIED',
-  FORBIDDEN: 'VALDEVRA_FORBIDDEN',
-  VALIDATION_ERROR: 'VALDEVRA_VALIDATION_ERROR',
-  INVALID_MANIFEST: 'INVALID_MANIFEST',
-  INVALID_SETTINGS: 'INVALID_SETTINGS',
-  INCOMPATIBLE_API_VERSION: 'INCOMPATIBLE_API_VERSION',
-  DEPENDENCY_MISSING: 'DEPENDENCY_MISSING',
-  STORAGE_QUOTA_EXCEEDED: 'STORAGE_QUOTA_EXCEEDED',
-  STORAGE_MIGRATION_ERROR: 'STORAGE_MIGRATION_ERROR',
-  SCHEDULER_LIMIT_EXCEEDED: 'VALDEVRA_SCHEDULER_LIMIT_EXCEEDED',
-  RATE_LIMITED: 'VALDEVRA_RATE_LIMITED',
-  CIRCULAR_DEPENDENCY: 'VALDEVRA_CIRCULAR_DEPENDENCY',
-  JOB_QUEUE_FULL: 'VALDEVRA_JOB_QUEUE_FULL',
-  JOB_CANCELLED: 'VALDEVRA_JOB_CANCELLED',
-  INVALID_SIGNATURE: 'VALDEVRA_INVALID_SIGNATURE',
-  EXTERNAL_API_BLOCKED: 'VALDEVRA_EXTERNAL_API_BLOCKED',
-  INSTALL_VERIFICATION_FAILED: 'VALDEVRA_INSTALL_VERIFICATION_FAILED',
-  NPM_LIBRARY_BLOCKED: 'VALDEVRA_NPM_LIBRARY_BLOCKED',
-  NPM_LIBRARY_UNAVAILABLE: 'VALDEVRA_NPM_LIBRARY_UNAVAILABLE',
-  NPM_LIBRARY_UNDECLARED: 'VALDEVRA_NPM_LIBRARY_UNDECLARED',
-  NPM_LIBRARY_VERSION_MISMATCH: 'VALDEVRA_NPM_LIBRARY_VERSION_MISMATCH',
-  NOT_FOUND: 'NOT_FOUND',
-  ROUTE_COLLISION: 'ROUTE_COLLISION',
-} as const);
-
-export type ValdevraErrorCode = (typeof VALDEVRA_ERROR_CODES)[keyof typeof VALDEVRA_ERROR_CODES];
-
-export function isSemVerCompatible(
-  targetApiVersion: string,
-  hostApiVersion: string = API_VERSION
-): boolean {
-  const semverPattern = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/;
-  const targetMatch = targetApiVersion.trim().match(semverPattern);
-  const hostMatch = hostApiVersion.trim().match(semverPattern);
-  if (!targetMatch || !hostMatch) return false;
-  const targetMajor = Number(targetMatch[1]);
-  const targetMinor = Number(targetMatch[2]);
-  const hostMajor = Number(hostMatch[1]);
-  const hostMinor = Number(hostMatch[2]);
-  return targetMajor === hostMajor && targetMinor <= hostMinor;
-}
-
-export class ValdevraError extends Error {
-  readonly code: string;
-  readonly source?: string;
-
-  constructor(message: string, code = 'VALDEVRA_ERROR', source?: string) {
-    super(message);
-    this.name = 'ValdevraError';
-    this.code = code;
-    this.source = source;
-  }
-}
-
-export class ValdevraPermissionError extends ValdevraError {
-  readonly pluginId: string;
-  readonly requiredPermission: ValdevraPermission;
-  readonly action: string;
-
-  constructor(pluginId: string, requiredPermission: ValdevraPermission, action: string) {
-    super(
-      `Plugin "${pluginId}" attempted "${action}" without declaring permission "${requiredPermission}" in manifest.permissions.`,
-      'VALDEVRA_PERMISSION_DENIED',
-      pluginId
-    );
-    this.name = 'ValdevraPermissionError';
-    this.pluginId = pluginId;
-    this.requiredPermission = requiredPermission;
-    this.action = action;
-  }
-}
-
-export class ValdevraValidationError extends ValdevraError {
-  readonly issues: readonly string[];
-
-  constructor(message: string, issues: readonly string[] = [], source?: string) {
-    super(message, VALDEVRA_ERROR_CODES.VALIDATION_ERROR, source);
-    this.name = 'ValdevraValidationError';
-    this.issues = Object.freeze([...issues]);
-  }
-}
+export {
+  API_VERSION,
+  MANDATORY_THEME_SLOTS,
+  PLUGIN_CACHE_MAX_ENTRIES,
+  PLUGIN_JOBS_DEFAULT_CONCURRENCY,
+  PLUGIN_JOBS_MAX_CONCURRENCY,
+  PLUGIN_JOBS_MAX_QUEUED,
+  PLUGIN_SCHEDULER_MAX_DELAY_MS,
+  PLUGIN_SCHEDULER_MAX_TIMERS,
+  PLUGIN_SCHEDULER_MIN_INTERVAL_MS,
+  PLUGIN_STORAGE_MAX_BYTES,
+  SUPPORTED_LOCALES,
+  VALDEVRA_ERROR_CODES,
+  ValdevraError,
+  ValdevraPermissionError,
+  ValdevraValidationError,
+  isSemVerCompatible,
+  type ValdevraErrorCode,
+} from '@valdevra-cms/shared';
 
 export interface ValdevraComplianceCheckItem {
   id: string;

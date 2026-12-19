@@ -1,0 +1,36 @@
+{
+  "name": "@valdevra-cms/logger",
+  "version": "1.0.0",
+  "description": "Structured CMS diagnostic logging, ring buffer management, and scoped plugin logger factories for ValdevraCMS.",
+  "license": "MIT",
+  "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
+  "homepage": "https://github.com/valdevra/ValdevraCMS#readme",
+  "bugs": {
+    "url": "https://github.com/valdevra/ValdevraCMS/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/valdevra/ValdevraCMS.git",
+    "directory": "packages/cms/logger"
+  },
+  "keywords": ["valdevra", "valdevracms", "logger", "diagnostics", "structured-logging", "typescript"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit",
+    "test": "tsx --test src/logger.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@valdevra-cms/shared": "^1.0.0"
+  }
+}
