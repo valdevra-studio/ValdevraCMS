@@ -25,6 +25,14 @@ interface RouteMatchCandidate {
   specificity: number;
 }
 
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 function tryMatchPattern(pattern: string, pathname: string): { params: Record<string, string>; specificity: number } | null {
   const normPattern = normalizePath(pattern);
   const normPath = normalizePath(pathname);
@@ -43,7 +51,7 @@ function tryMatchPattern(pattern: string, pathname: string): { params: Record<st
       return null;
     }
     if (pSeg === '*') {
-      params['*'] = pathSegments.slice(i).map((s) => decodeURIComponent(s)).join('/');
+      params['*'] = pathSegments.slice(i).map((s) => safeDecodeSegment(s)).join('/');
       return { params, specificity: 1 };
     }
     const pathSeg = pathSegments[i];
@@ -52,7 +60,7 @@ function tryMatchPattern(pattern: string, pathname: string): { params: Record<st
     }
     if (pSeg.startsWith(':') && pSeg.length > 1) {
       const key = pSeg.slice(1);
-      params[key] = decodeURIComponent(pathSeg);
+      params[key] = safeDecodeSegment(pathSeg);
       continue;
     }
     if (pSeg !== pathSeg) {

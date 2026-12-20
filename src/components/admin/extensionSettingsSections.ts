@@ -39,6 +39,7 @@ export interface ExtensionSettingsSection {
   fieldKeys: string[];
   /** Custom non-field panel identifier. */
   specialPanel?:
+    | 'theme-presets'
     | 'cine-presets'
     | 'store-demo'
     | 'theme-plugins-hub'
@@ -391,11 +392,11 @@ const CURATED_PLUGIN_BLUEPRINTS: Record<string, readonly CuratedSectionBlueprint
     },
     {
       id: 'visibility',
-      label: 'Display',
-      shortSubtitle: 'Counts & pages',
-      description: 'Control word-count visibility and whether estimates show on static pages.',
+      label: 'Display & Progress',
+      shortSubtitle: 'Counts, bar & pages',
+      description: 'Control word-count visibility, reading progress bar, and static page display.',
       icon: 'eye',
-      keys: ['showWordCount', 'displayOnPages'],
+      keys: ['showWordCount', 'showProgressBar', 'progressBarHeightPx', 'displayOnPages'],
     },
   ],
   'valdevra-schema-jsonld': [
@@ -465,17 +466,31 @@ const CURATED_PLUGIN_BLUEPRINTS: Record<string, readonly CuratedSectionBlueprint
       id: 'scoring',
       label: 'Score & Criteria',
       shortSubtitle: 'Scale, niche & copy',
-      description: 'Set the fallback niche preset, 10/100 rating scale, notes, verdict text, and heading.',
+      description: 'Set the fallback niche preset, 10/100 rating scale, ring anchor, notes, verdict text, and heading.',
       icon: 'star',
-      keys: ['defaultNiche', 'scoreScale', 'showCriteriaNotes', 'showVerdictSummary', 'headingOverride'],
+      keys: [
+        'defaultNiche',
+        'scoreScale',
+        'scoreCirclePosition',
+        'showCriteriaNotes',
+        'showVerdictSummary',
+        'headingOverride',
+      ],
     },
     {
       id: 'style',
       label: 'Style & Motion',
       shortSubtitle: 'Bars & gradients',
-      description: 'Customize criterion progress bar treatment, gradient ring colors, and animations.',
+      description: 'Customize criterion progress bar treatment, gradient ring colors, and animation profile.',
       icon: 'palette',
-      keys: ['barStyle', 'useCustomGradient', 'gradientStartColor', 'gradientEndColor', 'enableAnimations'],
+      keys: [
+        'barStyle',
+        'useCustomGradient',
+        'gradientStartColor',
+        'gradientEndColor',
+        'enableAnimations',
+        'animationStyle',
+      ],
     },
     {
       id: 'harmony',
@@ -540,9 +555,10 @@ const CURATED_PLUGIN_BLUEPRINTS: Record<string, readonly CuratedSectionBlueprint
       id: 'offers',
       label: 'Offers & Pricing',
       shortSubtitle: 'Stores & coupons',
-      description: 'Configure default CTA labels, multi-retailer comparisons, savings badges, and coupons.',
+      description: 'Configure partner brand label, default CTA labels, multi-retailer comparisons, savings badges, and coupons.',
       icon: 'shopping-bag',
       keys: [
+        'brandLabel',
         'defaultCtaLabel',
         'showPriceComparison',
         'highlightBestPrice',
@@ -554,9 +570,9 @@ const CURATED_PLUGIN_BLUEPRINTS: Record<string, readonly CuratedSectionBlueprint
       id: 'style',
       label: 'Button Style',
       shortSubtitle: 'Colors & variant',
-      description: 'Customize gradient, solid, or outline affiliate button treatment and fallback colors.',
+      description: 'Customize gradient, solid, or outline affiliate button treatment and text colors.',
       icon: 'palette',
-      keys: ['buttonStyle', 'buttonStartColor', 'buttonEndColor'],
+      keys: ['buttonStyle', 'buttonStartColor', 'buttonEndColor', 'buttonTextColor'],
     },
     {
       id: 'compliance',
@@ -1537,26 +1553,35 @@ export function buildThemeSettingsSections(
   if (themeId === 'valdevra-cine-review') {
     sections.push({
       id: 'presets',
-      label: 'Quick Presets',
+      label: 'Presets',
       shortSubtitle: '1-click setup',
-      description: 'Apply any of the 10 review niches, 6 storefront display layouts, or 4 surface modes in a single click.',
+      description: 'Switch between lightweight and full-stack CineReview presets (each listing required plugins), 10 review niches, layouts, and surface modes.',
       icon: 'sparkles',
       group: 'Configure',
       fieldKeys: [],
       specialPanel: 'cine-presets',
     });
-  }
-
-  if (themeId === 'valdevra-store-pro') {
+  } else if (themeId === 'valdevra-store-pro') {
     sections.push({
       id: 'store-demo',
-      label: 'Demo & Setup',
+      label: 'Presets',
       shortSubtitle: '1-click store',
-      description: 'Switch storefront layout presets, color modes, or apply the complete StoreValdevra Pro demo configuration.',
-      icon: 'wand',
+      description: 'Switch between lightweight and full-stack StoreValdevra presets, storefront layout modes, and color palettes.',
+      icon: 'sparkles',
       group: 'Configure',
       fieldKeys: [],
       specialPanel: 'store-demo',
+    });
+  } else {
+    sections.push({
+      id: 'presets',
+      label: 'Presets',
+      shortSubtitle: 'Layout & plugins',
+      description: 'Apply ready-made layout, color, and plugin bundle presets tailored to this theme.',
+      icon: 'sparkles',
+      group: 'Configure',
+      fieldKeys: [],
+      specialPanel: 'theme-presets',
     });
   }
 
@@ -1657,4 +1682,174 @@ export function buildPluginSettingsSections(
   }
 
   return sections;
+}
+
+const EXPLICIT_ADVANCED_THEME_KEYS = new Set<string>([
+  'containerWidth',
+  'compactHeader',
+  'gradientStartColor',
+  'gradientEndColor',
+  'headerImageOverlayStyle',
+  'scoreCirclePosition',
+  'defaultArticleFormat',
+  'defaultVideoPosition',
+  'defaultReviewBoxPosition',
+  'animationStyle',
+  'scoreBarStyle',
+  'affiliateButtonStartColor',
+  'affiliateButtonEndColor',
+  'affiliateButtonTextColor',
+  'affiliateDisclosureText',
+  'defaultCurrencySymbol',
+  'showHeaderImageLink',
+  'showAffiliateBadge',
+  'showAffiliateButtonOnHeader',
+  'showAffiliateButtonOnCards',
+  'affiliateBrandLabel',
+  'affiliateButtonText',
+  'affiliateButtonStyle',
+  'showScoreCircleOnImages',
+  'scoreScale',
+  'showVideoDurationBadge',
+  'showProsCons',
+  'showSpecsTable',
+  'showReadingProgress',
+  'verdictHeadingText',
+  'videoSectionTitle',
+  'prosHeadingText',
+  'consHeadingText',
+  'specsSectionTitle',
+]);
+
+const EXPLICIT_ADVANCED_PLUGIN_KEYS = new Set<string>([
+  'avoidThemeDuplication',
+  'showOnPages',
+  'displayOnPages',
+  'autoShowOnPages',
+  'ignoreAdminReferrers',
+  'maxTopRoutes',
+  'defaultRobots',
+  'publisherUrl',
+  'enforceUniqueHeadline',
+  'requireExcerptOnPublish',
+  'calloutLabel',
+  'progressBarHeightPx',
+  'minHeadings',
+  'includeSubheadings',
+  'gradientStartColor',
+  'gradientEndColor',
+  'buttonStartColor',
+  'buttonEndColor',
+  'buttonTextColor',
+  'prosAccentColor',
+  'consAccentColor',
+  'animationStyle',
+  'scoreCirclePosition',
+  'coverSourceMode',
+  'liteFacade',
+  'showTheaterToggle',
+  'showOpenExternalLink',
+  'addSponsoredRel',
+  'disclosureText',
+  'sidebarSpecLimit',
+  'enableSpecFilter',
+  'taxRatePercent',
+  'shippingFlatRate',
+  'freeShippingThreshold',
+  'checkoutNotice',
+  'currencyCode',
+  'targetIsoDate',
+  'evergreenHours',
+  'delaySeconds',
+  'dismissDays',
+  'caseInsensitiveMatch',
+  'preserveQueryParams',
+  'defaultStatusCode',
+  'seedRulesText',
+  'allowPreviewDismiss',
+  'etaLabel',
+  'confirmationPrefix',
+  'timezoneLabel',
+  'taxPercent',
+  'maxUnits',
+  'annualDiscountPercent',
+  'cacheKeyPrefix',
+  'defaultTtlSeconds',
+  'maxEntriesPerNamespace',
+  'staleWhileRevalidate',
+  'sampleRatePercent',
+  'maxTraceBufferEntries',
+  'slowHookThresholdMs',
+  'deepChainAlertDepth',
+  'replayToleranceSeconds',
+  'maxQueueRetention',
+  'dryRunLocalOnly',
+  'bundleSchemaVersion',
+  'stripSensitiveDefaults',
+  'enforceKebabFolderNaming',
+  'requireReadmeInBundles',
+  'tokenNamespacePrefix',
+  'allowedEmbedHostsCsv',
+  'rtlLocalesCsv',
+  'dateFormatPattern',
+  'schemaMigrationMode',
+  'retainedRevisionsCap',
+  'snapshotTagPrefix',
+  'warnWhenUnsavedRevisionsExceed',
+  'maxCustomRoles',
+  'maxActionsPerWindow',
+  'maxPublishPerMinute',
+  'cooldownSeconds',
+  'windowSeconds',
+  'jobConcurrency',
+  'maxQueuedJobs',
+  'autoPublishSweepSec',
+  'retryFailedJobsCount',
+  'pruneCompletedJobsAfterMin',
+  'maxUploadSizeKb',
+  'defaultFocalPointX',
+  'defaultFocalPointY',
+  'compressionHint',
+  'snapshotLabelPrefix',
+  'maxStoredCheckpoints',
+  'enableAnimations',
+  'animationStyle',
+]);
+
+const ADVANCED_KEY_PATTERN =
+  /(override|fallback|prefix|suffix|threshold|timeout|ttl|interval|concurrency|sampleRate|retention|checksum|migration|robots|sponsored|duplication|animation|overlay|focalPoint|timezone|disclosure|couponCode|webhook|hmac|replay|queue|buffer|max[A-Z]|min[A-Z]|StartColor|EndColor|TextColor|HeightPx|Compact|Width$)/;
+
+/**
+ * Classifies whether a schema field key belongs inside the collapsible
+ * "Advanced Settings" drawer (hidden behind a toggle button by default).
+ */
+export function isAdvancedSettingKey(
+  key: string,
+  kind: 'theme' | 'plugin',
+  _extensionId?: string
+): boolean {
+  if (kind === 'theme' && EXPLICIT_ADVANCED_THEME_KEYS.has(key)) return true;
+  if (kind === 'plugin' && EXPLICIT_ADVANCED_PLUGIN_KEYS.has(key)) return true;
+  return ADVANCED_KEY_PATTERN.test(key);
+}
+
+/**
+ * Splits a list of field keys into standard (always visible) vs advanced
+ * (hidden behind the collapsible "Advanced Settings" button).
+ */
+export function partitionAdvancedKeys(
+  fieldKeys: readonly string[],
+  kind: 'theme' | 'plugin',
+  extensionId?: string
+): { standardKeys: string[]; advancedKeys: string[] } {
+  const standardKeys: string[] = [];
+  const advancedKeys: string[] = [];
+  for (const key of fieldKeys) {
+    if (isAdvancedSettingKey(key, kind, extensionId)) {
+      advancedKeys.push(key);
+    } else {
+      standardKeys.push(key);
+    }
+  }
+  return { standardKeys, advancedKeys };
 }

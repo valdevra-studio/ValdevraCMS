@@ -291,7 +291,22 @@ export function parseCookies(header: string | null | undefined): Record<string, 
   if (!header) return out;
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    const key = part.slice(0, i).trim();
+    if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    const rawVal = part.slice(i + 1).trim();
+    let decoded = rawVal;
+    try {
+      decoded = decodeURIComponent(rawVal);
+    } catch {
+      decoded = rawVal;
+    }
+    Object.defineProperty(out, key, {
+      value: decoded,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
   }
   return out;
 }
@@ -343,7 +358,7 @@ export function attachGracefulShutdown(
     process.on('SIGTERM', () => void shutdown());
     process.on('SIGINT', () => void shutdown());
   }
-  return { shutdown };
+  return { shutdown, isShuttingDown: () => closing };
 }
 
 export function defineTable<TRecord extends Record<string, any>>(def: {
@@ -592,12 +607,35 @@ import { healthEndpoint } from './src/routes/api/health.ts';
 const app = express();
 app.use(express.json());
 
+const server = http.createServer(app);
+const shutdownHandle = attachGracefulShutdown(server, [
+  () => console.log(\`[\${config.appName}] Drained active connections cleanly\`),
+]);
+
+app.get('/livez', (_req, res) => {
+  res.setHeader('cache-control', 'no-store');
+  res.json({ ok: true, status: 'alive', target: config.target });
+});
+
+app.get('/readyz', (_req, res) => {
+  res.setHeader('cache-control', 'no-store');
+  if (shutdownHandle.isShuttingDown()) {
+    res.status(503).json({ ok: false, status: 'draining', target: config.target });
+    return;
+  }
+  res.json({ ok: true, status: 'ready', target: config.target });
+});
+
 app.get(healthEndpoint.path, async (_req, res) => {
+  if (shutdownHandle.isShuttingDown()) {
+    res.setHeader('cache-control', 'no-store');
+    res.status(503).json({ ok: false, status: 'draining', target: config.target });
+    return;
+  }
   const payload = await healthEndpoint.handler({ params: {}, query: {}, body: undefined });
   res.json(payload);
 });
 
-const server = http.createServer(app);
 ${
   config.plugins.realtime
     ? `const wss = new WebSocketServer({ server, path: '/ws/channels' });
@@ -606,10 +644,6 @@ wss.on('connection', (socket) => {
 });\n`
     : ''
 }
-attachGracefulShutdown(server, [
-  () => console.log(\`[\${config.appName}] Drained active connections cleanly\`),
-]);
-
 server.listen(config.port, () => {
   console.log(\`[\${config.appName}] Running natively on Node.js (port \${config.port})\`);
 });

@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Layers,
   Link2,
   Plug,
@@ -21,7 +25,7 @@ import {
 } from '@/src/catalog/themeRecipes';
 import { useValdevraStore } from '@/src/core/store';
 import { SchemaFieldControl, inspectZodObject } from './SchemaForm';
-import { buildPluginSettingsSections } from './extensionSettingsSections';
+import { buildPluginSettingsSections, partitionAdvancedKeys } from './extensionSettingsSections';
 
 type HubStatusFilter = 'all' | 'linked' | 'available' | 'global';
 
@@ -532,6 +536,8 @@ export function LinkedPluginSettingsPanel({
 }: LinkedPluginSettingsPanelProps) {
   const { kernel, snapshot } = useValdevraStore();
   const [activeSubTab, setActiveSubTab] = useState<string>('');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [copiedJson, setCopiedJson] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -589,6 +595,19 @@ export function LinkedPluginSettingsPanel({
     ? activeSub.fieldKeys.map((k) => fieldMap.get(k)).filter((f): f is NonNullable<typeof f> => Boolean(f))
     : allFields;
 
+  const { standardKeys: visibleStandardKeys, advancedKeys: visibleAdvancedKeys } =
+    partitionAdvancedKeys(
+      visibleFields.map((f) => f.key),
+      'plugin',
+      pluginId
+    );
+  const standardFields = visibleStandardKeys
+    .map((k) => fieldMap.get(k))
+    .filter((f): f is NonNullable<typeof f> => Boolean(f));
+  const advancedFields = visibleAdvancedKeys
+    .map((k) => fieldMap.get(k))
+    .filter((f): f is NonNullable<typeof f> => Boolean(f));
+
   const dirtyCount = allFields.filter(
     (f) => JSON.stringify(draft[f.key]) !== JSON.stringify(currentValues[f.key])
   ).length;
@@ -598,6 +617,10 @@ export function LinkedPluginSettingsPanel({
     const parsed = settingsCfg.schema.safeParse(draft);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
+      const badKey = typeof issue?.path[0] === 'string' ? issue.path[0] : undefined;
+      if (badKey && partitionAdvancedKeys([badKey], 'plugin', pluginId).advancedKeys.length > 0) {
+        setAdvancedOpen(true);
+      }
       setErrorMsg(issue ? `${issue.path.join('.')}: ${issue.message}` : 'Invalid settings values.');
       return;
     }
@@ -726,19 +749,102 @@ export function LinkedPluginSettingsPanel({
           ) : null}
 
           <fieldset disabled={!canManage || saving} className="space-y-4 disabled:opacity-70">
-            {visibleFields.map((field) => (
-              <SchemaFieldControl
-                key={field.key}
-                field={field}
-                value={draft[field.key]}
-                onChange={(nextVal) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    [field.key]: nextVal,
-                  }))
-                }
-              />
-            ))}
+            {standardFields.length > 0 ? (
+              standardFields.map((field) => (
+                <SchemaFieldControl
+                  key={field.key}
+                  field={field}
+                  value={draft[field.key]}
+                  isDirty={JSON.stringify(draft[field.key]) !== JSON.stringify(currentValues[field.key])}
+                  onChange={(nextVal) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      [field.key]: nextVal,
+                    }))
+                  }
+                />
+              ))
+            ) : (
+              <p className="rounded-md border border-dashed border-slate-200 bg-slate-50/70 px-3 py-2.5 text-[11px] text-slate-600">
+                All configurable fields in this group are under Advanced Settings below.
+              </p>
+            )}
+
+            {/* Collapsible Advanced Settings Section (hidden by default) */}
+            <div className="border-t border-slate-200 pt-3">
+              <button
+                type="button"
+                data-testid="linked-plugin-advanced-toggle"
+                aria-expanded={advancedOpen}
+                onClick={() => setAdvancedOpen((prev) => !prev)}
+                className="inline-flex w-full items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-950 transition-colors cursor-pointer"
+              >
+                <span>
+                  {advancedOpen ? 'Hide Advanced Settings' : 'Show Advanced Settings'}
+                  {advancedFields.length > 0 ? (
+                    <span className="ml-1.5 font-mono text-[10px] font-normal text-slate-500 tabular-nums">
+                      ({advancedFields.length})
+                    </span>
+                  ) : null}
+                </span>
+                {advancedOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                )}
+              </button>
+
+              {advancedOpen ? (
+                <div
+                  data-testid="linked-plugin-advanced-panel"
+                  className="mt-3 space-y-4 rounded-md border border-slate-200 bg-slate-50/50 p-3.5"
+                >
+                  {advancedFields.map((field) => (
+                    <SchemaFieldControl
+                      key={field.key}
+                      field={field}
+                      value={draft[field.key]}
+                      isDirty={JSON.stringify(draft[field.key]) !== JSON.stringify(currentValues[field.key])}
+                      onChange={(nextVal) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          [field.key]: nextVal,
+                        }))
+                      }
+                    />
+                  ))}
+
+                  <div className="space-y-1.5 border-t border-slate-200/80 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        Live Synced JSON Config
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                            void navigator.clipboard.writeText(JSON.stringify(draft, null, 2));
+                            setCopiedJson(true);
+                            setTimeout(() => setCopiedJson(false), 1800);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                      >
+                        {copiedJson ? (
+                          <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {copiedJson ? 'Copied' : 'Copy JSON'}
+                      </button>
+                    </div>
+                    <pre className="max-h-36 overflow-auto rounded border border-slate-200 bg-white p-2.5 font-mono text-[10px] text-slate-700">
+                      {JSON.stringify(draft, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </fieldset>
 
           {/* Inline Plugin Save / Reset Action Bar */}

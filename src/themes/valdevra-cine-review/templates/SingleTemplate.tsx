@@ -9,6 +9,7 @@ import {
   formatScoreForScale,
   getLocalizedContent,
   getReviewNichePreset,
+  resolveArticleFormatDisplayLabel,
   resolveEntryReviewData,
   resolveReviewCoverImage,
   type ValdevraContentEntry,
@@ -29,14 +30,6 @@ import {
   resolveCineCustomizer,
   resolveThemeGradient,
 } from '../utils';
-
-const FORMAT_LABELS = {
-  review: 'Critic Review',
-  movie: 'Cinema & Film Review',
-  product: 'Product & Affiliate Guide',
-  tutorial: 'Video Tutorial & Guide',
-  comparison: 'Head-to-Head Comparison',
-} as const;
 
 export function SingleTemplate(props: ValdevraThemeTemplateProps) {
   const { entry, entries, blocks, locale, onNavigate, sanitizeHtml, sanitizeUrl, customizer } =
@@ -264,7 +257,7 @@ export function SingleTemplate(props: ValdevraThemeTemplateProps) {
         </button>
 
         <p className="text-xs" style={{ color: 'var(--valdevra-text-muted)' }}>
-          {FORMAT_LABELS[review.articleFormat]}
+          {resolveArticleFormatDisplayLabel(review, category)}
           {review.releaseYear ? ` · ${review.releaseYear}` : ''}
           {` · ${reading.label}`}
         </p>

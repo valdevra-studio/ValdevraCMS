@@ -38,6 +38,12 @@ test('createCmsValdevraRuntime + createCmsFetchHandler serves health, runtime, c
   const xml = await sitemapRes.text();
   assert.ok(xml.includes('<urlset'));
 
+  const robotsRes = await handler(new Request('http://localhost/robots.txt'));
+  assert.equal(robotsRes.status, 200);
+  const robotsTxt = await robotsRes.text();
+  assert.ok(robotsTxt.includes('Disallow: /admin'));
+  assert.ok(robotsTxt.includes('Disallow: /api'));
+
   const ssrRes = await handler(new Request('http://localhost/'));
   assert.equal(ssrRes.status, 200);
   const html = await ssrRes.text();
@@ -53,12 +59,20 @@ test('mountCmsRoutesOnExpress registers endpoints, OpenAPI, manifest, robots.txt
   await runtime.start();
 
   const registered: string[] = [];
+  const getHandlers = new Map<string, (req: unknown, res: unknown) => unknown>();
+  const postHandlers = new Map<string, (req: unknown, res: unknown) => unknown>();
   const fakeApp: ExpressAppLike = {
     use: (pathOrFn) => {
       registered.push(`USE:${typeof pathOrFn === 'string' ? pathOrFn : 'mw'}`);
     },
-    get: (p) => registered.push(`GET:${p}`),
-    post: (p) => registered.push(`POST:${p}`),
+    get: (p, h) => {
+      registered.push(`GET:${p}`);
+      getHandlers.set(p, h as (req: unknown, res: unknown) => unknown);
+    },
+    post: (p, h) => {
+      registered.push(`POST:${p}`);
+      postHandlers.set(p, h as (req: unknown, res: unknown) => unknown);
+    },
     put: (p) => registered.push(`PUT:${p}`),
     patch: (p) => registered.push(`PATCH:${p}`),
     delete: (p) => registered.push(`DELETE:${p}`),
@@ -70,6 +84,32 @@ test('mountCmsRoutesOnExpress registers endpoints, OpenAPI, manifest, robots.txt
   assert.ok(registered.includes('GET:/api/valdevra/openapi.json'));
   assert.ok(registered.includes('GET:/sitemap.xml'));
   assert.ok(registered.includes('GET:/robots.txt'));
+
+  let robotsOut = '';
+  getHandlers.get('/robots.txt')?.(
+    { app: { get: () => false }, get: () => 'localhost:3000', protocol: 'http' },
+    {
+      type: () => ({
+        send: (body: string) => {
+          robotsOut = body;
+        },
+      }),
+    }
+  );
+  assert.ok(robotsOut.includes('Disallow: /api'));
+
+  let ssrBody: { status?: number; html?: string } | undefined;
+  await postHandlers.get('/api/valdevra/ssr')?.(
+    { body: { path: '/posts/swiss-grid-systems', paramId: 'swiss-grid-systems' } },
+    {
+      status: () => ({ json: (b: { status?: number; html?: string }) => { ssrBody = b; } }),
+      json: (b: { status?: number; html?: string }) => {
+        ssrBody = b;
+      },
+    }
+  );
+  assert.equal(ssrBody?.status, 200);
+  assert.ok(ssrBody?.html?.includes('Swiss Grid Systems'));
 
   await runtime.stop();
 });

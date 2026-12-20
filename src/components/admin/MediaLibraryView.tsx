@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Check, Copy, ImageOff, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { sanitizeUrl } from '@/src/core/security/sanitizer';
 import { useValdevraStore } from '@/src/core/store';
 
@@ -10,6 +10,7 @@ export function MediaLibraryView() {
   const [altInput, setAltInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
 
   if (!kernel || !snapshot) return null;
   const canWrite = kernel.can('media:write');
@@ -126,7 +127,7 @@ export function MediaLibraryView() {
             Upload Image
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={handleFileUpload}
               className="sr-only"
             />
@@ -202,13 +203,23 @@ export function MediaLibraryView() {
             key={item.id}
             className="overflow-hidden rounded-lg border border-slate-200 bg-white flex flex-col"
           >
-            <div className="aspect-[4/3] bg-slate-100 border-b border-slate-200 overflow-hidden">
-              <img
-                src={item.url}
-                alt={item.alt}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
+            <div className="aspect-[4/3] bg-slate-100 border-b border-slate-200 overflow-hidden flex items-center justify-center">
+              {failedImageIds[item.id] ? (
+                <div className="flex flex-col items-center gap-1.5 px-4 text-center text-slate-400">
+                  <ImageOff className="h-6 w-6" aria-hidden="true" />
+                  <span className="font-mono text-[11px] truncate max-w-full">Preview unavailable</span>
+                </div>
+              ) : (
+                <img
+                  src={item.url}
+                  alt={item.alt}
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setFailedImageIds((prev) => ({ ...prev, [item.id]: true }))
+                  }
+                  className="h-full w-full object-cover"
+                />
+              )}
             </div>
             <div className="p-4 space-y-2 flex-1 flex flex-col justify-between">
               <div>

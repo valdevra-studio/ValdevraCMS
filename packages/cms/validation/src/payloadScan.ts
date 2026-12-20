@@ -18,7 +18,11 @@ const UNSAFE_HTML_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = 
   { pattern: /(?:^|[\s/])on[a-z]{2,20}\s*=/i, label: 'inline event handler attribute' },
   { pattern: /\bjavascript\s*:/i, label: 'javascript: URI scheme' },
   { pattern: /\bvbscript\s*:/i, label: 'vbscript: URI scheme' },
-  { pattern: /\bdata\s*:\s*(?:text\/html|image\/svg\+xml)/i, label: 'active data: URI payload' },
+  {
+    pattern:
+      /\bdata\s*:\s*(?:text\/html|image\/svg\+xml|application\/xhtml\+xml|text\/javascript|application\/javascript|text\/xml|application\/xml)/i,
+    label: 'active data: URI payload',
+  },
 ];
 
 function decodeScanEntities(raw: string): string {

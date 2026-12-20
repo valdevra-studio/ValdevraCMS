@@ -29,15 +29,23 @@ export function FrontendRenderer() {
   );
 
   const rawLocale: ValdevraLocale = userLocale ?? snapshot?.siteSettings.defaultLocale ?? 'en';
-  const locale: ValdevraLocale = (kernel?.isCorePluginActive('valdevra-core-i18n-pro')
-    ? (kernel.hooks.applyFilters('i18n:resolveLocale', rawLocale) as ValdevraLocale)
-    : rawLocale) ?? rawLocale;
-  const i18nSvc = kernel?.isCorePluginActive('valdevra-core-i18n-pro')
-    ? kernel.getRegisteredService<{ getDirection?: (loc: string) => 'ltr' | 'rtl' }>(
+  let locale: ValdevraLocale = rawLocale;
+  let frontendDir: 'ltr' | 'rtl' = 'ltr';
+  try {
+    if (kernel?.isCorePluginActive('valdevra-core-i18n-pro')) {
+      locale =
+        (kernel.hooks.applyFilters('i18n:resolveLocale', rawLocale) as ValdevraLocale) ?? rawLocale;
+      const i18nSvc = kernel.getRegisteredService<{ getDirection?: (loc: string) => 'ltr' | 'rtl' }>(
         'core:i18n-matrix'
-      )
-    : undefined;
-  const frontendDir = i18nSvc?.getDirection ? i18nSvc.getDirection(locale) : 'ltr';
+      );
+      if (i18nSvc?.getDirection) {
+        frontendDir = i18nSvc.getDirection(locale);
+      }
+    }
+  } catch {
+    locale = rawLocale;
+    frontendDir = 'ltr';
+  }
 
   useEffect(() => {
     if (!kernel || !snapshot?.booted) return;
@@ -269,9 +277,26 @@ export function FrontendRenderer() {
           kernel.addLog('error', activeTheme.manifest.id, 'Theme template crashed; falling back.', err.message);
         }}
         fallback={
-          <FallbackShell {...templateProps} theme={fallbackTheme}>
-            <fallbackTheme.templates.Home {...templateProps} theme={fallbackTheme} />
-          </FallbackShell>
+          <ValdevraErrorBoundary
+            sourceLabel="Core Fallback Theme"
+            fallback={
+              <main className="mx-auto max-w-2xl px-6 py-16 text-center space-y-3">
+                <h1 className="text-2xl font-bold">{snapshot.siteSettings.siteTitle}</h1>
+                <p className="text-sm text-slate-600">{snapshot.siteSettings.tagline}</p>
+                <button
+                  type="button"
+                  onClick={() => router.push('/admin')}
+                  className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Open Admin Studio
+                </button>
+              </main>
+            }
+          >
+            <FallbackShell {...templateProps} theme={fallbackTheme}>
+              <fallbackTheme.templates.Home {...templateProps} theme={fallbackTheme} />
+            </FallbackShell>
+          </ValdevraErrorBoundary>
         }
       >
         <Shell {...templateProps}>{pageNode}</Shell>

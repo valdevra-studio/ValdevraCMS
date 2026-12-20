@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   extractPlainTextFromBlocks,
   getLocalizedContent,
@@ -34,6 +34,50 @@ export function estimateWords(
   return combined.split(/\s+/).filter(Boolean).length;
 }
 
+function ReadingProgressBar({ heightPx }: { heightPx: number }) {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const update = () => {
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      const docHeight =
+        document.documentElement.scrollHeight - document.documentElement.clientHeight;
+      if (docHeight <= 0) {
+        setProgress(0);
+        return;
+      }
+      setProgress(Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)));
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  const clampedHeight = Math.min(6, Math.max(2, heightPx || 3));
+
+  return (
+    <div
+      aria-hidden="true"
+      data-plugin-widget="valdevra-reading-progress"
+      className="fixed top-0 left-0 right-0 z-40 pointer-events-none"
+      style={{ height: `${clampedHeight}px`, backgroundColor: 'transparent' }}
+    >
+      <div
+        className="h-full transition-[width] duration-150 ease-out"
+        style={{
+          width: `${progress}%`,
+          backgroundColor: 'var(--valdevra-accent)',
+        }}
+      />
+    </div>
+  );
+}
+
 export function createReadingTimeEditorToolbarSlot(getSettings: () => ReadingTimeSettings) {
   return function ReadingTimeEditorToolbar({ context }: ValdevraSlotComponentProps) {
     const cfg = getSettings();
@@ -57,15 +101,20 @@ export function createReadingTimeBeforeContentSlot(getSettings: () => ReadingTim
     const wpm = Math.max(100, cfg.wordsPerMinute || 220);
     const mins = Math.max(1, Math.ceil(words / wpm));
     return (
-      <div
-        className="border-b pb-3 text-xs font-mono"
-        style={{
-          borderColor: 'var(--valdevra-border)',
-          color: 'var(--valdevra-text-muted)',
-        }}
-      >
-        Estimated reading time: {mins} min{cfg.showWordCount ? ` (${words} words)` : ''}
-      </div>
+      <>
+        {cfg.showProgressBar ? (
+          <ReadingProgressBar heightPx={cfg.progressBarHeightPx ?? 3} />
+        ) : null}
+        <div
+          className="border-b pb-3 text-xs font-mono"
+          style={{
+            borderColor: 'var(--valdevra-border)',
+            color: 'var(--valdevra-text-muted)',
+          }}
+        >
+          Estimated reading time: {mins} min{cfg.showWordCount ? ` (${words} words)` : ''}
+        </div>
+      </>
     );
   };
 }

@@ -18,6 +18,7 @@ import {
 import {
   ValdevraErrorBoundary,
   ValdevraSlot,
+  computeReadingTime,
   type ValdevraBlockDefinition,
   type ValdevraBlockInstance,
   type ValdevraContentEntry,
@@ -699,12 +700,58 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
             </div>
 
             {previewMode ? (
-              <div className="rounded-md border border-slate-200 bg-stone-50/70 p-6 text-slate-900">
-                <h1 className="text-3xl font-bold tracking-tight mb-4">
-                  {activeTitle || 'Untitled Entry'}
-                </h1>
+              <div
+                data-valdevra-surface="frontend"
+                style={{
+                  ...kernel.getFrontendTokenStyles(),
+                  backgroundColor: 'var(--valdevra-bg)',
+                  color: 'var(--valdevra-text)',
+                  fontFamily: 'var(--valdevra-font-body)',
+                  borderColor: 'var(--valdevra-border)',
+                  borderRadius: 'var(--valdevra-radius-card)',
+                }}
+                className="border p-6 sm:p-8 space-y-6"
+              >
+                <div className="space-y-3 border-b pb-5" style={{ borderColor: 'var(--valdevra-border)' }}>
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs" style={{ color: 'var(--valdevra-text-muted)' }}>
+                    <span>{typeof activeFields.category === 'string' && activeFields.category ? activeFields.category : contentType?.singularName ?? draft.typeId}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{computeReadingTime(activeBlocks).label}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{locale.toUpperCase()}</span>
+                  </div>
+                  <h1
+                    className="text-3xl font-bold tracking-tight text-balance"
+                    style={{ fontFamily: 'var(--valdevra-font-display)' }}
+                  >
+                    {activeTitle || 'Untitled Entry'}
+                  </h1>
+                  {typeof activeFields.excerpt === 'string' && activeFields.excerpt.trim() ? (
+                    <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
+                      {activeFields.excerpt}
+                    </p>
+                  ) : null}
+                </div>
+                {typeof activeFields.featuredImage === 'string' && activeFields.featuredImage.trim() ? (
+                  <div
+                    className="overflow-hidden border aspect-[16/8]"
+                    style={{
+                      borderColor: 'var(--valdevra-border)',
+                      borderRadius: 'var(--valdevra-radius-card)',
+                    }}
+                  >
+                    <img
+                      src={sanitizeUrl(activeFields.featuredImage.trim())}
+                      alt={activeTitle || 'Entry cover preview'}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : null}
                 {activeBlocks.length === 0 ? (
-                  <p className="text-xs text-slate-500">No blocks to preview yet.</p>
+                  <p className="text-xs" style={{ color: 'var(--valdevra-text-muted)' }}>
+                    No blocks to preview yet.
+                  </p>
                 ) : (
                   <BlockRenderer
                     blocks={activeBlocks}

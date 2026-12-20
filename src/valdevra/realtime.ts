@@ -111,6 +111,20 @@ export interface ChannelClientOptions {
   onBackpressureDrop?: (droppedSerialized: string) => void;
 }
 
+function normalizeRealtimePositiveInt(value: number | undefined, fallback: number, min = 1): number {
+  if (value === undefined || !Number.isFinite(value) || value < 1) {
+    return Math.max(min, fallback);
+  }
+  return Math.max(min, Math.floor(value));
+}
+
+function normalizeRealtimeNonNegativeInt(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value) || value < 0) {
+    return fallback;
+  }
+  return Math.floor(value);
+}
+
 export function createChannelClient(options: ChannelClientOptions) {
   let socket: WebSocket | null = null;
   let activeRoom = options.room;
@@ -122,13 +136,18 @@ export function createChannelClient(options: ChannelClientOptions) {
   let droppedMessages = 0;
   let lastPongAt: number | null = null;
 
-  const maxPendingQueue = Math.max(1, Math.floor(options.maxPendingQueue ?? 256));
-  const maxBufferedAmountBytes = Math.max(1024, Math.floor(options.maxBufferedAmountBytes ?? 1_048_576));
-  const maxSeenEvents = Math.max(16, Math.floor(options.maxSeenEvents ?? 1000));
-  const reconnectBaseDelayMs = Math.max(1, Math.floor(options.reconnectBaseDelayMs ?? 400));
-  const reconnectMaxDelayMs = Math.max(reconnectBaseDelayMs, Math.floor(options.reconnectMaxDelayMs ?? 5000));
+  const maxPendingQueue = normalizeRealtimePositiveInt(options.maxPendingQueue, 256, 1);
+  const maxBufferedAmountBytes = normalizeRealtimePositiveInt(options.maxBufferedAmountBytes, 1_048_576, 1024);
+  const maxSeenEvents = normalizeRealtimePositiveInt(options.maxSeenEvents, 1000, 16);
+  const reconnectBaseDelayMs = normalizeRealtimePositiveInt(options.reconnectBaseDelayMs, 400, 1);
+  const reconnectMaxDelayMs = Math.max(
+    reconnectBaseDelayMs,
+    normalizeRealtimePositiveInt(options.reconnectMaxDelayMs, 5000, 1)
+  );
   const heartbeatIntervalMs =
-    options.heartbeatIntervalMs !== undefined && options.heartbeatIntervalMs > 0
+    options.heartbeatIntervalMs !== undefined &&
+    Number.isFinite(options.heartbeatIntervalMs) &&
+    options.heartbeatIntervalMs > 0
       ? Math.max(250, Math.floor(options.heartbeatIntervalMs))
       : 0;
 
@@ -239,7 +258,23 @@ export function createChannelClient(options: ChannelClientOptions) {
 
     nextSocket.onmessage = (evt) => {
       try {
-        const msg = JSON.parse(String(evt.data)) as OutboundWsMessage;
+        const sanitizeWsJson = <T>(val: T, depth = 0): T => {
+          if (depth > 24 || val === null || typeof val !== 'object') return val;
+          if (Array.isArray(val)) return val.map((item) => sanitizeWsJson(item, depth + 1)) as unknown as T;
+          const unsafe = new Set(['__proto__', 'constructor', 'prototype']);
+          const out: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+            if (unsafe.has(k)) continue;
+            Object.defineProperty(out, k, {
+              value: sanitizeWsJson(v, depth + 1),
+              enumerable: true,
+              writable: true,
+              configurable: true,
+            });
+          }
+          return out as T;
+        };
+        const msg = sanitizeWsJson(JSON.parse(String(evt.data))) as OutboundWsMessage;
         if (msg.type === 'channel:state') {
           seenEventIds.clear();
           for (const rec of msg.events) {
@@ -264,6 +299,9 @@ export function createChannelClient(options: ChannelClientOptions) {
     };
 
     nextSocket.onclose = () => {
+      if (socket !== null && socket !== nextSocket) {
+        return;
+      }
       if (socket === nextSocket) {
         socket = null;
         stopHeartbeat();
@@ -586,12 +624,12 @@ function sendSocketMessage(socket: RealtimeSocketLike, msg: OutboundWsMessage): 
 
 export function createRealtimeHub(options: RealtimeHubOptions = {}) {
   const instanceId = options.instanceId?.trim() || makeInstanceId();
-  const maxRooms = Math.max(1, Math.floor(options.maxRooms ?? 500));
-  const maxMembersPerRoom = Math.max(1, Math.floor(options.maxMembersPerRoom ?? 250));
-  const maxHistoryPerRoom = Math.max(0, Math.floor(options.maxHistoryPerRoom ?? 50));
-  const maxSeenIdsPerRoom = Math.max(16, Math.floor(options.maxSeenIdsPerRoom ?? 500));
-  const maxPayloadBytes = Math.max(512, Math.floor(options.maxPayloadBytes ?? 65_536));
-  const heartbeatTimeoutMs = Math.max(100, Math.floor(options.heartbeatTimeoutMs ?? 30_000));
+  const maxRooms = normalizeRealtimePositiveInt(options.maxRooms, 500, 1);
+  const maxMembersPerRoom = normalizeRealtimePositiveInt(options.maxMembersPerRoom, 250, 1);
+  const maxHistoryPerRoom = normalizeRealtimeNonNegativeInt(options.maxHistoryPerRoom, 50);
+  const maxSeenIdsPerRoom = normalizeRealtimePositiveInt(options.maxSeenIdsPerRoom, 500, 16);
+  const maxPayloadBytes = normalizeRealtimePositiveInt(options.maxPayloadBytes, 65_536, 512);
+  const heartbeatTimeoutMs = normalizeRealtimePositiveInt(options.heartbeatTimeoutMs, 30_000, 100);
   const requireAuth = options.requireAuth ?? false;
   const nowFn = options.now ?? (() => Date.now());
 
@@ -606,6 +644,7 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
   let heartbeatsPruned = 0;
   let heartbeatSweepTimer: ReturnType<typeof setInterval> | null = null;
   let unsubscribeAdapter: (() => void) | null = null;
+  let closed = false;
 
   if (options.scalingAdapter) {
     const maybeUnsub = options.scalingAdapter.subscribe((envelope) => {
@@ -616,7 +655,11 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
       unsubscribeAdapter = maybeUnsub;
     } else if (maybeUnsub && typeof (maybeUnsub as Promise<() => void>).then === 'function') {
       void (maybeUnsub as Promise<() => void>).then((fn) => {
-        unsubscribeAdapter = fn;
+        if (closed) {
+          fn();
+        } else {
+          unsubscribeAdapter = fn;
+        }
       });
     }
   }
@@ -893,7 +936,23 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
 
     let data: unknown;
     try {
-      data = JSON.parse(extracted.text);
+      const sanitizeFrame = (val: unknown, depth = 0): unknown => {
+        if (depth > 24 || val === null || typeof val !== 'object') return val;
+        if (Array.isArray(val)) return val.map((item) => sanitizeFrame(item, depth + 1));
+        const unsafe = new Set(['__proto__', 'constructor', 'prototype']);
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+          if (unsafe.has(k)) continue;
+          Object.defineProperty(out, k, {
+            value: sanitizeFrame(v, depth + 1),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        }
+        return out;
+      };
+      data = sanitizeFrame(JSON.parse(extracted.text));
     } catch {
       messagesDropped += 1;
       sendSocketMessage(socket, {
@@ -904,7 +963,7 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
       return;
     }
 
-    if (typeof data !== 'object' || data === null || !('type' in data)) {
+    if (typeof data !== 'object' || data === null || Array.isArray(data) || !('type' in data)) {
       messagesDropped += 1;
       sendSocketMessage(socket, {
         type: 'channel:error',
@@ -1033,8 +1092,8 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
 
       if (options.publishRateLimit) {
         const now = nowFn();
-        const winMs = Math.max(100, options.publishRateLimit.windowMs);
-        const maxMsgs = Math.max(1, options.publishRateLimit.maxMessages);
+        const winMs = normalizeRealtimePositiveInt(options.publishRateLimit.windowMs, 1000, 100);
+        const maxMsgs = normalizeRealtimePositiveInt(options.publishRateLimit.maxMessages, 1, 1);
         if (now - conn.rateWindowStart >= winMs) {
           conn.rateWindowStart = now;
           conn.rateWindowCount = 0;
@@ -1242,21 +1301,32 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
     const subId = `sse_${++sseSeq}_${nowFn().toString(36)}`;
     const sse = createSseStream({
       signal: subOptions.signal,
-      heartbeatMs: subOptions.heartbeatMs,
-      retryMs: subOptions.retryMs ?? 2000,
+      heartbeatMs:
+        subOptions.heartbeatMs !== undefined && Number.isFinite(subOptions.heartbeatMs) && subOptions.heartbeatMs > 0
+          ? subOptions.heartbeatMs
+          : undefined,
+      retryMs: normalizeRealtimePositiveInt(subOptions.retryMs, 2000, 100),
     });
 
     const cleanup = () => {
+      subOptions.signal?.removeEventListener('abort', cleanup);
       room.sseSubscribers.delete(subId);
       sse.close();
     };
 
+    if (subOptions.signal?.aborted) {
+      cleanup();
+      return {
+        ok: true,
+        stream: sse.stream,
+        headers: sse.headers,
+        toResponse: sse.toResponse,
+        close: cleanup,
+      };
+    }
+
     if (subOptions.signal) {
-      if (subOptions.signal.aborted) {
-        cleanup();
-      } else {
-        subOptions.signal.addEventListener('abort', cleanup, { once: true });
-      }
+      subOptions.signal.addEventListener('abort', cleanup, { once: true });
     }
 
     room.sseSubscribers.set(subId, {
@@ -1264,7 +1334,7 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
       send: (payload) => {
         const ok = sse.send(payload);
         if (!ok) {
-          room.sseSubscribers.delete(subId);
+          cleanup();
         }
         return ok;
       },
@@ -1312,11 +1382,19 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
     return pruned;
   }
 
-  function startHeartbeatMonitor(intervalMs = options.heartbeatSweepIntervalMs ?? Math.max(250, Math.floor(heartbeatTimeoutMs / 2))) {
+  function startHeartbeatMonitor(
+    intervalMs = options.heartbeatSweepIntervalMs ?? Math.max(250, Math.floor(heartbeatTimeoutMs / 2))
+  ) {
     stopHeartbeatMonitor();
+    const defaultSweep = normalizeRealtimePositiveInt(
+      options.heartbeatSweepIntervalMs,
+      Math.max(250, Math.floor(heartbeatTimeoutMs / 2)),
+      50
+    );
+    const cleanIntervalMs = normalizeRealtimePositiveInt(intervalMs, defaultSweep, 50);
     heartbeatSweepTimer = setInterval(() => {
       pruneStaleConnections();
-    }, Math.max(50, Math.floor(intervalMs)));
+    }, cleanIntervalMs);
   }
 
   function stopHeartbeatMonitor() {
@@ -1363,6 +1441,7 @@ export function createRealtimeHub(options: RealtimeHubOptions = {}) {
   }
 
   async function close(): Promise<void> {
+    closed = true;
     stopHeartbeatMonitor();
     if (unsubscribeAdapter) {
       unsubscribeAdapter();

@@ -69,7 +69,7 @@ export function ReviewStoreCard({
   if (variant === 'lead') {
     return (
       <motion.article
-        initial={timing.enabled ? { opacity: 0, y: timing.offsetY } : false}
+        initial={timing.enabled ? { opacity: 1, y: Math.min(8, timing.offsetY) } : false}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 'some' }}
         transition={{ duration: timing.duration, ease: timing.ease }}
@@ -259,7 +259,7 @@ export function ReviewStoreCard({
   if (variant === 'poster') {
     return (
       <motion.article
-        initial={timing.enabled ? { opacity: 0, y: timing.offsetY } : false}
+        initial={timing.enabled ? { opacity: 1, y: Math.min(8, timing.offsetY) } : false}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 'some' }}
         transition={{
@@ -405,7 +405,7 @@ export function ReviewStoreCard({
   if (variant === 'compact') {
     return (
       <motion.article
-        initial={timing.enabled ? { opacity: 0, y: 8 } : false}
+        initial={timing.enabled ? { opacity: 1, y: 6 } : false}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 'some' }}
         transition={{
@@ -583,7 +583,7 @@ export function ReviewStoreCard({
 
   return (
     <motion.article
-      initial={timing.enabled ? { opacity: 0, y: timing.offsetY } : false}
+      initial={timing.enabled ? { opacity: 1, y: Math.min(8, timing.offsetY) } : false}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 'some' }}
       transition={{

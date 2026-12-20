@@ -1,13 +1,32 @@
 /**
- * Declarative per-theme catalog plugin recommendations and 1-click Demo
- * Configuration recipes. Works universally across any registered theme without
- * creating circular or sibling-folder imports inside src/themes/* or src/plugins/*.
+ * Declarative per-theme dependency plugin recipes, Business Starter Bundles,
+ * and Theme Presets (with per-preset plugin requirements).
+ *
+ * Works universally across all registered themes without creating circular or
+ * sibling-folder imports inside src/themes/* or src/plugins/*.
  */
 
 export interface ThemeRecommendedPluginSpec {
   id: string;
   role: 'required' | 'optional';
   reason: string;
+}
+
+export interface ThemePreset {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  badge?: string;
+  previewColors: readonly [string, string, string];
+  /** Plugins required for this preset (different presets can request fewer or more plugins). */
+  requiredPlugins: readonly string[];
+  /** Optional companion plugins that pair well with this preset. */
+  optionalPlugins?: readonly string[];
+  /** Theme customizer fields applied immediately when selecting this preset. */
+  themeCustomizer: Record<string, unknown>;
+  /** Initial plugin settings synced into linked plugins when applying this preset. */
+  pluginSettings?: Record<string, Record<string, unknown>>;
 }
 
 export interface ThemePluginRecipe {
@@ -19,6 +38,24 @@ export interface ThemePluginRecipe {
   demoDescription: string;
   demoThemeCustomizer: Record<string, unknown>;
   demoPluginSettings: Record<string, Record<string, unknown>>;
+  presets: readonly ThemePreset[];
+}
+
+export interface ThemeDependencyStatus {
+  requiredIds: string[];
+  optionalIds: string[];
+  activeLinkedIds: string[];
+  globalOnlyRequiredIds: string[];
+  missingRequiredIds: string[];
+  allRequiredSatisfied: boolean;
+}
+
+export interface PresetPluginStatus {
+  requiredIds: string[];
+  activeLinkedIds: string[];
+  globalOnlyIds: string[];
+  missingIds: string[];
+  ready: boolean;
 }
 
 export const STORE_PRO_REQUIRED_PLUGINS: readonly string[] = Object.freeze([
@@ -93,6 +130,7 @@ export const STORE_PRO_DEMO_PLUGIN_SETTINGS: Record<string, Record<string, unkno
     showOnPages: false,
     defaultNiche: 'games',
     scoreScale: '10',
+    scoreCirclePosition: 'top-right',
     showCriteriaNotes: true,
     showVerdictSummary: true,
     headingOverride: 'Store Review Verdict & Breakdown',
@@ -101,6 +139,7 @@ export const STORE_PRO_DEMO_PLUGIN_SETTINGS: Record<string, Record<string, unkno
     gradientStartColor: '#E11D48',
     gradientEndColor: '#F59E0B',
     enableAnimations: true,
+    animationStyle: 'cinematic',
     avoidThemeDuplication: true,
   },
   'valdevra-video-studio': {
@@ -124,6 +163,7 @@ export const STORE_PRO_DEMO_PLUGIN_SETTINGS: Record<string, Record<string, unkno
     showHeaderDealBar: false,
     showSidebarDealCard: false,
     showOnPages: false,
+    brandLabel: 'Verified Partner Store',
     defaultCtaLabel: 'Compare Partner Price',
     showPriceComparison: true,
     highlightBestPrice: true,
@@ -132,6 +172,7 @@ export const STORE_PRO_DEMO_PLUGIN_SETTINGS: Record<string, Record<string, unkno
     buttonStyle: 'gradient',
     buttonStartColor: '#E11D48',
     buttonEndColor: '#F59E0B',
+    buttonTextColor: '#FFFFFF',
     showDisclosure: true,
     disclosureText:
       'Partner disclosure: optional external retailer links may earn a commission at no extra cost to you.',
@@ -163,27 +204,29 @@ export const STORE_PRO_DEMO_PLUGIN_SETTINGS: Record<string, Record<string, unkno
   },
 });
 
-export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> = Object.freeze({
+export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> = Object.freeze<
+  Record<string, ThemePluginRecipe>
+>({
   'valdevra-store-pro': {
     themeId: 'valdevra-store-pro',
     headline: 'Complete StoreValdevra Pro Plugin Stack',
     summary:
-      'Install and activate the recommended catalog plugins directly inside StoreValdevra Pro to unlock shopping cart checkout, gradient review scorecards, video walkthroughs, partner price comparisons, specs matrices, and your promo bar — all managed right inside Theme Settings.',
+      'Install and activate dependency plugins directly inside StoreValdevra Pro to unlock shopping cart checkout, review scorecards, video walkthroughs, partner price comparisons, specs matrices, and promo bars — all managed live inside Theme Settings.',
     plugins: [
       {
         id: 'valdevra-commerce-pro',
         role: 'required',
-        reason: 'Shopping cart drawer, coupon codes, wishlist, product buy boxes, and simulated checkout.',
+        reason: 'Shopping cart drawer, coupon codes, wishlist, product buy boxes, and checkout.',
       },
       {
         id: 'valdevra-review-score',
         role: 'required',
-        reason: 'Gradient circular rating notes, animated criteria breakdown bars, and sidebar gauge.',
+        reason: 'Circular rating notes, animated criteria breakdown bars, and sidebar gauge.',
       },
       {
         id: 'valdevra-video-studio',
         role: 'required',
-        reason: 'Social video trailers, lite click-to-play facade, theater mode, and cinema lightbox.',
+        reason: 'Product trailers, lite click-to-play facade, theater mode, and cinema lightbox.',
       },
       {
         id: 'valdevra-affiliate-pro',
@@ -198,7 +241,22 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
       {
         id: 'valdevra-announcement-bar',
         role: 'required',
-        reason: 'Top store promo banner highlighting free shipping threshold and discount codes.',
+        reason: 'Top store promo banner highlighting free shipping thresholds and discount codes.',
+      },
+      {
+        id: 'valdevra-trust-badges',
+        role: 'optional',
+        reason: 'SSL checkout security, money-back guarantee, and payment method strip.',
+      },
+      {
+        id: 'valdevra-countdown-timer',
+        role: 'optional',
+        reason: 'Live flash-sale countdown bar with one-click coupon copy.',
+      },
+      {
+        id: 'valdevra-promo-popup',
+        role: 'optional',
+        reason: 'Timed promotional offer modal for campaign conversions.',
       },
       {
         id: 'valdevra-social-share',
@@ -221,19 +279,9 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         reason: 'Structured JSON-LD metadata emitted in frontend.head.',
       },
       {
-        id: 'valdevra-trust-badges',
-        role: 'optional',
-        reason: 'SSL checkout security, money-back guarantee, and payment method strip.',
-      },
-      {
-        id: 'valdevra-countdown-timer',
-        role: 'optional',
-        reason: 'Live flash-sale countdown bar with one-click coupon copy.',
-      },
-      {
         id: 'valdevra-live-support',
         role: 'optional',
-        reason: 'Floating customer support widget with quick answers and ticket queue.',
+        reason: 'Floating customer support widget with quick answers.',
       },
       {
         id: 'valdevra-cookie-consent',
@@ -246,17 +294,192 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
       'Applies the signature Obsidian Noir cinema-poster storefront layout, crimson-to-amber gradient rings, STORE10 promo code, and harmonized plugin placement.',
     demoThemeCustomizer: STORE_PRO_DEMO_CUSTOMIZER,
     demoPluginSettings: STORE_PRO_DEMO_PLUGIN_SETTINGS,
+    presets: [
+      {
+        id: 'minimal-catalog',
+        name: 'Minimal Catalog',
+        tagline: 'Light boutique shop with lean plugin footprint',
+        description: 'Clean Porcelain Light product grid with cart checkout and trust assurance only.',
+        badge: 'Light',
+        previewColors: ['#F7F6F2', '#FFFFFF', '#0F172A'],
+        requiredPlugins: ['valdevra-commerce-pro', 'valdevra-trust-badges'],
+        optionalPlugins: ['valdevra-seo-pro'],
+        themeCustomizer: {
+          colorMode: 'porcelain-light',
+          storeLayout: 'boutique-grid',
+          gridColumns: '3',
+          containerWidth: '1280px',
+          accentColor: '#0F172A',
+          gradientStartColor: '#0F172A',
+          gradientEndColor: '#334155',
+          showHeroShowcase: true,
+          heroStyle: 'minimal-banner',
+          showSidebar: false,
+          showScoreRingOnCards: false,
+          showAffiliateBadge: false,
+          showQuickAddOnCards: true,
+          showPriceOnCards: true,
+          singleShowGalleryScore: false,
+          compactHeader: true,
+        },
+        pluginSettings: {
+          'valdevra-commerce-pro': {
+            enableBuyBoxTop: false,
+            enableBuyBoxBottom: true,
+            showHeaderCartButton: true,
+            buttonStartColor: '#0F172A',
+            buttonEndColor: '#334155',
+          },
+        },
+      },
+      {
+        id: 'cinema-storefront',
+        name: 'Cinema Storefront',
+        tagline: 'Flagship dark poster store with full review suite',
+        description: 'Signature Obsidian Noir 2:3 poster showcase powered by all 6 core store plugins.',
+        badge: 'Flagship',
+        previewColors: ['#09090B', '#18181B', '#E11D48'],
+        requiredPlugins: STORE_PRO_REQUIRED_PLUGINS,
+        optionalPlugins: ['valdevra-trust-badges', 'valdevra-social-share'],
+        themeCustomizer: STORE_PRO_DEMO_CUSTOMIZER,
+        pluginSettings: STORE_PRO_DEMO_PLUGIN_SETTINGS,
+      },
+      {
+        id: 'flash-deals-hub',
+        name: 'Flash Deals Hub',
+        tagline: 'High-conversion promo bento with countdown & popups',
+        description: 'Midnight Cobalt bento showcase built for seasonal drops, coupons, and urgent offers.',
+        badge: 'Full Stack',
+        previewColors: ['#070C1A', '#0F172A', '#F59E0B'],
+        requiredPlugins: [
+          'valdevra-commerce-pro',
+          'valdevra-affiliate-pro',
+          'valdevra-announcement-bar',
+          'valdevra-countdown-timer',
+          'valdevra-promo-popup',
+          'valdevra-trust-badges',
+          'valdevra-newsletter-cta',
+        ],
+        themeCustomizer: {
+          colorMode: 'midnight-cobalt',
+          storeLayout: 'editorial-bento',
+          gridColumns: '4',
+          containerWidth: '1400px',
+          accentColor: '#F59E0B',
+          gradientStartColor: '#F59E0B',
+          gradientEndColor: '#EF4444',
+          showHeroShowcase: true,
+          heroStyle: 'poster-spotlight',
+          heroEyebrow: 'Limited-Time Drop · Partner Deals',
+          heroHeadline: 'Flash Drops & Verified Savings',
+          showCategoryBar: true,
+          showLayoutSwitcher: true,
+          showScoreRingOnCards: true,
+          showPriceOnCards: true,
+          showQuickAddOnCards: true,
+          showAffiliateBadge: true,
+          showSidebar: true,
+          compactHeader: true,
+        },
+        pluginSettings: {
+          'valdevra-announcement-bar': {
+            message: 'Flash Sale live now · Extra 15% off select gear with code FLASH15.',
+            ctaLabel: 'Shop Deals',
+            ctaHref: '/archive/post',
+            dismissible: true,
+          },
+          'valdevra-commerce-pro': {
+            storeCouponCode: 'FLASH15',
+            storeCouponPercent: 15,
+            buttonStartColor: '#F59E0B',
+            buttonEndColor: '#EF4444',
+          },
+        },
+      },
+      {
+        id: 'editorial-review-shop',
+        name: 'Editorial Review Shop',
+        tagline: 'Detailed catalog list with scores & spec sheets',
+        description: 'Bright catalog list presentation emphasizing scores, technical specs, and organic SEO.',
+        badge: 'Balanced',
+        previewColors: ['#F7F6F2', '#ECEAE4', '#1E3A8A'],
+        requiredPlugins: [
+          'valdevra-commerce-pro',
+          'valdevra-review-score',
+          'valdevra-specs-matrix',
+          'valdevra-social-share',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          colorMode: 'porcelain-light',
+          storeLayout: 'catalog-list',
+          gridColumns: '2',
+          containerWidth: '1120px',
+          accentColor: '#1E3A8A',
+          gradientStartColor: '#1E3A8A',
+          gradientEndColor: '#0284C7',
+          showHeroShowcase: true,
+          heroStyle: 'minimal-banner',
+          showScoreRingOnCards: true,
+          cardScoreScale: '100',
+          showPriceOnCards: true,
+          showQuickAddOnCards: true,
+          showAffiliateBadge: false,
+          showSidebar: true,
+          compactHeader: false,
+        },
+        pluginSettings: {
+          'valdevra-review-score': {
+            scoreScale: '100',
+            useCustomGradient: true,
+            gradientStartColor: '#1E3A8A',
+            gradientEndColor: '#0284C7',
+          },
+        },
+      },
+    ],
   },
+
   'valdevra-cine-review': {
     themeId: 'valdevra-cine-review',
-    headline: 'Recommended Companion Plugins',
+    headline: 'CineReview Pro Dependency & Companion Plugins',
     summary:
-      'Optional catalog plugins that complement CineReview Pro’s built-in review and affiliate engine without duplication.',
+      'Power review scorecards, video embeds, affiliate comparisons, specs matrices, and reading progress through modular plugins synced live inside Theme Settings.',
     plugins: [
+      {
+        id: 'valdevra-review-score',
+        role: 'required',
+        reason: 'Modular review scorecards, rating rings, animation styles, and criteria breakdowns.',
+      },
+      {
+        id: 'valdevra-video-studio',
+        role: 'required',
+        reason: 'Lite click-to-play trailer embeds, theater toggle, and fullscreen cinema lightbox.',
+      },
+      {
+        id: 'valdevra-specs-matrix',
+        role: 'optional',
+        reason: 'Pros & Cons balance meter and filterable key specifications matrix.',
+      },
+      {
+        id: 'valdevra-affiliate-pro',
+        role: 'optional',
+        reason: 'Partner store branding, deal comparisons, coupons, and FTC disclosures.',
+      },
+      {
+        id: 'valdevra-reading-time',
+        role: 'optional',
+        reason: 'Estimated reading time and animated scroll progress bar.',
+      },
       {
         id: 'valdevra-announcement-bar',
         role: 'optional',
         reason: 'Highlight seasonal affiliate deals or major review drops in the header.',
+      },
+      {
+        id: 'valdevra-table-of-contents',
+        role: 'optional',
+        reason: 'Sidebar outline navigation for long-form reviews and comparisons.',
       },
       {
         id: 'valdevra-social-share',
@@ -275,8 +498,15 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
       },
     ],
     demoLabel: 'Apply Companion Defaults',
-    demoDescription: 'Configures the companion announcement banner for deal highlights.',
-    demoThemeCustomizer: {},
+    demoDescription: 'Configures the companion announcement banner and modular review plugin defaults.',
+    demoThemeCustomizer: {
+      colorMode: 'cinema',
+      storeLayout: 'cinema-showcase',
+      gradientPreset: 'crimson-amber',
+      accentColor: '#D61F4B',
+      gradientStartColor: '#E11D48',
+      gradientEndColor: '#F59E0B',
+    },
     demoPluginSettings: {
       'valdevra-announcement-bar': {
         message: 'New verified hardware & game reviews published weekly.',
@@ -284,7 +514,962 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         ctaHref: '/archive/post',
         dismissible: true,
       },
+      'valdevra-review-score': {
+        scoreScale: '10',
+        scoreCirclePosition: 'top-right',
+        animationStyle: 'cinematic',
+        avoidThemeDuplication: true,
+      },
     },
+    presets: [
+      {
+        id: 'minimal-critic',
+        name: 'Minimal Critic',
+        tagline: 'Bright editorial review site with minimal plugins',
+        description: 'Crisp Studio Light magazine grid focused on written critiques and reading pace.',
+        badge: 'Light',
+        previewColors: ['#F8FAFC', '#FFFFFF', '#0F172A'],
+        requiredPlugins: ['valdevra-review-score', 'valdevra-reading-time'],
+        themeCustomizer: {
+          colorMode: 'studio-light',
+          storeLayout: 'magazine-grid',
+          cardAspectRatio: '16:9',
+          gridColumns: '2',
+          containerWidth: '1160px',
+          showHeroSection: true,
+          showCategoryFilterBar: true,
+          showSidebar: true,
+          showAffiliateButtonOnCards: false,
+          showAffiliateButtonOnHeader: false,
+          showVideoDurationBadge: false,
+          accentColor: '#0F172A',
+          gradientPreset: 'cobalt-indigo',
+          gradientStartColor: '#1E293B',
+          gradientEndColor: '#3B82F6',
+        },
+        pluginSettings: {
+          'valdevra-review-score': {
+            scoreScale: '10',
+            barStyle: 'minimal',
+            enableAnimations: false,
+            animationStyle: 'subtle',
+            avoidThemeDuplication: true,
+          },
+          'valdevra-reading-time': {
+            showWordCount: true,
+            showProgressBar: true,
+          },
+        },
+      },
+      {
+        id: 'cinema-trailer-hub',
+        name: 'Cinema & Trailer Hub',
+        tagline: 'Dark theater showcase for film & game reviews',
+        description: 'Cinematic backdrop hero with video player embeds, specs matrix, and social sharing.',
+        badge: 'Balanced',
+        previewColors: ['#0B0D12', '#131720', '#E11D48'],
+        requiredPlugins: [
+          'valdevra-review-score',
+          'valdevra-video-studio',
+          'valdevra-specs-matrix',
+          'valdevra-social-share',
+        ],
+        themeCustomizer: {
+          colorMode: 'cinema',
+          storeLayout: 'cinema-showcase',
+          cardAspectRatio: '16:9',
+          gridColumns: '3',
+          containerWidth: '1280px',
+          showHeroSection: true,
+          showCategoryFilterBar: true,
+          showSidebar: true,
+          showVideoDurationBadge: true,
+          showScoreCircleOnImages: true,
+          gradientPreset: 'crimson-amber',
+          accentColor: '#E11D48',
+          gradientStartColor: '#E11D48',
+          gradientEndColor: '#F59E0B',
+        },
+      },
+      {
+        id: 'affiliate-review-store',
+        name: 'Affiliate Review Store',
+        tagline: 'Full monetization stack with poster wall & deals',
+        description: 'Pure Obsidian poster wall equipped with reviews, video, affiliate tables, specs, promo bar, and SEO.',
+        badge: 'Full Stack',
+        previewColors: ['#050507', '#111114', '#F59E0B'],
+        requiredPlugins: [
+          'valdevra-review-score',
+          'valdevra-video-studio',
+          'valdevra-affiliate-pro',
+          'valdevra-specs-matrix',
+          'valdevra-announcement-bar',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          colorMode: 'obsidian',
+          storeLayout: 'poster-wall',
+          cardAspectRatio: '3:4-poster',
+          gridColumns: '4',
+          containerWidth: '1400px',
+          showHeroSection: true,
+          showCategoryFilterBar: true,
+          showSidebar: true,
+          showAffiliateButtonOnCards: true,
+          showAffiliateButtonOnHeader: true,
+          gradientPreset: 'gold-bronze',
+          accentColor: '#F59E0B',
+          gradientStartColor: '#F59E0B',
+          gradientEndColor: '#EF4444',
+        },
+        pluginSettings: {
+          'valdevra-affiliate-pro': {
+            brandLabel: 'Verified Partner Store',
+            defaultCtaLabel: 'Check Best Deal',
+            buttonStyle: 'gradient',
+            buttonStartColor: '#F59E0B',
+            buttonEndColor: '#EF4444',
+            buttonTextColor: '#09090B',
+            showDisclosure: true,
+          },
+        },
+      },
+      {
+        id: 'editorial-deep-dive',
+        name: 'Editorial Deep Dive',
+        tagline: 'Structured long-form comparisons & schema',
+        description: 'Midnight Slate split spotlight layout built for authoritative in-depth critiques.',
+        badge: 'Editorial',
+        previewColors: ['#0F172A', '#1E293B', '#10B981'],
+        requiredPlugins: [
+          'valdevra-review-score',
+          'valdevra-table-of-contents',
+          'valdevra-schema-jsonld',
+        ],
+        themeCustomizer: {
+          colorMode: 'slate',
+          storeLayout: 'split-spotlight',
+          cardAspectRatio: '4:3',
+          gridColumns: '2',
+          containerWidth: '1280px',
+          showHeroSection: true,
+          showSidebar: true,
+          gradientPreset: 'emerald-teal',
+          accentColor: '#10B981',
+          gradientStartColor: '#10B981',
+          gradientEndColor: '#06B6D4',
+        },
+      },
+    ],
+  },
+
+  'valdevra-editorial-pro': {
+    themeId: 'valdevra-editorial-pro',
+    headline: 'Recommended Editorial Publishing Plugins',
+    summary:
+      'Keep the monograph theme focused on typography and layout while adding reading progress, author spotlights, outlines, newsletters, and SEO from modular plugins.',
+    plugins: [
+      {
+        id: 'valdevra-reading-time',
+        role: 'required',
+        reason: 'Estimated reading time, word count, and optional scroll reading progress bar.',
+      },
+      {
+        id: 'valdevra-author-bio',
+        role: 'optional',
+        reason: 'Editorial author spotlight card with role attribution below essays.',
+      },
+      {
+        id: 'valdevra-table-of-contents',
+        role: 'optional',
+        reason: 'Sticky sidebar section outline for long-form essays and reports.',
+      },
+      {
+        id: 'valdevra-newsletter-cta',
+        role: 'optional',
+        reason: 'Subscriber capture callout placed cleanly after published dispatches.',
+      },
+      {
+        id: 'valdevra-announcement-bar',
+        role: 'optional',
+        reason: 'Subtle top banner for new print issues or live briefings.',
+      },
+      {
+        id: 'valdevra-social-share',
+        role: 'optional',
+        reason: 'Minimal share actions and copy-link button for readers.',
+      },
+      {
+        id: 'valdevra-seo-pro',
+        role: 'optional',
+        reason: 'OpenGraph previews, title suffixes, and robots directives.',
+      },
+      {
+        id: 'valdevra-schema-jsonld',
+        role: 'optional',
+        reason: 'Structured Article JSON-LD publishing metadata.',
+      },
+    ],
+    demoLabel: 'Apply Broadsheet Edition Defaults',
+    demoDescription: 'Applies the classic paper broadsheet layout with reading time and newsletter defaults.',
+    demoThemeCustomizer: {
+      colorMode: 'paper',
+      frontPageLayout: 'broadsheet',
+      containerWidth: '1200px',
+      accentColor: '#1E3A8A',
+      showSidebar: true,
+      showEditionRibbon: true,
+      showDropCaps: true,
+    },
+    demoPluginSettings: {
+      'valdevra-reading-time': {
+        wordsPerMinute: 220,
+        showWordCount: true,
+        showProgressBar: true,
+      },
+    },
+    presets: [
+      {
+        id: 'quiet-monograph',
+        name: 'Quiet Monograph',
+        tagline: 'Distraction-free single-column reading',
+        description: 'Pure paper layout with zero clutter and only reading pace enabled.',
+        badge: 'Light',
+        previewColors: ['#FAF8F4', '#FFFFFF', '#1E3A8A'],
+        requiredPlugins: ['valdevra-reading-time'],
+        themeCustomizer: {
+          colorMode: 'paper',
+          frontPageLayout: 'minimal',
+          containerWidth: '1040px',
+          accentColor: '#1E3A8A',
+          showSidebar: false,
+          showEditionRibbon: false,
+          showDropCaps: true,
+          showReadingProgress: true,
+        },
+      },
+      {
+        id: 'broadsheet-magazine',
+        name: 'Broadsheet Magazine',
+        tagline: 'Flagship publication with outline & newsletter',
+        description: 'Classic editorial grid with sidebar, author attribution, TOC, and subscriber CTA.',
+        badge: 'Flagship',
+        previewColors: ['#FAF8F4', '#EFECE4', '#1E3A8A'],
+        requiredPlugins: [
+          'valdevra-reading-time',
+          'valdevra-author-bio',
+          'valdevra-table-of-contents',
+          'valdevra-newsletter-cta',
+        ],
+        themeCustomizer: {
+          colorMode: 'paper',
+          frontPageLayout: 'broadsheet',
+          containerWidth: '1200px',
+          accentColor: '#1E3A8A',
+          showSidebar: true,
+          showEditionRibbon: true,
+          showDropCaps: true,
+          showReadingProgress: true,
+        },
+      },
+      {
+        id: 'curatorial-gallery',
+        name: 'Curatorial Gallery',
+        tagline: 'Visual feature layout built for shareability',
+        description: 'Spacious gallery surface paired with social sharing, SEO, and Article schema.',
+        badge: 'Balanced',
+        previewColors: ['#F4F4F5', '#FFFFFF', '#0F172A'],
+        requiredPlugins: [
+          'valdevra-social-share',
+          'valdevra-seo-pro',
+          'valdevra-schema-jsonld',
+        ],
+        themeCustomizer: {
+          colorMode: 'gallery',
+          frontPageLayout: 'curatorial',
+          containerWidth: '1280px',
+          accentColor: '#0F172A',
+          showSidebar: false,
+          showEditionRibbon: true,
+          showDropCaps: false,
+          showReadingProgress: false,
+        },
+      },
+      {
+        id: 'ink-evening-edition',
+        name: 'Ink Evening Edition',
+        tagline: 'Dark reading room with full audience toolkit',
+        description: 'High-contrast ink mode with announcement banner, author bio, TOC, and newsletter.',
+        badge: 'Full Stack',
+        previewColors: ['#0F172A', '#1E293B', '#60A5FA'],
+        requiredPlugins: [
+          'valdevra-reading-time',
+          'valdevra-author-bio',
+          'valdevra-table-of-contents',
+          'valdevra-announcement-bar',
+          'valdevra-newsletter-cta',
+        ],
+        themeCustomizer: {
+          colorMode: 'ink',
+          frontPageLayout: 'broadsheet',
+          containerWidth: '1200px',
+          accentColor: '#60A5FA',
+          showSidebar: true,
+          showEditionRibbon: true,
+          showDropCaps: true,
+          showReadingProgress: true,
+        },
+      },
+    ],
+  },
+
+  'valdevra-minimal': {
+    themeId: 'valdevra-minimal',
+    headline: 'Lightweight Companion Plugins',
+    summary:
+      'Minimal runs cleanly with zero plugins, or pair it with reader essentials for a crisp publishing blog.',
+    plugins: [
+      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading time estimates and progress bar.' },
+      { id: 'valdevra-author-bio', role: 'optional', reason: 'Author attribution box beneath posts.' },
+      { id: 'valdevra-newsletter-cta', role: 'optional', reason: 'Clean reader subscription block.' },
+      { id: 'valdevra-social-share', role: 'optional', reason: 'Simple article sharing buttons.' },
+      { id: 'valdevra-seo-pro', role: 'optional', reason: 'Meta titles, robots, and OpenGraph tags.' },
+    ],
+    demoLabel: 'Apply Reader Blog Defaults',
+    demoDescription: 'Configures balanced editorial spacing and crisp blue accent.',
+    demoThemeCustomizer: {
+      accentColor: '#1d4ed8',
+      containerWidth: '1120px',
+      showSidebar: true,
+      heroLayout: 'split',
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'pure-text',
+        name: 'Pure Text',
+        tagline: 'Zero extra plugins, maximum speed',
+        description: 'Pure minimal typography with sidebar hidden and zero plugin overhead.',
+        badge: '0 Plugins',
+        previewColors: ['#FFFFFF', '#F8FAFC', '#1D4ED8'],
+        requiredPlugins: [],
+        themeCustomizer: {
+          accentColor: '#1d4ed8',
+          containerWidth: '960px',
+          showSidebar: false,
+          heroLayout: 'editorial',
+        },
+      },
+      {
+        id: 'reader-blog',
+        name: 'Reader Blog',
+        tagline: 'Editorial split hero with reading tools',
+        description: 'Adds reading time estimates and author bios for personal blogs and essays.',
+        badge: 'Light',
+        previewColors: ['#FFFFFF', '#EFF6FF', '#2563EB'],
+        requiredPlugins: ['valdevra-reading-time', 'valdevra-author-bio'],
+        themeCustomizer: {
+          accentColor: '#2563eb',
+          containerWidth: '1120px',
+          showSidebar: true,
+          heroLayout: 'split',
+        },
+      },
+      {
+        id: 'growth-journal',
+        name: 'Growth Journal',
+        tagline: 'Full publishing setup with newsletter & SEO',
+        description: 'Wide layout equipped for subscriber growth, social distribution, and search visibility.',
+        badge: 'Full Stack',
+        previewColors: ['#F8FAFC', '#FFFFFF', '#0F172A'],
+        requiredPlugins: [
+          'valdevra-reading-time',
+          'valdevra-newsletter-cta',
+          'valdevra-social-share',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          accentColor: '#0f172a',
+          containerWidth: '1280px',
+          showSidebar: true,
+          heroLayout: 'split',
+        },
+      },
+    ],
+  },
+
+  'valdevra-atelier-serif': {
+    themeId: 'valdevra-atelier-serif',
+    headline: 'Atelier & Agency Plugins',
+    summary:
+      'Pair warm serif typography with client testimonials, team profiles, consultation booking, and lead capture.',
+    plugins: [
+      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading estimates for long monographs.' },
+      { id: 'valdevra-author-bio', role: 'optional', reason: 'Creator signature card below essays.' },
+      { id: 'valdevra-testimonials-pro', role: 'optional', reason: 'Client quotes and verified ratings.' },
+      { id: 'valdevra-contact-leads', role: 'optional', reason: 'Lead capture inquiry form.' },
+      { id: 'valdevra-booking-scheduler', role: 'optional', reason: 'Client consultation scheduling.' },
+      { id: 'valdevra-team-directory', role: 'optional', reason: 'Studio staff directory grid.' },
+      { id: 'valdevra-seo-pro', role: 'optional', reason: 'Search metadata and OpenGraph.' },
+    ],
+    demoLabel: 'Apply Atelier Studio Defaults',
+    demoDescription: 'Applies refined single-column serif layout in deep forest green.',
+    demoThemeCustomizer: {
+      accentColor: '#14532d',
+      containerWidth: '1080px',
+      gridColumns: '1',
+      showSidebar: true,
+      compactHeader: false,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'quiet-atelier',
+        name: 'Quiet Atelier',
+        tagline: 'Intimate single-column journal',
+        description: 'Generous serif margins without a sidebar for uninterrupted reading.',
+        badge: 'Light',
+        previewColors: ['#FAF8F5', '#FFFFFF', '#14532D'],
+        requiredPlugins: ['valdevra-reading-time'],
+        themeCustomizer: {
+          accentColor: '#14532d',
+          containerWidth: '960px',
+          gridColumns: '1',
+          showSidebar: false,
+          compactHeader: false,
+        },
+      },
+      {
+        id: 'studio-monograph',
+        name: 'Studio Monograph',
+        tagline: 'Editorial showcase with social proof',
+        description: 'Balanced 2-column archive featuring author notes and client testimonials.',
+        badge: 'Balanced',
+        previewColors: ['#FAF8F5', '#F3EFE9', '#78350F'],
+        requiredPlugins: ['valdevra-reading-time', 'valdevra-author-bio', 'valdevra-testimonials-pro'],
+        themeCustomizer: {
+          accentColor: '#78350f',
+          containerWidth: '1080px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+      {
+        id: 'agency-portfolio',
+        name: 'Agency Portfolio',
+        tagline: 'Full client booking & lead-gen studio',
+        description: 'Wide studio layout with inquiry form, booking scheduler, team profiles, testimonials, and SEO.',
+        badge: 'Full Stack',
+        previewColors: ['#F5F2ED', '#FFFFFF', '#14532D'],
+        requiredPlugins: [
+          'valdevra-contact-leads',
+          'valdevra-booking-scheduler',
+          'valdevra-testimonials-pro',
+          'valdevra-team-directory',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          accentColor: '#14532d',
+          containerWidth: '1200px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: true,
+        },
+      },
+    ],
+  },
+
+  'valdevra-midnight-ink': {
+    themeId: 'valdevra-midnight-ink',
+    headline: 'Dark-Mode Creator Plugins',
+    summary:
+      'Enhance Midnight Ink with structured outlines, embedded videos, scorecards, and newsletter capture.',
+    plugins: [
+      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading estimates and thin scroll bar.' },
+      { id: 'valdevra-table-of-contents', role: 'optional', reason: 'Sidebar outline for technical deep dives.' },
+      { id: 'valdevra-social-share', role: 'optional', reason: 'Dark-friendly share buttons.' },
+      { id: 'valdevra-review-score', role: 'optional', reason: 'Animated rating rings and criteria bars.' },
+      { id: 'valdevra-video-studio', role: 'optional', reason: 'Lite video embeds and theater mode.' },
+      { id: 'valdevra-newsletter-cta', role: 'optional', reason: 'Evening dispatch signup card.' },
+      { id: 'valdevra-schema-jsonld', role: 'optional', reason: 'Structured JSON-LD markup.' },
+    ],
+    demoLabel: 'Apply Midnight Ink Defaults',
+    demoDescription: 'Applies amber-accented dark editorial layout.',
+    demoThemeCustomizer: {
+      accentColor: '#f59e0b',
+      containerWidth: '1160px',
+      gridColumns: '2',
+      showSidebar: true,
+      compactHeader: false,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'night-writer',
+        name: 'Night Writer',
+        tagline: 'Focused dark-mode essay layout',
+        description: 'Single-column reading experience with reading pace tracking only.',
+        badge: 'Light',
+        previewColors: ['#0F172A', '#1E293B', '#F59E0B'],
+        requiredPlugins: ['valdevra-reading-time'],
+        themeCustomizer: {
+          accentColor: '#f59e0b',
+          containerWidth: '1040px',
+          gridColumns: '1',
+          showSidebar: false,
+          compactHeader: true,
+        },
+      },
+      {
+        id: 'tech-dispatch',
+        name: 'Tech Dispatch',
+        tagline: 'Structured engineering & analysis blog',
+        description: 'Sidebar TOC, reading time, and social sharing for long-form technical writing.',
+        badge: 'Balanced',
+        previewColors: ['#0F172A', '#1E293B', '#38BDF8'],
+        requiredPlugins: [
+          'valdevra-reading-time',
+          'valdevra-table-of-contents',
+          'valdevra-social-share',
+        ],
+        themeCustomizer: {
+          accentColor: '#38bdf8',
+          containerWidth: '1160px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+      {
+        id: 'creator-review-desk',
+        name: 'Creator Review Desk',
+        tagline: 'Dark creator hub with scores & video',
+        description: 'Adds modular review scorecards, video studio, newsletter signup, and schema JSON-LD.',
+        badge: 'Full Stack',
+        previewColors: ['#090D16', '#162033', '#F59E0B'],
+        requiredPlugins: [
+          'valdevra-review-score',
+          'valdevra-video-studio',
+          'valdevra-newsletter-cta',
+          'valdevra-schema-jsonld',
+        ],
+        themeCustomizer: {
+          accentColor: '#f59e0b',
+          containerWidth: '1280px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+    ],
+  },
+
+  'valdevra-nordic-slate': {
+    themeId: 'valdevra-nordic-slate',
+    headline: 'Documentation & SaaS Plugins',
+    summary:
+      'Transform Nordic Slate from a clean docs portal into a complete SaaS product and knowledge-base site.',
+    plugins: [
+      { id: 'valdevra-table-of-contents', role: 'optional', reason: 'Sidebar outline for documentation pages.' },
+      { id: 'valdevra-faq-accordion', role: 'optional', reason: 'Searchable FAQ and support accordions.' },
+      { id: 'valdevra-reading-time', role: 'optional', reason: 'Estimated read time badges.' },
+      { id: 'valdevra-pricing-tables', role: 'optional', reason: 'Interactive monthly/annual plan comparison.' },
+      { id: 'valdevra-testimonials-pro', role: 'optional', reason: 'Verified customer quotes.' },
+      { id: 'valdevra-contact-leads', role: 'optional', reason: 'Sales and demo request form.' },
+      { id: 'valdevra-trust-badges', role: 'optional', reason: 'Security and guarantee trust bar.' },
+      { id: 'valdevra-cookie-consent', role: 'optional', reason: 'GDPR cookie preference banner.' },
+      { id: 'valdevra-seo-pro', role: 'optional', reason: 'SEO metadata and OpenGraph tags.' },
+    ],
+    demoLabel: 'Apply Nordic Slate Defaults',
+    demoDescription: 'Applies compact sky-blue Nordic Slate header and 2-column grid.',
+    demoThemeCustomizer: {
+      accentColor: '#0369a1',
+      containerWidth: '1180px',
+      gridColumns: '2',
+      showSidebar: true,
+      compactHeader: true,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'clean-docs',
+        name: 'Clean Docs',
+        tagline: 'Lightweight technical documentation portal',
+        description: 'Fast compact header with sidebar table of contents only.',
+        badge: 'Light',
+        previewColors: ['#F8FAFC', '#FFFFFF', '#0369A1'],
+        requiredPlugins: ['valdevra-table-of-contents'],
+        themeCustomizer: {
+          accentColor: '#0369a1',
+          containerWidth: '1040px',
+          gridColumns: '1',
+          showSidebar: true,
+          compactHeader: true,
+        },
+      },
+      {
+        id: 'saas-knowledge-base',
+        name: 'SaaS Knowledge Base',
+        tagline: 'Self-serve help center with FAQ search',
+        description: 'Combines TOC, searchable FAQs, reading time, and SEO indexing.',
+        badge: 'Balanced',
+        previewColors: ['#F1F5F9', '#FFFFFF', '#0284C7'],
+        requiredPlugins: [
+          'valdevra-table-of-contents',
+          'valdevra-faq-accordion',
+          'valdevra-reading-time',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          accentColor: '#0284c7',
+          containerWidth: '1180px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: true,
+        },
+      },
+      {
+        id: 'product-company',
+        name: 'Product Company',
+        tagline: 'Complete SaaS marketing & compliance stack',
+        description: 'Equips the site with pricing tiers, FAQs, testimonials, lead form, trust badges, and GDPR consent.',
+        badge: 'Full Stack',
+        previewColors: ['#F8FAFC', '#E2E8F0', '#0F172A'],
+        requiredPlugins: [
+          'valdevra-pricing-tables',
+          'valdevra-faq-accordion',
+          'valdevra-testimonials-pro',
+          'valdevra-contact-leads',
+          'valdevra-trust-badges',
+          'valdevra-cookie-consent',
+        ],
+        themeCustomizer: {
+          accentColor: '#0f172a',
+          containerWidth: '1280px',
+          gridColumns: '2',
+          showSidebar: false,
+          compactHeader: false,
+        },
+      },
+    ],
+  },
+
+  'valdevra-obsidian': {
+    themeId: 'valdevra-obsidian',
+    headline: 'Obsidian Launch & Media Plugins',
+    summary:
+      'Keep Obsidian razor-minimal with zero plugins, or arm it for product launches, trailers, and live support.',
+    plugins: [
+      { id: 'valdevra-video-studio', role: 'optional', reason: 'Embedded product demos and trailers.' },
+      { id: 'valdevra-social-share', role: 'optional', reason: 'Quick share controls.' },
+      { id: 'valdevra-announcement-bar', role: 'optional', reason: 'Top release banner.' },
+      { id: 'valdevra-countdown-timer', role: 'optional', reason: 'Live launch countdown.' },
+      { id: 'valdevra-pricing-tables', role: 'optional', reason: 'Plan tiers and annual billing toggle.' },
+      { id: 'valdevra-live-support', role: 'optional', reason: 'Floating customer support widget.' },
+      { id: 'valdevra-cookie-consent', role: 'optional', reason: 'GDPR cookie preference banner.' },
+      { id: 'valdevra-seo-pro', role: 'optional', reason: 'OpenGraph and robots tags.' },
+    ],
+    demoLabel: 'Apply Obsidian Defaults',
+    demoDescription: 'Applies pure dark canvas with sky-blue accent.',
+    demoThemeCustomizer: {
+      accentColor: '#38bdf8',
+      containerWidth: '1160px',
+      showSidebar: true,
+      compactHeader: false,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'stealth-notes',
+        name: 'Stealth Notes',
+        tagline: 'Pure dark canvas with zero plugins',
+        description: 'Fastest possible setup for changelogs, essays, and dark minimal sites.',
+        badge: '0 Plugins',
+        previewColors: ['#09090B', '#18181B', '#38BDF8'],
+        requiredPlugins: [],
+        themeCustomizer: {
+          accentColor: '#38bdf8',
+          containerWidth: '1040px',
+          showSidebar: false,
+          compactHeader: true,
+        },
+      },
+      {
+        id: 'video-showcase',
+        name: 'Video Showcase',
+        tagline: 'Dark media showcase with SEO & sharing',
+        description: 'Adds lite video embeds, social sharing, and OpenGraph optimization.',
+        badge: 'Balanced',
+        previewColors: ['#09090B', '#18181B', '#A855F7'],
+        requiredPlugins: ['valdevra-video-studio', 'valdevra-social-share', 'valdevra-seo-pro'],
+        themeCustomizer: {
+          accentColor: '#a855f7',
+          containerWidth: '1160px',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+      {
+        id: 'pro-launch-site',
+        name: 'Pro Launch Site',
+        tagline: 'High-contrast product launch toolkit',
+        description: 'Equips Obsidian with announcement bar, countdown timer, pricing tables, live support, and cookie consent.',
+        badge: 'Full Stack',
+        previewColors: ['#050507', '#18181B', '#38BDF8'],
+        requiredPlugins: [
+          'valdevra-announcement-bar',
+          'valdevra-countdown-timer',
+          'valdevra-pricing-tables',
+          'valdevra-live-support',
+          'valdevra-cookie-consent',
+        ],
+        themeCustomizer: {
+          accentColor: '#38bdf8',
+          containerWidth: '1280px',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+    ],
+  },
+
+  'valdevra-swiss-grid': {
+    themeId: 'valdevra-swiss-grid',
+    headline: 'Swiss Studio & Consulting Plugins',
+    summary:
+      'Add directory cards, consultation booking, quote estimators, and opening hours to the Swiss grid.',
+    plugins: [
+      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading estimates for essays.' },
+      { id: 'valdevra-team-directory', role: 'optional', reason: 'Filterable team directory.' },
+      { id: 'valdevra-contact-leads', role: 'optional', reason: 'Structured inquiry capture form.' },
+      { id: 'valdevra-booking-scheduler', role: 'optional', reason: 'Consultation appointment scheduling.' },
+      { id: 'valdevra-invoice-quote', role: 'optional', reason: 'Interactive project quote estimator.' },
+      { id: 'valdevra-business-hours', role: 'optional', reason: 'Office address and hours card.' },
+      { id: 'valdevra-seo-pro', role: 'optional', reason: 'SEO metadata and OpenGraph.' },
+      { id: 'valdevra-schema-jsonld', role: 'optional', reason: 'Structured JSON-LD markup.' },
+    ],
+    demoLabel: 'Apply Swiss Grid Defaults',
+    demoDescription: 'Applies bold Swiss red accent with crisp 2-column grid.',
+    demoThemeCustomizer: {
+      accentColor: '#dc2626',
+      containerWidth: '1200px',
+      gridColumns: '2',
+      showSidebar: true,
+      compactHeader: false,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'swiss-core',
+        name: 'Swiss Grid Core',
+        tagline: 'Crisp typographic grid, minimal setup',
+        description: 'Pure architectural rhythm with reading time only.',
+        badge: 'Light',
+        previewColors: ['#FFFFFF', '#F4F4F5', '#DC2626'],
+        requiredPlugins: ['valdevra-reading-time'],
+        themeCustomizer: {
+          accentColor: '#dc2626',
+          containerWidth: '1040px',
+          gridColumns: '1',
+          showSidebar: false,
+          compactHeader: true,
+        },
+      },
+      {
+        id: 'design-studio',
+        name: 'Design Studio',
+        tagline: 'Team showcase & inquiry workflow',
+        description: 'Includes team directory, lead capture form, and search metadata.',
+        badge: 'Balanced',
+        previewColors: ['#FFFFFF', '#FAFAFA', '#18181B'],
+        requiredPlugins: ['valdevra-team-directory', 'valdevra-contact-leads', 'valdevra-seo-pro'],
+        themeCustomizer: {
+          accentColor: '#18181b',
+          containerWidth: '1200px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+      {
+        id: 'consulting-agency',
+        name: 'Consulting Agency',
+        tagline: 'Booking, quotes, hours & schema',
+        description: 'Full services stack with lead forms, scheduling, quote calculator, office hours, and JSON-LD.',
+        badge: 'Full Stack',
+        previewColors: ['#F8FAFC', '#FFFFFF', '#DC2626'],
+        requiredPlugins: [
+          'valdevra-contact-leads',
+          'valdevra-booking-scheduler',
+          'valdevra-invoice-quote',
+          'valdevra-business-hours',
+          'valdevra-schema-jsonld',
+        ],
+        themeCustomizer: {
+          accentColor: '#dc2626',
+          containerWidth: '1280px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+    ],
+  },
+
+  'valdevra-vermilion-press': {
+    themeId: 'valdevra-vermilion-press',
+    headline: 'Newsroom & Review Press Plugins',
+    summary:
+      'Scale Vermilion Press from a daily briefing sheet to a sponsored review newsroom.',
+    plugins: [
+      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading time and scroll progress bar.' },
+      { id: 'valdevra-author-bio', role: 'optional', reason: 'Journalist attribution card.' },
+      { id: 'valdevra-social-share', role: 'optional', reason: 'Reader share controls.' },
+      { id: 'valdevra-newsletter-cta', role: 'optional', reason: 'Daily briefing subscription CTA.' },
+      { id: 'valdevra-review-score', role: 'optional', reason: 'Modular product scorecards.' },
+      { id: 'valdevra-affiliate-pro', role: 'optional', reason: 'Partner price comparison & disclosures.' },
+      { id: 'valdevra-specs-matrix', role: 'optional', reason: 'Pros & cons and specs matrix.' },
+      { id: 'valdevra-announcement-bar', role: 'optional', reason: 'Breaking news or deal banner.' },
+      { id: 'valdevra-seo-pro', role: 'optional', reason: 'News SEO and OpenGraph.' },
+      { id: 'valdevra-schema-jsonld', role: 'optional', reason: 'Article structured JSON-LD.' },
+    ],
+    demoLabel: 'Apply Vermilion Newsroom Defaults',
+    demoDescription: 'Applies vermilion crimson press styling with 2-column layout.',
+    demoThemeCustomizer: {
+      accentColor: '#b91c1c',
+      containerWidth: '1160px',
+      gridColumns: '2',
+      showSidebar: true,
+      compactHeader: false,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'press-briefing',
+        name: 'Press Briefing',
+        tagline: 'Fast single-column daily edition',
+        description: 'Clean newsprint look with reading time only.',
+        badge: 'Light',
+        previewColors: ['#FAF8F4', '#FFFFFF', '#B91C1C'],
+        requiredPlugins: ['valdevra-reading-time'],
+        themeCustomizer: {
+          accentColor: '#b91c1c',
+          containerWidth: '1040px',
+          gridColumns: '1',
+          showSidebar: false,
+          compactHeader: true,
+        },
+      },
+      {
+        id: 'editorial-newsroom',
+        name: 'Editorial Newsroom',
+        tagline: 'Byline, sharing, newsletter & schema',
+        description: 'Built for independent publications growing daily subscribers and search trust.',
+        badge: 'Balanced',
+        previewColors: ['#FAF8F4', '#F3EFE6', '#B91C1C'],
+        requiredPlugins: [
+          'valdevra-author-bio',
+          'valdevra-social-share',
+          'valdevra-newsletter-cta',
+          'valdevra-schema-jsonld',
+        ],
+        themeCustomizer: {
+          accentColor: '#b91c1c',
+          containerWidth: '1160px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+      {
+        id: 'sponsored-reviews',
+        name: 'Sponsored Reviews',
+        tagline: 'Consumer press with scores & partner deals',
+        description: 'Adds scorecards, affiliate comparisons, specs matrix, top banner, and SEO.',
+        badge: 'Full Stack',
+        previewColors: ['#FFFFFF', '#FEF2F2', '#991B1B'],
+        requiredPlugins: [
+          'valdevra-review-score',
+          'valdevra-affiliate-pro',
+          'valdevra-specs-matrix',
+          'valdevra-announcement-bar',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          accentColor: '#991b1b',
+          containerWidth: '1280px',
+          gridColumns: '2',
+          showSidebar: true,
+          compactHeader: false,
+        },
+      },
+    ],
+  },
+
+  'valdevra-core-theme': {
+    themeId: 'valdevra-core-theme',
+    headline: 'Core Fallback Companion Plugins',
+    summary:
+      'Use Core Fallback cleanly with zero plugins, or add baseline SEO, reading pace, and compliance helpers.',
+    plugins: [
+      { id: 'valdevra-seo-pro', role: 'optional', reason: 'Standard meta tags and OpenGraph previews.' },
+      { id: 'valdevra-reading-time', role: 'optional', reason: 'Estimated reading time indicator.' },
+      { id: 'valdevra-cookie-consent', role: 'optional', reason: 'GDPR cookie preference banner.' },
+      { id: 'valdevra-accessibility-kit', role: 'optional', reason: 'Visitor WCAG accessibility toolbar.' },
+    ],
+    demoLabel: 'Apply Core Standard Defaults',
+    demoDescription: 'Resets to clean slate accent with sidebar enabled.',
+    demoThemeCustomizer: {
+      accentColor: '#0f172a',
+      showSidebar: true,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'clean-core',
+        name: 'Clean Core',
+        tagline: 'Zero plugins safe-mode baseline',
+        description: 'Ultra-clean fallback layout with no sidebar and zero extra plugins.',
+        badge: '0 Plugins',
+        previewColors: ['#FFFFFF', '#F8FAFC', '#0F172A'],
+        requiredPlugins: [],
+        themeCustomizer: {
+          accentColor: '#0f172a',
+          showSidebar: false,
+        },
+      },
+      {
+        id: 'standard-site',
+        name: 'Standard Site',
+        tagline: 'Minimal publishing baseline',
+        description: 'Enables sidebar with reading time and core SEO metadata.',
+        badge: 'Light',
+        previewColors: ['#FFFFFF', '#F1F5F9', '#2563EB'],
+        requiredPlugins: ['valdevra-seo-pro', 'valdevra-reading-time'],
+        themeCustomizer: {
+          accentColor: '#2563eb',
+          showSidebar: true,
+        },
+      },
+      {
+        id: 'compliance-ready',
+        name: 'Compliance Ready',
+        tagline: 'GDPR & WCAG ready baseline',
+        description: 'Adds cookie consent, accessibility controls, and SEO tags.',
+        badge: 'Balanced',
+        previewColors: ['#F8FAFC', '#FFFFFF', '#0F766E'],
+        requiredPlugins: [
+          'valdevra-cookie-consent',
+          'valdevra-accessibility-kit',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          accentColor: '#0f766e',
+          showSidebar: true,
+        },
+      },
+    ],
   },
 });
 
@@ -350,4 +1535,59 @@ export function getRequiredPluginIdsForTheme(themeId: string): string[] {
   const recipe = getThemeRecipe(themeId);
   if (!recipe) return [];
   return recipe.plugins.filter((p) => p.role === 'required').map((p) => p.id);
+}
+
+export function getThemePresets(themeId: string): readonly ThemePreset[] {
+  return getThemeRecipe(themeId)?.presets ?? [];
+}
+
+export function getThemePreset(themeId: string, presetId: string): ThemePreset | null {
+  return getThemePresets(themeId).find((p) => p.id === presetId) ?? null;
+}
+
+export function resolveThemeDependencyStatus(
+  themeId: string,
+  enabledPlugins: readonly string[],
+  linkedPlugins: readonly string[]
+): ThemeDependencyStatus {
+  const recipe = getThemeRecipe(themeId);
+  const requiredIds = recipe ? recipe.plugins.filter((p) => p.role === 'required').map((p) => p.id) : [];
+  const optionalIds = recipe ? recipe.plugins.filter((p) => p.role === 'optional').map((p) => p.id) : [];
+  const enabledSet = new Set(enabledPlugins);
+  const activeLinkedSet = new Set(linkedPlugins.filter((id) => enabledSet.has(id)));
+
+  const activeLinkedIds = requiredIds.filter((id) => activeLinkedSet.has(id));
+  const globalOnlyRequiredIds = requiredIds.filter((id) => enabledSet.has(id) && !activeLinkedSet.has(id));
+  const missingRequiredIds = requiredIds.filter((id) => !activeLinkedSet.has(id));
+
+  return {
+    requiredIds,
+    optionalIds,
+    activeLinkedIds,
+    globalOnlyRequiredIds,
+    missingRequiredIds,
+    allRequiredSatisfied: missingRequiredIds.length === 0,
+  };
+}
+
+export function resolvePresetPluginStatus(
+  preset: ThemePreset,
+  enabledPlugins: readonly string[],
+  linkedPlugins: readonly string[]
+): PresetPluginStatus {
+  const requiredIds = [...preset.requiredPlugins];
+  const enabledSet = new Set(enabledPlugins);
+  const activeLinkedSet = new Set(linkedPlugins.filter((id) => enabledSet.has(id)));
+
+  const activeLinkedIds = requiredIds.filter((id) => activeLinkedSet.has(id));
+  const globalOnlyIds = requiredIds.filter((id) => enabledSet.has(id) && !activeLinkedSet.has(id));
+  const missingIds = requiredIds.filter((id) => !activeLinkedSet.has(id));
+
+  return {
+    requiredIds,
+    activeLinkedIds,
+    globalOnlyIds,
+    missingIds,
+    ready: missingIds.length === 0,
+  };
 }

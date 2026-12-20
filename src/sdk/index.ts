@@ -406,6 +406,21 @@ export type {
   ValdevraVideoPosition,
 } from './reviewMeta';
 
+export {
+  isNumericCellValue,
+  normalizeCalloutData,
+  normalizeTableData,
+  resolveArticleFormatDisplayLabel,
+  tokenizeCodeLine,
+} from './specialRendering';
+export type {
+  CalloutVariant,
+  CodeToken,
+  CodeTokenKind,
+  NormalizedCalloutData,
+  NormalizedTableData,
+} from './specialRendering';
+
 // Re-export Valdevra.js Core (@valdevra/core) runtime, DI, signals, validation, config, env, telemetry, store & adapters
 export {
   VALDEVRA_RELEASE,

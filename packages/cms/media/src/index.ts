@@ -57,14 +57,14 @@ export function validateMediaDescriptor(
     errors.push('filename is required.');
   }
   const safeUrl = sanitizeUrl(input.url);
-  if (!input.url || !input.url.trim() || (safeUrl === '#' && !input.url.startsWith('data:image/'))) {
-    errors.push('url must be a valid relative, http(s), or safe image data URL.');
+  if (!input.url || !input.url.trim() || safeUrl === '#') {
+    errors.push('url must be a valid relative, http(s), or safe raster image data URL.');
   }
   if (typeof input.sizeBytes !== 'number' || !Number.isFinite(input.sizeBytes) || input.sizeBytes < 0) {
     errors.push('sizeBytes must be a non-negative finite number.');
   }
   const mime = (input.mimeType ?? '').trim().toLowerCase();
-  if (!mime || !ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix))) {
+  if (!mime || mime === 'image/svg+xml' || !ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix))) {
     errors.push(`Unsupported media mimeType "${input.mimeType}".`);
   }
   return { valid: errors.length === 0, errors };

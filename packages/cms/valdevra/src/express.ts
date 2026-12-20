@@ -149,6 +149,7 @@ export function mountCmsRoutesOnExpress(
   const SsrRequestSchema = v.object({
     path: v.string().trim().min(1).max(200),
     paramId: v.string().trim().max(80).optional(),
+    params: v.record(v.string()).optional(),
   });
 
   app.post('/api/valdevra/ssr', async (req, res) => {
@@ -157,22 +158,30 @@ export function mountCmsRoutesOnExpress(
       res.status(400).json({ error: 'Invalid SSR request', issues: parsed.errors });
       return;
     }
-    const params: Record<string, string> = parsed.data.paramId
-      ? { id: parsed.data.paramId }
-      : {};
+    const params: Record<string, string> = {
+      ...(parsed.data.paramId
+        ? { id: parsed.data.paramId, slug: parsed.data.paramId }
+        : {}),
+      ...(parsed.data.params ?? {}),
+    };
     const rendered = await runtime.appCompiler.renderPage(parsed.data.path, params);
     res.json(rendered);
   });
 
   app.get('/robots.txt', (req, res) => {
     const base = resolveExpressOrigin(req);
-    res.type('text/plain').send(buildRobotsTxt({ baseUrl: base, disallowPaths: ['/admin'] }));
+    res
+      .type('text/plain')
+      .send(buildRobotsTxt({ baseUrl: base, disallowPaths: ['/admin', '/api'] }));
   });
 
-  app.get('/sitemap.xml', (req, res) => {
+  app.get('/sitemap.xml', async (req, res) => {
     const base = resolveExpressOrigin(req);
     const kernel = runtime.getKernel();
-    const entries = kernel ? kernel.getSnapshot().entries : [];
+    if (kernel && !kernel.getSnapshot().booted) {
+      await kernel.boot();
+    }
+    const entries = kernel ? await kernel.queryContent('*', { status: 'published' }) : [];
     const fallback = options.sitemapFallbackUrls ?? DEFAULT_SITEMAP_URLS;
     const xml = buildSitemapXml({
       baseUrl: base,

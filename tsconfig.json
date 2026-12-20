@@ -41,5 +41,15 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "dist", "packages/cms/*/dist", "examples/*/dist"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "packages/cms/*/dist",
+    "packages/types/dist",
+    "packages/core/dist",
+    "packages/server/dist",
+    "packages/react/dist",
+    "packages/cli/dist",
+    "examples/*/dist"
+  ]
 }

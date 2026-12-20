@@ -29,6 +29,11 @@
   },
   "type": "module",
   "workspaces": [
+    "packages/types",
+    "packages/core",
+    "packages/server",
+    "packages/react",
+    "packages/cli",
     "packages/cms/*",
     "examples/*"
   ],
@@ -45,11 +50,18 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist tsconfig.tsbuildinfo packages/cms/*/dist packages/types/dist packages/core/dist packages/server/dist",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo packages/cms/*/dist packages/types/dist packages/core/dist packages/server/dist packages/react/dist packages/cli/dist examples/*/dist",
     "test": "vitest run",
-    "valdevra": "tsx packages/cli/src/bin.ts"
+    "valdevra": "tsx packages/cli/src/bin.ts",
+    "valdevra:check": "node tools/build/sync-valdevra.mjs check",
+    "valdevra:update": "node tools/build/sync-valdevra.mjs update"
   },
   "dependencies": {
+    "@valdevra/cli": "^1.1.0",
+    "@valdevra/core": "^1.1.0",
+    "@valdevra/react": "^1.1.0",
+    "@valdevra/server": "^1.1.0",
+    "@valdevra/types": "^1.1.0",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/express": "^5.0.6",

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { ValdevraLink as Link } from '@cmsvaldevra/sdk';
 import { z } from 'zod';
-import { ArrowRight, Globe, Menu, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Globe, ImageOff, Menu, Search, X } from 'lucide-react';
 import {
   ThemeBlockRenderer,
   ValdevraSlot,
   buildThemeSlotContext,
+  computeReadingTime,
   defineValdevraTheme,
   getLocalizedContent,
   MANDATORY_THEME_SLOTS,
@@ -17,6 +18,52 @@ import {
   type ValdevraThemeTemplates,
   type ValdevraThemeTokens,
 } from '@cmsvaldevra/sdk';
+
+function PresetCoverImage({
+  src,
+  alt,
+  className = '',
+  loading = 'lazy',
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  loading?: 'eager' | 'lazy';
+}) {
+  const [failed, setFailed] = useState(false);
+  const [prevSrc, setPrevSrc] = useState(src);
+
+  if (src !== prevSrc) {
+    setPrevSrc(src);
+    setFailed(false);
+  }
+
+  if (!src || src === '#' || failed) {
+    return (
+      <div
+        className={`flex flex-col items-center justify-center gap-1.5 px-4 py-8 text-center ${className}`}
+        style={{
+          backgroundColor: 'var(--valdevra-surface-muted, rgba(148, 163, 184, 0.08))',
+          color: 'var(--valdevra-text-muted)',
+        }}
+      >
+        <ImageOff className="h-5 w-5 opacity-55" aria-hidden="true" />
+        <span className="text-[11px] font-medium line-clamp-1">{alt}</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading={loading}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+}
 
 export interface PresetThemeTemplatesConfig {
   themeName: string;
@@ -298,6 +345,10 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
     const posts = props.entries.filter((e) => e.typeId === 'post' && e.status === 'published');
     const localized = homeEntry ? getLocalizedContent(homeEntry, props.locale) : null;
     const cols = props.customizer.gridColumns === '1' ? 'grid-cols-1' : 'sm:grid-cols-2';
+    const homeCover =
+      localized && typeof localized.fields.featuredImage === 'string' && localized.fields.featuredImage.trim()
+        ? props.sanitizeUrl(localized.fields.featuredImage.trim())
+        : '';
 
     return (
       <div className="space-y-12">
@@ -316,6 +367,22 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
               <p className="max-w-2xl text-base leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
                 {localized.fields.excerpt}
               </p>
+            ) : null}
+            {homeCover && homeCover !== '#' ? (
+              <div
+                className="overflow-hidden border aspect-[16/8]"
+                style={{
+                  borderColor: 'var(--valdevra-border)',
+                  borderRadius: 'var(--valdevra-radius-card)',
+                }}
+              >
+                <PresetCoverImage
+                  src={homeCover}
+                  alt={localized.title}
+                  loading="eager"
+                  className="h-full w-full object-cover"
+                />
+              </div>
             ) : null}
             <ThemeBlockRenderer
               blocks={localized.blocks}
@@ -347,38 +414,66 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
           <div className={`grid gap-6 ${cols}`}>
             {posts.map((post) => {
               const loc = getLocalizedContent(post, props.locale);
+              const postCover =
+                typeof loc.fields.featuredImage === 'string' && loc.fields.featuredImage.trim()
+                  ? props.sanitizeUrl(loc.fields.featuredImage.trim())
+                  : '';
+              const readLabel =
+                typeof loc.fields.readTime === 'string' && loc.fields.readTime.trim()
+                  ? loc.fields.readTime.trim()
+                  : computeReadingTime(loc.blocks).label;
+
               return (
                 <article
                   key={post.id}
-                  className="border p-5 space-y-2.5"
+                  className="overflow-hidden border flex flex-col"
                   style={{
                     borderColor: 'var(--valdevra-border)',
                     backgroundColor: 'var(--valdevra-surface)',
                     borderRadius: 'var(--valdevra-radius-card)',
                   }}
                 >
-                  <div className="flex items-center gap-2 font-mono text-xs" style={{ color: 'var(--valdevra-text-muted)' }}>
-                    <span>{String(loc.fields.category ?? 'Article')}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{String(loc.fields.readTime ?? '4 min read')}</span>
-                  </div>
-                  <h3 className="text-lg font-bold leading-snug" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
+                  {postCover && postCover !== '#' ? (
                     <a
                       href={post.slug}
                       onClick={(e) => {
                         e.preventDefault();
                         props.onNavigate(post.slug);
                       }}
-                      className="hover:underline"
+                      className="block aspect-[16/9] w-full overflow-hidden border-b"
+                      style={{ borderColor: 'var(--valdevra-border)' }}
                     >
-                      {loc.title}
+                      <PresetCoverImage
+                        src={postCover}
+                        alt={loc.title}
+                        className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                      />
                     </a>
-                  </h3>
-                  {typeof loc.fields.excerpt === 'string' ? (
-                    <p className="text-sm leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
-                      {loc.fields.excerpt}
-                    </p>
                   ) : null}
+                  <div className="p-5 space-y-2.5 flex-1">
+                    <div className="flex items-center gap-2 font-mono text-xs" style={{ color: 'var(--valdevra-text-muted)' }}>
+                      <span>{String(loc.fields.category ?? 'Article')}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{readLabel}</span>
+                    </div>
+                    <h3 className="text-lg font-bold leading-snug" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
+                      <a
+                        href={post.slug}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          props.onNavigate(post.slug);
+                        }}
+                        className="hover:underline"
+                      >
+                        {loc.title}
+                      </a>
+                    </h3>
+                    {typeof loc.fields.excerpt === 'string' ? (
+                      <p className="text-sm leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
+                        {loc.fields.excerpt}
+                      </p>
+                    ) : null}
+                  </div>
                 </article>
               );
             })}
@@ -414,13 +509,33 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
   function PresetSingle(props: ValdevraThemeTemplateProps) {
     if (!props.entry) return <PresetNotFound {...props} />;
     const localized = getLocalizedContent(props.entry, props.locale);
+    const coverSrc =
+      typeof localized.fields.featuredImage === 'string' && localized.fields.featuredImage.trim()
+        ? props.sanitizeUrl(localized.fields.featuredImage.trim())
+        : '';
+    const reading = computeReadingTime(localized.blocks);
+
     return (
-      <article className="space-y-6">
+      <article className="space-y-7">
+        <div>
+          <button
+            type="button"
+            onClick={() => props.onNavigate('/archive/post')}
+            className="inline-flex items-center gap-1.5 text-xs font-medium hover:underline cursor-pointer"
+            style={{ color: 'var(--valdevra-text-muted)' }}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>All Articles</span>
+          </button>
+        </div>
+
         <header className="space-y-3 border-b pb-6" style={{ borderColor: 'var(--valdevra-border)' }}>
-          <div className="flex items-center gap-2 font-mono text-xs" style={{ color: 'var(--valdevra-text-muted)' }}>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs" style={{ color: 'var(--valdevra-text-muted)' }}>
             <span>{String(localized.fields.category ?? props.entry.typeId)}</span>
             <span aria-hidden="true">·</span>
             <span>{new Date(props.entry.publishedAt ?? props.entry.updatedAt).toLocaleDateString()}</span>
+            <span aria-hidden="true">·</span>
+            <span>{reading.label}</span>
           </div>
           <h1
             className="text-3xl sm:text-4xl font-bold tracking-tight text-balance"
@@ -434,6 +549,24 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
             </p>
           ) : null}
         </header>
+
+        {coverSrc && coverSrc !== '#' ? (
+          <div
+            className="overflow-hidden border aspect-[16/9] max-h-[440px] w-full"
+            style={{
+              borderColor: 'var(--valdevra-border)',
+              borderRadius: 'var(--valdevra-radius-card)',
+            }}
+          >
+            <PresetCoverImage
+              src={coverSrc}
+              alt={localized.title}
+              loading="eager"
+              className="h-full w-full object-cover"
+            />
+          </div>
+        ) : null}
+
         <ThemeBlockRenderer
           blocks={localized.blocks}
           definitions={props.blocks}
@@ -542,9 +675,14 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
 
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
-          Search Content
-        </h1>
+        <div className="flex items-baseline justify-between gap-4">
+          <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
+            Search Content
+          </h1>
+          <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--valdevra-text-muted)' }}>
+            {results.length} {results.length === 1 ? 'result' : 'results'}
+          </span>
+        </div>
         <div className="relative">
           <Search className="absolute left-3.5 top-3 h-4 w-4 opacity-50" aria-hidden="true" />
           <input
@@ -553,7 +691,7 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search entries..."
-            className="w-full border py-2.5 pl-10 pr-4 text-sm"
+            className="w-full border py-2.5 pl-10 pr-16 text-sm"
             style={{
               borderColor: 'var(--valdevra-border)',
               backgroundColor: 'var(--valdevra-surface)',
@@ -561,26 +699,72 @@ export function createPresetThemeTemplates(config: PresetThemeTemplatesConfig): 
               borderRadius: 'var(--valdevra-radius-button)',
             }}
           />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search query"
+              className="absolute right-3 top-2.5 rounded px-2 py-0.5 text-xs font-medium hover:underline cursor-pointer"
+              style={{ color: 'var(--valdevra-text-muted)' }}
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
-        <div className="divide-y" style={{ borderColor: 'var(--valdevra-border)' }}>
-          {results.map((item) => {
-            const loc = getLocalizedContent(item, props.locale);
-            return (
-              <div key={item.id} className="py-4">
-                <a
-                  href={item.slug}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    props.onNavigate(item.slug);
-                  }}
-                  className="font-semibold hover:underline"
-                >
-                  {loc.title}
-                </a>
-              </div>
-            );
-          })}
-        </div>
+        {results.length === 0 ? (
+          <div
+            className="border p-6 text-center space-y-3"
+            style={{
+              borderColor: 'var(--valdevra-border)',
+              backgroundColor: 'var(--valdevra-surface)',
+              borderRadius: 'var(--valdevra-radius-card)',
+            }}
+          >
+            <p className="text-sm font-medium">
+              No published entries matched &ldquo;{query}&rdquo;.
+            </p>
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: 'var(--valdevra-accent)',
+                color: 'var(--valdevra-accent-text)',
+                borderRadius: 'var(--valdevra-radius-button)',
+              }}
+            >
+              Show All Entries
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y" style={{ borderColor: 'var(--valdevra-border)' }}>
+            {results.map((item) => {
+              const loc = getLocalizedContent(item, props.locale);
+              return (
+                <div key={item.id} className="py-4 space-y-1">
+                  <div className="font-mono text-[11px]" style={{ color: 'var(--valdevra-text-muted)' }}>
+                    {String(loc.fields.category ?? item.typeId)}
+                  </div>
+                  <a
+                    href={item.slug}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      props.onNavigate(item.slug);
+                    }}
+                    className="block font-semibold hover:underline"
+                  >
+                    {loc.title}
+                  </a>
+                  {typeof loc.fields.excerpt === 'string' && loc.fields.excerpt.trim() ? (
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
+                      {loc.fields.excerpt}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }

@@ -43,7 +43,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/build-packages.mjs",
+    "build": "node ../../tools/build/build-packages.mjs --filter=types",
     "prepack": "npm run build",
     "test": "tsx --test src/types.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ../../tsconfig.packages.json --noEmit"

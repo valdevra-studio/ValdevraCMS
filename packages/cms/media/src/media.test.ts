@@ -49,4 +49,25 @@ test('validateMediaDescriptor rejects unsafe javascript URLs and unsupported mim
   });
   assert.equal(bad.valid, false);
   assert.ok(bad.errors.length >= 2);
+
+  const svg = validateMediaDescriptor({
+    filename: 'vector.svg',
+    url: 'data:image/svg+xml,<svg onload=alert(1)></svg>',
+    mimeType: 'image/svg+xml',
+    sizeBytes: 64,
+    alt: 'svg',
+    uploadedBy: 'attacker',
+  });
+  assert.equal(svg.valid, false);
+  assert.ok(svg.errors.length >= 2);
+
+  const safePng = validateMediaDescriptor({
+    filename: 'pixel.png',
+    url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    mimeType: 'image/png',
+    sizeBytes: 68,
+    alt: 'pixel',
+    uploadedBy: 'editor',
+  });
+  assert.equal(safePng.valid, true);
 });

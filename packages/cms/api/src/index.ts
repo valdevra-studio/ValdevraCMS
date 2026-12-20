@@ -10,6 +10,12 @@ export {
   type CreateCmsPagesOptions,
 } from './pages.js';
 export {
+  findPublishedEntryBySlug,
+  renderSsrBlockToHtml,
+  renderSsrBlocksToHtml,
+  sanitizeSsrUrl,
+} from './ssr.js';
+export {
   createCmsManifest,
   type CreateCmsManifestOptions,
 } from './manifest.js';

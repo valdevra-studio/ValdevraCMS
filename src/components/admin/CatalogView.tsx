@@ -9,6 +9,7 @@ import {
   Loader2,
   Palette,
   Plus,
+  Plug,
   Power,
   Puzzle,
   Search,
@@ -21,6 +22,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { ValdevraComplianceReport, ValdevraPlugin, ValdevraTheme } from '@cmsvaldevra/sdk';
+import {
+  getThemePresets,
+  getThemeRecipe,
+  resolveThemeDependencyStatus,
+} from '@/src/catalog/themeRecipes';
 import { checkPluginCompliance, checkThemeCompliance } from '@/src/core/compliance';
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
@@ -48,6 +54,9 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [drawerPluginId, setDrawerPluginId] = useState<string | null>(null);
   const [drawerThemeId, setDrawerThemeId] = useState<string | null>(null);
+  const [drawerThemeInitialSectionId, setDrawerThemeInitialSectionId] = useState<string | undefined>(undefined);
+  const [depBannerDismissedFor, setDepBannerDismissedFor] = useState<string | null>(null);
+  const [depBusy, setDepBusy] = useState<string | null>(null);
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
   const [coreConflictReport, setCoreConflictReport] = useState<CoreConflictAuditReport | null>(null);
   const [checkingCoreId, setCheckingCoreId] = useState<string | null>(null);
@@ -207,6 +216,34 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
   const resolveTheme = (themeId: string): ValdevraTheme | undefined =>
     kernel.getThemeById(themeId) ?? kernel.getCatalogThemeEntry(themeId)?.theme;
+
+  const openThemeDrawer = (themeId: string, sectionId?: string) => {
+    setDrawerThemeInitialSectionId(sectionId);
+    setDrawerThemeId(themeId);
+  };
+
+  const closeThemeDrawer = () => {
+    setDrawerThemeId(null);
+    setDrawerThemeInitialSectionId(undefined);
+  };
+
+  const handleActivateTheme = async (themeId: string) => {
+    await kernel.switchTheme(themeId);
+    const deps = resolveThemeDependencyStatus(
+      themeId,
+      snapshot.enabledPlugins,
+      snapshot.themeLinkedPlugins?.[themeId] ?? []
+    );
+    if (deps.missingRequiredIds.length > 0) {
+      setDepBannerDismissedFor((prev) => (prev === themeId ? null : prev));
+      const themeObj = resolveTheme(themeId);
+      kernel.notify({
+        title: `${themeObj?.manifest.name ?? themeId} requires ${deps.missingRequiredIds.length} plugin${deps.missingRequiredIds.length === 1 ? '' : 's'}`,
+        description: 'Install and activate the dependency plugins from the banner or inside Theme Settings.',
+        variant: 'default',
+      });
+    }
+  };
 
   const drawerTheme = drawerThemeId ? resolveTheme(drawerThemeId) : undefined;
   const drawerPlugin = drawerPluginId ? resolvePlugin(drawerPluginId) : undefined;
@@ -523,7 +560,104 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
       {/* Tab 2: Theme Catalog */}
       {activeTab === 'themes' ? (
-        visibleThemes.length === 0 ? (
+        <div className="space-y-4">
+          {(() => {
+            const recipe = getThemeRecipe(activeThemeId);
+            const deps = resolveThemeDependencyStatus(
+              activeThemeId,
+              snapshot.enabledPlugins,
+              snapshot.themeLinkedPlugins?.[activeThemeId] ?? []
+            );
+            if (!recipe || deps.missingRequiredIds.length === 0 || depBannerDismissedFor === activeThemeId) {
+              return null;
+            }
+            const missingIds = deps.missingRequiredIds;
+            const globalOnlySet = new Set(deps.globalOnlyRequiredIds);
+            return (
+              <div
+                role="status"
+                data-testid="catalog-theme-dependencies-prompt"
+                className="rounded-lg border border-amber-200 bg-amber-50/85 p-4 space-y-3"
+              >
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs font-semibold text-slate-900 flex items-center gap-2">
+                    <Plug className="h-4 w-4 text-amber-700 shrink-0" aria-hidden="true" />
+                    <span>
+                      Active theme <strong>{activeThemeName}</strong> needs{' '}
+                      <strong className="tabular-nums">{missingIds.length}</strong> dependency{' '}
+                      {missingIds.length === 1 ? 'plugin' : 'plugins'}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!canManage || depBusy !== null}
+                      onClick={async () => {
+                        setDepBusy('__all__');
+                        try {
+                          await kernel.installRecommendedPluginsForTheme(activeThemeId, missingIds);
+                        } finally {
+                          setDepBusy(null);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plug className="h-3.5 w-3.5" aria-hidden="true" />
+                      {depBusy === '__all__'
+                        ? 'Installing...'
+                        : `Install & Activate All (${missingIds.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openThemeDrawer(activeThemeId, 'theme-plugins-hub')}
+                      className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100/70 cursor-pointer whitespace-nowrap"
+                    >
+                      <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                      Open Theme Plugins
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDepBannerDismissedFor(activeThemeId)}
+                      className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {missingIds.map((pid) => {
+                    const pluginObj = resolvePlugin(pid);
+                    const isGlobalOnly = globalOnlySet.has(pid);
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        disabled={!canManage || depBusy !== null}
+                        onClick={async () => {
+                          setDepBusy(pid);
+                          try {
+                            await kernel.activatePluginFromTheme(activeThemeId, pid);
+                          } finally {
+                            setDepBusy(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900 disabled:opacity-45 cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" aria-hidden="true" />
+                        <span>
+                          {depBusy === pid
+                            ? 'Linking...'
+                            : `${pluginObj?.manifest.name ?? pid}${isGlobalOnly ? ' (Link)' : ''}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+        {visibleThemes.length === 0 ? (
           <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
             No themes match your search or category filter.
           </div>
@@ -574,7 +708,26 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       </div>
                     </div>
                     <p className="text-sm text-slate-600">{theme.manifest.description}</p>
-                    <p className="font-mono text-[11px] text-slate-400">{entry.tags.join(' · ')}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {(() => {
+                        const presets = getThemePresets(entry.id);
+                        const deps = resolveThemeDependencyStatus(
+                          entry.id,
+                          snapshot.enabledPlugins,
+                          snapshot.themeLinkedPlugins?.[entry.id] ?? []
+                        );
+                        const parts: string[] = [];
+                        if (presets.length > 0) {
+                          parts.push(`${presets.length} preset${presets.length === 1 ? '' : 's'}`);
+                        }
+                        if (deps.requiredIds.length > 0) {
+                          parts.push(
+                            `${deps.activeLinkedIds.length}/${deps.requiredIds.length} required plugins`
+                          );
+                        }
+                        return parts.length > 0 ? parts.join(' · ') : entry.tags.join(' · ');
+                      })()}
+                    </p>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
@@ -595,7 +748,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           type="button"
                           disabled={!canManage}
                           aria-label={`Activate ${theme.manifest.name}`}
-                          onClick={() => void kernel.switchTheme(entry.id)}
+                          onClick={() => void handleActivateTheme(entry.id)}
                           className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                         >
                           Activate Theme
@@ -610,7 +763,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         type="button"
                         aria-label={`Settings for ${theme.manifest.name}`}
                         title={`Configure ${theme.manifest.name} settings`}
-                        onClick={() => setDrawerThemeId(entry.id)}
+                        onClick={() => openThemeDrawer(entry.id)}
                         className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                       >
                         <Settings className="h-4 w-4" aria-hidden="true" />
@@ -634,7 +787,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               );
             })}
           </div>
-        )
+        )}
+        </div>
       ) : null}
 
       {/* Tab 3: Core Catalog (Core SDK Pro Only) */}
@@ -999,23 +1153,24 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           aria-label={`${drawerTheme.manifest.name} settings`}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setDrawerThemeId(null);
+              closeThemeDrawer();
             }
           }}
           className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
         >
           <div className="relative w-full max-w-3xl bg-white h-full flex flex-col overflow-hidden shadow-xl border-l border-slate-200">
             <ThemeSettingsStudio
-              key={drawerTheme.manifest.id}
+              key={`${drawerTheme.manifest.id}:${drawerThemeInitialSectionId ?? 'default'}`}
               theme={drawerTheme}
               values={snapshot.themeCustomizers[drawerTheme.manifest.id] ?? {}}
               canManage={canManage}
               isActive={snapshot.activeThemeId === drawerTheme.manifest.id}
               inAccount={userThemeIds.includes(drawerTheme.manifest.id)}
+              initialSectionId={drawerThemeInitialSectionId}
               onAddToAccount={() => kernel.addThemeToAccount(drawerTheme.manifest.id)}
-              onActivate={() => kernel.switchTheme(drawerTheme.manifest.id)}
+              onActivate={() => handleActivateTheme(drawerTheme.manifest.id)}
               onRunSdkCheck={() => setComplianceReport(checkThemeCompliance(drawerTheme))}
-              onClose={() => setDrawerThemeId(null)}
+              onClose={closeThemeDrawer}
               onQuickApply={async (next, message) => {
                 if (!canManage) return;
                 await kernel.updateThemeCustomizer(drawerTheme.manifest.id, next);

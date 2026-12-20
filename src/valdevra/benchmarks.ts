@@ -26,18 +26,112 @@ export interface BenchmarkSnapshot {
   measuredAt: string;
   benchmarks: BenchmarkResult[];
   memory: BenchmarkMemoryStats | null;
+  filter?: string;
+  warmup?: boolean;
 }
 
-export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
+export interface BenchmarkRunOptions {
+  filter?: string;
+  warmup?: boolean;
+}
+
+export interface BenchmarkBudgetThreshold {
+  maxTotalElapsedMs?: number;
+  maxSuiteElapsedMs?: number;
+  minOpsPerSec?: Record<string, number>;
+}
+
+export interface BenchmarkBudgetEvaluation {
+  passed: boolean;
+  totalElapsedMs: number;
+  violations: Array<{
+    suiteId: string;
+    metric: 'totalElapsedMs' | 'elapsedMs' | 'opsPerSec';
+    actual: number;
+    limit: number;
+    message: string;
+  }>;
+}
+
+export function evaluateBenchmarkBudgets(
+  results: readonly BenchmarkResult[],
+  budgets: BenchmarkBudgetThreshold = {}
+): BenchmarkBudgetEvaluation {
+  const violations: BenchmarkBudgetEvaluation['violations'] = [];
+  const totalElapsedMs = Number(
+    results.reduce((sum, item) => sum + item.elapsedMs, 0).toFixed(2)
+  );
+
+  if (
+    budgets.maxTotalElapsedMs !== undefined &&
+    Number.isFinite(budgets.maxTotalElapsedMs) &&
+    totalElapsedMs > budgets.maxTotalElapsedMs
+  ) {
+    violations.push({
+      suiteId: 'all',
+      metric: 'totalElapsedMs',
+      actual: totalElapsedMs,
+      limit: budgets.maxTotalElapsedMs,
+      message: `Total elapsed ${totalElapsedMs} ms exceeded budget ${budgets.maxTotalElapsedMs} ms`,
+    });
+  }
+
+  for (const item of results) {
+    if (
+      budgets.maxSuiteElapsedMs !== undefined &&
+      Number.isFinite(budgets.maxSuiteElapsedMs) &&
+      item.elapsedMs > budgets.maxSuiteElapsedMs
+    ) {
+      violations.push({
+        suiteId: item.id,
+        metric: 'elapsedMs',
+        actual: item.elapsedMs,
+        limit: budgets.maxSuiteElapsedMs,
+        message: `Suite "${item.id}" took ${item.elapsedMs} ms (> ${budgets.maxSuiteElapsedMs} ms)`,
+      });
+    }
+    const minOps = budgets.minOpsPerSec?.[item.id];
+    if (minOps !== undefined && Number.isFinite(minOps) && item.opsPerSec < minOps) {
+      violations.push({
+        suiteId: item.id,
+        metric: 'opsPerSec',
+        actual: item.opsPerSec,
+        limit: minOps,
+        message: `Suite "${item.id}" achieved ${item.opsPerSec} ops/s (< ${minOps} ops/s)`,
+      });
+    }
+  }
+
+  return {
+    passed: violations.length === 0,
+    totalElapsedMs,
+    violations,
+  };
+}
+
+export async function runValdevraBenchmarks(
+  options: BenchmarkRunOptions = {}
+): Promise<BenchmarkResult[]> {
+  const filter = options.filter?.trim().toLowerCase() ?? '';
+  const warmup = options.warmup === true;
+  const shouldRun = (id: string, suite: string): boolean =>
+    !filter || id.toLowerCase().includes(filter) || suite.toLowerCase().includes(filter);
   const results: BenchmarkResult[] = [];
 
   // 1. Signal Propagation Benchmark
-  {
+  if (shouldRun('signals-propagation', 'Signals DAG Propagation (signal -> 2x computed)')) {
     const iterations = 50_000;
     const count = signal(0);
     const doubled = computed(() => count.get() * 2);
     const quadrupled = computed(() => doubled.get() * 2);
     let sink = 0;
+    if (warmup) {
+      for (let i = 1; i <= 32; i++) {
+        count.set(i);
+        sink += quadrupled.get();
+      }
+      count.set(0);
+    }
 
     const start = performance.now();
     for (let i = 1; i <= iterations; i++) {
@@ -58,7 +152,7 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
   }
 
   // 2. Batched Signal Updates Benchmark
-  {
+  if (shouldRun('signals-batch', 'Batched Dual-Signal Coalescing')) {
     const iterations = 25_000;
     const a = signal(1);
     const b = signal(2);
@@ -87,7 +181,7 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
   }
 
   // 3. Dynamic Route Matching Benchmark
-  {
+  if (shouldRun('router-match', 'Parametric & Wildcard Route Resolution')) {
     const iterations = 50_000;
     const router = createRouter([
       { path: '/' },
@@ -103,6 +197,12 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
       '/orgs/valdevra/projects/core/deployments/dep_991?env=prod',
       '/docs/guides/zero-config/signals',
     ];
+
+    if (warmup) {
+      for (let i = 0; i < 32; i++) {
+        router.match(paths[i % paths.length]);
+      }
+    }
 
     const start = performance.now();
     for (let i = 0; i < iterations; i++) {
@@ -122,7 +222,7 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
   }
 
   // 4. Zero-Dep Schema Validation Benchmark
-  {
+  if (shouldRun('schema-parse', 'Nested Object & Array Schema Validation')) {
     const iterations = 25_000;
     const UserSchema = v.object({
       id: v.string().min(3),
@@ -138,6 +238,12 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
       quota: 250,
       tags: ['edge', 'pro'],
     };
+
+    if (warmup) {
+      for (let i = 0; i < 24; i++) {
+        UserSchema.safeParse(sample);
+      }
+    }
 
     const start = performance.now();
     for (let i = 0; i < iterations; i++) {
@@ -157,7 +263,7 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
   }
 
   // 5. Async Middleware Pipeline Benchmark
-  {
+  if (shouldRun('middleware-pipeline', 'Async Onion Middleware Dispatch')) {
     const iterations = 7_500;
     const pipeline = createPipeline()
       .use(cors())
@@ -165,6 +271,14 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
         ctx.state.requestId = 'req_bench';
         await next();
       });
+
+    if (warmup) {
+      for (let i = 0; i < 8; i++) {
+        await pipeline.handle({ method: 'GET', path: '/api/health' }, (ctx) => {
+          ctx.res.body = { ok: true };
+        });
+      }
+    }
 
     const start = performance.now();
     for (let i = 0; i < iterations; i++) {
@@ -185,7 +299,7 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
   }
 
   // 6. Native Component SSR Rendering Benchmark
-  {
+  if (shouldRun('view-ssr', 'Native View SSR String & Island Render')) {
     const iterations = 7_500;
     const Card = defineComponent<{ title: string; items: string[] }>(
       (props) =>
@@ -203,6 +317,11 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
     );
     const items = ['alpha', 'beta', 'gamma', 'delta'];
     let bytes = 0;
+    if (warmup) {
+      for (let i = 0; i < 8; i++) {
+        renderViewToString(h(Card, { title: `Warmup #${i}`, items }));
+      }
+    }
 
     const start = performance.now();
     for (let i = 0; i < iterations; i++) {
@@ -223,7 +342,7 @@ export async function runValdevraBenchmarks(): Promise<BenchmarkResult[]> {
   }
 
   // 7. Standalone Template Compiler Throughput
-  {
+  if (shouldRun('compiler-transform', 'Template Lowering, Hoist & SourceMap v3 Compile')) {
     const iterations = 500;
     const sampleSrc = `import { h, signal } from '@valdevra/core/signals';
 const n = signal(1);
@@ -232,6 +351,11 @@ export function MetricCard() {
   return <vwf-template><section className="card"><h3>Latency</h3><span data-win={windowMs}>{n()}</span></section></vwf-template>;
 }`;
     let outLen = 0;
+    if (warmup) {
+      for (let i = 0; i < 8; i++) {
+        compileValdevraSource({ file: `src/Warm${i}.tsx`, source: sampleSrc, target: 'client' });
+      }
+    }
 
     const start = performance.now();
     for (let i = 0; i < iterations; i++) {
@@ -256,7 +380,7 @@ export function MetricCard() {
   }
 
   // 8. Incremental Compiler Cache Hit Benchmark
-  {
+  if (shouldRun('compiler-cache', 'Incremental Compiler Project Cache Hit')) {
     const iterations = 1_500;
     const cache = createCompilerCache();
     const modules = [
@@ -290,7 +414,7 @@ export function MetricCard() {
   }
 
   // 9. Bounded Tag LRU Cache Benchmark
-  {
+  if (shouldRun('tag-cache-lru', 'Bounded Tag LRU Cache Read & Promotion')) {
     const iterations = 25_000;
     const cache = createTagCache({ maxEntries: 512, defaultTtlMs: 60_000 });
     for (let i = 0; i < 256; i++) {
@@ -316,7 +440,7 @@ export function MetricCard() {
   }
 
   // 10. ISR Route Resolution Benchmark
-  {
+  if (shouldRun('isr-engine-hit', 'ISR Single-Flight Cache HIT Resolution')) {
     const iterations = 7_500;
     const route = defineStaticRoute({
       path: '/bench',
@@ -345,14 +469,25 @@ export function MetricCard() {
     });
   }
 
+  if (filter && results.length === 0) {
+    throw new Error(`No benchmark suites matched filter "${options.filter}".`);
+  }
+
   return results;
 }
 
-export async function captureBenchmarkSnapshot(): Promise<BenchmarkSnapshot> {
-  const benchmarks = await runValdevraBenchmarks();
+export async function captureBenchmarkSnapshot(
+  options: BenchmarkRunOptions = {}
+): Promise<BenchmarkSnapshot> {
+  const benchmarks = await runValdevraBenchmarks(options);
   let memory: BenchmarkMemoryStats | null = null;
-  if (typeof process !== 'undefined' && typeof process.memoryUsage === 'function') {
-    const usage = process.memoryUsage();
+  const nodeProcess = (
+    globalThis as {
+      process?: { memoryUsage?: () => { rss: number; heapUsed: number; heapTotal: number } };
+    }
+  ).process;
+  if (nodeProcess && typeof nodeProcess.memoryUsage === 'function') {
+    const usage = nodeProcess.memoryUsage();
     memory = {
       rssMb: Number((usage.rss / (1024 * 1024)).toFixed(2)),
       heapUsedMb: Number((usage.heapUsed / (1024 * 1024)).toFixed(2)),
@@ -363,6 +498,8 @@ export async function captureBenchmarkSnapshot(): Promise<BenchmarkSnapshot> {
     measuredAt: new Date().toISOString(),
     benchmarks,
     memory,
+    ...(options.filter?.trim() ? { filter: options.filter.trim() } : {}),
+    ...(options.warmup === true ? { warmup: true } : {}),
   };
 }
 

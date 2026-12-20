@@ -259,10 +259,13 @@ function FullScorecardSurface({
 }: ScorecardSurfaceProps) {
   const [startColor, endColor] = resolveScoreGradient(niche, cfg);
   const headingText = cfg.headingOverride.trim() || eyebrow;
+  const effectiveAnimated = cfg.enableAnimations && cfg.animationStyle !== 'none';
 
   return (
     <section
       data-plugin-widget="valdevra-review-scorecard"
+      data-score-position={cfg.scoreCirclePosition}
+      data-animation-style={effectiveAnimated ? cfg.animationStyle : 'none'}
       aria-label="Review Scorecard"
       className="border overflow-hidden"
       style={{
@@ -330,7 +333,7 @@ function FullScorecardSurface({
               endColor={endColor}
               size={92}
               strokeWidth={7}
-              animated={cfg.enableAnimations}
+              animated={effectiveAnimated}
             />
           </div>
         </div>
@@ -358,7 +361,7 @@ function FullScorecardSurface({
                   startColor={startColor}
                   endColor={endColor}
                   showNote={cfg.showCriteriaNotes}
-                  animated={cfg.enableAnimations}
+                  animated={effectiveAnimated}
                   index={idx}
                 />
               ))}

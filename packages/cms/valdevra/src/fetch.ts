@@ -44,10 +44,13 @@ export function createCmsFetchHandler(
       }
 
       if (url.pathname === '/robots.txt') {
-        return new Response(buildRobotsTxt({ baseUrl: origin }), {
-          status: 200,
-          headers: { 'content-type': 'text/plain; charset=utf-8' },
-        });
+        return new Response(
+          buildRobotsTxt({ baseUrl: origin, disallowPaths: ['/admin', '/api'] }),
+          {
+            status: 200,
+            headers: { 'content-type': 'text/plain; charset=utf-8' },
+          }
+        );
       }
 
       if (url.pathname === '/sitemap.xml') {
@@ -63,6 +66,63 @@ export function createCmsFetchHandler(
           headers: { 'content-type': 'application/xml; charset=utf-8' },
         });
       }
+    }
+
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      const headersRecord: Record<string, string> = {};
+      request.headers.forEach((value, key) => {
+        headersRecord[key] = value;
+      });
+      const queryRecord: Record<string, string> = {};
+      url.searchParams.forEach((value, key) => {
+        queryRecord[key] = value;
+      });
+      const pipelineResult = await runtime.pipeline.handle({
+        method: (request.method.toUpperCase() || 'GET') as
+          | 'GET'
+          | 'POST'
+          | 'PUT'
+          | 'PATCH'
+          | 'DELETE'
+          | 'OPTIONS'
+          | 'HEAD',
+        path: url.pathname,
+        headers: headersRecord,
+        query: queryRecord,
+        ip: headersRecord['x-forwarded-for']?.split(',')[0]?.trim(),
+      });
+
+      if (pipelineResult.response.status === 204) {
+        return new Response(null, {
+          status: 204,
+          headers: pipelineResult.response.headers,
+        });
+      }
+      if (pipelineResult.response.status >= 400) {
+        return new Response(
+          JSON.stringify(pipelineResult.response.body ?? { error: 'Request rejected' }),
+          {
+            status: pipelineResult.response.status,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              ...pipelineResult.response.headers,
+            },
+          }
+        );
+      }
+
+      const upstream = await baseHandler(request);
+      const mergedHeaders = new Headers(upstream.headers);
+      for (const [k, val] of Object.entries(pipelineResult.response.headers)) {
+        if (!mergedHeaders.has(k)) {
+          mergedHeaders.set(k, val);
+        }
+      }
+      return new Response(upstream.body, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: mergedHeaders,
+      });
     }
 
     return baseHandler(request);

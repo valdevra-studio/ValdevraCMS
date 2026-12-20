@@ -42,6 +42,14 @@ interface RouteMatchCandidate<TRoute extends NavigableRouteConfig> {
   specificity: number;
 }
 
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 function tryMatchPattern(
   pattern: string,
   pathname: string
@@ -62,7 +70,7 @@ function tryMatchPattern(
     if (pSeg === undefined) return null;
 
     if (pSeg === '*') {
-      params['*'] = pathSegments.slice(i).map((s) => decodeURIComponent(s)).join('/');
+      params['*'] = pathSegments.slice(i).map((s) => safeDecodeSegment(s)).join('/');
       return { params, specificity: 1 };
     }
 
@@ -71,7 +79,7 @@ function tryMatchPattern(
 
     if (pSeg.startsWith(':') && pSeg.length > 1) {
       const key = pSeg.slice(1);
-      params[key] = decodeURIComponent(pathSeg);
+      params[key] = safeDecodeSegment(pathSeg);
       continue;
     }
 

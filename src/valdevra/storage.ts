@@ -549,11 +549,60 @@ function randomTokenHex(byteCount = 12): string {
   return toHex(buf);
 }
 
+const UNSAFE_STORAGE_META_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeCustomMetadata(
+  raw?: Record<string, string | number | boolean> | null
+): Record<string, string | number | boolean> {
+  const clean: Record<string, string | number | boolean> = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!k || UNSAFE_STORAGE_META_KEYS.has(k)) continue;
+    Object.defineProperty(clean, k, {
+      value: v,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return clean;
+}
+
+function normalizePositiveStorageInt(
+  value: number | undefined,
+  fallback: number,
+  min = 1
+): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return Math.max(min, Math.floor(fallback));
+  }
+  const n = Math.floor(value);
+  return n >= min ? n : Math.max(min, Math.floor(fallback));
+}
+
+function normalizeStorageListLimit(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value) || value < 1) {
+    return 100;
+  }
+  return Math.max(1, Math.min(1000, Math.floor(value)));
+}
+
+function matchesIfNoneMatchHeader(ifNoneMatch: string | null | undefined, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  const trimmed = ifNoneMatch.trim();
+  if (!trimmed) return false;
+  if (trimmed === '*') return true;
+  return trimmed.split(',').some((candidate) => {
+    const token = candidate.trim();
+    return token === '*' || token === etag;
+  });
+}
+
 function cloneMeta(meta: StorageObjectMetadata): StorageObjectMetadata {
   return {
     ...meta,
     ...(meta.allowedActors ? { allowedActors: [...meta.allowedActors] } : {}),
-    customMetadata: { ...meta.customMetadata },
+    customMetadata: sanitizeCustomMetadata(meta.customMetadata),
   };
 }
 
@@ -611,8 +660,13 @@ function sliceToStream(
   chunkSize = DEFAULT_CHUNK_SIZE
 ): { stream: ReadableStream<Uint8Array>; resolvedRange?: { start: number; end: number; total: number } } {
   const total = bytes.byteLength;
-  const start = range ? Math.max(0, range.start) : 0;
-  const end = range ? Math.min(total - 1, range.end ?? total - 1) : Math.max(-1, total - 1);
+  const rawStart = range && Number.isFinite(range.start) ? Math.floor(range.start) : 0;
+  const rawEnd =
+    range && range.end !== undefined && Number.isFinite(range.end)
+      ? Math.floor(range.end)
+      : total - 1;
+  const start = range ? Math.max(0, rawStart) : 0;
+  const end = range ? Math.min(total - 1, rawEnd) : Math.max(-1, total - 1);
   if (range && (start >= total || end < start) && total > 0) {
     throw new ValdevraStorageError(
       'RANGE_NOT_SATISFIABLE',
@@ -621,7 +675,7 @@ function sliceToStream(
     );
   }
   const view = total === 0 ? bytes : bytes.subarray(start, end + 1);
-  const step = Math.max(256, chunkSize);
+  const step = normalizePositiveStorageInt(chunkSize, DEFAULT_CHUNK_SIZE, 256);
   let offset = 0;
   const stream = new ReadableStream<Uint8Array>({
     pull(controller) {
@@ -733,7 +787,7 @@ export function normalizeStorageKey(rawKey: string, options: { allowPrefix?: boo
 
 export function createMemoryStorageAdapter(options: { name?: string; chunkSizeBytes?: number } = {}): ObjectStorageAdapter {
   const name = options.name?.trim() || 'memory';
-  const chunkSizeBytes = Math.max(256, options.chunkSizeBytes ?? DEFAULT_CHUNK_SIZE);
+  const chunkSizeBytes = normalizePositiveStorageInt(options.chunkSizeBytes, DEFAULT_CHUNK_SIZE, 256);
   const store = new Map<string, StorageObject>();
   let closed = false;
 
@@ -822,7 +876,7 @@ export function createMemoryStorageAdapter(options: { name?: string; chunkSizeBy
         ? normalizeStorageKey(listOptions.prefix, { allowPrefix: true })
         : '';
       const includeExpired = Boolean(listOptions.includeExpired);
-      const limit = Math.max(1, Math.min(1000, Math.floor(listOptions.limit ?? 100)));
+      const limit = normalizeStorageListLimit(listOptions.limit);
       const nowMs = Date.now();
 
       const all = Array.from(store.values())
@@ -888,7 +942,10 @@ export function createMemoryStorageAdapter(options: { name?: string; chunkSizeBy
       if (patch.acl !== undefined) existing.acl = patch.acl;
       if (patch.allowedActors !== undefined) existing.allowedActors = [...patch.allowedActors];
       if (patch.customMetadata !== undefined) {
-        existing.customMetadata = { ...existing.customMetadata, ...patch.customMetadata };
+        existing.customMetadata = {
+          ...existing.customMetadata,
+          ...sanitizeCustomMetadata(patch.customMetadata),
+        };
       }
       if (patch.expiresAt !== undefined) existing.expiresAt = patch.expiresAt;
       existing.updatedAt = new Date().toISOString();
@@ -951,7 +1008,7 @@ export function createLocalStorageAdapter(options: LocalStorageAdapterOptions): 
   }
   const name = options.name?.trim() || 'local';
   const metaDirName = options.metaDirName?.trim() || DEFAULT_META_DIR;
-  const chunkSizeBytes = Math.max(256, options.chunkSizeBytes ?? DEFAULT_CHUNK_SIZE);
+  const chunkSizeBytes = normalizePositiveStorageInt(options.chunkSizeBytes, DEFAULT_CHUNK_SIZE, 256);
   let closed = false;
 
   async function getIo() {
@@ -993,6 +1050,9 @@ export function createLocalStorageAdapter(options: LocalStorageAdapterOptions): 
     const safeKey = normalizeStorageKey(rawKey);
     const safe = resolveSafePath(io.root, safeKey);
     const relSegments = safe.safeRelativePath.split('/');
+    if (relSegments.includes(metaDirName) || relSegments.includes(DEFAULT_META_DIR)) {
+      throw new ValdevraStorageError('FORBIDDEN', `Reserved metadata path segment in key "${rawKey}"`, 403);
+    }
     const dataPath = io.resolve(io.root, ...relSegments);
     const metaRoot = io.resolve(io.root, metaDirName);
     const metaPath = io.resolve(metaRoot, `${safe.safeRelativePath}.meta.json`);
@@ -1299,7 +1359,7 @@ export function createLocalStorageAdapter(options: LocalStorageAdapterOptions): 
         ? normalizeStorageKey(listOptions.prefix, { allowPrefix: true })
         : '';
       const includeExpired = Boolean(listOptions.includeExpired);
-      const limit = Math.max(1, Math.min(1000, Math.floor(listOptions.limit ?? 100)));
+      const limit = normalizeStorageListLimit(listOptions.limit);
       const nowMs = Date.now();
 
       const relFiles: string[] = [];
@@ -1380,7 +1440,10 @@ export function createLocalStorageAdapter(options: LocalStorageAdapterOptions): 
       if (patch.acl !== undefined) existing.acl = patch.acl;
       if (patch.allowedActors !== undefined) existing.allowedActors = [...patch.allowedActors];
       if (patch.customMetadata !== undefined) {
-        existing.customMetadata = { ...existing.customMetadata, ...patch.customMetadata };
+        existing.customMetadata = {
+          ...existing.customMetadata,
+          ...sanitizeCustomMetadata(patch.customMetadata),
+        };
       }
       if (patch.expiresAt !== undefined) existing.expiresAt = patch.expiresAt;
       existing.updatedAt = new Date().toISOString();
@@ -1416,7 +1479,7 @@ export function createArtifactStorageAdapter(
 ): ObjectStorageAdapter {
   const name = options.name?.trim() || 'artifact-bridge';
   const kind = options.kind ?? 'artifact-bridge';
-  const chunkSizeBytes = Math.max(256, options.chunkSizeBytes ?? DEFAULT_CHUNK_SIZE);
+  const chunkSizeBytes = normalizePositiveStorageInt(options.chunkSizeBytes, DEFAULT_CHUNK_SIZE, 256);
 
   function toStorageMeta(art: ArtifactRecordMetadata): StorageObjectMetadata {
     const custom: Record<string, string | number | boolean> = {};
@@ -1552,7 +1615,7 @@ export function createArtifactStorageAdapter(
         ? normalizeStorageKey(listOptions.prefix, { allowPrefix: true })
         : '';
       const includeExpired = Boolean(listOptions.includeExpired);
-      const limit = Math.max(1, Math.min(1000, Math.floor(listOptions.limit ?? 100)));
+      const limit = normalizeStorageListLimit(listOptions.limit);
       const nowMs = Date.now();
 
       const all = await backend.listAll();
@@ -1758,8 +1821,11 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
   const name = options.name?.trim() || adapter.name || 'default';
   const defaultAcl: StorageAcl = options.defaultAcl ?? 'private';
   const validation = options.validation ?? {};
-  const maxFileSizeBytes = validation.maxFileSizeBytes ?? 25 * 1024 * 1024;
-  const maxTotalBytes = validation.maxTotalBytes;
+  const maxFileSizeBytes = normalizePositiveStorageInt(validation.maxFileSizeBytes, 25 * 1024 * 1024);
+  const maxTotalBytes =
+    validation.maxTotalBytes === undefined
+      ? undefined
+      : normalizePositiveStorageInt(validation.maxTotalBytes, 100 * 1024 * 1024);
   const allowedMimes = validation.allowedMimeTypes?.map((m) => m.toLowerCase());
   const blockedMimes = new Set(validation.blockedMimeTypes?.map((m) => m.toLowerCase()) ?? []);
   const blockedExts = new Set(
@@ -1769,7 +1835,7 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
   );
   const requireMagicByteMatch = validation.requireMagicByteMatch ?? true;
   const defaultSigningSecret = options.signingSecret?.trim() || '';
-  const defaultSignedUrlTtlSeconds = Math.max(1, options.defaultSignedUrlTtlSeconds ?? 300);
+  const defaultSignedUrlTtlSeconds = normalizePositiveStorageInt(options.defaultSignedUrlTtlSeconds, 300);
   const lifecycleRules = [...(options.lifecycleRules ?? [])];
   const consumedTokenIds = new Map<string, number>();
 
@@ -1987,9 +2053,19 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
   }
 
   function computeExpiresAt(ttlSeconds?: number, explicitExpiresAt?: string | null): string | null {
-    if (explicitExpiresAt !== undefined) return explicitExpiresAt;
-    if (ttlSeconds !== undefined && ttlSeconds > 0) {
-      return new Date(Date.now() + ttlSeconds * 1000).toISOString();
+    if (explicitExpiresAt !== undefined) {
+      if (explicitExpiresAt !== null && !Number.isFinite(Date.parse(explicitExpiresAt))) {
+        throw new ValdevraStorageError('VALIDATION_FAILED', 'expiresAt must be a valid ISO timestamp', 400);
+      }
+      return explicitExpiresAt;
+    }
+    if (ttlSeconds !== undefined) {
+      if (!Number.isFinite(ttlSeconds) || ttlSeconds < 0) {
+        throw new ValdevraStorageError('VALIDATION_FAILED', 'ttlSeconds must be a finite non-negative number', 400);
+      }
+      if (ttlSeconds > 0) {
+        return new Date(Date.now() + ttlSeconds * 1000).toISOString();
+      }
     }
     return null;
   }
@@ -2444,7 +2520,11 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
     ensureOpen();
     const cleanKey = normalizeStorageKey(input.key);
     const action = input.action ?? 'read';
-    const ttlSeconds = Math.max(1, Math.floor(input.ttlSeconds ?? defaultSignedUrlTtlSeconds));
+    const rawTtl = input.ttlSeconds ?? defaultSignedUrlTtlSeconds;
+    if (!Number.isFinite(rawTtl)) {
+      throw new ValdevraStorageError('VALIDATION_FAILED', 'Signed URL ttlSeconds must be a finite number', 400);
+    }
+    const ttlSeconds = Math.max(1, Math.floor(rawTtl));
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
 
     const meta = await adapter.head(cleanKey);
@@ -2481,6 +2561,10 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
       );
     }
 
+    if (input.maxBytes !== undefined && (!Number.isFinite(input.maxBytes) || input.maxBytes <= 0)) {
+      throw new ValdevraStorageError('VALIDATION_FAILED', 'Signed URL maxBytes must be a positive finite number', 400);
+    }
+
     const claims: SignedStorageClaims = {
       v: 1,
       disk: name,
@@ -2490,7 +2574,7 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
       exp: Math.floor(Date.now() / 1000) + ttlSeconds,
       ...(input.actorId ? { actorId: input.actorId } : {}),
       ...(input.tenantId ? { tenantId: input.tenantId } : {}),
-      ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+      ...(input.maxBytes !== undefined ? { maxBytes: Math.floor(input.maxBytes) } : {}),
       ...(input.allowedMimeTypes ? { allowedMimeTypes: [...input.allowedMimeTypes] } : {}),
       ...(input.contentType ? { contentType: normalizeMime(input.contentType) } : {}),
       ...(input.contentDisposition ? { contentDisposition: input.contentDisposition } : {}),
@@ -2557,7 +2641,7 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
       return null;
     }
     const nowSec = Math.floor(Date.now() / 1000);
-    if (typeof claims.exp !== 'number' || nowSec >= claims.exp) {
+    if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || nowSec >= claims.exp) {
       return null;
     }
     if (verifyOptions.expectedAction && claims.action !== verifyOptions.expectedAction) {
@@ -2640,7 +2724,7 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
     }
 
     const ifNoneMatch = request.headers.get('if-none-match');
-    if (ifNoneMatch && (ifNoneMatch === meta.etag || ifNoneMatch === '*')) {
+    if (matchesIfNoneMatchHeader(ifNoneMatch, meta.etag)) {
       return new Response(null, {
         status: 304,
         headers: {
@@ -2661,6 +2745,9 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
       'x-content-type-options': 'nosniff',
       'content-disposition': `${disposition}; filename="${filename}"`,
       'cache-control': serveOptions.cacheControl ?? 'private, max-age=0, must-revalidate',
+      ...(disposition === 'inline' && /html|svg|xml|javascript|ecmascript/i.test(meta.contentType)
+        ? { 'content-security-policy': "default-src 'none'; sandbox" }
+        : {}),
     };
 
     const rangeHeader = request.headers.get('range');
@@ -2726,13 +2813,43 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
     return async function storageHttpHandler(request: Request): Promise<Response> {
       try {
         ensureOpen();
-        const url = new URL(request.url);
+        let url: URL;
+        try {
+          url = new URL(request.url, 'http://localhost');
+        } catch {
+          return new Response(JSON.stringify({ error: 'Invalid request URL' }), {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
         const method = request.method.toUpperCase();
-        const pathTail = url.pathname.startsWith(basePath)
-          ? url.pathname.slice(basePath.length).replace(/^\/+/, '')
-          : '';
-        const keyFromUrl = url.searchParams.get('key') || pathTail;
+        const matchesBasePath =
+          basePath === ''
+            ? url.pathname.startsWith('/')
+            : url.pathname === basePath || url.pathname.startsWith(`${basePath}/`);
         const token = url.searchParams.get('token');
+        const keyQuery = url.searchParams.get('key');
+        if (!matchesBasePath && !keyQuery && !token) {
+          return new Response(JSON.stringify({ error: 'Not Found' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        let pathTail = '';
+        if (matchesBasePath) {
+          const rawTail = url.pathname.slice(basePath.length).replace(/^\/+/, '');
+          if (rawTail) {
+            try {
+              pathTail = decodeURIComponent(rawTail);
+            } catch {
+              return new Response(JSON.stringify({ error: 'Malformed object key encoding', code: 'INVALID_KEY' }), {
+                status: 400,
+                headers: { 'content-type': 'application/json' },
+              });
+            }
+          }
+        }
+        const keyFromUrl = keyQuery || pathTail;
 
         if (token) {
           const expectedAction = method === 'PUT' || method === 'POST' ? 'write' : 'read';
@@ -2755,9 +2872,18 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
             });
           }
 
-          const rawBytes = new Uint8Array(await request.arrayBuffer());
           const effectiveMaxBytes =
             claims.maxBytes !== undefined ? Math.min(claims.maxBytes, maxFileSizeBytes) : maxFileSizeBytes;
+          const declaredLen = Number(request.headers.get('content-length'));
+          if (Number.isFinite(declaredLen) && declaredLen > effectiveMaxBytes) {
+            return new Response(
+              JSON.stringify({ error: `Payload exceeds signed maxBytes (${effectiveMaxBytes}B)` }),
+              { status: 413, headers: { 'content-type': 'application/json' } }
+            );
+          }
+          const rawBytes = request.body
+            ? await readStreamWithLimit(request.body, effectiveMaxBytes)
+            : new Uint8Array(await request.arrayBuffer());
           if (rawBytes.byteLength > effectiveMaxBytes) {
             return new Response(
               JSON.stringify({ error: `Payload exceeds signed maxBytes (${effectiveMaxBytes}B)` }),
@@ -2831,7 +2957,22 @@ export function createStorageDisk(options: StorageDiskOptions = {}): StorageDisk
           return serveDownloadResponse(request, keyFromUrl, { actor });
         }
         if (method === 'PUT' || method === 'POST') {
-          const bytes = new Uint8Array(await request.arrayBuffer());
+          const declaredLen = Number(request.headers.get('content-length'));
+          if (Number.isFinite(declaredLen) && declaredLen > maxFileSizeBytes) {
+            return new Response(
+              JSON.stringify({ error: `Payload exceeds maxFileSizeBytes (${maxFileSizeBytes}B)` }),
+              { status: 413, headers: { 'content-type': 'application/json' } }
+            );
+          }
+          const bytes = request.body
+            ? await readStreamWithLimit(request.body, maxFileSizeBytes)
+            : new Uint8Array(await request.arrayBuffer());
+          if (bytes.byteLength > maxFileSizeBytes) {
+            return new Response(
+              JSON.stringify({ error: `Payload exceeds maxFileSizeBytes (${maxFileSizeBytes}B)` }),
+              { status: 413, headers: { 'content-type': 'application/json' } }
+            );
+          }
           const saved = await put({
             key: keyFromUrl,
             data: bytes,
@@ -2992,8 +3133,12 @@ export async function checkStorageHealth(
   options: StorageHealthOptions = {}
 ): Promise<StorageHealthReport> {
   const startedAt = performance.now();
-  const timeoutMs = Math.max(10, options.timeoutMs ?? 2000);
-  const degradedThreshold = options.degradedUtilizationThreshold ?? 0.9;
+  const timeoutMs = normalizePositiveStorageInt(options.timeoutMs, 2000, 10);
+  const degradedThreshold =
+    options.degradedUtilizationThreshold !== undefined &&
+    Number.isFinite(options.degradedUtilizationThreshold)
+      ? Math.min(1, Math.max(0.01, options.degradedUtilizationThreshold))
+      : 0.9;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const probePromise = (async (): Promise<StorageHealthReport> => {

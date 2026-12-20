@@ -1,10 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { z } from 'zod';
+import {
+  AlertTriangle,
+  Award,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  ImageOff,
+  Info,
+  Lightbulb,
+  Link2,
+  Maximize2,
+  Plus,
+  Trash2,
+  WrapText,
+  X,
+} from 'lucide-react';
 import {
   API_VERSION,
   buildAutoplayEmbedUrl,
+  isNumericCellValue,
+  normalizeCalloutData,
+  normalizeTableData,
   parseSocialVideoUrl,
+  tokenizeCodeLine,
   useValdevraSdk,
+  type CodeTokenKind,
   type ValdevraBlockEditorProps,
   type ValdevraBlockRenderProps,
   type ValdevraPlugin,
@@ -46,30 +68,68 @@ function HeadingRender({ block }: ValdevraBlockRenderProps) {
   const level = typeof block.data.level === 'number' ? block.data.level : 2;
   const text = typeof block.data.text === 'string' ? block.data.text : '';
   const headingId = `valdevra-h-${block.id}`;
+  const [copiedAnchor, setCopiedAnchor] = useState(false);
+
+  const handleCopyAnchor = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    if (typeof window !== 'undefined') {
+      const targetUrl = `${window.location.pathname}${window.location.search}#${headingId}`;
+      window.history.replaceState(null, '', targetUrl);
+      document.getElementById(headingId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(window.location.href).then(() => {
+          setCopiedAnchor(true);
+          window.setTimeout(() => setCopiedAnchor(false), 1600);
+        });
+      }
+    }
+  };
+
+  const anchorLink = (
+    <a
+      href={`#${headingId}`}
+      onClick={handleCopyAnchor}
+      aria-label={`Copy link to section ${text}`}
+      title={copiedAnchor ? 'Section link copied' : 'Copy section anchor'}
+      className="ml-2 inline-flex align-middle items-center opacity-0 group-hover:opacity-70 focus:opacity-100 transition-opacity hover:opacity-100"
+      style={{ color: 'var(--valdevra-text-muted, currentColor)' }}
+    >
+      {copiedAnchor ? (
+        <Check className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+      ) : (
+        <Link2 className="h-4 w-4" aria-hidden="true" />
+      )}
+    </a>
+  );
+
   if (level === 1) {
     return (
-      <h1 id={headingId} className="scroll-mt-24 text-3xl font-bold tracking-tight mt-6 mb-3">
+      <h1 id={headingId} className="group scroll-mt-24 text-3xl font-bold tracking-tight mt-6 mb-3">
         {text}
+        {anchorLink}
       </h1>
     );
   }
   if (level === 3) {
     return (
-      <h3 id={headingId} className="scroll-mt-24 text-xl font-semibold tracking-tight mt-5 mb-2">
+      <h3 id={headingId} className="group scroll-mt-24 text-xl font-semibold tracking-tight mt-5 mb-2">
         {text}
+        {anchorLink}
       </h3>
     );
   }
   if (level === 4) {
     return (
-      <h4 id={headingId} className="scroll-mt-24 text-lg font-semibold mt-4 mb-2">
+      <h4 id={headingId} className="group scroll-mt-24 text-lg font-semibold mt-4 mb-2">
         {text}
+        {anchorLink}
       </h4>
     );
   }
   return (
-    <h2 id={headingId} className="scroll-mt-24 text-2xl font-bold tracking-tight mt-6 mb-3">
+    <h2 id={headingId} className="group scroll-mt-24 text-2xl font-bold tracking-tight mt-6 mb-3">
       {text}
+      {anchorLink}
     </h2>
   );
 }
@@ -180,21 +240,110 @@ function ImageEditor({ block, onChange, media }: ValdevraBlockEditorProps) {
 
 function ImageRender({ block, sanitizeUrl }: ValdevraBlockRenderProps) {
   const url = sanitizeUrl(typeof block.data.url === 'string' ? block.data.url : '');
-  const alt = typeof block.data.alt === 'string' ? block.data.alt : 'Editorial image';
-  const caption = typeof block.data.caption === 'string' ? block.data.caption : '';
+  const alt = typeof block.data.alt === 'string' && block.data.alt.trim() ? block.data.alt.trim() : 'Editorial image';
+  const caption = typeof block.data.caption === 'string' ? block.data.caption.trim() : '';
+  const [prevUrl, setPrevUrl] = useState(url);
+  const [imgFailed, setImgFailed] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  if (url !== prevUrl) {
+    setPrevUrl(url);
+    setImgFailed(false);
+    setLightboxOpen(false);
+  }
+
+  useEffect(() => {
+    if (!lightboxOpen || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxOpen]);
+
   if (!url || url === '#') return null;
+
   return (
-    <figure className="my-6">
-      <img
-        src={url}
-        alt={alt}
-        referrerPolicy="no-referrer"
-        className="w-full rounded-md object-cover max-h-[460px]"
-      />
-      {caption ? (
-        <figcaption className="mt-2 text-xs opacity-75">{caption}</figcaption>
+    <>
+      <figure className="my-6">
+        {imgFailed ? (
+          <div
+            className="flex flex-col items-center justify-center gap-2 rounded-md border px-6 py-12 text-center"
+            style={{
+              borderColor: 'var(--valdevra-border, rgba(148, 163, 184, 0.28))',
+              backgroundColor: 'var(--valdevra-surface-muted, rgba(148, 163, 184, 0.08))',
+              color: 'var(--valdevra-text-muted, currentColor)',
+            }}
+          >
+            <ImageOff className="h-6 w-6 opacity-60" aria-hidden="true" />
+            <p className="text-xs font-medium">{alt}</p>
+            {caption ? <p className="text-[11px] opacity-75">{caption}</p> : null}
+          </div>
+        ) : (
+          <div
+            className="group relative overflow-hidden rounded-md border"
+            style={{ borderColor: 'var(--valdevra-border, rgba(148, 163, 184, 0.2))' }}
+          >
+            <img
+              src={url}
+              alt={alt}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              onClick={() => setLightboxOpen(true)}
+              className="w-full cursor-zoom-in object-cover max-h-[480px] transition-transform duration-300 group-hover:scale-[1.01]"
+            />
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              aria-label={`Inspect ${alt} in full view`}
+              className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded border border-white/25 bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer backdrop-blur-sm"
+            >
+              <Maximize2 className="h-3 w-3" aria-hidden="true" />
+              <span>Expand</span>
+            </button>
+          </div>
+        )}
+        {caption ? (
+          <figcaption className="mt-2 text-xs opacity-75">{caption}</figcaption>
+        ) : null}
+      </figure>
+
+      {lightboxOpen && !imgFailed ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={caption || alt}
+          onClick={() => setLightboxOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 sm:p-8 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[90vh] max-w-5xl flex-col overflow-hidden rounded-lg border border-white/15 bg-slate-950 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close image preview"
+              className="absolute right-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white hover:bg-black cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <img
+              src={url}
+              alt={alt}
+              referrerPolicy="no-referrer"
+              className="max-h-[80vh] w-auto max-w-full object-contain"
+            />
+            {caption || alt ? (
+              <div className="border-t border-white/10 px-4 py-2.5 text-xs text-slate-300">
+                {caption || alt}
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : null}
-    </figure>
+    </>
   );
 }
 
@@ -280,34 +429,122 @@ function CodeEditor({ block, onChange }: ValdevraBlockEditorProps) {
   );
 }
 
+const CODE_TOKEN_CLASSES: Record<CodeTokenKind, string> = {
+  plain: 'text-slate-100',
+  keyword: 'text-violet-300 font-medium',
+  string: 'text-emerald-300',
+  comment: 'text-slate-400 italic',
+  number: 'text-amber-300',
+  type: 'text-cyan-300',
+  function: 'text-sky-300',
+};
+
 function CodeRender({ block }: ValdevraBlockRenderProps) {
   const sdk = useValdevraSdk();
   const showLineNumbers = sdk.enableCodeLineNumbers !== false;
-  const language = typeof block.data.language === 'string' ? block.data.language : 'code';
+  const language = typeof block.data.language === 'string' && block.data.language.trim()
+    ? block.data.language.trim()
+    : 'code';
   const code = typeof block.data.code === 'string' ? block.data.code : '';
   const lines = code.split('\n');
+  const [copied, setCopied] = useState(false);
+  const [wrapLines, setWrapLines] = useState(false);
+
+  const handleCopy = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(code).then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1600);
+      });
+    }
+  };
+
   return (
-    <div className="my-5 overflow-hidden rounded-md border border-current/15 bg-slate-950 text-slate-100">
-      <div className="border-b border-white/10 px-3 py-1.5 font-mono text-[11px] text-slate-400">
-        {language}
+    <div className="my-5 overflow-hidden rounded-md border border-slate-800 bg-slate-950 text-slate-100 shadow-sm">
+      <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-slate-900/70 px-3.5 py-2 font-mono text-[11px] text-slate-400">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="font-semibold text-slate-200 uppercase tracking-wider">{language}</span>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span className="tabular-nums text-slate-400">
+            {lines.length} {lines.length === 1 ? 'line' : 'lines'}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setWrapLines((w) => !w)}
+            aria-pressed={wrapLines}
+            className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+          >
+            <WrapText className="h-3 w-3" aria-hidden="true" />
+            <span>{wrapLines ? 'Unwrap' : 'Wrap'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-white/10 cursor-pointer whitespace-nowrap"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                <span className="text-emerald-300">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
       <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed">
         {showLineNumbers ? (
           <code className="block min-w-full" data-line-numbers="true">
-            {lines.map((line, index) => (
-              <span key={index} className="flex">
-                <span
-                  aria-hidden="true"
-                  className="mr-4 inline-block w-8 shrink-0 select-none text-right text-slate-500 tabular-nums"
-                >
-                  {index + 1}
+            {lines.map((line, index) => {
+              const tokens = tokenizeCodeLine(line, language);
+              return (
+                <span key={index} className="flex">
+                  <span
+                    aria-hidden="true"
+                    className="mr-4 inline-block w-8 shrink-0 select-none text-right text-slate-500 tabular-nums"
+                  >
+                    {index + 1}
+                  </span>
+                  <span
+                    className={`flex-1 ${wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}`}
+                  >
+                    {tokens.length > 0
+                      ? tokens.map((tok, tokIdx) => (
+                          <span key={tokIdx} className={CODE_TOKEN_CLASSES[tok.kind]}>
+                            {tok.text}
+                          </span>
+                        ))
+                      : '\u200B'}
+                  </span>
                 </span>
-                <span className="flex-1 whitespace-pre">{line.length > 0 ? line : '\u200B'}</span>
-              </span>
-            ))}
+              );
+            })}
           </code>
         ) : (
-          <code data-line-numbers="false">{code}</code>
+          <code
+            data-line-numbers="false"
+            className={wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}
+          >
+            {lines.map((line, index) => {
+              const tokens = tokenizeCodeLine(line, language);
+              return (
+                <React.Fragment key={index}>
+                  {tokens.map((tok, tokIdx) => (
+                    <span key={tokIdx} className={CODE_TOKEN_CLASSES[tok.kind]}>
+                      {tok.text}
+                    </span>
+                  ))}
+                  {index < lines.length - 1 ? '\n' : null}
+                </React.Fragment>
+              );
+            })}
+          </code>
         )}
       </pre>
     </div>
@@ -431,10 +668,12 @@ function VideoRender({ block, sanitizeUrl }: ValdevraBlockRenderProps) {
 
   const [prevEmbed, setPrevEmbed] = useState(parsed.embedUrl);
   const [activated, setActivated] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
 
   if (parsed.embedUrl !== prevEmbed) {
     setPrevEmbed(parsed.embedUrl);
     setActivated(false);
+    setThumbFailed(false);
   }
 
   if (!parsed.valid || !parsed.embedUrl) {
@@ -449,6 +688,10 @@ function VideoRender({ block, sanitizeUrl }: ValdevraBlockRenderProps) {
   const safeExternal = parsed.originalUrl.startsWith('/')
     ? parsed.originalUrl
     : sanitizeUrl(parsed.originalUrl);
+  const posterSrc = parsed.autoThumbnailUrl
+    ? sanitizeUrl(parsed.autoThumbnailUrl)
+    : '';
+  const hasPoster = Boolean(posterSrc && posterSrc !== '#' && !thumbFailed);
 
   return (
     <figure
@@ -516,11 +759,25 @@ function VideoRender({ block, sanitizeUrl }: ValdevraBlockRenderProps) {
           <button
             type="button"
             onClick={() => setActivated(true)}
-            className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-slate-900 via-slate-950 to-black text-white cursor-pointer transition-opacity hover:opacity-95"
+            className="group relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden bg-gradient-to-br from-slate-900 via-slate-950 to-black text-white cursor-pointer"
             aria-label={`Play ${parsed.platformLabel} video: ${title || role}`}
           >
+            {hasPoster ? (
+              <img
+                src={posterSrc}
+                alt={title || `${parsed.platformLabel} video preview`}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() => setThumbFailed(true)}
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+              />
+            ) : null}
             <span
-              className="flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/40 to-black/30"
+            />
+            <span
+              className="relative z-10 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition-transform group-hover:scale-105"
               style={{
                 backgroundImage:
                   'var(--valdevra-grad, linear-gradient(135deg, #E11D48 0%, #F59E0B 100%))',
@@ -530,7 +787,7 @@ function VideoRender({ block, sanitizeUrl }: ValdevraBlockRenderProps) {
                 <polygon points="6,4 20,12 6,20" />
               </svg>
             </span>
-            <span className="text-xs font-semibold tracking-wide">
+            <span className="relative z-10 text-xs font-semibold tracking-wide drop-shadow">
               Play {parsed.platformLabel} {role}
               {duration ? ` (${duration})` : ''}
             </span>
@@ -546,6 +803,364 @@ function VideoRender({ block, sanitizeUrl }: ValdevraBlockRenderProps) {
           {caption}
         </figcaption>
       ) : null}
+    </figure>
+  );
+}
+
+function CalloutEditor({ block, onChange }: ValdevraBlockEditorProps) {
+  const norm = normalizeCalloutData(block.data);
+  return (
+    <div className="space-y-2.5">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block text-xs font-medium text-slate-700">
+          Callout Variant
+          <select
+            value={norm.variant}
+            onChange={(e) => onChange({ ...block.data, variant: e.target.value })}
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+          >
+            <option value="note">Editorial Note</option>
+            <option value="tip">Pro Tip</option>
+            <option value="warning">Advisory Warning</option>
+            <option value="verdict">Editor Verdict</option>
+            <option value="spoiler">Spoiler Disclosure</option>
+          </select>
+        </label>
+        <label className="block text-xs font-medium text-slate-700">
+          Heading
+          <input
+            type="text"
+            value={typeof block.data.title === 'string' ? block.data.title : ''}
+            onChange={(e) => onChange({ ...block.data, title: e.target.value })}
+            placeholder={norm.label}
+            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+          />
+        </label>
+      </div>
+      <textarea
+        aria-label="Callout content"
+        rows={3}
+        value={norm.text}
+        onChange={(e) => onChange({ ...block.data, text: e.target.value })}
+        placeholder="Write structured note, advisory, or spoiler text..."
+        className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+      />
+    </div>
+  );
+}
+
+const CALLOUT_ACCENTS = {
+  note: { border: 'rgba(59, 130, 246, 0.35)', tint: 'rgba(59, 130, 246, 0.08)', color: '#60A5FA' },
+  tip: { border: 'rgba(16, 185, 129, 0.35)', tint: 'rgba(16, 185, 129, 0.08)', color: '#34D399' },
+  warning: { border: 'rgba(245, 158, 11, 0.42)', tint: 'rgba(245, 158, 11, 0.09)', color: '#FBBF24' },
+  verdict: { border: 'rgba(225, 29, 72, 0.38)', tint: 'rgba(225, 29, 72, 0.08)', color: '#FB7185' },
+  spoiler: { border: 'rgba(168, 85, 247, 0.38)', tint: 'rgba(168, 85, 247, 0.08)', color: '#C084FC' },
+} as const;
+
+function CalloutRender({ block, sanitizeHtml }: ValdevraBlockRenderProps) {
+  const norm = normalizeCalloutData(block.data);
+  const [revealed, setRevealed] = useState(norm.defaultOpen);
+  const [prevVariant, setPrevVariant] = useState(norm.variant);
+
+  if (norm.variant !== prevVariant) {
+    setPrevVariant(norm.variant);
+    setRevealed(norm.defaultOpen);
+  }
+
+  const tone = CALLOUT_ACCENTS[norm.variant];
+  const IconComp =
+    norm.variant === 'tip'
+      ? Lightbulb
+      : norm.variant === 'warning'
+        ? AlertTriangle
+        : norm.variant === 'verdict'
+          ? Award
+          : norm.variant === 'spoiler'
+            ? revealed
+              ? EyeOff
+              : Eye
+            : Info;
+
+  return (
+    <aside
+      aria-label={norm.title}
+      className="my-6 rounded-lg border p-4 sm:p-5 space-y-2.5"
+      style={{
+        borderColor: tone.border,
+        backgroundColor: `var(--valdevra-surface-muted, ${tone.tint})`,
+        backgroundImage: `linear-gradient(135deg, ${tone.tint}, transparent 75%)`,
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <IconComp className="h-4 w-4 shrink-0" style={{ color: tone.color }} aria-hidden="true" />
+          <span className="text-sm font-semibold">{norm.title}</span>
+          {norm.title !== norm.label ? (
+            <span className="font-mono text-[11px] opacity-70">· {norm.label}</span>
+          ) : null}
+        </div>
+        {norm.variant === 'spoiler' ? (
+          <button
+            type="button"
+            onClick={() => setRevealed((open) => !open)}
+            aria-expanded={revealed}
+            className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium cursor-pointer hover:opacity-85 whitespace-nowrap"
+            style={{
+              borderColor: tone.border,
+              color: 'var(--valdevra-text, currentColor)',
+            }}
+          >
+            {revealed ? (
+              <>
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Hide Spoiler</span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reveal Spoiler</span>
+              </>
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      {norm.variant === 'spoiler' && !revealed ? (
+        <p className="text-xs italic opacity-75">
+          Spoiler content hidden by default. Activate “Reveal Spoiler” to read.
+        </p>
+      ) : (
+        <div
+          className="text-sm leading-relaxed"
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(norm.text) }}
+        />
+      )}
+    </aside>
+  );
+}
+
+function TableEditor({ block, onChange }: ValdevraBlockEditorProps) {
+  const table = normalizeTableData(block.data);
+
+  const updateHeaders = (nextHeaders: string[]) =>
+    onChange({ ...block.data, headers: nextHeaders, rows: table.rows });
+
+  const updateRows = (nextRows: string[][]) =>
+    onChange({ ...block.data, headers: table.headers, rows: nextRows });
+
+  const addColumn = () => {
+    const nextHeaders = [...table.headers, `Column ${table.headers.length + 1}`];
+    const nextRows = table.rows.map((r) => [...r, '']);
+    onChange({ ...block.data, headers: nextHeaders, rows: nextRows });
+  };
+
+  const removeLastColumn = () => {
+    if (table.headers.length <= 1) return;
+    const nextHeaders = table.headers.slice(0, -1);
+    const nextRows = table.rows.map((r) => r.slice(0, -1));
+    onChange({ ...block.data, headers: nextHeaders, rows: nextRows });
+  };
+
+  const addRow = () => {
+    updateRows([...table.rows, table.headers.map(() => '')]);
+  };
+
+  const removeRow = (rowIndex: number) => {
+    updateRows(table.rows.filter((_, idx) => idx !== rowIndex));
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <input
+          type="text"
+          aria-label="Table caption"
+          value={table.caption}
+          onChange={(e) => onChange({ ...block.data, caption: e.target.value })}
+          placeholder="Optional table caption (e.g. Benchmark Results)"
+          className="flex-1 min-w-[200px] rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+        />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={addColumn}
+            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            Column
+          </button>
+          <button
+            type="button"
+            onClick={removeLastColumn}
+            disabled={table.headers.length <= 1}
+            className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+          >
+            - Col
+          </button>
+          <button
+            type="button"
+            onClick={addRow}
+            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            Row
+          </button>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded border border-slate-200 bg-white">
+        <table className="w-full border-collapse text-xs">
+          <thead className="bg-slate-50">
+            <tr>
+              {table.headers.map((h, colIdx) => (
+                <th key={colIdx} className="border-b border-slate-200 p-1.5 text-left">
+                  <input
+                    type="text"
+                    aria-label={`Column ${colIdx + 1} header`}
+                    value={h}
+                    onChange={(e) => {
+                      const next = [...table.headers];
+                      next[colIdx] = e.target.value;
+                      updateHeaders(next);
+                    }}
+                    className="w-full rounded border border-slate-200 px-2 py-1 font-semibold text-slate-900"
+                  />
+                </th>
+              ))}
+              <th className="w-8 border-b border-slate-200" />
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((row, rowIdx) => (
+              <tr key={rowIdx} className="border-b border-slate-100 last:border-b-0">
+                {row.map((cell, colIdx) => (
+                  <td key={colIdx} className="p-1.5">
+                    <input
+                      type="text"
+                      aria-label={`Row ${rowIdx + 1} column ${colIdx + 1}`}
+                      value={cell}
+                      onChange={(e) => {
+                        const next = table.rows.map((r, rIdx) =>
+                          rIdx === rowIdx
+                            ? r.map((c, cIdx) => (cIdx === colIdx ? e.target.value : c))
+                            : r
+                        );
+                        updateRows(next);
+                      }}
+                      className="w-full rounded border border-slate-200 px-2 py-1 text-slate-800"
+                    />
+                  </td>
+                ))}
+                <td className="p-1.5 text-right">
+                  <button
+                    type="button"
+                    aria-label={`Remove row ${rowIdx + 1}`}
+                    onClick={() => removeRow(rowIdx)}
+                    className="rounded p-1 text-red-600 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TableRender({ block }: ValdevraBlockRenderProps) {
+  const table = normalizeTableData(block.data);
+  if (table.headers.length === 0) return null;
+
+  const numericCols = table.headers.map(
+    (_, colIdx) =>
+      table.rows.length > 0 &&
+      table.rows.every((row) => {
+        const val = (row[colIdx] ?? '').trim();
+        return val === '' || isNumericCellValue(val);
+      })
+  );
+
+  return (
+    <figure
+      className="my-6 overflow-hidden rounded-lg border"
+      style={{
+        borderColor: 'var(--valdevra-border, rgba(148, 163, 184, 0.28))',
+        backgroundColor: 'var(--valdevra-surface, transparent)',
+      }}
+    >
+      {table.caption ? (
+        <figcaption
+          className="border-b px-4 py-2.5 text-xs font-semibold tracking-wide"
+          style={{
+            borderColor: 'var(--valdevra-border, rgba(148, 163, 184, 0.2))',
+            color: 'var(--valdevra-text-muted, currentColor)',
+          }}
+        >
+          {table.caption}
+        </figcaption>
+      ) : null}
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr
+              className="border-b text-xs uppercase tracking-wider"
+              style={{
+                borderColor: 'var(--valdevra-border, rgba(148, 163, 184, 0.25))',
+                backgroundColor: 'var(--valdevra-surface-muted, rgba(148, 163, 184, 0.08))',
+              }}
+            >
+              {table.headers.map((header, idx) => (
+                <th
+                  key={idx}
+                  scope="col"
+                  className={`px-4 py-2.5 font-semibold whitespace-nowrap ${
+                    numericCols[idx] ? 'text-right' : 'text-left'
+                  }`}
+                >
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((row, rIdx) => (
+              <tr
+                key={rIdx}
+                className="border-b last:border-b-0 transition-colors"
+                style={{
+                  borderColor: 'var(--valdevra-border, rgba(148, 163, 184, 0.16))',
+                  backgroundColor:
+                    table.striped && rIdx % 2 === 1
+                      ? 'var(--valdevra-surface-muted, rgba(148, 163, 184, 0.04))'
+                      : 'transparent',
+                }}
+              >
+                {row.map((cell, cIdx) => {
+                  const colIsNumeric = numericCols[cIdx] === true;
+                  const cellIsNumeric = isNumericCellValue(cell);
+                  return (
+                    <td
+                      key={cIdx}
+                      className={`px-4 ${table.compact ? 'py-2' : 'py-2.5'} ${
+                        colIsNumeric
+                          ? 'font-mono tabular-nums text-right whitespace-nowrap'
+                          : cellIsNumeric
+                            ? 'font-mono tabular-nums whitespace-nowrap'
+                            : ''
+                      }`}
+                    >
+                      {cell}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
@@ -708,6 +1323,38 @@ export const coreContentPlugin: ValdevraPlugin = {
       defaultData: { url: '', title: '', role: 'Featured Video', duration: '', caption: '' },
       EditorComponent: VideoEditor,
       RenderComponent: VideoRender,
+    });
+
+    api.editor.registerBlock({
+      type: 'admonition',
+      label: 'Callout / Spoiler',
+      category: 'text',
+      description: 'Structured note, tip, warning, verdict, or collapsible spoiler disclosure',
+      defaultData: {
+        variant: 'note',
+        title: 'Editorial Note',
+        text: 'Key context or methodology note for readers.',
+      },
+      EditorComponent: CalloutEditor,
+      RenderComponent: CalloutRender,
+    });
+
+    api.editor.registerBlock({
+      type: 'table',
+      label: 'Data Table',
+      category: 'layout',
+      description: 'Structured comparison & specification table with automatic numeric alignment',
+      defaultData: {
+        caption: 'Specification Matrix',
+        headers: ['Metric', 'Measured', 'Target'],
+        rows: [
+          ['Latency', '12 ms', '< 20 ms'],
+          ['Throughput', '4,800 req/s', '3,500 req/s'],
+        ],
+        striped: true,
+      },
+      EditorComponent: TableEditor,
+      RenderComponent: TableRender,
     });
 
     api.ui.registerAdminMenuItem({

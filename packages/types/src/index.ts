@@ -151,7 +151,9 @@ export type {
   PreloadAsset,
   StreamingIslandSlot,
   StreamChunkTrace,
+  RenderStreamingSsrOptions,
   SseEventPayload,
+  CreateSseStreamOptions,
 } from '../../../src/valdevra/streaming.ts';
 
 export type {
@@ -234,6 +236,7 @@ export type {
   EndpointUploadedFile,
   EndpointSchema,
   EndpointDefinition,
+  MountEndpointsOptions,
   PageDefinition,
   RenderCacheOptions,
   CachedRenderArtifact,
@@ -791,6 +794,8 @@ export type {
   FakeClock,
   TestFixtureOptions,
   TestFixture,
+  ExpectAccessibleOptions,
+  ExpectSeoOptions,
   SyncMatchers,
   AsyncMatchers,
   Expectation,
@@ -890,4 +895,14 @@ export type {
   CreateActionClientOptions,
   ActionClient,
 } from '../../../src/valdevra/data.ts';
+
+export type {
+  BenchmarkResult,
+  BenchmarkMemoryStats,
+  BenchmarkSnapshot,
+  BenchmarkRunOptions,
+  BenchmarkBudgetThreshold,
+  BenchmarkBudgetEvaluation,
+} from '../../../src/valdevra/benchmarks.ts';
+
 

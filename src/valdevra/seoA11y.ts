@@ -556,6 +556,31 @@ export function auditSeoMetadata(meta: SeoPageMetadata, html?: string): SeoAudit
       message: 'Open Graph preview image (og:image) is not configured.',
       remediation: 'Configure openGraph.image for rich social share previews.',
     });
+  } else if (!isSafeHttpOrRelativeUrl(meta.openGraph.image)) {
+    issues.push({
+      level: 'error',
+      code: 'SEO_INVALID_OG_IMAGE',
+      message: `Unsafe or invalid Open Graph image URL "${meta.openGraph.image}".`,
+      remediation: 'Use an https:// URL or root-relative /path for openGraph.image.',
+    });
+  }
+
+  if (meta.openGraph?.url && !isSafeHttpOrRelativeUrl(meta.openGraph.url)) {
+    issues.push({
+      level: 'error',
+      code: 'SEO_INVALID_OG_URL',
+      message: `Unsafe or invalid Open Graph URL "${meta.openGraph.url}".`,
+      remediation: 'Use an https:// URL or root-relative /path for openGraph.url.',
+    });
+  }
+
+  if (meta.twitter?.image && !isSafeHttpOrRelativeUrl(meta.twitter.image)) {
+    issues.push({
+      level: 'error',
+      code: 'SEO_INVALID_TWITTER_IMAGE',
+      message: `Unsafe or invalid Twitter card image URL "${meta.twitter.image}".`,
+      remediation: 'Use an https:// URL or root-relative /path for twitter.image.',
+    });
   }
 
   if (html) {
@@ -620,6 +645,51 @@ export function auditSeoMetadata(meta: SeoPageMetadata, html?: string): SeoAudit
         remediation: 'Ensure "noindex" is intentional before deploying indexable landing pages.',
       });
     }
+
+    for (const tok of parsedTags) {
+      if (
+        tok.closing ||
+        tok.tag !== 'script' ||
+        typeof tok.attrs.type !== 'string' ||
+        tok.attrs.type.toLowerCase() !== 'application/ld+json'
+      ) {
+        continue;
+      }
+      const closeMatch = /<\s*\/\s*script\s*>/i.exec(html.slice(tok.innerStart));
+      if (!closeMatch) {
+        issues.push({
+          level: 'error',
+          code: 'SEO_INVALID_JSON_LD',
+          tag: 'script',
+          line: tok.line,
+          message: 'Unclosed <script type="application/ld+json"> structured data block.',
+          remediation: 'Close the JSON-LD script block cleanly with </script>.',
+        });
+        continue;
+      }
+      const rawJson = html.slice(tok.innerStart, tok.innerStart + closeMatch.index).trim();
+      let validJsonLd = false;
+      if (rawJson.length > 0) {
+        try {
+          const parsed = JSON.parse(rawJson) as unknown;
+          if (parsed !== null && typeof parsed === 'object') {
+            validJsonLd = true;
+          }
+        } catch {
+          validJsonLd = false;
+        }
+      }
+      if (!validJsonLd) {
+        issues.push({
+          level: 'error',
+          code: 'SEO_INVALID_JSON_LD',
+          tag: 'script',
+          line: tok.line,
+          message: 'Malformed or empty JSON-LD inside <script type="application/ld+json">.',
+          remediation: 'Emit valid JSON-LD via buildJsonLdScript() containing a JSON object or array.',
+        });
+      }
+    }
   }
 
   const errorCount = issues.filter((i) => i.level === 'error').length;
@@ -633,6 +703,114 @@ export function auditSeoMetadata(meta: SeoPageMetadata, html?: string): SeoAudit
     warningCount,
     issues,
   };
+}
+
+function unescapeBasicHtmlEntities(value: string): string {
+  return value
+    .replace(/&quot;|&#34;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+export function extractSeoMetadataFromHtml(html: string): SeoPageMetadata {
+  const tokens = tokenizeHtmlElements(html);
+  const meta: SeoPageMetadata = {};
+  const openGraph: SeoOpenGraphMeta = {};
+  const twitter: SeoTwitterMeta = {};
+  const alternates: SeoAlternateLink[] = [];
+  const jsonLd: Record<string, unknown>[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.closing) continue;
+
+    if (tok.tag === 'title' && meta.title === undefined) {
+      for (let j = i + 1; j < tokens.length; j++) {
+        if (tokens[j].closing && tokens[j].tag === 'title') {
+          const rawTitle = html.slice(tok.innerStart, tokens[j].tagEnd);
+          const clean = unescapeBasicHtmlEntities(stripTags(rawTitle));
+          if (clean) meta.title = clean;
+          break;
+        }
+      }
+      continue;
+    }
+
+    if (tok.tag === 'meta') {
+      const contentRaw = typeof tok.attrs.content === 'string' ? tok.attrs.content : undefined;
+      if (contentRaw === undefined) continue;
+      const content = unescapeBasicHtmlEntities(contentRaw).trim();
+      const nameAttr = typeof tok.attrs.name === 'string' ? tok.attrs.name.toLowerCase() : '';
+      const propAttr = typeof tok.attrs.property === 'string' ? tok.attrs.property.toLowerCase() : '';
+
+      if (nameAttr === 'description' && meta.description === undefined) meta.description = content;
+      else if (nameAttr === 'robots' && meta.robots === undefined) meta.robots = content;
+      else if (nameAttr === 'theme-color' && meta.themeColor === undefined) meta.themeColor = content;
+      else if (nameAttr === 'keywords' && meta.keywords === undefined && content) {
+        meta.keywords = content.split(',').map((k) => k.trim()).filter(Boolean);
+      } else if (propAttr === 'og:title' && openGraph.title === undefined) openGraph.title = content;
+      else if (propAttr === 'og:description' && openGraph.description === undefined) openGraph.description = content;
+      else if (propAttr === 'og:type' && openGraph.type === undefined) openGraph.type = content;
+      else if (propAttr === 'og:url' && openGraph.url === undefined) openGraph.url = content;
+      else if (propAttr === 'og:image' && openGraph.image === undefined) openGraph.image = content;
+      else if (propAttr === 'og:site_name' && openGraph.siteName === undefined) openGraph.siteName = content;
+      else if (propAttr === 'og:locale' && openGraph.locale === undefined) openGraph.locale = content;
+      else if (nameAttr === 'twitter:card' && twitter.card === undefined) {
+        if (content === 'summary' || content === 'summary_large_image' || content === 'app' || content === 'player') {
+          twitter.card = content;
+        }
+      } else if (nameAttr === 'twitter:title' && twitter.title === undefined) twitter.title = content;
+      else if (nameAttr === 'twitter:description' && twitter.description === undefined) twitter.description = content;
+      else if (nameAttr === 'twitter:image' && twitter.image === undefined) twitter.image = content;
+      else if (nameAttr === 'twitter:site' && twitter.site === undefined) twitter.site = content;
+      continue;
+    }
+
+    if (tok.tag === 'link') {
+      const rel = typeof tok.attrs.rel === 'string' ? tok.attrs.rel.toLowerCase().split(/\s+/) : [];
+      const href = typeof tok.attrs.href === 'string' ? unescapeBasicHtmlEntities(tok.attrs.href).trim() : '';
+      if (!href) continue;
+      if (rel.includes('canonical') && meta.canonical === undefined) {
+        meta.canonical = href;
+      } else if (rel.includes('alternate') && typeof tok.attrs.hreflang === 'string') {
+        alternates.push({ hreflang: tok.attrs.hreflang.trim(), href });
+      }
+      continue;
+    }
+
+    if (
+      tok.tag === 'script' &&
+      typeof tok.attrs.type === 'string' &&
+      tok.attrs.type.toLowerCase() === 'application/ld+json'
+    ) {
+      const closeMatch = /<\s*\/\s*script\s*>/i.exec(html.slice(tok.innerStart));
+      if (closeMatch && closeMatch.index > 0) {
+        const rawJson = html.slice(tok.innerStart, tok.innerStart + closeMatch.index).trim();
+        try {
+          const parsed = JSON.parse(rawJson) as unknown;
+          if (Array.isArray(parsed)) {
+            for (const entry of parsed) {
+              if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+                jsonLd.push(entry as Record<string, unknown>);
+              }
+            }
+          } else if (parsed && typeof parsed === 'object') {
+            jsonLd.push(parsed as Record<string, unknown>);
+          }
+        } catch {
+          // Ignore malformed JSON-LD during static extraction
+        }
+      }
+    }
+  }
+
+  if (Object.keys(openGraph).length > 0) meta.openGraph = openGraph;
+  if (Object.keys(twitter).length > 0) meta.twitter = twitter;
+  if (alternates.length > 0) meta.alternates = alternates;
+  if (jsonLd.length > 0) meta.jsonLd = jsonLd;
+  return meta;
 }
 
 // ---------------------------------------------------------------------------
@@ -761,11 +939,224 @@ function tokenizeHtmlElements(html: string): ParsedHtmlElement[] {
   return elements;
 }
 
+const NAMED_CSS_COLORS: Record<string, readonly [number, number, number, number]> = {
+  transparent: [0, 0, 0, 0],
+  black: [0, 0, 0, 1],
+  white: [255, 255, 255, 1],
+  red: [255, 0, 0, 1],
+  green: [0, 128, 0, 1],
+  lime: [0, 255, 0, 1],
+  blue: [0, 0, 255, 1],
+  navy: [0, 0, 128, 1],
+  teal: [0, 128, 128, 1],
+  aqua: [0, 255, 255, 1],
+  cyan: [0, 255, 255, 1],
+  yellow: [255, 255, 0, 1],
+  orange: [255, 165, 0, 1],
+  purple: [128, 0, 128, 1],
+  magenta: [255, 0, 255, 1],
+  fuchsia: [255, 0, 255, 1],
+  maroon: [128, 0, 0, 1],
+  olive: [128, 128, 0, 1],
+  silver: [192, 192, 192, 1],
+  gray: [128, 128, 128, 1],
+  grey: [128, 128, 128, 1],
+  slategray: [112, 128, 144, 1],
+  lightslategray: [119, 136, 153, 1],
+  rebeccapurple: [102, 51, 153, 1],
+  aliceblue: [240, 248, 255, 1],
+  whitesmoke: [245, 245, 245, 1],
+};
+
+interface RgbaColor {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+function clampByte(n: number): number {
+  return Math.min(255, Math.max(0, Math.round(n)));
+}
+
+function parseCssColor(raw: string): RgbaColor | null {
+  const clean = raw.replace(/!important\s*$/i, '').trim().toLowerCase();
+  if (!clean) return null;
+
+  const named = NAMED_CSS_COLORS[clean];
+  if (named) {
+    return { r: named[0], g: named[1], b: named[2], a: named[3] };
+  }
+
+  if (clean.startsWith('#')) {
+    const hex = clean.slice(1);
+    if (/^[0-9a-f]{3}$/.test(hex) || /^[0-9a-f]{4}$/.test(hex)) {
+      const r = Number.parseInt(hex[0] + hex[0], 16);
+      const g = Number.parseInt(hex[1] + hex[1], 16);
+      const b = Number.parseInt(hex[2] + hex[2], 16);
+      const a = hex.length === 4 ? Number.parseInt(hex[3] + hex[3], 16) / 255 : 1;
+      return { r, g, b, a };
+    }
+    if (/^[0-9a-f]{6}$/.test(hex) || /^[0-9a-f]{8}$/.test(hex)) {
+      const r = Number.parseInt(hex.slice(0, 2), 16);
+      const g = Number.parseInt(hex.slice(2, 4), 16);
+      const b = Number.parseInt(hex.slice(4, 6), 16);
+      const a = hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) / 255 : 1;
+      return { r, g, b, a };
+    }
+    return null;
+  }
+
+  const rgbMatch = /^rgba?\(\s*([^)]+)\s*\)$/.exec(clean);
+  if (rgbMatch) {
+    const body = rgbMatch[1].trim();
+    const slashParts = body.split('/');
+    if (slashParts.length > 2) return null;
+    const rgbTokens = slashParts[0]
+      .trim()
+      .split(/[\s,]+/)
+      .filter(Boolean);
+    if (rgbTokens.length !== 3 && !(slashParts.length === 1 && rgbTokens.length === 4)) {
+      return null;
+    }
+    const parseChannel = (token: string): number | null => {
+      if (token.endsWith('%')) {
+        const pct = Number(token.slice(0, -1));
+        return Number.isFinite(pct) ? clampByte((pct / 100) * 255) : null;
+      }
+      const num = Number(token);
+      return Number.isFinite(num) ? clampByte(num) : null;
+    };
+    const r = parseChannel(rgbTokens[0]);
+    const g = parseChannel(rgbTokens[1]);
+    const b = parseChannel(rgbTokens[2]);
+    if (r === null || g === null || b === null) return null;
+
+    let a = 1;
+    const alphaRaw = slashParts.length === 2 ? slashParts[1].trim() : rgbTokens[3];
+    if (alphaRaw !== undefined) {
+      if (alphaRaw.endsWith('%')) {
+        const pct = Number(alphaRaw.slice(0, -1));
+        if (!Number.isFinite(pct)) return null;
+        a = Math.min(1, Math.max(0, pct / 100));
+      } else {
+        const num = Number(alphaRaw);
+        if (!Number.isFinite(num)) return null;
+        a = Math.min(1, Math.max(0, num));
+      }
+    }
+    return { r, g, b, a };
+  }
+
+  return null;
+}
+
+function relativeLuminance(color: { r: number; g: number; b: number }): number {
+  const linear = (channel: number): number => {
+    const srgb = channel / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+}
+
+export function computeContrastRatio(foreground: string, background: string): number | null {
+  const fg = parseCssColor(foreground);
+  const bg = parseCssColor(background);
+  if (!fg || !bg || bg.a < 1) return null;
+
+  const composited =
+    fg.a < 1
+      ? {
+          r: fg.r * fg.a + bg.r * (1 - fg.a),
+          g: fg.g * fg.a + bg.g * (1 - fg.a),
+          b: fg.b * fg.a + bg.b * (1 - fg.a),
+        }
+      : fg;
+
+  const l1 = relativeLuminance(composited);
+  const l2 = relativeLuminance(bg);
+  const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  return Number(ratio.toFixed(2));
+}
+
+function parseInlineDeclarations(styleText: string): Record<string, string> {
+  const decls: Record<string, string> = {};
+  for (const part of styleText.split(';')) {
+    const colon = part.indexOf(':');
+    if (colon <= 0) continue;
+    const prop = part.slice(0, colon).trim().toLowerCase();
+    const val = part.slice(colon + 1).trim();
+    if (prop && val) decls[prop] = val;
+  }
+  return decls;
+}
+
+function isLargeInlineText(decls: Record<string, string>): boolean {
+  const sizeRaw = decls['font-size']?.replace(/!important\s*$/i, '').trim().toLowerCase();
+  if (!sizeRaw) return false;
+  let px = Number.NaN;
+  if (sizeRaw.endsWith('px')) px = Number.parseFloat(sizeRaw.slice(0, -2));
+  else if (sizeRaw.endsWith('pt')) px = Number.parseFloat(sizeRaw.slice(0, -2)) * (96 / 72);
+  else if (sizeRaw.endsWith('rem') || sizeRaw.endsWith('em')) {
+    px = Number.parseFloat(sizeRaw) * 16;
+  }
+  if (!Number.isFinite(px)) return false;
+  if (px >= 24) return true;
+
+  const weightRaw = decls['font-weight']?.replace(/!important\s*$/i, '').trim().toLowerCase() ?? '';
+  const weightNum = weightRaw === 'bold' || weightRaw === 'bolder' ? 700 : Number(weightRaw);
+  const isBold = Number.isFinite(weightNum) && weightNum >= 700;
+  return isBold && px >= 18.66;
+}
+
+const GENERIC_LINK_LABELS = new Set([
+  'click here',
+  'here',
+  'read more',
+  'learn more',
+  'more',
+  'more info',
+  'link',
+  'this link',
+]);
+
+const INTERACTIVE_ARIA_ROLES = new Set([
+  'button',
+  'link',
+  'menuitem',
+  'tab',
+  'checkbox',
+  'radio',
+  'switch',
+]);
+
+function getElementInnerHtml(
+  html: string,
+  elements: ReturnType<typeof tokenizeHtmlElements>,
+  startIndex: number
+): string {
+  const el = elements[startIndex];
+  if (!el || el.selfClosing) return '';
+  let depth = 1;
+  for (let j = startIndex + 1; j < elements.length; j++) {
+    if (elements[j].tag === el.tag) {
+      if (elements[j].closing) depth -= 1;
+      else if (!elements[j].selfClosing) depth += 1;
+      if (depth === 0) {
+        return html.slice(el.innerStart, elements[j].tagEnd);
+      }
+    }
+  }
+  return '';
+}
+
 export function auditAccessibilityHtml(html: string): A11yAuditReport {
   const issues: DiagnosticIssue[] = [];
   const elements = tokenizeHtmlElements(html);
 
   const labelForIds = new Set<string>();
+  const labelForEntries: Array<{ id: string; line: number }> = [];
+  const inPageLinks: Array<{ targetId: string; line: number }> = [];
   const allElementIds = new Set<string>();
   const ariaRefChecks: Array<{ refIds: string[]; tag: string; line: number; attr: string }> = [];
   const seenIds = new Map<string, number>();
@@ -774,13 +1165,15 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
   let htmlLangVal = '';
   let htmlDirVal = '';
   let hasMainLandmark = false;
+  let mainLandmarkCount = 0;
+  const navLandmarks: Array<{ tag: string; line: number; hasName: boolean }> = [];
   const headingLevels: Array<{ level: number; line: number }> = [];
   let checkedElements = 0;
 
   const VOID_HTML_TAGS = new Set([
     'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr',
   ]);
-  const openTagStack: Array<{ tag: string; ariaHidden: boolean }> = [];
+  const openTagStack: Array<{ tag: string; ariaHidden: boolean; interactiveContainer: boolean }> = [];
 
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
@@ -797,9 +1190,21 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
 
     const insideAriaHidden =
       el.attrs['aria-hidden'] === 'true' || openTagStack.some((node) => node.ariaHidden);
+    const insideInteractiveContainer = openTagStack.some((node) => node.interactiveContainer);
+    const elRoleLower = typeof el.attrs.role === 'string' ? el.attrs.role.trim().toLowerCase() : '';
+    const isInteractiveContainer =
+      el.tag === 'button' ||
+      (el.tag === 'a' && typeof el.attrs.href === 'string') ||
+      elRoleLower === 'option' ||
+      elRoleLower === 'tab' ||
+      elRoleLower === 'menuitem';
 
     if (!el.selfClosing && !VOID_HTML_TAGS.has(el.tag)) {
-      openTagStack.push({ tag: el.tag, ariaHidden: el.attrs['aria-hidden'] === 'true' });
+      openTagStack.push({
+        tag: el.tag,
+        ariaHidden: el.attrs['aria-hidden'] === 'true',
+        interactiveContainer: isInteractiveContainer,
+      });
     }
 
     if (typeof el.attrs.id === 'string' && el.attrs.id.trim()) {
@@ -820,7 +1225,7 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
       }
     }
 
-    for (const refAttr of ['aria-labelledby', 'aria-describedby'] as const) {
+    for (const refAttr of ['aria-labelledby', 'aria-describedby', 'aria-activedescendant'] as const) {
       const refVal = el.attrs[refAttr];
       if (typeof refVal === 'string' && refVal.trim()) {
         ariaRefChecks.push({
@@ -865,12 +1270,49 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
       }
     }
 
+    if (
+      el.tag === 'meta' &&
+      typeof el.attrs['http-equiv'] === 'string' &&
+      el.attrs['http-equiv'].trim().toLowerCase() === 'refresh'
+    ) {
+      issues.push({
+        level: 'error',
+        code: 'A11Y_META_REFRESH',
+        wcag: '2.2.1',
+        tag: 'meta',
+        line: el.line,
+        message: 'Document uses <meta http-equiv="refresh"> auto-refresh or redirect.',
+        remediation: 'Remove automatic meta refresh or use server-side HTTP redirects with user control.',
+      });
+    }
+
     if (el.tag === 'main' || el.attrs.role === 'main') {
       hasMainLandmark = true;
+      if (
+        el.attrs['aria-hidden'] !== 'true' &&
+        !Object.prototype.hasOwnProperty.call(el.attrs, 'hidden')
+      ) {
+        mainLandmarkCount += 1;
+      }
+    }
+
+    if (
+      (el.tag === 'nav' || el.attrs.role === 'navigation') &&
+      el.attrs['aria-hidden'] !== 'true' &&
+      el.attrs.role !== 'presentation' &&
+      el.attrs.role !== 'none'
+    ) {
+      const hasNavName =
+        (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+        (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
+        (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0);
+      navLandmarks.push({ tag: el.tag, line: el.line, hasName: hasNavName });
     }
 
     if (el.tag === 'label' && typeof el.attrs.for === 'string' && el.attrs.for.trim()) {
-      labelForIds.add(el.attrs.for.trim());
+      const targetForId = el.attrs.for.trim();
+      labelForIds.add(targetForId);
+      labelForEntries.push({ id: targetForId, line: el.line });
     }
 
     if (typeof el.attrs.tabindex === 'string') {
@@ -885,6 +1327,52 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
           message: `Element <${el.tag}> uses tabindex="${parsedTab}" (> 0).`,
           remediation: 'Use tabindex="0" or native DOM order instead of positive tabindex values.',
         });
+      }
+    }
+
+    if (
+      !insideAriaHidden &&
+      !Object.prototype.hasOwnProperty.call(el.attrs, 'hidden') &&
+      Object.prototype.hasOwnProperty.call(el.attrs, 'autofocus')
+    ) {
+      issues.push({
+        level: 'warning',
+        code: 'A11Y_AUTOFOCUS',
+        wcag: '2.4.3',
+        tag: el.tag,
+        line: el.line,
+        message: `Element <${el.tag}> uses autofocus, which can disorient keyboard and screen-reader users on load.`,
+        remediation: 'Remove autofocus or trigger focus intentionally after an explicit user interaction.',
+      });
+    }
+
+    if (
+      !insideAriaHidden &&
+      !Object.prototype.hasOwnProperty.call(el.attrs, 'hidden') &&
+      typeof el.attrs.style === 'string' &&
+      el.attrs.style.includes(':')
+    ) {
+      const decls = parseInlineDeclarations(el.attrs.style);
+      const displayVal = decls.display?.toLowerCase();
+      const visibilityVal = decls.visibility?.toLowerCase();
+      if (displayVal !== 'none' && visibilityVal !== 'hidden') {
+        const fgColor = decls.color;
+        const bgColor = decls['background-color'] ?? decls.background;
+        if (fgColor && bgColor) {
+          const ratio = computeContrastRatio(fgColor, bgColor);
+          const minRatio = isLargeInlineText(decls) ? 3.0 : 4.5;
+          if (ratio !== null && ratio < minRatio) {
+            issues.push({
+              level: 'error',
+              code: 'A11Y_LOW_CONTRAST',
+              wcag: '1.4.3',
+              tag: el.tag,
+              line: el.line,
+              message: `Inline style contrast ratio on <${el.tag}> is ${ratio}:1 (${fgColor} on ${bgColor}), below WCAG AA ${minRatio}:1.`,
+              remediation: `Adjust foreground color or background so contrast reaches at least ${minRatio}:1.`,
+            });
+          }
+        }
       }
     }
 
@@ -903,6 +1391,24 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
         line: el.line,
         message: `Focusable <${el.tag}> is exposed inside aria-hidden="true".`,
         remediation: 'Remove aria-hidden="true" from focusable controls/ancestors or add tabindex="-1".',
+      });
+    }
+
+    if (
+      insideInteractiveContainer &&
+      (isInteractiveContainer ||
+        ((el.tag === 'input' || el.tag === 'select' || el.tag === 'textarea') &&
+          (typeof el.attrs.type !== 'string' || el.attrs.type.toLowerCase() !== 'hidden'))) &&
+      el.attrs['aria-hidden'] !== 'true'
+    ) {
+      issues.push({
+        level: 'error',
+        code: 'A11Y_NESTED_INTERACTIVE',
+        wcag: '4.1.2',
+        tag: el.tag,
+        line: el.line,
+        message: `Interactive <${el.tag}> is nested inside another interactive control (<button> or <a href>).`,
+        remediation: 'Keep interactive buttons, links, and inputs as siblings rather than nesting them.',
       });
     }
 
@@ -955,58 +1461,317 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
       }
     }
 
-    if (el.tag === 'img') {
-      const hasAlt = Object.prototype.hasOwnProperty.call(el.attrs, 'alt');
-      const decorative = el.attrs['aria-hidden'] === 'true' || el.attrs.role === 'presentation';
+    if (
+      (el.tag === 'dialog' || el.attrs.role === 'dialog' || el.attrs.role === 'alertdialog') &&
+      el.attrs['aria-hidden'] !== 'true'
+    ) {
+      const hasDialogName =
+        (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+        (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
+        (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0);
+      if (!hasDialogName) {
+        issues.push({
+          level: 'error',
+          code: 'A11Y_DIALOG_NAME',
+          wcag: '4.1.2',
+          tag: el.tag,
+          line: el.line,
+          message: `<${el.tag}> dialog container lacks an accessible name.`,
+          remediation: 'Add aria-label="..." or aria-labelledby="..." pointing to the dialog title.',
+        });
+      }
+    }
+
+    if (
+      el.tag === 'table' &&
+      !el.selfClosing &&
+      el.attrs.role !== 'presentation' &&
+      el.attrs.role !== 'none' &&
+      el.attrs['aria-hidden'] !== 'true'
+    ) {
+      const hasAriaTableName =
+        (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+        (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
+        (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0);
+      let hasCaption = false;
+      if (!hasAriaTableName) {
+        let depth = 1;
+        for (let j = i + 1; j < elements.length; j++) {
+          if (elements[j].tag === 'table') {
+            if (elements[j].closing) depth -= 1;
+            else if (!elements[j].selfClosing) depth += 1;
+            if (depth === 0) break;
+          } else if (depth === 1 && !elements[j].closing && elements[j].tag === 'caption') {
+            const capEnd = elements.findIndex(
+              (candidate, idx) => idx > j && candidate.closing && candidate.tag === 'caption'
+            );
+            const capText =
+              capEnd > j ? stripTags(html.slice(elements[j].innerStart, elements[capEnd].tagEnd)) : '';
+            if (capText.length > 0) {
+              hasCaption = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!hasAriaTableName && !hasCaption) {
+        issues.push({
+          level: 'warning',
+          code: 'A11Y_TABLE_NAME',
+          wcag: '1.3.1',
+          tag: 'table',
+          line: el.line,
+          message: '<table> element has no accessible <caption> or aria-label.',
+          remediation: 'Add a descriptive <caption> inside <table> or set aria-label="..." / aria-labelledby="...".',
+        });
+      }
+    }
+
+    if (el.tag === 'th' && el.attrs['aria-hidden'] !== 'true') {
+      const scopeVal = typeof el.attrs.scope === 'string' ? el.attrs.scope.trim().toLowerCase() : '';
+      const validScope =
+        scopeVal === 'col' || scopeVal === 'row' || scopeVal === 'colgroup' || scopeVal === 'rowgroup';
+      const hasExplicitId = typeof el.attrs.id === 'string' && el.attrs.id.trim().length > 0;
+      const insideLayoutTable = openTagStack.some((node) => node.tag === 'table' && node.ariaHidden);
+      if (!validScope && !hasExplicitId && !insideLayoutTable) {
+        issues.push({
+          level: 'warning',
+          code: 'A11Y_TH_SCOPE',
+          wcag: '1.3.1',
+          tag: 'th',
+          line: el.line,
+          message: '<th> header cell is missing a scope attribute (col/row).',
+          remediation: 'Add scope="col" or scope="row" to associate headers cleanly with data cells.',
+        });
+      }
+    }
+
+    const isImageInput =
+      el.tag === 'input' &&
+      typeof el.attrs.type === 'string' &&
+      el.attrs.type.trim().toLowerCase() === 'image';
+    if (el.tag === 'img' || isImageInput) {
+      const hasAlt = isImageInput
+        ? (typeof el.attrs.alt === 'string' && el.attrs.alt.trim().length > 0) ||
+          (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+          (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
+          (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0)
+        : Object.prototype.hasOwnProperty.call(el.attrs, 'alt');
+      const decorative =
+        el.attrs['aria-hidden'] === 'true' ||
+        (!isImageInput && el.attrs.role === 'presentation');
       if (!hasAlt && !decorative) {
         issues.push({
           level: 'error',
           code: 'A11Y_IMG_MISSING_ALT',
           wcag: '1.1.1',
-          tag: 'img',
+          tag: el.tag,
           line: el.line,
-          message: '<img> element is missing an alt attribute.',
-          remediation: 'Add a descriptive alt="..." text or alt="" if strictly decorative.',
+          message: isImageInput
+            ? '<input type="image"> button is missing an alt attribute or accessible label.'
+            : '<img> element is missing an alt attribute.',
+          remediation: isImageInput
+            ? 'Add a descriptive alt="..." (or aria-label="...") to <input type="image">.'
+            : 'Add a descriptive alt="..." text or alt="" if strictly decorative.',
+        });
+      }
+    }
+
+    if (
+      el.tag === 'iframe' &&
+      el.attrs['aria-hidden'] !== 'true' &&
+      el.attrs.role !== 'presentation' &&
+      el.attrs.role !== 'none' &&
+      !Object.prototype.hasOwnProperty.call(el.attrs, 'hidden')
+    ) {
+      const hasFrameTitle =
+        (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0) ||
+        (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+        (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0);
+      if (!hasFrameTitle) {
+        issues.push({
+          level: 'error',
+          code: 'A11Y_IFRAME_TITLE',
+          wcag: '2.4.1',
+          tag: 'iframe',
+          line: el.line,
+          message: '<iframe> element is missing an accessible title or aria-label.',
+          remediation: 'Add a descriptive title="..." attribute or aria-label="..." to the <iframe>.',
+        });
+      }
+    }
+
+    if (el.tag === 'marquee' || el.tag === 'blink') {
+      issues.push({
+        level: 'error',
+        code: 'A11Y_MARQUEE_BLINK',
+        wcag: '2.2.2',
+        tag: el.tag,
+        line: el.line,
+        message: `Deprecated <${el.tag}> element causes continuous motion/blinking without pause control.`,
+        remediation: `Remove <${el.tag}> and use static typography or prefers-reduced-motion-respecting transitions.`,
+      });
+    }
+
+    if (
+      el.attrs.role === 'img' &&
+      el.tag !== 'img' &&
+      el.attrs['aria-hidden'] !== 'true'
+    ) {
+      const hasRoleImgName =
+        (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+        (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
+        (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0);
+      if (!hasRoleImgName) {
+        issues.push({
+          level: 'error',
+          code: 'A11Y_ROLE_IMG_ALT',
+          wcag: '1.1.1',
+          tag: el.tag,
+          line: el.line,
+          message: `<${el.tag} role="img"> has no accessible alternative text.`,
+          remediation: 'Add aria-label="..." / aria-labelledby="..." or aria-hidden="true" if decorative.',
+        });
+      }
+    }
+
+    if (
+      el.attrs.role === 'tabpanel' &&
+      el.attrs['aria-hidden'] !== 'true'
+    ) {
+      const hasTabpanelName =
+        (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+        (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
+        (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0);
+      if (!hasTabpanelName) {
+        issues.push({
+          level: 'warning',
+          code: 'A11Y_TABPANEL_LABEL',
+          wcag: '4.1.2',
+          tag: el.tag,
+          line: el.line,
+          message: 'Element with role="tabpanel" is missing aria-labelledby or aria-label.',
+          remediation: 'Associate each tabpanel with its controlling tab via aria-labelledby="..." or aria-label="...".',
+        });
+      }
+    }
+
+    if (
+      elRoleLower === 'combobox' &&
+      el.attrs['aria-hidden'] !== 'true' &&
+      !Object.prototype.hasOwnProperty.call(el.attrs, 'hidden')
+    ) {
+      const hasExpanded =
+        el.attrs['aria-expanded'] === 'true' || el.attrs['aria-expanded'] === 'false';
+      const hasControls =
+        typeof el.attrs['aria-controls'] === 'string' && el.attrs['aria-controls'].trim().length > 0;
+      if (!hasExpanded || !hasControls) {
+        issues.push({
+          level: 'error',
+          code: 'A11Y_COMBOBOX_ATTRS',
+          wcag: '4.1.2',
+          tag: el.tag,
+          line: el.line,
+          message: `<${el.tag} role="combobox"> is missing required ${
+            !hasExpanded && !hasControls
+              ? 'aria-expanded and aria-controls'
+              : !hasExpanded
+              ? 'aria-expanded ("true" | "false")'
+              : 'aria-controls'
+          } attribute(s).`,
+          remediation:
+            'Add aria-expanded="true"|"false" and aria-controls="<listbox-id>" to elements with role="combobox".',
         });
       }
     }
 
     if (/^h[1-6]$/.test(el.tag)) {
       headingLevels.push({ level: Number(el.tag[1]), line: el.line });
+      if (
+        el.attrs['aria-hidden'] !== 'true' &&
+        el.attrs.role !== 'presentation' &&
+        el.attrs.role !== 'none'
+      ) {
+        const hasHeadingAria =
+          (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
+          (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
+          (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0);
+        const headingInner = getElementInnerHtml(html, elements, i);
+        const headingText = stripTags(headingInner);
+        const headingImgAlt = /<img\b[^>]*\balt\s*=\s*["']([^"']+)["']/i.exec(headingInner);
+        if (!hasHeadingAria && !headingText && !headingImgAlt?.[1]) {
+          issues.push({
+            level: 'warning',
+            code: 'A11Y_EMPTY_HEADING',
+            wcag: '1.3.1',
+            tag: el.tag,
+            line: el.line,
+            message: `<${el.tag}> heading element has no visible or accessible text content.`,
+            remediation: 'Provide descriptive heading text inside <h1-h6> or remove empty heading elements.',
+          });
+        }
+      }
     }
 
-    // Check accessible name for <button> and <a href> using depth-balanced closing tag scan
-    if (el.tag === 'button' || (el.tag === 'a' && typeof el.attrs.href === 'string')) {
+    // Track in-page skip/hash links and check accessible name for <button>, <a href>, and interactive ARIA roles
+    const roleLower = typeof el.attrs.role === 'string' ? el.attrs.role.trim().toLowerCase() : '';
+    const isNativeActionControl = el.tag === 'button' || (el.tag === 'a' && typeof el.attrs.href === 'string');
+    if (el.tag === 'a' && typeof el.attrs.href === 'string') {
+      const trimmedHref = el.attrs.href.trim();
+      if (trimmedHref.startsWith('#') && trimmedHref.length > 1) {
+        inPageLinks.push({ targetId: trimmedHref.slice(1), line: el.line });
+      }
+    }
+    const isCustomInteractiveRole =
+      !isNativeActionControl &&
+      el.tag !== 'input' &&
+      el.tag !== 'select' &&
+      el.tag !== 'textarea' &&
+      INTERACTIVE_ARIA_ROLES.has(roleLower) &&
+      el.attrs['aria-hidden'] !== 'true' &&
+      !Object.prototype.hasOwnProperty.call(el.attrs, 'hidden');
+
+    if (isNativeActionControl || isCustomInteractiveRole) {
       const hasAriaName =
         (typeof el.attrs['aria-label'] === 'string' && el.attrs['aria-label'].trim().length > 0) ||
         (typeof el.attrs['aria-labelledby'] === 'string' && el.attrs['aria-labelledby'].trim().length > 0) ||
         (typeof el.attrs.title === 'string' && el.attrs.title.trim().length > 0);
 
-      let innerHtml = '';
-      if (!el.selfClosing) {
-        let depth = 1;
-        for (let j = i + 1; j < elements.length; j++) {
-          if (elements[j].tag === el.tag) {
-            if (elements[j].closing) depth -= 1;
-            else if (!elements[j].selfClosing) depth += 1;
-            if (depth === 0) {
-              innerHtml = html.slice(el.innerStart, elements[j].tagEnd);
-              break;
-            }
-          }
-        }
-      }
+      const innerHtml = getElementInnerHtml(html, elements, i);
       const textContent = stripTags(innerHtml);
       const imgAltMatch = /<img\b[^>]*\balt\s*=\s*["']([^"']+)["']/i.exec(innerHtml);
       if (!hasAriaName && !textContent && !imgAltMatch?.[1]) {
         issues.push({
           level: 'error',
-          code: el.tag === 'button' ? 'A11Y_BUTTON_NAME' : 'A11Y_LINK_NAME',
+          code: isCustomInteractiveRole
+            ? 'A11Y_ROLE_INTERACTIVE_NAME'
+            : el.tag === 'button'
+            ? 'A11Y_BUTTON_NAME'
+            : 'A11Y_LINK_NAME',
           wcag: '4.1.2',
           tag: el.tag,
           line: el.line,
-          message: `<${el.tag}> control has no accessible text label.`,
-          remediation: `Provide visible text inside <${el.tag}> or add aria-label="...".`,
+          message: isCustomInteractiveRole
+            ? `<${el.tag} role="${roleLower}"> control has no accessible name.`
+            : `<${el.tag}> control has no accessible text label.`,
+          remediation: isCustomInteractiveRole
+            ? `Provide visible text inside <${el.tag} role="${roleLower}"> or add aria-label="..." / aria-labelledby="...".`
+            : `Provide visible text inside <${el.tag}> or add aria-label="...".`,
+        });
+      } else if (
+        el.tag === 'a' &&
+        !hasAriaName &&
+        textContent &&
+        GENERIC_LINK_LABELS.has(textContent.toLowerCase())
+      ) {
+        issues.push({
+          level: 'warning',
+          code: 'A11Y_GENERIC_LINK_TEXT',
+          wcag: '2.4.4',
+          tag: 'a',
+          line: el.line,
+          message: `Link text "${textContent}" is too generic out of context.`,
+          remediation: 'Use descriptive link text explaining the destination or set a specific aria-label="...".',
         });
       }
     }
@@ -1028,6 +1793,34 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
     }
   }
 
+  for (const link of inPageLinks) {
+    if (!allElementIds.has(link.targetId)) {
+      issues.push({
+        level: 'warning',
+        code: 'A11Y_BROKEN_SKIP_LINK',
+        wcag: '2.4.1',
+        tag: 'a',
+        line: link.line,
+        message: `In-page anchor href="#${link.targetId}" targets a missing element id.`,
+        remediation: `Ensure a target element with id="${link.targetId}" (e.g., <main id="${link.targetId}">) exists.`,
+      });
+    }
+  }
+
+  for (const lbl of labelForEntries) {
+    if (!allElementIds.has(lbl.id)) {
+      issues.push({
+        level: 'warning',
+        code: 'A11Y_ORPHAN_LABEL_FOR',
+        wcag: '1.3.1',
+        tag: 'label',
+        line: lbl.line,
+        message: `<label for="${lbl.id}"> does not match any element id in the document.`,
+        remediation: `Ensure the associated form control carries id="${lbl.id}".`,
+      });
+    }
+  }
+
   // Second pass for form controls (so <label for="..."> collected anywhere in document matches)
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
@@ -1036,7 +1829,11 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
       const inputType = typeof el.attrs.type === 'string' ? el.attrs.type.toLowerCase() : 'text';
       if (
         el.tag === 'input' &&
-        (inputType === 'hidden' || inputType === 'submit' || inputType === 'button' || inputType === 'reset')
+        (inputType === 'hidden' ||
+          inputType === 'submit' ||
+          inputType === 'button' ||
+          inputType === 'reset' ||
+          inputType === 'image')
       ) {
         continue;
       }
@@ -1114,6 +1911,17 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
     }
   }
 
+  if (hasHtmlRoot && !headingLevels.some((h) => h.level === 1)) {
+    issues.push({
+      level: 'warning',
+      code: 'A11Y_MISSING_H1',
+      wcag: '2.4.6',
+      tag: 'h1',
+      message: 'Document contains no top-level <h1> heading.',
+      remediation: 'Include one primary <h1> heading describing the rendered page.',
+    });
+  }
+
   if (hasHtmlRoot && !hasMainLandmark) {
     issues.push({
       level: 'warning',
@@ -1123,6 +1931,31 @@ export function auditAccessibilityHtml(html: string): A11yAuditReport {
       message: 'Document has no <main> landmark region.',
       remediation: 'Wrap primary page content in a single <main> landmark element.',
     });
+  } else if (mainLandmarkCount > 1) {
+    issues.push({
+      level: 'warning',
+      code: 'A11Y_DUPLICATE_MAIN',
+      wcag: '1.3.1',
+      tag: 'main',
+      message: `Document defines ${mainLandmarkCount} visible <main> landmarks; expected at most one.`,
+      remediation: 'Keep a single visible <main> landmark per rendered page.',
+    });
+  }
+
+  if (navLandmarks.length > 1) {
+    for (const nav of navLandmarks) {
+      if (!nav.hasName) {
+        issues.push({
+          level: 'warning',
+          code: 'A11Y_NAV_LABEL',
+          wcag: '1.3.1',
+          tag: nav.tag,
+          line: nav.line,
+          message: 'Multiple navigation landmarks exist without a distinguishing aria-label or aria-labelledby.',
+          remediation: 'Add a unique aria-label="..." to distinguish each <nav> landmark.',
+        });
+      }
+    }
   }
 
   const errorCount = issues.filter((i) => i.level === 'error').length;

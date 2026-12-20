@@ -53,6 +53,8 @@ test('auditor, folderValidator, payload scanner, HMAC signing, and ZIP archive w
 
   const scan = scanPayloadSecurity({ html: '<script>alert(1)</script>' });
   assert.ok(scan.errors.length > 0);
+  const xhtmlScan = scanPayloadSecurity({ href: 'data:application/xhtml+xml,<html/>' });
+  assert.ok(xhtmlScan.errors.length > 0);
 
   const sig = await signWebhookPayload({ ok: true }, 'secret-key');
   const verified = await verifyWebhookSignature({ ok: true }, sig.header, 'secret-key');
@@ -62,4 +64,18 @@ test('auditor, folderValidator, payload scanner, HMAC signing, and ZIP archive w
   const zip = createZipArchive([{ path: 'acme/hello.txt', content: 'hello' }]);
   const extracted = await extractZipArchive(zip);
   assert.equal(extracted[0]?.content, 'hello');
+
+  // Truncated ZIP central directory metadata (inflated commentLen beyond central dir size)
+  const tampered = new Uint8Array(zip);
+  const tv = new DataView(tampered.buffer);
+  for (let i = tampered.byteLength - 22; i >= 0; i--) {
+    if (tv.getUint32(i, true) === 0x06054b50) {
+      const cdOff = tv.getUint32(i + 16, true);
+      if (tv.getUint32(cdOff, true) === 0x02014b50) {
+        tv.setUint16(cdOff + 32, 0xffff, true);
+      }
+      break;
+    }
+  }
+  await assert.rejects(() => extractZipArchive(tampered), /truncated central directory entry metadata/i);
 });

@@ -15,6 +15,7 @@ import {
   bearerAuth,
   buildPreloadLinks,
   buildZipArchive,
+  checkDatabaseHealth,
   clearSignalRegistry,
   compileAppRoutes,
   compileDeleteSql,
@@ -25,6 +26,7 @@ import {
   consumeDeferredStream,
   cookieCsrfGuard,
   cors,
+  createAccountLockoutManager,
   createActionClient,
   createActionCsrfManager,
   createActionHandler,
@@ -32,11 +34,14 @@ import {
   createApiKeyStore,
   createAuditLog,
   createCapabilityRegistry,
+  createConnectionPool,
   createContainer,
   createDataClient,
   createDataLoaderHandler,
+  createDatabaseRegistry,
   createEventBus,
   createFetchHandler,
+  createInstrumentedDriver,
   createJobQueue,
   createJwtManager,
   createLogger,
@@ -45,20 +50,29 @@ import {
   createMetricsRegistry,
   createMigrationRunner,
   createNodeHttpRequestListener,
+  createOAuth2Client,
+  createOneTimeTokenStore,
+  createPasswordHasher,
   createPipeline,
   createQueryClient,
+  createReadWriteDatabase,
   createRemoteRouteClient,
+  createRenderCache,
   createRepository,
   createRouteRequestHandler,
   createRouter,
   createScheduler,
   createSecretManager,
   createSelector,
+  createServerSessionStore,
   createSessionManager,
+  createSseStream,
   createStore,
   createTestHttpClient,
   createToken,
+  createTotpManager,
   createTracer,
+  createUnitOfWork,
   createValdevraApp,
   defineAction,
   defineCapability,
@@ -80,6 +94,8 @@ import {
   effectScope,
   errorBoundary,
   escapeHtml,
+  formatSseFrame,
+  generateModuleScaffold,
   generateOpenApiSpec,
   generatePluginScaffold,
   generateProjectFiles,
@@ -98,6 +114,7 @@ import {
   PublishMessageSchema,
   rateLimit,
   reactive,
+  renderSsrDocument,
   renderStreamingSsr,
   requestId,
   requirePermission,
@@ -111,18 +128,25 @@ import {
   serializeCookie,
   signal,
   tracingMiddleware,
+  createI18n,
+  createTenantRegistry,
+  resolveTenantFromRequest,
   untrack,
   v,
   validateBody,
   validateQuery,
   VALDEVRA_SDK_VERSION,
   ValdevraCapabilityError,
+  ValdevraDatabaseError,
   ValdevraDIError,
   ValdevraEnvError,
   ValdevraHttpError,
+  ValdevraOAuthError,
   ValdevraRepositoryError,
+  ValdevraTenantError,
   ValdevraValidationError,
   VwfLifecycleError,
+  withDatabaseRetry,
   writableComputed,
   type StandardSchemaV1,
 } from './index.ts';
@@ -1145,10 +1169,10 @@ test('Streaming SSR, Safe Preload Links, Islands & CLI Resource Codegen', async 
     authRequired: true,
   });
   assert.equal(scaffold.length, 4);
-  assert.ok(scaffold.some((f) => f.path === 'src/schemas/auditlog.schema.ts'));
-  assert.ok(scaffold.some((f) => f.path === 'src/repositories/auditlog.repo.ts'));
-  assert.ok(scaffold.some((f) => f.path === 'src/routes/api/auditlog.ts'));
-  assert.ok(scaffold.some((f) => f.path === 'src/tests/auditlog.test.ts'));
+  assert.ok(scaffold.some((f) => f.path === 'src/schemas/audit-log.schema.ts'));
+  assert.ok(scaffold.some((f) => f.path === 'src/repositories/audit-log.repo.ts'));
+  assert.ok(scaffold.some((f) => f.path === 'src/routes/api/audit-log.ts'));
+  assert.ok(scaffold.some((f) => f.path === 'src/tests/audit-log.test.ts'));
 });
 
 test('Ecosystem Adapters: Pino/Winston logging, Standard Schema v1 (Zod/Valibot), Redis cache, SQL pool, Auth & Node HTTP', async () => {
@@ -1595,8 +1619,14 @@ test('Pro Core SDK: SemVer guard, Extension Points, PluginContext permissions, S
     fields: [{ name: 'tier', type: 'enum', enumValues: ['free', 'pro'] }],
     coreImportPath: '@valdevra/core',
   });
-  const routeFile = resourceWithCorePkg.find((f) => f.path.startsWith('src/routes/'))!;
+  const routeFile = resourceWithCorePkg.find((f) => f.path === 'src/routes/api/billing-plan.ts')!;
   assert.ok(routeFile.content.includes("from '@valdevra/core'"));
+
+  const metricsMod = generateModuleScaffold({ moduleName: 'MetricsFeed' });
+  const modDef = metricsMod.find((f) => f.path === 'src/modules/metrics-feed.module.ts');
+  assert.ok(modDef);
+  assert.ok(modDef.content.includes('MetricsFeedServiceToken'));
+  assert.ok(modDef.content.includes('metricsFeedModule'));
 
   const pluginFiles = generatePluginScaffold({
     pluginId: 'rate-quota',
@@ -2486,8 +2516,2319 @@ test('Phase 43 End-to-End: Child DI Tenant Isolation, Captive Guard, Signed Audi
   assert.equal(coreAudit.checks.find((c) => c.id === 'validator-di')?.status, 'passed');
 });
 
+test('mountEndpoints preserves ValdevraHttpError status codes and redacts unexposed 5xx errors', async () => {
+  const routes = new Map<string, (req: any, res: any) => Promise<void> | unknown>();
+  const mockApp = {
+    get: (p: string, h: (req: any, res: any) => unknown) => routes.set(`GET ${p}`, h),
+    post: (p: string, h: (req: any, res: any) => unknown) => routes.set(`POST ${p}`, h),
+    put: (p: string, h: (req: any, res: any) => unknown) => routes.set(`PUT ${p}`, h),
+    patch: (p: string, h: (req: any, res: any) => unknown) => routes.set(`PATCH ${p}`, h),
+    delete: (p: string, h: (req: any, res: any) => unknown) => routes.set(`DELETE ${p}`, h),
+  };
 
+  const ep = defineEndpoint({
+    id: 'errorModes',
+    method: 'POST',
+    path: '/api/error-modes/:kind',
+    summary: 'Exercise HTTP error preservation and redaction',
+    handler: ({ params }) => {
+      if (params.kind === 'forbidden') {
+        throw new ValdevraHttpError(403, 'Missing capability permission', {
+          code: 'PERMISSION_DENIED',
+          expose: true,
+        });
+      }
+      if (params.kind === 'secret500') {
+        throw new ValdevraHttpError(500, 'postgres://secret:pass@db/prod', {
+          code: 'DB_DOWN',
+          expose: false,
+        });
+      }
+      throw new Error('Unhandled internal stack leak');
+    },
+  });
 
+  mountEndpoints(mockApp, [ep], { exposeInternalErrors: false });
+  const handler = routes.get('POST /api/error-modes/:kind')!;
 
+  const invoke = async (kind: string) => {
+    let statusCode = 200;
+    let body: unknown = null;
+    await handler(
+      { params: { kind }, headers: {}, query: {} },
+      {
+        status(code: number) {
+          statusCode = code;
+          return this;
+        },
+        json(payload: unknown) {
+          body = payload;
+          return this;
+        },
+      }
+    );
+    return { statusCode, body: body as Record<string, unknown> };
+  };
 
+  const forbidden = await invoke('forbidden');
+  assert.equal(forbidden.statusCode, 403);
+  assert.equal(forbidden.body.error, 'Missing capability permission');
+  assert.equal(forbidden.body.code, 'PERMISSION_DENIED');
 
+  const secret500 = await invoke('secret500');
+  assert.equal(secret500.statusCode, 500);
+  assert.equal(secret500.body.error, 'Internal endpoint execution error');
+  assert.equal(secret500.body.code, 'DB_DOWN');
+
+  const generic500 = await invoke('boom');
+  assert.equal(generic500.statusCode, 500);
+  assert.equal(generic500.body.error, 'Internal endpoint execution error');
+});
+
+test('Edge HTTP OPTIONS preflight, malformed percent-URI guards, cookie sanitization, i18n currency validation & tenant capacity', async () => {
+  // 1. createFetchHandler invokes CORS middleware on OPTIONS preflight
+  const fetchHandler = createFetchHandler({
+    middlewares: [cors({ origin: 'https://studio.valdevra.dev', methods: ['GET', 'POST'] })],
+    endpoints: [
+      defineEndpoint({
+        id: 'ping',
+        method: 'GET',
+        path: '/api/ping',
+        summary: 'Ping',
+        handler: () => ({ ok: true }),
+      }),
+    ],
+  });
+  const preflight = await fetchHandler(
+    new Request('http://localhost/api/ping', {
+      method: 'OPTIONS',
+      headers: { origin: 'https://studio.valdevra.dev' },
+    })
+  );
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://studio.valdevra.dev');
+
+  // 2. createActionHandler & createDataLoaderHandler return 400 cleanly on malformed percent encodings
+  const actRegistry = createActionRegistry();
+  const actHandler = createActionHandler(actRegistry, { requireCsrf: false });
+  const badActionRes = await actHandler(
+    new Request('http://localhost/_valdevra/actions/%ZZ', { method: 'POST' })
+  );
+  assert.equal(badActionRes.status, 400);
+
+  const loaderHandler = createDataLoaderHandler([]);
+  const badLoaderRes = await loaderHandler(
+    new Request('http://localhost/_valdevra/data/%ZZ', { method: 'GET' })
+  );
+  assert.equal(badLoaderRes.status, 400);
+
+  // 3. parseCookies handles malformed encoding safely and blocks prototype keys
+  const parsedCookies = parseCookies('bad=%E0%A4%A; __proto__=polluted; session=ok');
+  assert.equal(parsedCookies.bad, '%E0%A4%A');
+  assert.equal(parsedCookies.session, 'ok');
+  assert.equal(Object.prototype.hasOwnProperty.call(parsedCookies, '__proto__'), false);
+
+  // 4. i18n formatCurrency rejects malformed/non-alpha currency codes explicitly
+  const i18n = createI18n({ defaultLocale: 'en', messages: { en: { hello: 'Hello' } } });
+  assert.equal(i18n.formatCurrency(12.5, 'usd').includes('12.50'), true);
+  assert.throws(() => i18n.formatCurrency(10, 'US1'), RangeError);
+  assert.throws(() => i18n.formatCurrency(10, 'INVALID'), RangeError);
+
+  // 5. Tenant path decode guard + maxTenants capacity bound
+  const registry = createTenantRegistry(
+    [{ slug: 'alpha', name: 'Alpha' }, { slug: 'beta', name: 'Beta' }],
+    { maxTenants: 2 }
+  );
+  assert.throws(
+    () => registry.registerTenant({ slug: 'gamma', name: 'Gamma' }),
+    (err: unknown) => err instanceof ValdevraTenantError && err.code === 'TENANT_QUOTA_EXCEEDED' && err.statusCode === 429
+  );
+  assert.throws(
+    () =>
+      resolveTenantFromRequest(
+        { path: '/t/%E0%A4%A/dashboard', headers: {}, query: {} },
+        { registry, strategies: ['path'] }
+      ),
+    (err: unknown) => err instanceof ValdevraTenantError && err.code === 'INVALID_TENANT' && err.statusCode === 400
+  );
+});
+
+test('Phase 44 End-to-End: Integrated expect().toBeAccessible() matchers, WCAG dialog/table diagnostics & drain-aware shutdown', async () => {
+  const { expect, renderTestView } = await import('./testing.ts');
+  const { defineComponent, h } = await import('./view.ts');
+  const Panel = defineComponent((props: { heading: string }) =>
+    h(
+      'main',
+      null,
+      h('h1', null, props.heading),
+      h(
+        'table',
+        { 'aria-label': 'Cluster status' },
+        h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Node'))),
+        h('tbody', null, h('tr', null, h('td', null, 'eu-west-2')))
+      )
+    )
+  );
+  const rv = renderTestView(Panel, { heading: 'Clusters' });
+  expect(rv).toBeAccessible();
+  await expect(Promise.resolve(rv.ssrHtml)).resolves.toBeAccessible();
+  rv.unmount();
+
+  const badDialog = '<main><h1>Confirm</h1><div role="dialog"><button type="button">Cancel</button></div></main>';
+  expect(badDialog).not.toBeAccessible();
+
+  const badFrame = '<main><h1>Preview</h1><iframe src="/preview"></iframe></main>';
+  expect(badFrame).not.toBeAccessible();
+  const goodFrame = '<main><h1>Preview</h1><iframe src="/preview" title="Live preview"></iframe></main>';
+  expect(goodFrame).toBeAccessible();
+
+  const metaRefresh = '<main><h1>Moved</h1><meta http-equiv="refresh" content="0;url=/new"></main>';
+  expect(metaRefresh).not.toBeAccessible();
+
+  expect('<main><nav><a href="/home">Home</a></nav><h1>Single Nav</h1></main>').toBeAccessible();
+  const multiNavUnnamed = '<main><nav><a href="/a">A</a></nav><nav><a href="/b">B</a></nav></main>';
+  expect(multiNavUnnamed).not.toBeAccessible();
+  expect(multiNavUnnamed).toBeAccessible({ ignoreCodes: ['A11Y_NAV_LABEL'] });
+  expect(
+    '<main><nav aria-label="Primary"><a href="/a">A</a></nav><nav aria-label="Footer"><a href="/b">B</a></nav></main>'
+  ).toBeAccessible();
+
+  expect('<main><h1>First</h1></main><main><h2>Second</h2></main>').not.toBeAccessible();
+  expect('<main><h1></h1></main>').not.toBeAccessible();
+  expect('<main><h1 aria-label="Overview"></h1></main>').toBeAccessible();
+  expect('<main><h1>Actions</h1><button type="button"><a href="/go">Nested</a></button></main>').not.toBeAccessible();
+  expect('<main><h1>Actions</h1><button type="button" aria-label="Close"><svg aria-hidden="true"></svg></button></main>').toBeAccessible();
+  expect('<main><h1>Status</h1><marquee>Notice</marquee></main>').not.toBeAccessible();
+  expect('<main><h1>Status</h1><div role="img"></div></main>').not.toBeAccessible();
+  expect('<main><h1>Status</h1><div role="img" aria-label="Latency chart"></div></main>').toBeAccessible();
+  expect('<main><h1 id="t1">Tab</h1><div role="tabpanel">Body</div></main>').not.toBeAccessible();
+  expect('<main><h1 id="t1">Tab</h1><div role="tabpanel" aria-labelledby="t1">Body</div></main>').toBeAccessible();
+
+  let hookRan = false;
+  const fakeHttpServer = {
+    close: (cb?: () => void) => cb?.(),
+    closeIdleConnections: () => {},
+  };
+  const shutdownHandle = attachGracefulShutdown(fakeHttpServer, {
+    hooks: [
+      () => {
+        hookRan = true;
+      },
+    ],
+    exitProcess: false,
+  });
+  assert.equal(shutdownHandle.isShuttingDown(), false);
+  await shutdownHandle.shutdown('SIGTERM');
+  assert.equal(shutdownHandle.isShuttingDown(), true);
+  assert.equal(hookRan, true);
+  shutdownHandle.detach();
+
+  const { captureBenchmarkSnapshot } = await import('./benchmarks.ts');
+  const snapshot = await captureBenchmarkSnapshot();
+  assert.equal(snapshot.benchmarks.length, 10);
+  assert.equal(Number.isNaN(Date.parse(snapshot.measuredAt)), false);
+  for (const row of snapshot.benchmarks) {
+    assert.equal(row.opsPerSec > 0, true);
+    assert.equal(row.avgLatencyUs >= 0, true);
+  }
+});
+
+test('Phase 45 End-to-End: Integrated expect().toHaveValidSeo() matchers & JSON-LD / OG image security diagnostics', async () => {
+  const { expect, renderTestView } = await import('./testing.ts');
+  const { buildJsonLdScript, auditSeoMetadata } = await import('./seoA11y.ts');
+  const { defineComponent, h } = await import('./view.ts');
+
+  const Page = defineComponent((props: { heading: string }) =>
+    h('main', null, h('h1', null, props.heading), h('p', null, 'Full-stack SEO diagnostics'))
+  );
+  const rv = renderTestView(Page, { heading: 'Release Notes' });
+  expect(rv).toHaveValidSeo({
+    meta: {
+      title: 'Valdevra.js Release Notes',
+      description: 'Read verified framework changelogs, compatibility baselines, and migration notes.',
+      canonical: 'https://valdevra.dev/releases',
+      openGraph: { image: '/og/releases.png' },
+    },
+  });
+  rv.unmount();
+
+  const validDoc = `<!doctype html><html lang="en"><head><title>Valdevra.js Studio Overview</title><meta name="description" content="Explore modular signals, SSR, OpenAPI, and WebSockets in the interactive Studio." /><link rel="canonical" href="https://valdevra.dev/" /><meta property="og:image" content="/og/home.png" />${buildJsonLdScript({ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Valdevra.js' })}</head><body><main><h1>Studio</h1></main></body></html>`;
+  expect(validDoc).toHaveValidSeo();
+  await expect(Promise.resolve(validDoc)).resolves.toHaveValidSeo();
+
+  const badLd = validDoc.replace(
+    /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+    '<script type="application/ld+json">{ bad json }</script>'
+  );
+  assert.ok(auditSeoMetadata({}, badLd).issues.some((i) => i.code === 'SEO_INVALID_JSON_LD'));
+  expect(badLd).not.toHaveValidSeo({ allowWarnings: true });
+
+  const badOg = validDoc.replace('/og/home.png', 'data:text/html,<script>alert(1)</script>');
+  expect(badOg).not.toHaveValidSeo({ allowWarnings: true });
+});
+
+test('Phase 46 End-to-End: SEO extraction fidelity (no title slice loss, array JSON-LD) & strict OG/Twitter checks', async () => {
+  const { expect } = await import('./testing.ts');
+  const { extractSeoMetadataFromHtml } = await import('./seoA11y.ts');
+
+  const exactHtml = `<!doctype html><html lang="en"><head><title>Valdevra Studio</title><meta name="description" content="Zero-dependency full-stack TypeScript runtime with fine-grained signals and SSR." /><link rel="canonical" href="https://valdevra.dev/" /><meta property="og:image" content="/og.png" /><script type="application/ld+json">[{"@context":"https://schema.org","@type":"Organization","name":"Valdevra"}]</script></head><body><main><h1>Valdevra Studio</h1></main></body></html>`;
+  const parsed = extractSeoMetadataFromHtml(exactHtml);
+  assert.equal(parsed.title, 'Valdevra Studio');
+  assert.equal(parsed.jsonLd?.length, 1);
+  assert.equal(parsed.jsonLd?.[0]?.['@type'], 'Organization');
+  expect(exactHtml).toHaveValidSeo();
+  expect({
+    html: '<main><h1>Check</h1></main>',
+    meta: {
+      title: 'Valdevra Security Guard',
+      description: 'Validates that unsafe javascript: openGraph.url and twitter.image URLs are blocked.',
+      canonical: 'https://valdevra.dev/guard',
+      openGraph: { image: '/og.png', url: 'javascript:alert(1)' },
+      twitter: { image: 'javascript:alert(2)' },
+    },
+  }).not.toHaveValidSeo({ allowWarnings: true });
+});
+
+test('Phase 47 End-to-End: Container deploy plans enforce .env* isolation, SIGTERM drain, and sanitized /readyz probe', async () => {
+  const { createDeploymentPlan } = await import('./deployers.ts');
+  const { defineConfig } = await import('./config.ts');
+
+  const plan = createDeploymentPlan({
+    platform: 'fly-io',
+    config: defineConfig({ appName: 'edge-commerce', target: 'node', port: 3000 }),
+    region: 'fra',
+    healthPath: '/readyz',
+  });
+  assert.ok(plan.compatibilityChecks.some((c) => c.check === 'Container Secret & Layer Hygiene' && c.status === 'pass'));
+  assert.ok(plan.compatibilityChecks.some((c) => c.detail.includes('/readyz')));
+  const flyIgnore = plan.files.find((f) => f.path === '.dockerignore')?.content ?? '';
+  const flyToml = plan.files.find((f) => f.path === 'fly.toml')?.content ?? '';
+  assert.match(flyIgnore, /^\.env$/m);
+  assert.match(flyIgnore, /^!\.env\.example$/m);
+  assert.match(flyToml, /path = "\/readyz"/);
+});
+
+test('Phase 48 End-to-End: WCAG contrast audit, generic link/autofocus rules & filtered benchmark snapshots', async () => {
+  const { auditAccessibilityHtml, computeContrastRatio } = await import('./seoA11y.ts');
+  const { captureBenchmarkSnapshot } = await import('./benchmarks.ts');
+
+  assert.equal(computeContrastRatio('#000000', '#ffffff'), 21);
+  const a11y = auditAccessibilityHtml(
+    '<html lang="en"><body><main><h1>Docs</h1><p style="color:#94a3b8;background:#ffffff">Muted</p><a href="/a">read more</a></main></body></html>'
+  );
+  assert.equal(a11y.passed, false);
+  assert.ok(a11y.issues.some((i) => i.code === 'A11Y_LOW_CONTRAST'));
+  assert.ok(a11y.issues.some((i) => i.code === 'A11Y_GENERIC_LINK_TEXT'));
+
+  const snap = await captureBenchmarkSnapshot({ filter: 'router' });
+  assert.equal(snap.filter, 'router');
+  assert.equal(snap.benchmarks.length, 1);
+  assert.equal(snap.benchmarks[0]?.id, 'router-match');
+});
+
+test('Audit Hardening Regression: GraphQL, RSC, Data, EdgeHTTP, SSR, Router, Storage & Auth security invariants', async () => {
+  const { defineGraphqlSchema, executeGraphql, createGraphqlHandler } = await import('./graphql.ts');
+  const { rscElement, renderRscFlightStream, createRscHandler } = await import('./rsc.ts');
+  const { compileAppRoutes, definePage } = await import('./ssr.ts');
+  const { parseSearchParams, flattenSearchParams } = await import('./router.ts');
+  const { createMemoryStorageAdapter, createLocalStorageAdapter, createStorageDisk } = await import('./storage.ts');
+  const { createOAuth2Client } = await import('./auth.ts');
+
+  // 1. GraphQL prototype safety, body limit (413), and context redaction
+  const gqlSchema = defineGraphqlSchema({
+    query: {
+      echo: {
+        type: 'JSON',
+        args: { input: { type: 'JSON' } },
+        resolve: (_src, args) => args.input,
+      },
+      secretObj: {
+        type: 'PlainObj',
+        resolve: () => ({ ok: 'safe' }),
+      },
+    },
+  });
+
+  const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"ok":1}');
+  const gqlExecRes = await executeGraphql({
+    schema: gqlSchema,
+    source: 'query($v: JSON) { __proto__: echo(input: { normal: 1 }) echo(input: $v) secretObj { ok constructor toString } }',
+    variableValues: { v: protoPayload },
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(gqlExecRes.data ?? {}, '__proto__'), false);
+  const echoObj = (gqlExecRes.data as Record<string, unknown>).echo as Record<string, unknown>;
+  assert.equal(Object.prototype.hasOwnProperty.call(echoObj, '__proto__'), false);
+  assert.equal(echoObj.ok, 1);
+  assert.equal(({} as { polluted?: boolean }).polluted, undefined);
+  const projected = (gqlExecRes.data as Record<string, unknown>).secretObj as Record<string, unknown>;
+  assert.equal(projected.ok, 'safe');
+  assert.equal(Object.prototype.hasOwnProperty.call(projected, 'constructor'), false);
+  assert.equal(projected.toString, null);
+
+  const gqlSizeHandler = createGraphqlHandler({ schema: gqlSchema, maxBodyBytes: 1024 });
+  const oversizedGqlRes = await gqlSizeHandler(
+    new Request('https://app.test/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: `{ echo(input: "${'x'.repeat(2048)}") }` }),
+    })
+  );
+  assert.equal(oversizedGqlRes.status, 413);
+
+  const gqlCtxHandler = createGraphqlHandler({
+    schema: gqlSchema,
+    createContext: () => {
+      throw new Error('sensitive db password leak');
+    },
+  });
+  const redactedGqlCtxRes = await gqlCtxHandler(
+    new Request('https://app.test/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ echo }' }),
+    })
+  );
+  assert.equal(redactedGqlCtxRes.status, 500);
+  const redactedGqlJson = (await redactedGqlCtxRes.json()) as { errors: Array<{ message: string }> };
+  assert.equal(redactedGqlJson.errors[0].message, 'GraphQL context initialization failed');
+
+  // 2. RSC cancellation safety & context error redaction
+  let resolveDelayed!: (val: string) => void;
+  const delayedPromise = new Promise<string>((resolve) => {
+    resolveDelayed = resolve;
+  });
+  const flight = renderRscFlightStream({
+    root: rscElement('div', protoPayload, delayedPromise),
+  });
+  await flight.stream.cancel('client aborted');
+  resolveDelayed('late resolution after cancel');
+  await new Promise((r) => setTimeout(r, 15));
+
+  const rscErrHandler = createRscHandler({
+    resolveRoot: () => rscElement('div', null, 'ok'),
+    createContext: () => {
+      throw new Error('internal rsc secret');
+    },
+  });
+  const rscCtxRes = await rscErrHandler(new Request('https://app.test/rsc'));
+  assert.equal(rscCtxRes.status, 500);
+  const rscCtxBody = (await rscCtxRes.json()) as { error: string };
+  assert.equal(rscCtxBody.error, 'RSC context initialization failed');
+
+  // 3. Data wire decode validation + prototype-safe action/loader handlers
+  assert.throws(
+    () => deserializeWireData({ $vwf: 1, pool: [['$BigInt', 'not-a-bigint']] }),
+    (err: unknown) => (err as { code?: string; status?: number }).code === 'WIRE_DECODE_ERROR'
+  );
+  assert.throws(
+    () => deserializeWireData({ $vwf: 1, pool: [['$URL', ':::bad-url']] }),
+    (err: unknown) => (err as { code?: string; status?: number }).code === 'WIRE_DECODE_ERROR'
+  );
+  assert.throws(
+    () => deserializeWireData({ $vwf: 1, pool: [['$RegExp', '[unclosed', '']] }),
+    (err: unknown) => (err as { code?: string; status?: number }).code === 'WIRE_DECODE_ERROR'
+  );
+
+  let receivedActionInput: Record<string, unknown> | undefined;
+  const actRegistry = createActionRegistry({
+    allowedRedirectOrigins: ['https://trusted.example.test'],
+  });
+  actRegistry.register(
+    defineAction({
+      id: 'saveItem',
+      handler: async (input, ctx) => {
+        receivedActionInput = input as Record<string, unknown>;
+        return ctx.redirect('https://trusted.example.test/done');
+      },
+    })
+  );
+  const actHandler = createActionHandler(actRegistry, {
+    allowedOrigins: ['https://trusted.example.test'],
+  });
+  const actFormRes = await actHandler(
+    new Request('https://app.test/_valdevra/actions/saveItem', {
+      method: 'POST',
+      headers: {
+        origin: 'https://app.test',
+        'content-type': 'application/json',
+      },
+      body: '{"__proto__":{"polluted":true},"title":"clean"}',
+    })
+  );
+  assert.equal(actFormRes.status, 303);
+  assert.equal(actFormRes.headers.get('location'), 'https://trusted.example.test/done');
+  assert.equal(Object.prototype.hasOwnProperty.call(receivedActionInput ?? {}, '__proto__'), false);
+  assert.equal(receivedActionInput?.title, 'clean');
+
+  // 4. SSR, EdgeHTTP & Router query/body prototype isolation
+  const ssrRouter = compileAppRoutes(
+    [
+      definePage({
+        path: '/users/:id',
+        title: 'User',
+        loader: async ({ params, query }) => ({ params, query }),
+        renderBody: (d) => `<p>${d.params.id}</p>`,
+      }),
+    ],
+    []
+  );
+  const ssrOut = await ssrRouter.renderPage('/users/u1?__proto__=bad&constructor=bad&tab=info');
+  const ssrData = ssrOut.initialData as { params: Record<string, string>; query: Record<string, string> };
+  assert.equal(ssrData.params.id, 'u1');
+  assert.equal(Object.prototype.hasOwnProperty.call(ssrData.query, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(ssrData.query, 'constructor'), false);
+  assert.equal(ssrData.query.tab, 'info');
+
+  const parsedQ = parseSearchParams('__proto__=evil&prototype=evil&ok=yes');
+  assert.equal(Object.prototype.hasOwnProperty.call(parsedQ, '__proto__'), false);
+  assert.equal(flattenSearchParams(parsedQ).ok, 'yes');
+
+  const edgeHandler = createFetchHandler({
+    endpoints: [
+      defineEndpoint({
+        id: 'echoEndpoint',
+        summary: 'Echo body and query for security regression check',
+        method: 'POST',
+        path: '/api/echo',
+        handler: ({ body, query }) => ({ body, query }),
+      }),
+    ],
+  });
+  const edgeRes = await edgeHandler(
+    new Request('https://app.test/api/echo?__proto__=1&ok=2', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"__proto__":{"evil":1},"name":"safe"}',
+    })
+  );
+  assert.equal(edgeRes.status, 201);
+  const edgeBody = (await edgeRes.json()) as { body: Record<string, unknown>; query: Record<string, unknown> };
+  assert.equal(Object.prototype.hasOwnProperty.call(edgeBody.body, '__proto__'), false);
+  assert.equal(edgeBody.body.name, 'safe');
+  assert.equal(Object.prototype.hasOwnProperty.call(edgeBody.query, '__proto__'), false);
+  assert.equal(edgeBody.query.ok, '2');
+
+  // 5. Storage custom metaDirName block & HTTP upload Content-Length pre-check
+  const localAdapter = createLocalStorageAdapter({
+    rootDir: '/virtual-root',
+    metaDirName: '.custom-meta',
+    fs: {
+      mkdir: async () => undefined,
+      writeFile: async () => undefined,
+      readFile: async () => new Uint8Array(),
+      stat: async () => ({ size: 0, mtimeMs: 0, isFile: () => false, isDirectory: () => false }),
+      unlink: async () => undefined,
+      readdir: async () => [],
+      rename: async () => undefined,
+    },
+  });
+  await assert.rejects(
+    () =>
+      localAdapter.put({
+        key: '.custom-meta/secret.json',
+        data: new Uint8Array([1, 2, 3]),
+        contentType: 'application/json',
+        etag: 'e1',
+        sha256: 'h1',
+        acl: 'private',
+      }),
+    /Reserved metadata path segment/
+  );
+
+  const memStorage = createStorageDisk({
+    adapter: createMemoryStorageAdapter(),
+    validation: { maxFileSizeBytes: 128 },
+    signingSecret: 'storage-test-secret-32-chars-minimum',
+  });
+  const storageHttp = memStorage.createHttpHandler();
+  const signedPut = await memStorage.createSignedUrl({
+    key: 'docs/small.txt',
+    action: 'write',
+    maxBytes: 128,
+  });
+  const oversizedUploadRes = await storageHttp(
+    new Request(`https://app.test${signedPut.url}`, {
+      method: 'PUT',
+      headers: { 'content-length': '999999', 'content-type': 'text/plain' },
+      body: 'hi',
+    })
+  );
+  assert.equal(oversizedUploadRes.status, 413);
+  await memStorage.close();
+
+  // 6. OAuth2 redirectUri safety
+  const oauthClient = createOAuth2Client({
+    provider: 'custom',
+    clientId: 'cid',
+    authorizationEndpoint: 'https://auth.example.test/authorize',
+    tokenEndpoint: 'https://auth.example.test/token',
+    redirectUri: 'https://app.test/callback',
+  });
+  await assert.rejects(
+    () => oauthClient.createAuthorizationUrl({ redirectUri: 'javascript:alert(1)' }),
+    /Disallowed OAuth redirectUri/
+  );
+  await assert.rejects(
+    () => oauthClient.createAuthorizationUrl({ redirectUri: 'https://app.test/cb\r\nX-Injected: 1' }),
+    /control characters/
+  );
+});
+
+test('Audit Round 2 Regression: Streaming cancel/CRLF, View stream abort, Form draft & Store prototype isolation', async () => {
+  const { h, Suspense, renderViewToStream, mountView } = await import('./view.ts');
+  const { createForm, createMemoryFormDraftStorage } = await import('./form.ts');
+  const { createScopedStateManager } = await import('./store.ts');
+
+  // 1. Preload Link header CRLF/delimiter rejection
+  const preload = buildPreloadLinks([
+    { href: '/assets/app.js', as: 'script' },
+    { href: '/assets/bad.js\r\nX-Injected: 1', as: 'script' },
+    { href: 'https://cdn.example.test/font.woff2><script>', as: 'font' },
+    { href: '//evil.example.test/leak.js', as: 'script' },
+  ]);
+  assert.equal(preload.linkHeader.includes('\r'), false);
+  assert.equal(preload.linkHeader.includes('\n'), false);
+  assert.equal(preload.linkHeader.includes('evil.example.test'), false);
+  assert.equal(preload.linkHeader.includes('/assets/app.js'), true);
+
+  // 2. renderStreamingSsr early cancel does not throw when island resolves later
+  let resolveIsland!: (v: { html: string }) => void;
+  const pendingIsland = new Promise<{ html: string }>((r) => {
+    resolveIsland = r;
+  });
+  const streamed = renderStreamingSsr({
+    title: 'Cancel Test',
+    shellHtml: '<!--island:late-->',
+    islands: [
+      {
+        id: 'late',
+        fallbackHtml: 'loading',
+        resolve: () => pendingIsland,
+      },
+    ],
+  });
+  const reader = streamed.stream.getReader();
+  const firstRead = await reader.read();
+  assert.equal(firstRead.done, false);
+  await reader.cancel('consumer disconnected');
+  resolveIsland({ html: '<p>too late</p>' });
+  await new Promise((r) => setTimeout(r, 15));
+
+  // 3. renderViewToStream early cancel & AbortController cleanup
+  let resolveSuspense!: () => void;
+  const suspPromise = new Promise<void>((r) => {
+    resolveSuspense = r;
+  });
+  const ac = new AbortController();
+  const SuspendedChild = () => {
+    throw suspPromise;
+  };
+  const viewStream = renderViewToStream(
+    h(Suspense, { fallback: h('span', null, 'loading'), children: h(SuspendedChild, null) }),
+    { signal: ac.signal }
+  );
+  const vReader = viewStream.getReader();
+  const vFirst = await vReader.read();
+  assert.equal(vFirst.done, false);
+  await vReader.cancel('client aborted view stream');
+  resolveSuspense();
+  await new Promise((r) => setTimeout(r, 15));
+
+  // Dom tag sanitization skips empty invalid tags safely
+  const createdTags: string[] = [];
+  const fakeDoc = {
+    createElement(tag: string) {
+      createdTags.push(tag);
+      return {
+        nodeType: 1,
+        tagName: tag.toUpperCase(),
+        textContent: '',
+        childNodes: [],
+        setAttribute() {},
+        removeAttribute() {},
+        appendChild<T>(n: T): T {
+          return n;
+        },
+        removeChild() {},
+        addEventListener() {},
+        removeEventListener() {},
+      };
+    },
+    createTextNode(text: string) {
+      return { nodeType: 3, data: text, parentNode: null };
+    },
+  };
+  const mounted = mountView(fakeDoc.createElement('div'), h('div<evil>', null, h('   ', null, 'skip')), {
+    document: fakeDoc,
+  });
+  assert.ok(createdTags.includes('divevil'));
+  assert.equal(createdTags.includes('   '), false);
+  mounted.unmount();
+
+  // 4. Form draft restoration strips unsafe keys inside nested arrays & rejects array roots
+  const draftStorage = createMemoryFormDraftStorage();
+  draftStorage.setItem(
+    'draft_unsafe',
+    JSON.stringify({
+      version: 1,
+      values: {
+        name: 'Alice',
+        items: [JSON.parse('{"__proto__":{"polluted":true},"label":"ok"}')],
+      },
+    })
+  );
+  const form = createForm({
+    initialValues: { name: '', items: [] as Array<Record<string, unknown>> },
+    persistDraft: { key: 'draft_unsafe', storage: draftStorage },
+  });
+  const vals = form.values.peek();
+  assert.equal(vals.name, 'Alice');
+  assert.equal(Object.prototype.hasOwnProperty.call(vals.items[0] ?? {}, '__proto__'), false);
+  assert.equal((vals.items[0] as Record<string, unknown>).label, 'ok');
+  assert.equal(({} as { polluted?: boolean }).polluted, undefined);
+  draftStorage.setItem('draft_array_bad', JSON.stringify({ version: 1, values: [1, 2, 3] }));
+  const badDraftForm = createForm({
+    initialValues: { name: 'safe' },
+    persistDraft: { key: 'draft_array_bad', storage: draftStorage },
+  });
+  assert.equal(badDraftForm.values.peek().name, 'safe');
+  form.destroy();
+  badDraftForm.destroy();
+
+  // 5. Store hydration & scoped state snapshot strip unsafe prototype keys
+  const memMap = new Map<string, string>();
+  memMap.set('store_k', '{"__proto__":{"polluted":true},"constructor":"bad","count":7}');
+  const memStorage = {
+    getItem: (k: string) => memMap.get(k) ?? null,
+    setItem: (k: string, val: string) => void memMap.set(k, val),
+    removeItem: (k: string) => void memMap.delete(k),
+  };
+  const store = createStore({
+    initialState: { count: 0 },
+    persistKey: 'store_k',
+    storage: memStorage,
+    actions: {
+      inc: (s) => ({ count: s.count + 1 }),
+    },
+  });
+  const st = store.peek();
+  assert.equal(st.count, 7);
+  assert.equal(Object.prototype.hasOwnProperty.call(st, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(st, 'constructor'), false);
+  store.setState(JSON.parse('{"__proto__":{"x":1},"count":9}') as Partial<{ count: number }>);
+  assert.equal(store.peek().count, 9);
+  assert.equal(Object.prototype.hasOwnProperty.call(store.peek(), '__proto__'), false);
+
+  const scoped = createScopedStateManager();
+  scoped.set('request', 'r1', '__proto__', { bad: true });
+  scoped.set('request', 'r1', 'safeKey', 'ok');
+  const snap = scoped.snapshotScope('request', 'r1');
+  assert.equal(Object.prototype.hasOwnProperty.call(snap, '__proto__'), false);
+  assert.equal(snap.safeKey, 'ok');
+});
+
+test('Audit Round 3 Regression: Validator record guard, Storage streaming/CSP/basePath, Tenancy, Artifacts, Workflow, Jobs & Realtime', async () => {
+  const { createStorageDisk, createMemoryStorageAdapter } = await import('./storage.ts');
+  const { createTenantRegistry, resolveTenantFromRequest, scopeArtifactKeyForTenant, scopeWhereByTenant } =
+    await import('./tenancy.ts');
+  const { createArtifactStore } = await import('./artifacts.ts');
+  const { createS3ArtifactBackend } = await import('./cloudArtifacts.ts');
+  const { runLoop, runSequential } = await import('./workflow.ts');
+  const { createRealtimeHub } = await import('./realtime.ts');
+
+  // 1. v.record() blocks __proto__ / constructor / prototype pollution (sync & async)
+  const recSchema = v.record(v.number().min(1));
+  const pollutedJson = JSON.parse('{"__proto__":{"polluted":true},"constructor":99,"ok":5}') as unknown;
+  const parsedRec = recSchema.safeParse(pollutedJson);
+  assert.equal(parsedRec.success, true);
+  if (parsedRec.success) {
+    assert.equal(parsedRec.data.ok, 5);
+    assert.equal(Object.prototype.hasOwnProperty.call(parsedRec.data, '__proto__'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(parsedRec.data, 'constructor'), false);
+  }
+  assert.equal(({} as { polluted?: boolean }).polluted, undefined);
+  const asyncRecSchema = v.record(v.number().refineAsync(async (n) => n > 0, 'positive'));
+  const parsedAsyncRec = await asyncRecSchema.safeParseAsync(
+    JSON.parse('{"__proto__":1,"prototype":2,"valid":10}')
+  );
+  assert.equal(parsedAsyncRec.success, true);
+  if (parsedAsyncRec.success) {
+    assert.equal(parsedAsyncRec.data.valid, 10);
+    assert.equal(Object.prototype.hasOwnProperty.call(parsedAsyncRec.data, '__proto__'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(parsedAsyncRec.data, 'prototype'), false);
+  }
+
+  // 2. Storage streaming size limit (chunked without content-length), basePath boundary, inline active-content CSP, finite TTL
+  const storage = createStorageDisk({
+    adapter: createMemoryStorageAdapter(),
+    validation: { maxFileSizeBytes: 32, allowedMimeTypes: ['text/html', 'text/plain'] },
+    signingSecret: 'round3-storage-secret-32-chars-ok',
+  });
+  const handler = storage.createHttpHandler({
+    basePath: '/storage',
+    resolveActor: () => ({ actorId: 'u_r3', tenantId: 't_r3' }),
+  });
+  const chunkedOversize = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(new TextEncoder().encode('12345678901234567890'));
+      ctrl.enqueue(new TextEncoder().encode('abcdefghijklmnopqrst'));
+      ctrl.close();
+    },
+  });
+  const stream413 = await handler(
+    new Request('https://app.test/storage/big.txt', {
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: chunkedOversize,
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' })
+  );
+  assert.equal(stream413.status, 413);
+
+  const outsideBaseRes = await handler(new Request('https://app.test/storage-evil/secret.txt', { method: 'GET' }));
+  assert.equal(outsideBaseRes.status, 404);
+
+  await storage.put({
+    key: 'pages/xss.html',
+    data: '<script>alert(1)</script>',
+    contentType: 'text/html',
+    ownerId: 'u_r3',
+    tenantId: 't_r3',
+    actorId: 'u_r3',
+  });
+  const signedHtml = await storage.createSignedUrl({
+    key: 'pages/xss.html',
+    action: 'read',
+    actorId: 'u_r3',
+    tenantId: 't_r3',
+    contentDisposition: 'inline',
+  });
+  const htmlRes = await handler(new Request(`https://app.test${signedHtml.url}`, { method: 'GET' }));
+  assert.equal(htmlRes.status, 200);
+  assert.match(htmlRes.headers.get('content-security-policy') ?? '', /sandbox/);
+  await assert.rejects(
+    () => storage.createSignedUrl({ key: 'pages/xss.html', ttlSeconds: Number.NaN }),
+    /finite/i
+  );
+  await storage.close();
+
+  // 3. Tenancy traversal rejection, comma-separated proxy host, slug cleanup, prototype-safe where
+  const registry = createTenantRegistry([{ id: 'tnt_alpha', slug: 'alpha', name: 'Alpha' }]);
+  assert.throws(() => scopeArtifactKeyForTenant('tnt_alpha', '../tnt_beta/secret.json'), /Unsafe artifact key/);
+  assert.throws(() => scopeArtifactKeyForTenant('../bad', 'file.json'), /Invalid tenant/);
+  assert.throws(() => scopeWhereByTenant('tnt_alpha', {}, '__proto__' as unknown as string), /Unsafe tenant field/);
+  const proxyResolved = resolveTenantFromRequest(
+    {
+      path: '/orders',
+      headers: { 'x-forwarded-host': 'alpha.app.valdevra.dev:8443, edge.internal' },
+      query: {},
+    },
+    { registry, strategies: ['subdomain'], baseDomain: 'app.valdevra.dev', trustProxy: true }
+  );
+  assert.equal(proxyResolved?.tenant.id, 'tnt_alpha');
+  registry.registerTenant({ id: 'tnt_alpha', slug: 'alpha-new', name: 'Alpha New' });
+  assert.equal(registry.getTenant('alpha'), null);
+  assert.equal(registry.getTenant('alpha-new')?.id, 'tnt_alpha');
+
+  // 4. Artifacts key validation & finite TTL + CloudArtifacts listVersions traversal check
+  const artifacts = createArtifactStore({ signingSecret: 'artifact-round3-secret-key' });
+  await assert.rejects(
+    () => artifacts.save({ key: 'a/../b.txt', ownerId: 'u1', data: 'bad' }),
+    /unsafe path segments/i
+  );
+  await assert.rejects(
+    () => artifacts.save({ key: 'ok.txt', ownerId: 'u1', data: 'ok', ttlSeconds: Number.POSITIVE_INFINITY }),
+    /finite/i
+  );
+  const s3Backend = createS3ArtifactBackend({
+    bucket: 'bucket-r3',
+    region: 'us-east-1',
+    accessKeyId: 'AKIA',
+    secretAccessKey: 'SECRET',
+    fetch: async () => new Response('<ListBucketResult></ListBucketResult>', { status: 200 }),
+  });
+  await assert.rejects(async () => await s3Backend.listVersions('../escape.txt'), /unsafe/i);
+
+  // 5. Workflow runLoop cancellation status + AbortSignal backoff cleanup
+  const loopController = new AbortController();
+  const loopResult = await runLoop(
+    {
+      name: 'cancel-loop',
+      step: {
+        id: 'retry-step',
+        retries: 3,
+        retryDelayMs: 5000,
+        run: async () => {
+          setTimeout(() => loopController.abort(), 15);
+          throw new Error('transient');
+        },
+      },
+      until: () => false,
+      signal: loopController.signal,
+    },
+    { count: 0 }
+  );
+  assert.equal(loopResult.status, 'cancelled');
+  const seqRes = await runSequential(
+    [
+      {
+        id: 'patch',
+        run: () => JSON.parse('{"__proto__":{"pollutedWf":true},"ok":true}') as Record<string, unknown>,
+      },
+    ],
+    {} as Record<string, unknown>
+  );
+  assert.equal(seqRes.status, 'completed');
+  assert.equal(({} as { pollutedWf?: boolean }).pollutedWf, undefined);
+
+  // 6. Jobs retryDeadLetter restores retention-evicted failed job + timeout rejection is caught cleanly
+  const queue = createJobQueue({ maxRetainedJobs: 2, defaultMaxRetries: 0 });
+  queue.register('flaky', () => {
+    throw new Error('boom');
+  });
+  queue.register('ok', () => 'done');
+  queue.register('slow-reject', async () => {
+    await new Promise((r) => setTimeout(r, 25));
+    throw new Error('late rejection');
+  });
+  const failedJob = queue.enqueue('flaky', { id: 1 });
+  await queue.processReady();
+  assert.equal(queue.getJob(failedJob.id)?.status, 'failed');
+  // Enqueue and process 3 jobs to evict failedJob from retained jobs map
+  queue.enqueue('ok', { n: 1 });
+  queue.enqueue('ok', { n: 2 });
+  queue.enqueue('ok', { n: 3 });
+  await queue.processReady();
+  assert.equal(queue.getJob(failedJob.id), undefined);
+  assert.equal(queue.retryDeadLetter(failedJob.id), true);
+  assert.equal(queue.getJob(failedJob.id)?.status, 'queued');
+  const timedJob = queue.enqueue('slow-reject', {}, { timeoutMs: 5 });
+  await queue.processReady();
+  assert.equal(queue.getJob(timedJob.id)?.status, 'failed');
+  await new Promise((r) => setTimeout(r, 40));
+
+  // 7. Realtime async scalingAdapter unsubscribe on immediate close & pre-aborted SSE cleanup
+  let unsubscribed = false;
+  const hub = createRealtimeHub({
+    scalingAdapter: {
+      publish: () => {},
+      subscribe: async () => () => {
+        unsubscribed = true;
+      },
+    },
+  });
+  await hub.close();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(unsubscribed, true);
+
+  const hub2 = createRealtimeHub();
+  const preAborted = new AbortController();
+  preAborted.abort();
+  const sseSub = await hub2.createSseSubscription('room-1', { signal: preAborted.signal });
+  assert.equal(sseSub.ok, true);
+  assert.equal(hub2.getRoomSnapshot('room-1')?.sseSubscribers ?? 0, 0);
+  await hub2.close();
+});
+
+test('Audit Round 4 Regression: ToolExecutor, HITL bounds, Repository safety, Middleware hardening & Sandbox safe logging', async () => {
+  const { createApprovalManager } = await import('./ai/hitl.ts');
+  const { createAgentTool, createToolExecutor } = await import('./ai/toolExecutor.ts');
+  const { defineTool } = await import('./ai/tools.ts');
+  const { createInvocationContext } = await import('./ai/context.ts');
+  const { defineTable, createRepository, compileSqlQuery } = await import('./repository.ts');
+  const { timeout } = await import('./middleware.ts');
+  const { executeValdevraSnippet } = await import('./sandbox.ts');
+
+  // 1. HITL finite TTL rejection & maxTickets pruning
+  assert.throws(
+    () => createApprovalManager({ defaultTtlMs: Number.POSITIVE_INFINITY }),
+    /finite/i
+  );
+  const hitl = createApprovalManager({ maxTickets: 2 });
+  assert.throws(
+    () =>
+      hitl.request({
+        toolName: 't1',
+        callId: 'c1',
+        invocationId: 'inv1',
+        args: {},
+        ttlMs: Number.NaN,
+      }),
+    /finite/i
+  );
+  const tA = hitl.request({ toolName: 't', callId: 'cA', invocationId: 'i1', args: {} });
+  hitl.approve(tA.ticketId, 'admin');
+  hitl.consumeApproved(tA.ticketId, 't');
+  const tB = hitl.request({ toolName: 't', callId: 'cB', invocationId: 'i1', args: {} });
+  const tC = hitl.request({ toolName: 't', callId: 'cC', invocationId: 'i1', args: {} });
+  assert.equal(hitl.get(tA.ticketId), null); // consumed ticket pruned first
+  assert.ok(hitl.get(tB.ticketId));
+  assert.ok(hitl.get(tC.ticketId));
+
+  // 2. toolExecutor pre-abort check before tool.run + createAgentTool prototype-safe stateDelta
+  let toolInvoked = false;
+  const sideEffectTool = defineTool({
+    name: 'side_effect',
+    description: 'Should not start if aborted',
+    execute: () => {
+      toolInvoked = true;
+      return { ok: true };
+    },
+  });
+  const executor = createToolExecutor({ tools: [sideEffectTool] });
+  const abortCtrl = new AbortController();
+  abortCtrl.abort();
+  const invAborted = createInvocationContext({
+    appName: 'r4-app',
+    agentName: 'r4-agent',
+    signal: abortCtrl.signal,
+  });
+  await assert.rejects(
+    () => executor.execute({ name: 'side_effect', args: {}, invocation: invAborted }),
+    /cancelled/i
+  );
+  assert.equal(toolInvoked, false);
+
+  const subTool = createAgentTool({
+    agent: {
+      name: 'sub_proto',
+      description: 'Emits prototype key in stateDelta',
+      subAgents: [],
+      plugins: [],
+      guardrails: [],
+      findAgent: () => undefined,
+      async *runAsync() {
+        yield {
+          id: 'ev_1',
+          invocationId: 'inv_sub',
+          sessionId: 's1',
+          timestamp: new Date().toISOString(),
+          author: 'sub_proto',
+          kind: 'model_response' as const,
+          partial: false,
+          turnComplete: true,
+          content: { role: 'assistant' as const, parts: [{ type: 'text' as const, text: 'done' }] },
+          actions: {
+            stateDelta: JSON.parse('{"__proto__":{"pollutedDelta":true},"safe":"yes"}') as Record<
+              string,
+              unknown
+            >,
+          },
+        };
+      },
+    },
+  });
+  const invParent = createInvocationContext({ appName: 'p', agentName: 'parent' });
+  const parentExec = createToolExecutor({ tools: [subTool] });
+  const agentToolOut = await parentExec.execute({
+    name: 'sub_proto',
+    args: { request: 'hi' },
+    invocation: invParent,
+  });
+  const outObj = agentToolOut.output as { stateDelta: Record<string, unknown> };
+  assert.equal(outObj.stateDelta.safe, 'yes');
+  assert.equal(Object.prototype.hasOwnProperty.call(outObj.stateDelta, '__proto__'), false);
+  assert.equal(({} as { pollutedDelta?: boolean }).pollutedDelta, undefined);
+
+  // 3. Repository finite bounds, aggregate identifier guard & patch prototype safety
+  assert.throws(() => compileSqlQuery({ table: 'users', limit: Number.NaN }), /finite/i);
+  assert.throws(() => compileSqlQuery({ table: 'users', offset: Number.POSITIVE_INFINITY }), /finite/i);
+  const tbl = defineTable({
+    name: 'r4_items',
+    primaryKey: 'id',
+    schema: v.object({ id: v.string(), qty: v.number() }),
+  });
+  const repo = createRepository(tbl);
+  repo.insert({ id: 'i1', qty: 10 });
+  assert.throws(() => repo.query().limit(Number.NaN), /finite/i);
+  assert.throws(() => repo.query().offset(Number.POSITIVE_INFINITY), /finite/i);
+  assert.throws(() => repo.query().paginate({ limit: Number.NaN }), /finite/i);
+  assert.throws(
+    () => repo.query().aggregate({ fn: 'count', alias: '__proto__' }),
+    /unsafe|invalid/i
+  );
+  repo.update('i1', JSON.parse('{"__proto__":{"pollutedRepo":true},"qty":20}') as { qty: number });
+  assert.equal(repo.findById('i1')?.qty, 20);
+  assert.equal(({} as { pollutedRepo?: boolean }).pollutedRepo, undefined);
+
+  // 4. Middleware hardening: timeout finiteness, validateQuery __proto__ guard, requestId sanitization
+  assert.throws(() => timeout(Number.NaN), /finite/i);
+  const pipe = createPipeline()
+    .use(requestId())
+    .use(validateQuery(v.object({ q: v.string() })));
+  const mwRes = await pipe.handle(
+    {
+      method: 'GET',
+      path: '/search?__proto__=evil&q=ok',
+      headers: { 'x-request-id': 'bad\r\nInjected: yes' },
+    },
+    (ctx) => {
+      ctx.res.body = {
+        rid: ctx.state.requestId,
+        q: ctx.state.validatedQuery,
+      };
+    }
+  );
+  assert.equal(mwRes.response.status, 200);
+  assert.equal(/[\r\n]/.test(mwRes.response.headers['x-request-id'] ?? ''), false);
+  assert.equal(mwRes.response.headers['x-request-id']?.startsWith('req_'), true);
+
+  // 5. Sandbox circular & BigInt safe console logging + AI package import stripping
+  const sbRes = await executeValdevraSnippet(`
+    import { createMcpServer } from '@valdevra/ai-protocols';
+    const obj = { n: 7n };
+    obj.self = obj;
+    console.log(obj);
+    return typeof createMcpServer === 'undefined';
+  `);
+  assert.equal(sbRes.ok, true);
+  assert.match(sbRes.logs[0] ?? '', /\[Circular\]/);
+});
+
+test('Phase 49 end-to-end: starter drain-aware readiness, Dockerfile pruning, WCAG checks & audit suite matchers', async () => {
+  const { createDeploymentPlan } = await import('./deployers.ts');
+  const { auditAccessibilityHtml } = await import('./seoA11y.ts');
+
+  const cfg = defineConfig({
+    appName: 'p49-svc',
+    target: 'node',
+    port: 4410,
+    plugins: { realtime: false },
+  });
+  const files = generateProjectFiles(cfg);
+  const serverFile = files.find((f) => f.path === 'server.ts');
+  const coreBundle = files.find((f) => f.path === 'src/lib/valdevra-core.ts');
+  assert.ok(serverFile?.content.includes("'/livez'"));
+  assert.ok(serverFile?.content.includes("'/readyz'"));
+  assert.ok(serverFile?.content.includes('isShuttingDown()'));
+  assert.ok(coreBundle?.content.includes('isShuttingDown: () => closing'));
+
+  const plan = createDeploymentPlan({
+    platform: 'docker-node',
+    config: cfg,
+    healthPath: '/readyz',
+  });
+  const dockerfile = plan.files.find((f) => f.path === 'Dockerfile');
+  assert.ok(dockerfile?.content.includes('npm run build && npm prune --omit=dev'));
+  assert.ok(
+    plan.compatibilityChecks.some(
+      (c) => c.check === 'Container Secret & Layer Hygiene' && c.detail.includes('npm prune --omit=dev')
+    )
+  );
+
+  const a11yReport = auditAccessibilityHtml(
+    '<html lang="en"><body><a href="#missing">Skip</a><main><div role="tab"></div><input type="image" src="/x.png"></main></body></html>'
+  );
+  assert.equal(a11yReport.passed, false);
+  assert.ok(a11yReport.issues.some((i) => i.code === 'A11Y_BROKEN_SKIP_LINK'));
+  assert.ok(a11yReport.issues.some((i) => i.code === 'A11Y_MISSING_H1'));
+  assert.ok(a11yReport.issues.some((i) => i.code === 'A11Y_ROLE_INTERACTIVE_NAME'));
+  assert.ok(a11yReport.issues.some((i) => i.code === 'A11Y_IMG_MISSING_ALT' && i.tag === 'input'));
+
+  const audit = await runUniversalCoreAudit('node');
+  const seoA11yCheck = audit.checks.find((c) => c.id === 'styles-i18n-seo-a11y');
+  assert.equal(seoA11yCheck?.status, 'passed');
+});
+
+test('Phase 50 end-to-end: lexical scanner helpers preserve line offsets across URLs, division, block comments & templates', async () => {
+  const { scanLexicalMask, stripCommentsLexical } = await import('./compiler.ts');
+  const sample = [
+    'const url = "https://example.com/a"; const bad = eval(x);',
+    'const ratio = a / b; eval(y); const z = c / d;',
+    '/* line 1',
+    '   line 2 */ const after = eval(z);',
+    'const tpl = `prefix ${eval(w)} suffix`; // comment eval(ignored)',
+  ].join('\n');
+
+  const { masked, spans } = scanLexicalMask(sample);
+  const maskedLines = masked.split('\n');
+  assert.equal(maskedLines.length, 5);
+  assert.match(maskedLines[0], /\beval\(x\)/);
+  assert.match(maskedLines[1], /\beval\(y\)/);
+  assert.match(maskedLines[3], /\beval\(z\)/);
+  assert.match(maskedLines[4], /\beval\(w\)/);
+  assert.doesNotMatch(maskedLines[4], /ignored/);
+  assert.ok(spans.some((s) => s.kind === 'block-comment'));
+  assert.ok(spans.some((s) => s.kind === 'line-comment'));
+
+  const stripped = stripCommentsLexical(sample);
+  const strippedLines = stripped.split('\n');
+  assert.equal(strippedLines.length, 5);
+  assert.ok(strippedLines[0].includes('https://example.com/a'));
+  assert.doesNotMatch(strippedLines[2], /line 1/);
+  assert.match(strippedLines[3], /const after = eval\(z\)/);
+  assert.doesNotMatch(strippedLines[4], /ignored/);
+});
+
+test('Phase 54 end-to-end: tenancy trustProxy & quota bounds, workflow stop/concurrency, lexical analyzer & RSC cycle guards', async () => {
+  const {
+    createTenantRegistry,
+    resolveTenantFromRequest,
+    scopeArtifactKeyForTenant,
+    scopeCacheKeyForTenant,
+    ValdevraTenantError,
+  } = await import('./tenancy.ts');
+  const { createWorkflowEngine, runParallel, runLoop, runBranch } = await import('./workflow.ts');
+  const { analyzeBundle } = await import('./analyzer.ts');
+  const { rscElement, renderRscFlightStream } = await import('./rsc.ts');
+
+  const reg = createTenantRegistry([
+    { id: 'tnt_acme', slug: 'acme', name: 'Acme', quotas: { maxStorageBytes: 50, maxRequestsPerMinute: 2 } },
+    { id: 'tnt_beta', slug: 'beta', name: 'Beta' },
+  ]);
+
+  // Default trustProxy=false ignores spoofed X-Forwarded-Host header
+  const spoofAttempt = resolveTenantFromRequest(
+    {
+      path: '/',
+      headers: {
+        host: 'beta.app.valdevra.dev',
+        'x-forwarded-host': 'acme.app.valdevra.dev',
+      },
+    },
+    { registry: reg, strategies: ['subdomain'], baseDomain: 'app.valdevra.dev' }
+  );
+  assert.equal(spoofAttempt?.tenant.id, 'tnt_beta');
+
+  // Opt-in trustProxy=true honors verified reverse proxy header
+  const trustedProxy = resolveTenantFromRequest(
+    {
+      path: '/',
+      headers: {
+        host: 'internal.local',
+        'x-forwarded-host': 'acme.app.valdevra.dev, proxy1',
+      },
+    },
+    { registry: reg, strategies: ['subdomain'], baseDomain: 'app.valdevra.dev', trustProxy: true }
+  );
+  assert.equal(trustedProxy?.tenant.id, 'tnt_acme');
+
+  // Reject NaN storage delta, encoded traversal, and cache-key namespace delimiter
+  assert.throws(
+    () => reg.recordStorageDelta('tnt_acme', Number.NaN),
+    (err: unknown) => err instanceof ValdevraTenantError && err.code === 'INVALID_TENANT'
+  );
+  assert.throws(() => scopeArtifactKeyForTenant('tnt_acme', 'dir/%2e%2e/tnt_beta/secret.json'), /INVALID_TENANT|valid/i);
+  assert.throws(() => scopeCacheKeyForTenant('tnt_acme:evil', 'session'), /valid/i);
+
+  // Workflow DAG honors ctx.stop(), NaN concurrency/iterations normalize safely, runBranch returns failed status on throw
+  const dag = createWorkflowEngine<{ steps: string[] }>({
+    name: 'p54-stop',
+    concurrency: Number.NaN,
+    steps: [
+      {
+        id: 'first',
+        run: (ctx) => {
+          ctx.stop('short-circuit');
+          return { steps: [...ctx.state.steps, 'first'] };
+        },
+      },
+      {
+        id: 'second',
+        dependsOn: ['first'],
+        run: (ctx) => ({ steps: [...ctx.state.steps, 'second'] }),
+      },
+    ],
+  });
+  const stoppedRun = await dag.run({ steps: [] });
+  assert.equal(stoppedRun.status, 'completed');
+  assert.deepEqual(stoppedRun.state.steps, ['first']);
+
+  const parRes = await runParallel(
+    [{ id: 'p1', run: () => ({ ok: true }) }],
+    { ok: false },
+    { concurrency: Number.NaN }
+  );
+  assert.equal(parRes.status, 'completed');
+  assert.equal(parRes.state.ok, true);
+
+  const loopRes = await runLoop(
+    {
+      name: 'p54-loop',
+      maxIterations: Number.NaN,
+      step: { id: 'tick', run: (ctx) => ({ count: ctx.state.count + 1 }) },
+      until: (s) => s.count >= 2,
+    },
+    { count: 0 }
+  );
+  assert.equal(loopRes.status, 'completed');
+  assert.equal(loopRes.state.count, 2);
+
+  const branchErr = await runBranch(
+    [
+      {
+        when: async () => {
+          throw new Error('predicate boom');
+        },
+        step: { id: 'unreachable', run: () => undefined },
+      },
+    ],
+    { ok: true }
+  );
+  assert.equal(branchErr.status, 'failed');
+  assert.match(branchErr.error ?? '', /predicate boom/);
+
+  // Bundle analyzer preserves string URLs with '//' while stripping real JS comments
+  const bundleReport = analyzeBundle('entry.ts', [
+    {
+      name: 'entry.ts',
+      imports: [],
+      code: '/* block comment */ export const endpoint = "https://api.valdevra.dev/v1"; // trailing comment',
+    },
+  ]);
+  assert.ok(bundleReport.totalMinifiedBytes > 'export const endpoint = "https://api.valdevra.dev/v1";'.length - 4);
+
+  // RSC Flight stream rejects cyclic objects with clean E-frame instead of stack overflow
+  const cyclic: Record<string, unknown> = { label: 'node' };
+  cyclic.self = cyclic;
+  const cyclicFlight = renderRscFlightStream({
+    root: rscElement('div', { data: cyclic }),
+    exposeErrors: true,
+  });
+  const text = await cyclicFlight.collectText();
+  assert.match(text, /^0:E\{"message":"Cyclic object reference detected/m);
+});
+
+test('Phase 55 end-to-end: GraphQL DataLoader/parser/introspection/handler hardening, OpenAPI TS client sanitization & concurrency bounds', async () => {
+  const { createDataLoader, defineGraphqlSchema, executeGraphql, createGraphqlHandler } = await import('./graphql.ts');
+
+  // 1. DataLoader normalizes NaN / non-positive maxBatchSize instead of hanging
+  const batches: string[][] = [];
+  const loader = createDataLoader<string, string>(
+    async (keys) => {
+      batches.push([...keys]);
+      return keys.map((k) => `v:${k}`);
+    },
+    { maxBatchSize: Number.NaN }
+  );
+  const loaded = await Promise.all([loader.load('a'), loader.load('b')]);
+  assert.deepEqual(loaded, ['v:a', 'v:b']);
+  assert.equal(batches.length, 1);
+
+  // 2. Parser rejects excessive nesting cleanly with GraphqlSyntaxError
+  const deepSelection = '{ '.repeat(70) + 'status' + ' }'.repeat(70);
+  const syntaxSchema = defineGraphqlSchema({
+    enums: {
+      Status: { name: 'Status', values: ['OK', 'WARN'] },
+    },
+    query: {
+      status: { type: 'Status!', resolve: () => 'OK' },
+      rawCyclicJson: {
+        type: 'JSON',
+        resolve: () => {
+          const j: Record<string, unknown> = { ok: true };
+          j.self = j;
+          return j;
+        },
+      },
+      node: { type: 'PlainObj', resolve: () => {
+        const loop: Record<string, unknown> = { label: 'root' };
+        loop.self = loop;
+        return { loop };
+      } },
+    },
+  });
+  const deepParseRes = await executeGraphql({ schema: syntaxSchema, source: deepSelection });
+  assert.equal(deepParseRes.errors?.[0]?.extensions?.code, 'GRAPHQL_SYNTAX_ERROR');
+
+  // 3. NaN maxDepth still enforces default max depth (8) & __schema includes enums
+  const tenLevels = '{ a { b { c { d { e { f { g { h { i { j } } } } } } } } } }';
+  const depthRes = await executeGraphql({ schema: syntaxSchema, source: tenLevels, maxDepth: Number.NaN });
+  assert.equal(depthRes.errors?.[0]?.extensions?.code, 'MAX_DEPTH_EXCEEDED');
+
+  const introRes = await executeGraphql({
+    schema: syntaxSchema,
+    source: '{ __schema { types { name kind } } }',
+  });
+  const schemaTypes = ((introRes.data as Record<string, any>).__schema.types ?? []) as Array<{ name: string; kind: string }>;
+  assert.ok(schemaTypes.some((t) => t.name === 'Status' && t.kind === 'ENUM'));
+
+  // 4. Cyclic plain object projection & cyclic JSON scalar emit structured errors instead of crashing
+  const cyclicRes = await executeGraphql({
+    schema: syntaxSchema,
+    source: '{ node { loop { label self { label } } } rawCyclicJson }',
+  });
+  assert.equal(cyclicRes.errors?.[0]?.extensions?.code, 'CIRCULAR_REFERENCE');
+  assert.equal(cyclicRes.errors?.[1]?.extensions?.code, 'CIRCULAR_REFERENCE');
+
+  // 5. GraphQL HTTP handler rejects array/primitive variables with 400 and allows variables: null
+  const handler = createGraphqlHandler({ schema: syntaxSchema });
+  const getBadVars = await handler(
+    new Request('https://valdevra.test/graphql?query={status}&variables=[1,2]')
+  );
+  assert.equal(getBadVars.status, 400);
+
+  const postBadVars = await handler(
+    new Request('https://valdevra.test/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ status }', variables: 'not-an-object' }),
+    })
+  );
+  assert.equal(postBadVars.status, 400);
+
+  const postNullVars = await handler(
+    new Request('https://valdevra.test/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ status }', variables: null }),
+    })
+  );
+  assert.equal(postNullVars.status, 200);
+
+  // 6. OpenAPI TS client sanitizes hyphenated/reserved IDs, repeated path params, and template syntax
+  const edgeEp = defineEndpoint({
+    id: 'get-item',
+    method: 'GET',
+    path: '/api/`raw`/${unsafe}/:orgId/mirrors/:orgId',
+    summary: 'Fetch item',
+    handler: () => ({ ok: true }),
+  });
+  const ctorEp = defineEndpoint({
+    id: 'constructor',
+    method: 'GET',
+    path: '/api/meta',
+    summary: 'Metadata',
+    handler: () => ({ ok: true }),
+  });
+  const spec = generateOpenApiSpec({ title: 'Safe\nAPI', version: '1.0\n.0', endpoints: [edgeEp, ctorEp] });
+  const sdk = generateTypeScriptClient(spec, [edgeEp, ctorEp]);
+  assert.ok(sdk.includes('async getItem(params: { orgId: string }'));
+  assert.ok(sdk.includes('async constructorOp('));
+  assert.ok(sdk.includes('\\`raw\\`'));
+  assert.ok(sdk.includes('\\${unsafe}'));
+  assert.ok(sdk.includes('// Auto-generated typed client for Safe API (1.0 .0)'));
+});
+
+test('Phase 56: Artifacts, Cloud SigV4, JobQueue/Scheduler & Realtime boundary hardening', async () => {
+  const { createArtifactStore, ValdevraArtifactError } = await import('./artifacts.ts');
+  const {
+    createAwsV4PresignedUrl,
+    createGcsArtifactBackend,
+    createS3ArtifactBackend,
+    signAwsV4Request,
+  } = await import('./cloudArtifacts.ts');
+  const { createRealtimeHub } = await import('./realtime.ts');
+
+  // 1. Artifacts: non-finite quota normalization, NaN chunkSize streaming, encoded traversal, metadata proto & actorId/version checks
+  const artifacts = createArtifactStore({
+    maxBytesPerArtifact: Number.NaN,
+    maxTotalBytes: Number.NaN,
+    signingSecret: 'phase56-artifact-secret',
+  });
+  const saved = await artifacts.save({
+    key: 'bundles/phase56.txt',
+    ownerId: 'owner_56',
+    data: 'hello artifact stream',
+    metadata: JSON.parse('{"__proto__":{"pollutedArt":true},"tag":"safe"}') as Record<string, string>,
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.metadata, '__proto__'), false);
+  assert.equal(saved.metadata.tag, 'safe');
+
+  const stream = await artifacts.openReadStream('bundles/phase56.txt', { chunkSize: Number.NaN });
+  assert.ok(stream);
+  assert.equal(await new Response(stream).text(), 'hello artifact stream');
+
+  await assert.rejects(
+    () => artifacts.save({ key: 'a/%2e%2e/secret.txt', ownerId: 'owner_56', data: 'bad' }),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_KEY'
+  );
+  await assert.rejects(
+    () => artifacts.save({ key: 'neg-ttl.txt', ownerId: 'owner_56', data: 'bad', ttlSeconds: -5 }),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_TTL'
+  );
+  await assert.rejects(
+    () => artifacts.load('bundles/phase56.txt', { version: 0 }),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_VERSION'
+  );
+  await assert.rejects(
+    () => artifacts.createSignedAccessToken({ key: 'bundles/phase56.txt', actorId: '   ' }),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_ACTOR'
+  );
+
+  // 2. CloudArtifacts: NaN presigned expiry fallback, SigV4 CRLF guard, encoded key & version checks
+  const presigned = await createAwsV4PresignedUrl({
+    url: 'https://bucket.s3.us-east-1.amazonaws.com/file.txt',
+    region: 'us-east-1',
+    credentials: { accessKeyId: 'AKIA56', secretAccessKey: 'SECRET56' },
+    expiresSeconds: Number.NaN,
+    now: new Date('2026-07-01T00:00:00Z'),
+  });
+  assert.ok(presigned.includes('X-Amz-Expires=900'));
+
+  await assert.rejects(
+    () =>
+      signAwsV4Request({
+        method: 'GET',
+        url: 'https://bucket.s3.us-east-1.amazonaws.com/file.txt',
+        region: 'us-east-1',
+        credentials: { accessKeyId: 'AKIA56', secretAccessKey: 'SECRET56' },
+        headers: { 'x-test': 'ok\r\nx-injected: evil' },
+      }),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_HEADER'
+  );
+
+  const s3 = createS3ArtifactBackend({
+    bucket: 'b56',
+    region: 'us-east-1',
+    accessKeyId: 'AKIA',
+    secretAccessKey: 'SECRET',
+    fetch: async () => new Response('', { status: 404 }),
+  });
+  const gcs = createGcsArtifactBackend({
+    bucket: 'g56',
+    accessToken: 'tok',
+    fetch: async () => new Response('{}', { status: 404 }),
+  });
+  await assert.rejects(
+    async () => await s3.get('safe/%2e%2e/key.txt'),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_KEY'
+  );
+  await assert.rejects(
+    async () => await gcs.get('ok.txt', Number.NaN),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_VERSION'
+  );
+
+  // 3. Jobs & Scheduler: NaN concurrency no longer hangs; purge & scheduler reject non-finite inputs cleanly
+  const queue = createJobQueue({ concurrency: Number.NaN, defaultMaxRetries: Number.NaN, maxRetainedJobs: Number.NaN });
+  queue.register('work', async (n: number) => n + 1);
+  const job = queue.enqueue('work', 41);
+  const drained = await queue.drain();
+  assert.equal(drained, 1);
+  assert.equal(queue.getJob(job.id)?.result, 42);
+  assert.throws(() => queue.purge({ maxAgeMs: Number.NaN }), /finite number/i);
+
+  const scheduler = createScheduler();
+  assert.throws(() => scheduler.schedule('   ', 100, () => {}), /non-empty/);
+  assert.throws(() => scheduler.schedule('bad-interval', Number.NaN, () => {}), /Invalid scheduler intervalMs/);
+  await assert.rejects(() => scheduler.tick(new Date('invalid-date')), /invalid Date/i);
+
+  // 4. RealtimeHub: NaN maxPayloadBytes & NaN rate limits cannot bypass protections; NaN heartbeat sweep is safe
+  const hub = createRealtimeHub({
+    maxPayloadBytes: Number.NaN,
+    maxRooms: Number.NaN,
+    publishRateLimit: { windowMs: 1000, maxMessages: Number.NaN },
+  });
+  const sentFrames: Array<{ type: string; code?: string }> = [];
+  const fakeSocket = {
+    readyState: 1,
+    send(payload: string) {
+      sentFrames.push(JSON.parse(payload) as { type: string; code?: string });
+    },
+  };
+  const conn = hub.attachConnection(fakeSocket);
+  await conn.handleMessage(JSON.stringify(['array-frame']));
+  assert.equal(sentFrames.some((f) => f.code === 'INVALID_PAYLOAD'), true);
+
+  await conn.handleMessage(
+    JSON.stringify({
+      type: 'channel:publish',
+      id: 'm1',
+      room: 'room-56',
+      event: 'msg',
+      clientId: 'c1',
+      displayName: 'User 1',
+    })
+  );
+  await conn.handleMessage(
+    JSON.stringify({
+      type: 'channel:publish',
+      id: 'm2',
+      room: 'room-56',
+      event: 'msg',
+      clientId: 'c1',
+      displayName: 'User 1',
+    })
+  );
+  assert.equal(sentFrames.some((f) => f.code === 'RATE_LIMITED'), true);
+  hub.startHeartbeatMonitor(Number.NaN);
+  hub.stopHeartbeatMonitor();
+  await hub.close();
+});
+
+test('Phase 57: Edge HTTP, Cookie/CSRF/CORS, Static/ISR & Storage bounds hardening', async () => {
+  const {
+    parseRequestBody,
+    resolveStaticAssetCachePolicy,
+    createStaticAssetResponse,
+    compressWebResponse,
+  } = await import('./edgeHttp.ts');
+  const { createIsrEngine, defineStaticRoute } = await import('./staticRender.ts');
+  const { compress } = await import('./middleware.ts');
+  const { createMemoryStorageAdapter, createStorageDisk } = await import('./storage.ts');
+
+  // 1. Cookie CRLF/semicolon/NaN guards & Session NaN ttlSec
+  assert.throws(() => serializeCookie('sid', 'abc', { path: '/\r\nSet-Cookie: evil=1' }), /control characters/i);
+  assert.throws(() => serializeCookie('sid', 'abc', { domain: 'a.com; Secure' }), /control characters/i);
+  assert.throws(() => serializeCookie('sid', 'abc', { maxAge: Number.NaN }), /finite number/i);
+  assert.throws(() => serializeCookie('sid', 'abc', { expires: new Date('invalid-date') }), /Invalid cookie Expires/i);
+
+  const sessions = createSessionManager<{ sub: string }>({ ttlSec: Number.NaN });
+  assert.equal(sessions.ttlSec, 3600);
+  const tok = await sessions.issueToken({ sub: 'u_57' }, Number.NaN);
+  const verified = await sessions.verifyToken(tok);
+  assert.equal(verified?.claims.sub, 'u_57');
+
+  // 2. cookieCsrfGuard fail-closed x-forwarded-host by default, allowed with trustProxy: true
+  const strictCsrfPipe = createPipeline().use(cookieCsrfGuard());
+  const spoofedCsrf = await strictCsrfPipe.handle({
+    method: 'POST',
+    path: '/mutate',
+    headers: {
+      origin: 'https://evil.example',
+      host: 'app.valdevra.dev',
+      'x-forwarded-host': 'evil.example',
+    },
+  });
+  assert.equal(spoofedCsrf.response.status, 403);
+
+  const trustedProxyPipe = createPipeline().use(cookieCsrfGuard({ trustProxy: true }));
+  const trustedProxyOk = await trustedProxyPipe.handle(
+    {
+      method: 'POST',
+      path: '/mutate',
+      headers: {
+        origin: 'https://edge.valdevra.dev',
+        host: 'internal-origin:3000',
+        'x-forwarded-host': 'edge.valdevra.dev, proxy.internal',
+      },
+    },
+    (ctx) => {
+      ctx.res.body = { ok: true };
+    }
+  );
+  assert.equal(trustedProxyOk.response.status, 200);
+
+  // 3. responseCache NaN/Infinity normalization, __proto__ query safety, inspect(NaN), comma If-None-Match 304 & 204 header strip
+  const httpCache = responseCache({
+    ttlMs: Number.NaN,
+    maxEntries: Number.NaN,
+    maxMemoryBytes: Number.POSITIVE_INFINITY,
+  });
+  const cachePipe = createPipeline().use(httpCache);
+  const firstRes = await cachePipe.handle(
+    { method: 'GET', path: '/items?__proto__=polluted&tag=a' },
+    (ctx) => {
+      ctx.res.body = { ok: true };
+    }
+  );
+  assert.equal(firstRes.response.headers['x-valdevra-cache'], 'MISS');
+  assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+  const multiEtag304 = await cachePipe.handle({
+    method: 'GET',
+    path: '/items?tag=a',
+    headers: { 'if-none-match': `"other", ${firstRes.response.headers['etag']}` },
+  });
+  assert.equal(multiEtag304.response.status, 304);
+  const inspected = httpCache.inspect(Number.NaN);
+  assert.equal(inspected.entries.length, 1);
+  assert.ok(
+    inspected.entries[0].expiresAt !== null &&
+      Number.isFinite(Date.parse(inspected.entries[0].expiresAt))
+  );
+
+  // 4. Streamed parseRequestBody enforces maxBodyBytes even on chunked streams & NaN limits
+  const hugeChunks = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('abcdefghij'));
+      controller.enqueue(new TextEncoder().encode('klmnopqrst'));
+      controller.close();
+    },
+  });
+  await assert.rejects(
+    () =>
+      parseRequestBody(
+        new Request('https://edge.valdevra.dev/upload', {
+          method: 'POST',
+          headers: { 'content-type': 'text/plain' },
+          body: hugeChunks,
+          duplex: 'half',
+        } as RequestInit),
+        { maxBodyBytes: 12 }
+      ),
+    (err: unknown) => err instanceof ValdevraHttpError && err.code === 'PAYLOAD_TOO_LARGE'
+  );
+
+  const nanLimitParsed = await parseRequestBody(
+    new Request('https://edge.valdevra.dev/echo', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ hello: 'world' }),
+    }),
+    { maxBodyBytes: Number.NaN, maxFields: Number.NaN }
+  );
+  assert.deepEqual(nanLimitParsed.body, { hello: 'world' });
+
+  // 5. Static asset cache policy & compressed response NaN threshold normalization
+  const policy = resolveStaticAssetCachePolicy('/index.html', '<h1>VWF</h1>', {
+    mutableMaxAgeSec: Number.NaN,
+    sMaxAgeSec: Number.NaN,
+    lastModified: new Date('invalid-date'),
+  });
+  assert.equal(policy.cacheControl, 'public, max-age=0, must-revalidate');
+  assert.equal(policy.lastModified, undefined);
+  const asset304 = createStaticAssetResponse(
+    new Request('https://cdn.valdevra.dev/index.html', {
+      headers: { 'if-none-match': `"stale", ${policy.etag}` },
+    }),
+    '/index.html',
+    '<h1>VWF</h1>'
+  );
+  assert.equal(asset304.status, 304);
+
+  const webComp = await compressWebResponse(
+    new Request('https://cdn.valdevra.dev/small.txt', { headers: { 'accept-encoding': 'gzip' } }),
+    new Response('tiny', { headers: { 'content-type': 'text/plain' } }),
+    { thresholdBytes: Number.NaN }
+  );
+  assert.equal(webComp.headers.get('content-encoding'), null);
+
+  // 6. CORS CRLF/control-char guards & compress NaN threshold
+  assert.throws(() => cors({ origin: 'https://ok.dev\r\nX-Evil: 1' }), /control characters/i);
+  const compPipe = createPipeline().use(compress({ thresholdBytes: Number.NaN }));
+  const smallComp = await compPipe.handle(
+    { method: 'GET', path: '/small', headers: { 'accept-encoding': 'gzip' } },
+    (ctx) => {
+      ctx.res.body = { ok: true };
+    }
+  );
+  assert.equal(smallComp.response.headers['content-encoding'], undefined);
+
+  // 7. ISR engine NaN bounds, prototype query guard, comma If-None-Match 304 & safe clock
+  const isr = createIsrEngine({
+    maxCachedPages: Number.POSITIVE_INFINITY,
+    maxMemoryBytes: Number.NaN,
+    now: () => Number.NaN,
+    routes: [
+      defineStaticRoute({
+        path: '/articles/:slug',
+        mode: 'isr',
+        revalidateSeconds: Number.NaN,
+        title: (d) => `Article ${d.slug}`,
+        loader: ({ params, query }) => ({ slug: params.slug, q: query.filter ?? '' }),
+        render: (d) => `<main><h1>${d.slug}</h1><p>${d.q}</p></main>`,
+      }),
+    ],
+  });
+  const isrFirst = await isr.resolve('/articles/hello?__proto__=bad&filter=top');
+  assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+  assert.equal(isr.getCachedSnapshot()[0]?.revalidateSeconds, null);
+  const isrNotMod = await isr.resolve('/articles/hello', {
+    headers: { 'if-none-match': `W/"0-0", ${isrFirst.etag}` },
+  });
+  assert.equal(isrNotMod.status, 304);
+  const isrWeb304 = isr.toFetchResponse(isrNotMod);
+  assert.equal(isrWeb304.status, 304);
+
+  // 8. Storage streaming NaN chunkSizeBytes (no infinite loop), NaN list limit, prototype metadata & multi-ETag 304
+  const memAdapter = createMemoryStorageAdapter({ chunkSizeBytes: Number.NaN });
+  const disk = createStorageDisk({
+    adapter: memAdapter,
+    validation: { maxFileSizeBytes: Number.NaN, requireMagicByteMatch: false },
+  });
+  const stored = await disk.put({
+    key: 'files/hello.txt',
+    data: 'storage-payload-57',
+    contentType: 'text/plain',
+    acl: 'public-read',
+    metadata: JSON.parse('{"safe":"ok","__proto__":{"polluted":true}}') as Record<string, string>,
+  });
+  assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+  assert.equal(stored.customMetadata.safe, 'ok');
+  const streamed = await disk.getStream('files/hello.txt');
+  assert.ok(streamed);
+  assert.equal(await new Response(streamed.stream).text(), 'storage-payload-57');
+  const listed = await disk.list({ limit: Number.NaN });
+  assert.equal(listed.objects.length, 1);
+  const dl304 = await disk.serveDownloadResponse(
+    new Request('https://storage.local/files/hello.txt', {
+      headers: { 'if-none-match': `"other", ${stored.etag}` },
+    }),
+    'files/hello.txt'
+  );
+  assert.equal(dl304.status, 304);
+  await assert.rejects(
+    () =>
+      disk.put({
+        key: 'files/bad-ttl.txt',
+        data: 'bad',
+        ttlSeconds: Number.NaN,
+      }),
+    /finite/i
+  );
+  await disk.close();
+});
+
+test('Phase 58: Streaming SSR, SSE framing, RenderCache RFC, mountEndpoints & CacheAdapter bounds', async () => {
+  // 1. Streaming SSR: literal `$&`/`$1` replacement safety, unmatched </template> breakout guard, timeout & trace cap
+  const circularProps: Record<string, unknown> = {};
+  circularProps.self = circularProps;
+  assert.throws(() => defineIsland('BadIsland', circularProps), /serialize/i);
+
+  const slowAbort = new AbortController();
+  const ssrStream = renderStreamingSsr({
+    title: 'Phase 58 Stream',
+    shellHtml: '<div><!--island:fast--><!--island:slow--></div>',
+    timeoutMs: 25,
+    maxChunkTraces: 2,
+    islands: [
+      {
+        id: 'fast',
+        fallbackHtml: 'Price $& $1 $\' pending',
+        resolve: async () => ({ html: '<span>ok</span></template><script>evil()</script>' }),
+      },
+      {
+        id: 'slow',
+        fallbackHtml: 'Loading...',
+        resolve: () => new Promise((resolve) => setTimeout(() => resolve({ html: '<p>late</p>' }), 150)),
+      },
+    ],
+  });
+  const streamedHtml = await ssrStream.collectText();
+  assert.equal(streamedHtml.includes("Price $& $1 $' pending"), true);
+  assert.equal(streamedHtml.includes('&lt;/template><script>evil()</script>'), true);
+  assert.equal(streamedHtml.includes('data-island-timeout="true"'), true);
+  assert.equal(ssrStream.getChunkTraces().length <= 2, true);
+  slowAbort.abort();
+
+  // 2. SSE framing + createSseStream queue cap, NaN timer guard & header CRLF checks
+  const frame = formatSseFrame({
+    id: 'evt-1\r\nbad: x',
+    event: 'ping\0frame',
+    retry: Number.NaN,
+    data: undefined,
+  });
+  assert.equal(frame.includes('id: evt-1bad: x\n'), true);
+  assert.equal(frame.includes('event: pingframe\n'), true);
+  assert.equal(frame.includes('retry:'), false);
+  assert.equal(frame.includes('data: null\n'), true);
+
+  const sse = createSseStream({
+    heartbeatMs: Number.NaN,
+    retryMs: Number.POSITIVE_INFINITY,
+    maxQueueSize: 2,
+  });
+  sse.send({ id: '1', data: 'first-dropped' });
+  sse.send({ id: '2', data: 'second-kept' });
+  sse.send({ id: '3', data: 'third-kept' });
+  assert.throws(
+    () => sse.toResponse({ headers: { 'x-custom': 'ok\r\nX-Injected: 1' } }),
+    /control characters/i
+  );
+  sse.close();
+  const sseText = await new Response(sse.stream).text();
+  assert.equal(sseText.includes('first-dropped'), false);
+  assert.equal(sseText.includes('second-kept'), true);
+  assert.equal(sseText.includes('third-kept'), true);
+
+  // 3. SSR state serialization (\u2028/\u2029) & RenderCache multi-ETag 304 + CRLF guards
+  const docHtml = renderSsrDocument({
+    title: 'Doc',
+    bodyHtml: '<main>ok</main>',
+    state: { line: 'a\u2028b\u2029</script>' },
+  });
+  assert.equal(docHtml.includes('\\u2028'), true);
+  assert.equal(docHtml.includes('\\u2029'), true);
+  assert.equal(docHtml.includes('\\u003c/script>'), true);
+
+  const rc = createRenderCache();
+  const rendered = await rc.getOrRenderHtml('home', () => '<p>Hello Cache</p>', { tags: ['home'] });
+  const rc304 = rc.toResponse(
+    new Request('https://valdevra.dev/', {
+      headers: { 'if-none-match': `"stale", ${rendered.artifact.etag}` },
+    }),
+    rendered
+  );
+  assert.equal(rc304.status, 304);
+  assert.equal(rc304.headers.get('content-length'), null);
+  assert.throws(
+    () =>
+      rc.toResponse(new Request('https://valdevra.dev/'), rendered, {
+        cacheControl: 'public\r\nEvil: 1',
+      }),
+    /Invalid render cache cache-control/i
+  );
+  rc.close();
+
+  // 4. mountEndpoints prototype-pollution immunity
+  const registered: Array<{ path: string; handler: (req: any, res: any) => Promise<void> | void }> = [];
+  const fakeApp = {
+    get: (p: string, h: any) => registered.push({ path: p, handler: h }),
+    post: () => {},
+    put: () => {},
+    patch: () => {},
+    delete: () => {},
+  };
+  mountEndpoints(fakeApp, [
+    defineEndpoint({
+      id: 'ep-safe',
+      method: 'GET',
+      path: '/safe/:id',
+      summary: 'Safe endpoint',
+      handler: (ctx) => ({
+        hasProtoQuery: Object.prototype.hasOwnProperty.call(ctx.query, '__proto__'),
+        hasProtoParam: Object.prototype.hasOwnProperty.call(ctx.params, '__proto__'),
+        hasProtoHeader: Object.prototype.hasOwnProperty.call(ctx.headers ?? {}, '__proto__'),
+        id: ctx.params.id,
+        q: ctx.query.ok,
+      }),
+    }),
+  ]);
+  let epOut: { status: number; body: Record<string, unknown> } | undefined;
+  await registered[0].handler(
+    {
+      params: JSON.parse('{"id":"42","__proto__":{"p":1}}'),
+      query: JSON.parse('{"ok":"yes","__proto__":{"q":1}}'),
+      headers: JSON.parse('{"x-test":"1","__proto__":{"h":1}}'),
+    },
+    {
+      status(code: number) {
+        return {
+          json(body: Record<string, unknown>) {
+            epOut = { status: code, body };
+          },
+        };
+      },
+    }
+  );
+  assert.equal(epOut?.status, 200);
+  assert.equal(epOut?.body.hasProtoQuery, false);
+  assert.equal(epOut?.body.hasProtoParam, false);
+  assert.equal(epOut?.body.hasProtoHeader, false);
+  assert.equal(epOut?.body.id, '42');
+  assert.equal(epOut?.body.q, 'yes');
+  assert.equal(({} as { p?: unknown }).p, undefined);
+
+  // 5. CacheAdapter NaN/Infinity normalization
+  const memCache = createMemoryCacheAdapter({
+    maxEntries: Number.NaN,
+    maxMemoryBytes: Number.POSITIVE_INFINITY,
+  });
+  await memCache.set('k-inf', { v: 1 }, Number.POSITIVE_INFINITY);
+  assert.equal(await memCache.ttl?.('k-inf'), -1);
+  assert.equal(memCache.getStats?.().maxEntries, 1000);
+  assert.equal(memCache.getStats?.().maxMemoryBytes, undefined);
+
+  const redisSetCalls: unknown[][] = [];
+  const redisCache = adaptRedisLikeCache(
+    {
+      async get() {
+        return null;
+      },
+      async set(...args: unknown[]) {
+        redisSetCalls.push(args);
+        return 'OK';
+      },
+      async del() {
+        return 0;
+      },
+    },
+    { mode: 'ioredis' }
+  );
+  await redisCache.set('item', { ok: true }, Number.POSITIVE_INFINITY);
+  assert.equal(redisSetCalls[0].length, 2);
+});
+
+test('Phase 59: Auth, session, OAuth2/OIDC, repository SQL/pool & DB resilience hardening', async () => {
+  // 1. JWT NaN TTL/clockTolerance normalization & prototype-key claim immunity
+  const jwt = createJwtManager({
+    secret: 'phase59-jwt-secret',
+    defaultTtlSec: Number.NaN,
+    clockToleranceSec: Number.NaN,
+  });
+  const protoClaim = JSON.parse('{"sub":"u_59","__proto__":{"polluted":true}}') as { sub: string };
+  const signed = await jwt.sign(protoClaim, Number.NaN, 1_000_000);
+  const verified = await jwt.verify(signed, 1_000_000);
+  assert.equal(verified.valid, true);
+  if (verified.valid) {
+    assert.equal(Object.prototype.hasOwnProperty.call(verified.claims, '__proto__'), false);
+    assert.equal(Number.isFinite(verified.claims.exp), true);
+  }
+  const expired = await jwt.verify(signed, 1_000_000 + 3_700_000);
+  assert.equal(expired.valid, false);
+
+  // 2. API Key finite positive expiry & Password Hasher NaN fallback
+  const apiKeys = createApiKeyStore();
+  await assert.rejects(
+    () => apiKeys.issue({ ownerId: 'u_1', name: 'k', scopes: ['read'], expiresInSec: Number.NaN }),
+    /positive finite number/i
+  );
+  await assert.rejects(
+    () => apiKeys.issue({ ownerId: 'u_1', name: 'k', scopes: ['read'], expiresInSec: -1 }),
+    /positive finite number/i
+  );
+
+  const hasher = createPasswordHasher({
+    iterations: Number.NaN,
+    saltBytes: Number.NaN,
+    derivedKeyBytes: Number.NaN,
+  });
+  const hash = await hasher.hashPassword('correct horse battery staple');
+  assert.equal(await hasher.verifyPassword('correct horse battery staple', hash), true);
+
+  // 3. Lockout, TOTP, OneTimeToken & ServerSession NaN normalization + prototype isolation
+  const lockout = createAccountLockoutManager({
+    maxAttempts: Number.NaN,
+    windowMs: Number.NaN,
+    lockoutMs: Number.NaN,
+  });
+  for (let i = 0; i < 4; i++) {
+    assert.equal(lockout.recordFailure('user@example.com', 10_000 + i).locked, false);
+  }
+  assert.equal(lockout.recordFailure('user@example.com', 10_005).locked, true);
+
+  const totp = createTotpManager({ periodSec: Number.NaN, window: Number.NaN, secretBytes: Number.NaN });
+  const totpSecret = totp.generateSecret('u59@valdevra.dev');
+  const code = await totp.generateCode(totpSecret.secret, 1_700_000_000_000);
+  const totpRes = await totp.verifyCode(totpSecret.secret, code, {
+    nowMs: 1_700_000_000_000,
+    window: Number.NaN,
+    subjectId: 'u59',
+  });
+  assert.equal(totpRes.valid, true);
+  assert.equal((await totp.generateRecoveryCodes(Number.NaN)).plaintextCodes.length, 10);
+
+  const ott = createOneTimeTokenStore({ defaultTtlSec: Number.NaN, maxEntries: Number.NaN });
+  const issuedOtt = await ott.issue({
+    subjectId: 'u59',
+    purpose: 'reset',
+    ttlSec: Number.NaN,
+    metadata: JSON.parse('{"tag":"ok","__proto__":{"p":1}}'),
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(issuedOtt.record.metadata, '__proto__'), false);
+
+  const sessions = createServerSessionStore({
+    idleTimeoutSec: Number.NaN,
+    absoluteTtlSec: Number.NaN,
+    maxEntries: Number.NaN,
+  });
+  const createdSess = await sessions.create({
+    subjectId: 'u59',
+    data: JSON.parse('{"theme":"dark","__proto__":{"evil":1}}'),
+    idleTimeoutSec: Number.NaN,
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(createdSess.record.data, '__proto__'), false);
+  assert.ok(sessions.buildSetCookieHeader(createdSess.sessionId, Number.NaN).includes('Max-Age=1800'));
+
+  // 4. OAuth2 NaN TTL/clockTolerance normalization & id_token finite expiry guard
+  const oauth = createOAuth2Client(
+    {
+      provider: 'custom',
+      clientId: 'cli_59',
+      redirectUri: 'https://app.example.com/cb',
+      authorizationEndpoint: 'https://idp.example.com/auth',
+      tokenEndpoint: 'https://idp.example.com/token',
+      issuer: 'https://idp.example.com',
+    },
+    {
+      stateTtlSec: Number.NaN,
+      clockToleranceSec: Number.NaN,
+      requireIdTokenSignature: false,
+    }
+  );
+  const authReq = await oauth.createAuthorizationUrl();
+  assert.ok(authReq.expiresAt);
+  const toB64Url = (obj: unknown) =>
+    Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const badExpJwt = `${toB64Url({ alg: 'RS256' })}.${toB64Url({
+    iss: 'https://idp.example.com',
+    sub: 's1',
+    aud: 'cli_59',
+    exp: null,
+  })}.sig`;
+  await assert.rejects(
+    () => oauth.verifyAndDecodeIdToken(badExpJwt),
+    (err: unknown) => err instanceof ValdevraOAuthError && err.code === 'ID_TOKEN_EXPIRED'
+  );
+
+  // 5. Repository SQL LIKE contains escaping, cursor/migration bounds, pool/retry/replicas/registry/health
+  const itemsTable = defineTable<{ id: string; slug: string }>({
+    name: 'items',
+    primaryKey: 'id',
+    schema: v.object({ id: v.string(), slug: v.string() }),
+  });
+  const itemRepo = createRepository(itemsTable);
+  const likeSql = compileSqlQuery<{ id: string; slug: string }>({
+    table: 'items',
+    where: { slug: { contains: '100%_a\\b' } },
+  });
+  assert.equal(likeSql.sql, "SELECT * FROM items WHERE slug LIKE $1 ESCAPE '\\'");
+  assert.deepEqual(likeSql.params, ['%100\\%\\_a\\\\b%']);
+  assert.throws(() => itemRepo.query().paginate({ limit: 5, field: '__proto__' as 'id' }), /Invalid SQL cursor column/i);
+
+  const migs = createMigrationRunner([
+    {
+      version: 1,
+      name: 'init',
+      sqlUp: 'SELECT 1',
+      sqlDown: 'SELECT 1',
+      up: () => {},
+      down: () => {},
+    },
+  ]);
+  await assert.rejects(() => migs.rollback(Number.NaN), ValdevraRepositoryError);
+
+  let connSeq = 0;
+  const pool = createConnectionPool(
+    {
+      dialect: 'postgres',
+      createConnection: () => ({
+        dialect: 'postgres',
+        query: async <Row extends Record<string, unknown> = Record<string, unknown>>() => ({
+          rows: [{ ok: ++connSeq }] as unknown as Row[],
+          rowCount: 1,
+        }),
+        execute: async () => ({ affectedRows: 1 }),
+        transaction: async (fn) =>
+          fn({
+            dialect: 'postgres',
+            query: async () => ({ rows: [], rowCount: 0 }),
+            execute: async () => ({ affectedRows: 0 }),
+            transaction: async () => undefined as never,
+          }),
+      }),
+    },
+    { max: Number.NaN, min: Number.NaN, maxQueueSize: Number.NaN, acquireTimeoutMs: Number.POSITIVE_INFINITY }
+  );
+  const health = await checkDatabaseHealth(pool, { timeoutMs: Number.POSITIVE_INFINITY });
+  assert.equal(health.status, 'healthy');
+  const inst = createInstrumentedDriver(pool, { slowQueryMs: Number.NaN, maxLogSqlLength: Number.NaN });
+  await inst.query('SELECT 1');
+  assert.equal(inst.getMetrics().totalQueries, 1);
+
+  let retryTries = 0;
+  const retryVal = await withDatabaseRetry(
+    async () => {
+      retryTries += 1;
+      if (retryTries < 2) throw { code: 'ECONNRESET', message: 'reset' };
+      return 'recovered';
+    },
+    { maxAttempts: Number.NaN, baseDelayMs: 0, maxDelayMs: Number.POSITIVE_INFINITY }
+  );
+  assert.equal(retryVal, 'recovered');
+
+  let rwClock = 1_000;
+  let replicaDown = true;
+  const rwDb = createReadWriteDatabase({
+    primary: pool,
+    replicas: [
+      {
+        dialect: 'postgres',
+        query: async <Row extends Record<string, unknown> = Record<string, unknown>>() => {
+          if (replicaDown) throw new Error('replica down');
+          return { rows: [{ src: 'replica' }] as unknown as Row[], rowCount: 1 };
+        },
+        execute: async () => ({ affectedRows: 0 }),
+        transaction: async () => undefined as never,
+      },
+    ],
+    replicaCooldownMs: Number.NaN,
+    now: () => rwClock,
+  });
+  await rwDb.query('SELECT 1');
+  replicaDown = false;
+  rwClock += 20_000;
+  const repStatus = rwDb.getReplicaStatus();
+  assert.equal(repStatus[0].healthy, true);
+
+  const dbReg = createDatabaseRegistry();
+  assert.throws(() => dbReg.register('__proto__', pool), ValdevraDatabaseError);
+
+  const uow = createUnitOfWork();
+  uow.addOperation(async () => {
+    await assert.rejects(() => uow.rollback(), ValdevraDatabaseError);
+  });
+  await uow.commit();
+  await pool.close();
+});
+
+test('Phase 60: Store, telemetry, data & router finite bounds, prototype safety, streaming caps & timer overflow', async () => {
+  const {
+    createTagCache,
+    createDistributedCache,
+    createCacheRegistry,
+    checkCacheHealth,
+  } = await import('./store.ts');
+  const { createTracer, createMetricsRegistry, createHealthRegistry } = await import('./telemetry.ts');
+  const {
+    serializeWireData,
+    deserializeWireData,
+    consumeDeferredStream,
+    createActionCsrfManager,
+    createActionHandler,
+    createActionRegistry,
+    defineAction,
+    ValdevraDataError,
+  } = await import('./data.ts');
+  const { createRouter, defineTypedRoute, createRouteRequestHandler } = await import('./router.ts');
+
+  // 1. Store/Cache finite bounds, prototype isolation & Infinity timer safety
+  const tagCache = createTagCache({
+    maxEntries: Number.NaN,
+    maxMemoryBytes: Number.NaN,
+    defaultTtlMs: Number.NaN,
+  });
+  tagCache.set('k1', { ok: true }, { tags: ['__proto__', 'products'] });
+  tagCache.set('k2', { ok: true }, { namespace: '__proto__', tags: ['constructor'] });
+  assert.equal(tagCache.pruneExpired(Number.NaN), 0);
+  const tagInspection = tagCache.inspect();
+  assert.equal(Object.prototype.hasOwnProperty.call(tagInspection.namespaces, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(tagInspection.namespaces, 'constructor'), false);
+  assert.equal(tagCache.get<{ ok: boolean }>('k1').value?.ok, true);
+
+  const distCache = createDistributedCache({
+    adapter: tagCache.asCacheAdapter(),
+    defaultTtlMs: Number.NaN,
+    defaultSwrMs: Number.NaN,
+  });
+  await distCache.set('dk1', { v: 1 }, { namespace: '__proto__', tags: ['__proto__', 'safe-tag'] });
+  const distInspect = await distCache.inspect();
+  assert.equal(Object.prototype.hasOwnProperty.call(distInspect.namespaces, '__proto__'), false);
+  assert.equal((await distCache.get<{ v: number }>('dk1', { namespace: '__proto__' })).value?.v, 1);
+
+  const cacheReg = createCacheRegistry();
+  assert.throws(() => cacheReg.register('__proto__', tagCache), /safe/i);
+  const cacheHealth = await checkCacheHealth(tagCache, { pingTimeoutMs: Number.POSITIVE_INFINITY });
+  assert.equal(cacheHealth.status, 'healthy');
+
+  // 2. Telemetry NaN bounds, Prometheus escaping, __proto__ labels & Infinity health timeout safety
+  const tracer = createTracer({ service: 'phase60', maxTraces: Number.NaN });
+  const tr = tracer.startTrace('op');
+  tr.setAttribute('__proto__', 'evil');
+  tr.addEvent('evt', JSON.parse('{"__proto__":{"polluted":1},"ok":true}'));
+  tr.end('ok');
+  assert.equal(tracer.getTraces().length, 1);
+  assert.equal(({} as { polluted?: number }).polluted, undefined);
+
+  const metrics = createMetricsRegistry({ maxSamplesPerMetric: Number.NaN });
+  metrics.increment('req_count', Number.NaN);
+  metrics.increment('req_count', 2);
+  metrics.setGauge('mem_gauge', Number.POSITIVE_INFINITY);
+  metrics.observeLatency('GET /items\r\nInjected: 1', 12.5);
+  const promText = metrics.toPrometheusText();
+  assert.match(promText, /valdevra_req_count_total 2/);
+  assert.equal(promText.includes('\r'), false);
+  assert.match(promText, /route="GET \/items\\r\\nInjected: 1"/);
+
+  const healthReg = createHealthRegistry({ defaultTimeoutMs: Number.POSITIVE_INFINITY });
+  healthReg.register('db', async () => {
+    await new Promise((r) => setTimeout(r, 15));
+    return { ok: true, detail: 'alive' };
+  });
+  const healthSummary = await healthReg.runAll();
+  assert.equal(healthSummary.status, 'healthy');
+
+  // 3. Data wire NaN bounds, malformed $Bytes, stream buffer cap & streaming action body limit
+  const wire = serializeWireData({ buf: new Uint8Array([1, 2, 3]) }, { maxDepth: Number.NaN, maxNodes: Number.NaN });
+  const decodedWire = deserializeWireData<{ buf: Uint8Array }>(wire, {
+    maxDepth: Number.NaN,
+    maxNodes: Number.NaN,
+  });
+  assert.deepEqual(Array.from(decodedWire.buf), [1, 2, 3]);
+  assert.throws(
+    () => deserializeWireData({ $vwf: 1, pool: [['$Bytes', '***not-base64***']] }),
+    (err: unknown) => err instanceof ValdevraDataError && err.code === 'WIRE_DECODE_ERROR'
+  );
+
+  const oversizedNdjson = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(new TextEncoder().encode(`{"type":"critical","ok":true,"wire":{"$vwf":1,"pool":["${'a'.repeat(2048)}"]}}`));
+      ctrl.close();
+    },
+  });
+  await assert.rejects(
+    () => consumeDeferredStream(oversizedNdjson, { maxBufferBytes: 1024 }),
+    (err: unknown) => err instanceof ValdevraDataError && err.code === 'STREAM_PROTOCOL_ERROR'
+  );
+
+  const csrf = createActionCsrfManager({ ttlSec: Number.NaN });
+  const tok = await csrf.issueToken();
+  assert.equal(await csrf.verifyToken(tok), true);
+
+  const actReg = createActionRegistry();
+  actReg.register(defineAction({ id: 'echo', handler: (v: unknown) => v }));
+  const actHandler = createActionHandler(actReg, { requireCsrf: false, maxBodyBytes: 64 });
+  const chunkedActionBody = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(new TextEncoder().encode('{"a":"' + 'x'.repeat(40) + '",'));
+      ctrl.enqueue(new TextEncoder().encode('"b":"' + 'y'.repeat(40) + '"}'));
+      ctrl.close();
+    },
+  });
+  const actRes413 = await actHandler(
+    new Request('https://app.test/_valdevra/actions/echo', {
+      method: 'POST',
+      headers: { origin: 'https://app.test', 'content-type': 'application/json' },
+      body: chunkedActionBody,
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' })
+  );
+  assert.equal(actRes413.status, 413);
+
+  // 4. Router NaN bounds, __proto__ meta/query stripping, streaming action body cap & HTML line-separator escape
+  const router = createRouter(
+    [
+      defineTypedRoute({
+        path: '/doc',
+        meta: JSON.parse('{"title":"Docs","__proto__":{"pollutedMeta":true}}'),
+        loader: () => ({ sep: 'a\u2028b</script>' }),
+        renderPage: () => '<main>docs</main>',
+      }),
+    ],
+    { maxPrefetchEntries: Number.NaN, maxTraces: Number.NaN }
+  );
+  const resolved = await router.resolveRequest('/doc');
+  assert.equal(resolved.status, 'matched');
+  assert.equal(({} as { pollutedMeta?: boolean }).pollutedMeta, undefined);
+  const routeHandler = createRouteRequestHandler(router, { csrfProtect: false, maxBodyBytes: 1024 });
+  const htmlRes = await routeHandler(
+    new Request('https://app.test/doc', { headers: { accept: 'text/html' } })
+  );
+  const htmlText = await htmlRes.text();
+  assert.equal(htmlText.includes('\u2028'), false);
+  assert.ok(htmlText.includes('\\u2028'));
+  assert.ok(htmlText.includes('\\u003c/script\\u003e'));
+
+  const chunkedRouteAction = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(new TextEncoder().encode('x='.repeat(400)));
+      ctrl.enqueue(new TextEncoder().encode('y='.repeat(400)));
+      ctrl.close();
+    },
+  });
+  const route413 = await routeHandler(
+    new Request('https://app.test/doc', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: chunkedRouteAction,
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' })
+  );
+  assert.equal(route413.status, 413);
+});
+
+test('Phase 62 End-to-End: Warmup-stabilized benchmark snapshots & evaluateBenchmarkBudgets thresholds', async () => {
+  const { captureBenchmarkSnapshot, evaluateBenchmarkBudgets } = await import('./benchmarks.ts');
+
+  const snap = await captureBenchmarkSnapshot({ filter: 'signals', warmup: true });
+  assert.equal(snap.warmup, true);
+  assert.equal(snap.filter, 'signals');
+  assert.equal(snap.benchmarks.length, 2);
+  assert.ok(snap.benchmarks.every((b) => b.opsPerSec > 0));
+
+  const passingEval = evaluateBenchmarkBudgets(snap.benchmarks, {
+    maxTotalElapsedMs: 60_000,
+    maxSuiteElapsedMs: 60_000,
+    minOpsPerSec: { 'signals-propagation': 100 },
+  });
+  assert.equal(passingEval.passed, true);
+  assert.equal(passingEval.violations.length, 0);
+
+  const failingEval = evaluateBenchmarkBudgets(snap.benchmarks, {
+    maxTotalElapsedMs: 0.001,
+    minOpsPerSec: { 'signals-propagation': 999_999_999 },
+  });
+  assert.equal(failingEval.passed, false);
+  assert.ok(failingEval.violations.some((v) => v.metric === 'totalElapsedMs'));
+  assert.ok(failingEval.violations.some((v) => v.metric === 'opsPerSec' && v.suiteId === 'signals-propagation'));
+});

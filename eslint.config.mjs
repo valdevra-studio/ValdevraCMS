@@ -43,7 +43,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/**/*.{ts,tsx}', 'src/valdevra/**/*.{ts,tsx}'],
+    files: ['packages/**/*.{ts,tsx,js}', 'src/valdevra/**/*.{ts,tsx,js}'],
     rules: {
       'no-extra-boolean-cast': 'off',
       'no-useless-escape': 'off',

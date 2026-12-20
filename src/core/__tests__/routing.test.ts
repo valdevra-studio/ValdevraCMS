@@ -40,6 +40,14 @@ test('matchPluginRoute resolves exact, parameterized (:id, :slug), and wildcard 
 
   // Unmatched path returns null
   assert.equal(matchPluginRoute(routes, '/unknown/route'), null);
+
+  // Malformed percent-encoding does not crash route matching
+  const malformedParam = matchPluginRoute(routes, '/admin/orders/%E0%A4%A');
+  assert.ok(malformedParam);
+  assert.equal(malformedParam.params.id, '%E0%A4%A');
+  const malformedWildcard = matchPluginRoute(routes, '/catalog/broken/sub/%E0%A4%A');
+  assert.ok(malformedWildcard);
+  assert.equal(malformedWildcard.params['*'], 'broken/sub/%E0%A4%A');
 });
 
 test('parseQueryString parses query parameters safely', () => {

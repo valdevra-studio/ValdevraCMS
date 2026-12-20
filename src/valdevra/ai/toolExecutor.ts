@@ -133,13 +133,23 @@ export function createAgentTool<
       const events: AiEvent[] = [];
       let lastText = '';
       const mergedDelta: Record<string, unknown> = {};
+      const UNSAFE_DELTA_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+      const setSafeDelta = (key: string, value: unknown) => {
+        if (UNSAFE_DELTA_KEYS.has(key)) return;
+        Object.defineProperty(mergedDelta, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+        ctx.setState(key, value);
+      };
 
       for await (const ev of agent.runAsync(childInv, message)) {
         events.push(ev);
         if (ev.actions.stateDelta) {
           for (const [k, val] of Object.entries(ev.actions.stateDelta)) {
-            mergedDelta[k] = val;
-            ctx.setState(k, val);
+            setSafeDelta(k, val);
           }
         }
         const txt = extractEventText(ev);
@@ -149,8 +159,7 @@ export function createAgentTool<
       }
 
       for (const [k, val] of Object.entries(childInv.state.getDelta())) {
-        mergedDelta[k] = val;
-        ctx.setState(k, val);
+        setSafeDelta(k, val);
       }
 
       return {
@@ -234,7 +243,7 @@ function createAbortRace<T>(
     };
 
     controller.signal.addEventListener('abort', onAbort, { once: true });
-    if (timeoutMs !== undefined && timeoutMs > 0) {
+    if (timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0) {
       timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
@@ -266,7 +275,10 @@ export function createToolExecutor(options: CreateToolExecutorOptions = {}) {
 
   const allowedSet = options.allowedTools ? new Set(options.allowedTools) : null;
   const deniedSet = new Set(options.deniedTools ?? []);
-  const maxConcurrentTotal = Math.max(1, options.maxConcurrentTotal ?? 32);
+  const maxConcurrentTotal =
+    typeof options.maxConcurrentTotal === 'number' && Number.isFinite(options.maxConcurrentTotal)
+      ? Math.max(1, Math.floor(options.maxConcurrentTotal))
+      : 32;
   const perToolActive = new Map<string, number>();
   let totalActive = 0;
 
@@ -439,10 +451,14 @@ export function createToolExecutor(options: CreateToolExecutorOptions = {}) {
         `Global tool executor concurrency limit (${maxConcurrentTotal}) exceeded`
       );
     }
-    if (tool.maxConcurrent !== undefined && activeForTool >= tool.maxConcurrent) {
+    const toolMaxConcurrent =
+      typeof tool.maxConcurrent === 'number' && Number.isFinite(tool.maxConcurrent)
+        ? Math.max(1, Math.floor(tool.maxConcurrent))
+        : undefined;
+    if (toolMaxConcurrent !== undefined && activeForTool >= toolMaxConcurrent) {
       throw new ValdevraAiError(
         'BUDGET_EXCEEDED',
-        `Tool "${tool.name}" concurrency limit (${tool.maxConcurrent}) exceeded`
+        `Tool "${tool.name}" concurrency limit (${toolMaxConcurrent}) exceeded`
       );
     }
 
@@ -451,6 +467,9 @@ export function createToolExecutor(options: CreateToolExecutorOptions = {}) {
     const startPerf = performance.now();
 
     try {
+      if (inv.signal.aborted) {
+        throw new ValdevraAiError('CANCELLED', `Tool "${tool.name}" cancelled before execution`);
+      }
       const rawOut = await createAbortRace(
         Promise.resolve(tool.run(validatedArgs, toolCtx)),
         inv.signal,

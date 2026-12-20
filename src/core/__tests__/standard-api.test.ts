@@ -6395,3 +6395,211 @@ test('63. Core Catalog modules enforce unique exclusiveDomains, dry-run previewC
   assert.equal(await kernel.activateModuleFromCorePro(reservedDomainMod.manifest.id), false);
 });
 
+test('64. Theme presets, dependency plugin prompts, advanced settings toggle partitioning, separated plugin settings, and live theme-plugin sync', async () => {
+  const { THEME_CATALOG_DATABASE } = await import('../../catalog/themesCatalog');
+  const { PLUGIN_CATALOG_DATABASE } = await import('../../catalog/pluginsCatalog');
+  const {
+    THEME_PLUGIN_RECIPES,
+    getThemePresets,
+    resolvePresetPluginStatus,
+    resolveThemeDependencyStatus,
+  } = await import('../../catalog/themeRecipes');
+  const {
+    buildPluginSettingsSections,
+    buildThemeSettingsSections,
+    isAdvancedSettingKey,
+    partitionAdvancedKeys,
+  } = await import('../../components/admin/extensionSettingsSections');
+  const { coreProPlugin } = await import('../../modules/core-pro');
+  const { readingTimeSettingsDefaults, readingTimeSettingsSchema } = await import(
+    '../../plugins/valdevra-reading-time/settings'
+  );
+  const { reviewScoreSettingsDefaults, reviewScoreSettingsSchema } = await import(
+    '../../plugins/valdevra-review-score/settings'
+  );
+  const { affiliateProSettingsDefaults, affiliateProSettingsSchema } = await import(
+    '../../plugins/valdevra-affiliate-pro/settings'
+  );
+
+  const pluginIds = new Set(PLUGIN_CATALOG_DATABASE.map((p) => p.id));
+
+  // 1. Every theme has a recipe with >= 3 presets, valid plugin IDs, and schema-valid customizer overrides
+  for (const entry of THEME_CATALOG_DATABASE) {
+    const recipe = THEME_PLUGIN_RECIPES[entry.id];
+    assert.ok(recipe, `Theme ${entry.id} is missing a recipe in THEME_PLUGIN_RECIPES`);
+    assert.ok(recipe.presets.length >= 3, `Theme ${entry.id} must define at least 3 presets`);
+
+    const uniquePresetIds = new Set<string>();
+    const pluginCounts = new Set<number>();
+    for (const spec of recipe.plugins) {
+      assert.ok(pluginIds.has(spec.id), `Theme ${entry.id} references unknown plugin ${spec.id}`);
+    }
+    for (const preset of recipe.presets) {
+      assert.equal(uniquePresetIds.has(preset.id), false, `Duplicate preset id ${preset.id} on ${entry.id}`);
+      uniquePresetIds.add(preset.id);
+      pluginCounts.add(preset.requiredPlugins.length);
+
+      for (const pid of preset.requiredPlugins) {
+        assert.ok(pluginIds.has(pid), `Preset ${entry.id}/${preset.id} references unknown plugin ${pid}`);
+      }
+      for (const pid of preset.optionalPlugins ?? []) {
+        assert.ok(pluginIds.has(pid), `Preset ${entry.id}/${preset.id} references unknown optional plugin ${pid}`);
+      }
+
+      if (entry.theme.customizerSchema) {
+        const parsed = entry.theme.customizerSchema.safeParse({
+          ...(entry.theme.customizerDefaults as Record<string, unknown>),
+          ...preset.themeCustomizer,
+        });
+        assert.equal(
+          parsed.success,
+          true,
+          `Preset ${entry.id}/${preset.id} failed customizerSchema: ${
+            parsed.success ? '' : JSON.stringify(parsed.error.issues)
+          }`
+        );
+      }
+    }
+    assert.ok(
+      pluginCounts.size >= 2,
+      `Theme ${entry.id} presets should vary plugin requirements (saw counts: ${Array.from(pluginCounts).join(', ')})`
+    );
+
+    // Every theme gets a Presets section first
+    const sections = buildThemeSettingsSections(
+      entry.theme.manifest.id,
+      Object.keys((entry.theme.customizerDefaults ?? {}) as Record<string, unknown>)
+    );
+    assert.ok(sections.length >= 1, `Theme ${entry.id} should expose settings sections`);
+    const presetPanel = sections[0]?.specialPanel;
+    assert.ok(
+      presetPanel === 'theme-presets' || presetPanel === 'store-demo' || presetPanel === 'cine-presets',
+      `Theme ${entry.id} first section must be a presets panel, got ${String(presetPanel)}`
+    );
+  }
+
+  // 2. Advanced settings partitioning is lossless and separates standard vs advanced fields
+  assert.equal(isAdvancedSettingKey('containerWidth', 'theme'), true);
+  assert.equal(isAdvancedSettingKey('accentColor', 'theme'), false);
+  assert.equal(isAdvancedSettingKey('enableAnimations', 'plugin', 'valdevra-review-score'), true);
+  assert.equal(isAdvancedSettingKey('showProgressBar', 'plugin', 'valdevra-reading-time'), false);
+  const sampleKeys = ['accentColor', 'heroHeadline', 'containerWidth', 'compactHeader', 'customCss'];
+  const split = partitionAdvancedKeys(sampleKeys, 'theme');
+  assert.deepEqual([...split.standardKeys, ...split.advancedKeys].sort(), [...sampleKeys].sort());
+  assert.ok(split.standardKeys.length > 0 && split.advancedKeys.length > 0);
+  assert.equal(
+    split.standardKeys.some((k) => split.advancedKeys.includes(k)),
+    false
+  );
+
+  // 3. New separated plugin settings parse with defaults and are mapped cleanly in sections
+  const rtDefaults = readingTimeSettingsSchema.parse(readingTimeSettingsDefaults);
+  assert.equal(rtDefaults.showProgressBar, true);
+  assert.equal(rtDefaults.progressBarHeightPx, 3);
+  const rsDefaults = reviewScoreSettingsSchema.parse(reviewScoreSettingsDefaults);
+  assert.equal(rsDefaults.scoreCirclePosition, 'top-right');
+  assert.equal(rsDefaults.animationStyle, 'cinematic');
+  const afDefaults = affiliateProSettingsSchema.parse(affiliateProSettingsDefaults);
+  assert.equal(afDefaults.brandLabel, 'Verified Partner Store');
+  assert.equal(afDefaults.buttonTextColor, '#FFFFFF');
+
+  const rtSections = buildPluginSettingsSections(
+    'valdevra-reading-time',
+    Object.keys(readingTimeSettingsSchema.shape)
+  );
+  const rtMapped = new Set(rtSections.flatMap((s) => s.fieldKeys));
+  assert.ok(rtMapped.has('showProgressBar') && rtMapped.has('progressBarHeightPx'));
+
+  const rsSections = buildPluginSettingsSections(
+    'valdevra-review-score',
+    Object.keys(reviewScoreSettingsSchema.shape)
+  );
+  const rsMapped = new Set(rsSections.flatMap((s) => s.fieldKeys));
+  assert.ok(rsMapped.has('scoreCirclePosition') && rsMapped.has('animationStyle'));
+
+  const afSections = buildPluginSettingsSections(
+    'valdevra-affiliate-pro',
+    Object.keys(affiliateProSettingsSchema.shape)
+  );
+  const afMapped = new Set(afSections.flatMap((s) => s.fieldKeys));
+  assert.ok(afMapped.has('brandLabel') && afMapped.has('buttonTextColor'));
+
+  // 4. Dependency & preset status resolution distinguishes missing, global-only, and linked plugins
+  const storePresets = getThemePresets('valdevra-store-pro');
+  const litePreset = [...storePresets].sort(
+    (a, b) => a.requiredPlugins.length - b.requiredPlugins.length
+  )[0]!;
+  const fullPreset = [...storePresets].sort(
+    (a, b) => b.requiredPlugins.length - a.requiredPlugins.length
+  )[0]!;
+  assert.ok(fullPreset.requiredPlugins.length > litePreset.requiredPlugins.length);
+
+  const missingDeps = resolveThemeDependencyStatus('valdevra-store-pro', [], []);
+  assert.equal(missingDeps.allRequiredSatisfied, false);
+  assert.ok(missingDeps.missingRequiredIds.length >= 1);
+
+  const firstReq = missingDeps.requiredIds[0]!;
+  const globalOnlyDeps = resolveThemeDependencyStatus('valdevra-store-pro', [firstReq], []);
+  assert.deepEqual(globalOnlyDeps.globalOnlyRequiredIds, [firstReq]);
+  assert.equal(globalOnlyDeps.activeLinkedIds.includes(firstReq), false);
+
+  const linkedDeps = resolveThemeDependencyStatus('valdevra-store-pro', [firstReq], [firstReq]);
+  assert.deepEqual(linkedDeps.activeLinkedIds, [firstReq]);
+  assert.equal(linkedDeps.globalOnlyRequiredIds.includes(firstReq), false);
+
+  const liteStatus = resolvePresetPluginStatus(litePreset, [], []);
+  const fullStatus = resolvePresetPluginStatus(fullPreset, [], []);
+  assert.ok(fullStatus.missingIds.length > liteStatus.missingIds.length);
+
+  // 5. Kernel live link sync: activate from theme -> visible in linked list -> settings stay 1:1 -> deactivate hides it
+  const kernel = new ValdevraKernel({
+    adapter: new MemoryDataAdapter(createSeedState()),
+    disableBroadcast: true,
+  });
+  kernel.registerPlugin(coreProPlugin);
+  for (const p of PLUGIN_CATALOG_DATABASE) {
+    kernel.registerCatalogPlugin(p);
+  }
+  for (const t of THEME_CATALOG_DATABASE) {
+    kernel.registerTheme(t.theme);
+  }
+  await kernel.boot();
+
+  assert.equal(await kernel.switchTheme('valdevra-editorial-pro'), true);
+  assert.equal(
+    await kernel.activatePluginFromTheme('valdevra-editorial-pro', 'valdevra-reading-time'),
+    true
+  );
+  assert.equal(
+    kernel.getActiveThemeLinkedPlugins('valdevra-editorial-pro').includes('valdevra-reading-time'),
+    true
+  );
+
+  await kernel.updatePluginSettings('valdevra-reading-time', {
+    ...kernel.getPluginSettingsValues('valdevra-reading-time'),
+    showProgressBar: false,
+    progressBarHeightPx: 5,
+  });
+  assert.equal(
+    kernel.getSnapshot().pluginSettings['valdevra-reading-time']?.progressBarHeightPx,
+    5
+  );
+  assert.equal(
+    kernel.getPluginSettingsValues('valdevra-reading-time')?.showProgressBar,
+    false
+  );
+
+  await kernel.deactivatePlugin('valdevra-reading-time');
+  assert.equal(
+    kernel.getActiveThemeLinkedPlugins('valdevra-editorial-pro').includes('valdevra-reading-time'),
+    false
+  );
+  assert.equal(
+    (kernel.getSnapshot().themeLinkedPlugins?.['valdevra-editorial-pro'] ?? []).includes(
+      'valdevra-reading-time'
+    ),
+    false
+  );
+});
+
+

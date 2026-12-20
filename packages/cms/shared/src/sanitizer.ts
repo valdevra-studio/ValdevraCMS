@@ -46,14 +46,17 @@ function normalizeUriInspectionValue(raw: string): string {
   return decodeHtmlEntities(raw).replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
 }
 
+const SAFE_RASTER_DATA_URI = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
+
 function isDangerousUriValue(raw: string): boolean {
   const normalized = normalizeUriInspectionValue(raw);
-  return (
-    normalized.startsWith('javascript:') ||
-    normalized.startsWith('vbscript:') ||
-    normalized.startsWith('data:text/html') ||
-    normalized.startsWith('data:image/svg+xml')
-  );
+  if (normalized.startsWith('javascript:') || normalized.startsWith('vbscript:')) {
+    return true;
+  }
+  if (normalized.startsWith('data:') && !SAFE_RASTER_DATA_URI.test(normalized)) {
+    return true;
+  }
+  return false;
 }
 
 export function sanitizeUrl(rawUrl: string): string {
@@ -135,7 +138,10 @@ export function sanitizeHtml(rawHtml: string): string {
         decoded.includes('vbscript:') ||
         decoded.includes('behavior:') ||
         decoded.includes('-moz-binding') ||
-        decoded.includes('data:text/html')
+        decoded.includes('data:text/html') ||
+        decoded.includes('data:image/svg+xml') ||
+        decoded.includes('data:application/xhtml+xml') ||
+        decoded.includes('data:text/javascript')
       ) {
         return '';
       }
@@ -144,10 +150,18 @@ export function sanitizeHtml(rawHtml: string): string {
   );
 
   clean = clean.replace(
-    /<a\b([^>]*target\s*=\s*["']_blank["'][^>]*)>/gi,
+    /<a\b([^>]*target\s*=\s*(?:"_blank"|'_blank'|_blank)[^>]*)>/gi,
     (_match, attrs: string) => {
-      if (/\brel\s*=/i.test(attrs)) {
-        return `<a${attrs}>`;
+      const relMatch = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+      if (relMatch) {
+        const existingTokens = (relMatch[1] ?? relMatch[2] ?? relMatch[3] ?? '')
+          .split(/\s+/)
+          .filter(Boolean);
+        const lowerSet = new Set(existingTokens.map((t) => t.toLowerCase()));
+        if (!lowerSet.has('noopener')) existingTokens.push('noopener');
+        if (!lowerSet.has('noreferrer')) existingTokens.push('noreferrer');
+        const nextAttrs = attrs.replace(relMatch[0], `rel="${existingTokens.join(' ')}"`);
+        return `<a${nextAttrs}>`;
       }
       return `<a${attrs} rel="noopener noreferrer">`;
     }

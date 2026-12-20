@@ -226,7 +226,16 @@ export function AdminRouter() {
 
   return (
     <AdminShell pathname={pathname} breadcrumb={breadcrumb}>
-      <Suspense fallback={<AdminViewFallback />}>{content}</Suspense>
+      <ValdevraErrorBoundary
+        key={pathname}
+        sourceLabel={`Admin View "${breadcrumb}"`}
+        onError={(err) => {
+          kernel?.metrics.increment('cms.ui.errors');
+          kernel?.addLog('error', `admin:${pathname}`, `Admin view "${breadcrumb}" crashed.`, err.message);
+        }}
+      >
+        <Suspense fallback={<AdminViewFallback />}>{content}</Suspense>
+      </ValdevraErrorBoundary>
     </AdminShell>
   );
 }

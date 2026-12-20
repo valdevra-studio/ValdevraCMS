@@ -27,7 +27,14 @@ test('sanitizer neutralizes XSS tags, events, and javascript URIs', () => {
   assert.equal(clean.includes('onclick'), false);
   assert.equal(clean.includes('javascript:'), false);
   assert.equal(sanitizeUrl('javascript:alert(1)'), '#');
+  assert.equal(sanitizeUrl('data:application/xhtml+xml,<html/>'), '#');
   assert.equal(sanitizeUrl('https://valdevracms.dev/docs'), 'https://valdevracms.dev/docs');
+  const xhtmlLink = sanitizeHtml('<a href="data:application/xhtml+xml,<script>alert(1)</script>">x</a>');
+  assert.equal(xhtmlLink.includes('application/xhtml+xml'), false);
+  const blankLink = sanitizeHtml('<a href="https://example.com" target="_blank" rel="nofollow">ext</a>');
+  assert.ok(blankLink.includes('nofollow'));
+  assert.ok(blankLink.includes('noopener'));
+  assert.ok(blankLink.includes('noreferrer'));
 });
 
 test('semver, slugify, escapeHtml, translator, and integrity hash behave deterministically', async () => {

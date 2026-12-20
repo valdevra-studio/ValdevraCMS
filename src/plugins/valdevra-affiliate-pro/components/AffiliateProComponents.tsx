@@ -331,7 +331,7 @@ function FullAffiliatePanel({
                 className="text-[11px] font-medium uppercase tracking-wider truncate"
                 style={{ color: 'var(--valdevra-text-muted)' }}
               >
-                {storeName || 'Verified Partner'} {title ? `· ${title}` : ''}
+                {storeName || cfg.brandLabel || 'Verified Partner'} {title ? `· ${title}` : ''}
               </p>
               <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
                 {price ? (
@@ -410,7 +410,9 @@ function resolveEntryAffiliateSlot(
   const endColor = HEX_RE.test(review.affiliateButtonEndColor)
     ? review.affiliateButtonEndColor
     : cfg.buttonEndColor;
-  const explicitTextColor = review.affiliateButtonTextColor || undefined;
+  const explicitTextColor =
+    review.affiliateButtonTextColor ||
+    (HEX_RE.test(cfg.buttonTextColor) ? cfg.buttonTextColor : undefined);
 
   return {
     localized,

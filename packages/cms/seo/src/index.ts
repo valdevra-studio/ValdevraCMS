@@ -37,6 +37,27 @@ function normalizeBaseUrl(raw?: string): string {
   return clean || 'https://example.com';
 }
 
+function resolveSafeJsonLdUrl(raw: unknown, baseUrl: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (trimmed.startsWith('//') || trimmed.startsWith('\\') || trimmed.startsWith('/\\')) {
+    return undefined;
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return undefined;
+  }
+  return `${baseUrl}${trimmed.startsWith('/') ? trimmed : `/${trimmed}`}`;
+}
+
 export function resolveEntryPublicPath(entry: Pick<ValdevraContentEntry, 'typeId' | 'slug'>): string {
   const rawSlug = String(entry.slug ?? '').trim();
   if (!rawSlug || rawSlug === '/') return '/';
@@ -101,10 +122,7 @@ export function buildArticleJsonLd(input: {
     (typeof fields.seoDescription === 'string' && fields.seoDescription) ||
     (typeof fields.excerpt === 'string' && fields.excerpt) ||
     '';
-  const image =
-    typeof fields.featuredImage === 'string' && fields.featuredImage.trim()
-      ? fields.featuredImage.trim()
-      : undefined;
+  const safeImageUrl = resolveSafeJsonLdUrl(fields.featuredImage, base);
 
   return {
     '@context': 'https://schema.org',
@@ -126,11 +144,7 @@ export function buildArticleJsonLd(input: {
       name: input.siteName,
       url: base,
     },
-    ...(image
-      ? {
-          image: image.startsWith('http') ? image : `${base}${image.startsWith('/') ? image : `/${image}`}`,
-        }
-      : {}),
+    ...(safeImageUrl ? { image: safeImageUrl } : {}),
   };
 }
 
@@ -169,13 +183,15 @@ export function buildOrganizationJsonLd(input: {
   description?: string;
   logoUrl?: string;
 }): Record<string, unknown> {
+  const baseUrl = normalizeBaseUrl(input.url);
+  const safeLogoUrl = resolveSafeJsonLdUrl(input.logoUrl, baseUrl);
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: input.name,
-    url: normalizeBaseUrl(input.url),
+    url: baseUrl,
     ...(input.description ? { description: input.description } : {}),
-    ...(input.logoUrl ? { logo: input.logoUrl } : {}),
+    ...(safeLogoUrl ? { logo: safeLogoUrl } : {}),
   };
 }
 

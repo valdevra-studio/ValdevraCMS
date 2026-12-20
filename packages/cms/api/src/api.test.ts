@@ -67,5 +67,37 @@ test('createCmsPages + createCmsManifest compile SSR routes, OpenAPI spec, and T
   assert.equal(rendered.status, 200);
   assert.ok(rendered.html.includes('Valdevra.js Pro'));
 
+  const postRendered = await manifest.renderPage('/posts/swiss-grid-systems');
+  assert.equal(postRendered.status, 200);
+  assert.ok(postRendered.html.includes('Swiss Grid Systems'));
+  assert.ok(postRendered.html.includes('application/ld+json'));
+
+  const aboutRendered = await manifest.renderPage('/about');
+  assert.equal(aboutRendered.status, 200);
+  assert.ok(aboutRendered.html.includes('Valdevra'));
+
+  const { renderSsrBlocksToHtml, sanitizeSsrUrl } = await import('./index.js');
+  assert.equal(sanitizeSsrUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeSsrUrl('/assets/images/demo.jpg'), '/assets/images/demo.jpg');
+  const richHtml = renderSsrBlocksToHtml([
+    { id: 'b1', type: 'callout', data: { variant: 'spoiler', title: 'Ending', text: 'Revealed <script>' } },
+    { id: 'b2', type: 'table', data: { caption: 'Bench', headers: ['Metric', 'Score'], rows: [['FPS', '120']] } },
+  ]);
+  assert.ok(richHtml.includes('data-callout-variant="spoiler"'));
+  assert.ok(richHtml.includes('&lt;script&gt;'));
+  assert.ok(richHtml.includes('<table><caption>Bench</caption>'));
+
+  const blogRendered = await manifest.renderPage('/blog/swiss-grid-systems');
+  assert.equal(blogRendered.status, 200);
+  assert.ok(blogRendered.html.includes('Swiss Grid Systems'));
+
+  const getByIdEp = endpoints.find((e) => e.id === 'getCmsContentById')!;
+  const malformedRes = (await getByIdEp.handler!({
+    params: { id: '%E0%A4%A' },
+    query: {},
+    body: undefined,
+  })) as { found: boolean };
+  assert.equal(malformedRes.found, false);
+
   await kernel.destroy();
 });

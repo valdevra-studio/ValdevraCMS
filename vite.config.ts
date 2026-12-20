@@ -11,6 +11,7 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
       alias: [
         { find: '@cmsvaldevra/sdk', replacement: path.resolve(import.meta.dirname, './src/sdk/index.ts') },
         { find: '@valdevra-cms/core/disposal', replacement: path.resolve(import.meta.dirname, './packages/cms/core/src/disposal.ts') },
@@ -32,6 +33,19 @@ export default defineConfig(({ command }) => {
         { find: '@valdevra/server', replacement: path.resolve(import.meta.dirname, './packages/server/src/index.ts') },
         { find: '@valdevra/cli', replacement: path.resolve(import.meta.dirname, './packages/cli/src/index.ts') },
         { find: '@', replacement: path.resolve(import.meta.dirname, '.') },
+      ],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'motion/react',
+        'zod',
+        'zustand',
       ],
     },
     build: {

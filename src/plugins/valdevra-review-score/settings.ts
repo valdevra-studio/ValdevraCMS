@@ -33,6 +33,9 @@ export const reviewScoreSettingsSchema = z.object({
   scoreScale: z
     .enum(['10', '100'])
     .describe('Display scores on a 0–10 decimal scale (e.g. 9.4) or 0–100 integer scale (e.g. 94).'),
+  scoreCirclePosition: z
+    .enum(['top-right', 'bottom-right'])
+    .describe('Preferred corner anchor when pinning the circular score badge on cover artwork.'),
   showCriteriaNotes: z
     .boolean()
     .describe('Show optional explanatory notes below each criterion progress bar.'),
@@ -60,6 +63,9 @@ export const reviewScoreSettingsSchema = z.object({
   enableAnimations: z
     .boolean()
     .describe('Smoothly animate the score ring sweep and criterion progress bars.'),
+  animationStyle: z
+    .enum(['cinematic', 'energetic', 'subtle', 'none'])
+    .describe('Timing profile for animated ring sweeps and criterion bar fills.'),
   avoidThemeDuplication: z
     .boolean()
     .describe('Automatically yield built-in slots on Valdevra CineReview Pro so scorecards never duplicate.'),
@@ -74,6 +80,7 @@ export const reviewScoreSettingsDefaults: ReviewScoreSettings = {
   showOnPages: false,
   defaultNiche: 'games',
   scoreScale: '10',
+  scoreCirclePosition: 'top-right',
   showCriteriaNotes: true,
   showVerdictSummary: true,
   headingOverride: '',
@@ -82,6 +89,7 @@ export const reviewScoreSettingsDefaults: ReviewScoreSettings = {
   gradientStartColor: '#E11D48',
   gradientEndColor: '#F59E0B',
   enableAnimations: true,
+  animationStyle: 'cinematic',
   avoidThemeDuplication: true,
 };
 

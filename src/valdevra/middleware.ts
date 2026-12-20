@@ -171,19 +171,38 @@ export interface CorsOptions {
   maxAge?: number;
 }
 
+function assertCleanHttpHeaderValue(value: string, label: string): string {
+  if (/[\r\n\x00-\x1f\x7f]/.test(value)) {
+    throw new Error(`Invalid CORS ${label}: control characters are forbidden`);
+  }
+  return value;
+}
+
 export function cors(options: CorsOptions = {}): NamedMiddleware {
-  const allowMethods = (options.methods ?? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).join(', ');
-  const allowHeaders = (
-    options.allowedHeaders ?? ['content-type', 'authorization', 'x-api-key', 'x-requested-with']
-  ).join(', ');
+  const allowMethods = assertCleanHttpHeaderValue(
+    (options.methods ?? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).join(', '),
+    'methods'
+  );
+  const allowHeaders = assertCleanHttpHeaderValue(
+    (options.allowedHeaders ?? ['content-type', 'authorization', 'x-api-key', 'x-requested-with']).join(', '),
+    'allowedHeaders'
+  );
+  const staticOrigin =
+    typeof options.origin === 'string'
+      ? assertCleanHttpHeaderValue(options.origin, 'origin')
+      : undefined;
 
   return {
     name: 'cors',
     handler: async (ctx, next) => {
-      const reqOrigin = ctx.req.headers?.['origin'];
+      const rawReqOrigin = ctx.req.headers?.['origin'];
+      const reqOrigin =
+        typeof rawReqOrigin === 'string' && !/[\r\n\x00-\x1f\x7f]/.test(rawReqOrigin)
+          ? rawReqOrigin
+          : undefined;
 
-      if (typeof options.origin === 'string' || options.origin === undefined) {
-        ctx.res.headers['access-control-allow-origin'] = options.origin ?? '*';
+      if (staticOrigin !== undefined || options.origin === undefined) {
+        ctx.res.headers['access-control-allow-origin'] = staticOrigin ?? '*';
       } else if (Array.isArray(options.origin)) {
         ctx.res.headers['vary'] = 'Origin';
         if (reqOrigin && options.origin.includes(reqOrigin)) {
@@ -201,7 +220,7 @@ export function cors(options: CorsOptions = {}): NamedMiddleware {
       if (options.credentials) {
         ctx.res.headers['access-control-allow-credentials'] = 'true';
       }
-      if (options.maxAge !== undefined) {
+      if (options.maxAge !== undefined && Number.isFinite(options.maxAge)) {
         ctx.res.headers['access-control-max-age'] = String(Math.max(0, Math.floor(options.maxAge)));
       }
 
@@ -307,8 +326,15 @@ export function validateQuery<T>(schema: AnyValidationSchema<T>): NamedMiddlewar
       if (!ctx.req.query && ctx.req.path.includes('?')) {
         const rawQuery = ctx.req.path.slice(ctx.req.path.indexOf('?') + 1);
         const parsedQuery: Record<string, string> = {};
+        const unsafeQueryKeys = new Set(['__proto__', 'constructor', 'prototype']);
         new URLSearchParams(rawQuery).forEach((v, k) => {
-          parsedQuery[k] = v;
+          if (unsafeQueryKeys.has(k)) return;
+          Object.defineProperty(parsedQuery, k, {
+            value: v,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
         });
         queryObj = parsedQuery;
       }
@@ -325,14 +351,18 @@ export function validateQuery<T>(schema: AnyValidationSchema<T>): NamedMiddlewar
 }
 
 export function requestId(headerName = 'x-request-id'): NamedMiddleware {
-  const key = headerName.toLowerCase();
+  const key = headerName.trim().toLowerCase();
+  if (!/^[a-z0-9-]+$/.test(key)) {
+    throw new Error(`Invalid requestId header name "${headerName}"`);
+  }
+  const safeIdRegex = /^[A-Za-z0-9._:-]{1,128}$/;
   return {
     name: 'requestId',
     handler: async (ctx, next) => {
-      const existing = ctx.req.headers?.[key];
+      const existing = ctx.req.headers?.[key]?.trim() ?? '';
       const id =
-        existing && existing.trim().length > 0
-          ? existing.trim()
+        existing.length > 0 && safeIdRegex.test(existing)
+          ? existing
           : `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
       ctx.state.requestId = id;
       ctx.res.headers[key] = id;
@@ -371,6 +401,9 @@ export interface TimeoutOptions {
 
 export function timeout(options: number | TimeoutOptions): NamedMiddleware {
   const cfg = typeof options === 'number' ? { ms: options } : options;
+  if (!Number.isFinite(cfg.ms) || cfg.ms <= 0) {
+    throw new Error('timeout() requires a positive finite ms duration');
+  }
   const timeoutMs = Math.max(1, Math.floor(cfg.ms));
   const statusCode = cfg.statusCode ?? 504;
   const message = cfg.message ?? `Request timed out after ${timeoutMs}ms`;
@@ -518,7 +551,10 @@ async function compressBufferWithWebStream(
 }
 
 export function compress(options: CompressOptions = {}): NamedMiddleware {
-  const thresholdBytes = Math.max(0, options.thresholdBytes ?? 1024);
+  const thresholdBytes =
+    options.thresholdBytes !== undefined && Number.isFinite(options.thresholdBytes)
+      ? Math.max(0, Math.floor(options.thresholdBytes))
+      : 1024;
   const supported = options.encodings?.length ? options.encodings : (['gzip', 'deflate'] as const);
   const compressibleTypes = options.compressibleTypes ?? DEFAULT_COMPRESSIBLE_PREFIXES;
   const encoder = new TextEncoder();

@@ -40,6 +40,20 @@ test('buildArticleJsonLd and buildReviewJsonLd emit valid schema.org payloads', 
   assert.equal(review['@type'], 'Review');
   const org = buildOrganizationJsonLd({ name: 'Valdevra', url: 'https://example.com' });
   assert.equal(org['@type'], 'Organization');
+
+  const unsafePost: ValdevraContentEntry = {
+    ...samplePost,
+    fields: { ...samplePost.fields, featuredImage: 'javascript:alert(1)' },
+  };
+  const safeArticle = buildArticleJsonLd({ entry: unsafePost, siteName: 'Valdevra', baseUrl: 'https://example.com' });
+  assert.equal('image' in safeArticle, false);
+
+  const unsafeOrg = buildOrganizationJsonLd({
+    name: 'Valdevra',
+    url: 'https://example.com',
+    logoUrl: 'data:image/svg+xml,<svg/>',
+  });
+  assert.equal('logo' in unsafeOrg, false);
 });
 
 test('buildSitemapXml maps bare post slug to /blog/<slug> and respects published status', () => {

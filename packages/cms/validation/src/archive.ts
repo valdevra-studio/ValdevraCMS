@@ -244,8 +244,13 @@ export async function extractZipArchive(
     const commentLen = view.getUint16(cursor + 32, true);
     const localHeaderOffset = view.getUint32(cursor + 42, true);
 
+    const entryEnd = cursor + 46 + nameLen + extraLen + commentLen;
+    if (entryEnd > centralDirOffset + centralDirSize) {
+      throw new Error('Invalid ZIP file: truncated central directory entry metadata.');
+    }
+
     const rawName = textDecoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLen));
-    cursor += 46 + nameLen + extraLen + commentLen;
+    cursor = entryEnd;
 
     if (rawName.endsWith('/') || rawName.startsWith('__MACOSX/') || rawName.endsWith('/.DS_Store') || rawName === '.DS_Store') {
       continue;

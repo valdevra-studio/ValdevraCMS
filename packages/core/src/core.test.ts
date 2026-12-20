@@ -15,11 +15,13 @@ import {
   buildJsonLdScript,
   buildResponsiveSrcSet,
   buildSourceMapV3,
+  buildZipArchive,
   checkCacheHealth,
   compileCssModule,
   compileValdevraDualTarget,
   compileValdevraProject,
   compileValdevraSource,
+  computeContrastRatio,
   computed,
   createAuditLog,
   createAsyncResource,
@@ -74,7 +76,9 @@ import {
   formatFormPath,
   formatTracestate,
   Fragment,
+  generateConfigSource,
   generateCspNonce,
+  generateProjectFiles,
   generateRobotsTxt,
   generateSitemapXml,
   getCurrentScope,
@@ -5742,20 +5746,422 @@ test('@valdevra/core Phase 43 Governance & Runtime: HMAC audit log anchors, deep
   await app.stop();
 });
 
+test('@valdevra/core exports hardened project generator and zip builder', () => {
+  const cfg = defineConfig({ appName: 'edge-starter', target: 'edge' });
+  const cfgSrc = generateConfigSource(cfg);
+  assert.ok(cfgSrc.includes("appName: 'edge-starter'"));
+  const files = generateProjectFiles(cfg);
+  const coreTemplate = files.find((f) => f.path === 'src/lib/valdevra-core.ts');
+  assert.ok(files.some((f) => f.path === 'valdevra.config.ts'));
+  assert.ok(coreTemplate?.content.includes("key === '__proto__'"));
+  const zipBytes = buildZipArchive(files);
+  assert.equal(zipBytes[0], 0x50); // 'P'
+  assert.equal(zipBytes[1], 0x4b); // 'K'
+});
 
+test('@valdevra/core Phase 44: expect().toBeAccessible() matchers and dialog/table WCAG diagnostics', async () => {
+  const goodHtml = `<!doctype html><html lang="en"><body><main><h1>Orders</h1><table aria-label="Recent orders"><thead><tr><th scope="col">ID</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table><dialog aria-label="Order details"><button type="button">Close</button></dialog></main></body></html>`;
+  expect(goodHtml).toBeAccessible();
+  await expect(Promise.resolve(goodHtml)).resolves.toBeAccessible();
 
+  const AccessibleCard = defineComponent((props: { title: string }) =>
+    h('main', { className: 'card' }, h('h1', null, props.title), h('button', { type: 'button' }, 'Save'))
+  );
+  const ssrRendered = renderViewToString(h(AccessibleCard, { title: 'Billing' }));
+  expect(ssrRendered).toBeAccessible();
 
+  const testView = renderTestView(AccessibleCard, { title: 'Billing' });
+  expect(testView).toBeAccessible();
+  testView.unmount();
 
+  const unlabeledDialog = '<main><h1>Modal</h1><dialog><button type="button">Ok</button></dialog></main>';
+  expect(unlabeledDialog).not.toBeAccessible();
+  assert.throws(
+    () => expect(unlabeledDialog).toBeAccessible(),
+    (err: unknown) => err instanceof Error && err.message.includes('A11Y_DIALOG_NAME')
+  );
+  expect(unlabeledDialog).toBeAccessible({ ignoreCodes: ['A11Y_DIALOG_NAME'] });
 
+  const tableWarnings = '<main><h1>Grid</h1><table><thead><tr><th>Name</th></tr></thead></table></main>';
+  const tableAudit = auditAccessibilityHtml(tableWarnings);
+  assert.ok(tableAudit.issues.some((i) => i.code === 'A11Y_TABLE_NAME'));
+  assert.ok(tableAudit.issues.some((i) => i.code === 'A11Y_TH_SCOPE'));
+  expect(tableWarnings).toBeAccessible({ allowWarnings: true });
+  expect(tableWarnings).not.toBeAccessible();
 
+  const presentationTable = '<main><h1>Layout</h1><table role="presentation"><tr><th>Col</th></tr></table></main>';
+  assert.ok(!auditAccessibilityHtml(presentationTable).issues.some((i) => i.code === 'A11Y_TABLE_NAME'));
 
+  const untitledIframe = '<main><h1>Embed</h1><iframe src="/widget"></iframe></main>';
+  assert.ok(auditAccessibilityHtml(untitledIframe).issues.some((i) => i.code === 'A11Y_IFRAME_TITLE'));
+  expect(untitledIframe).not.toBeAccessible();
+  expect('<main><h1>Embed</h1><iframe src="/widget" title="Metrics widget"></iframe></main>').toBeAccessible();
+  expect('<main><h1>Embed</h1><iframe src="/pixel" aria-hidden="true"></iframe></main>').toBeAccessible();
 
+  const metaRefresh = '<main><h1>Redirect</h1><meta http-equiv="refresh" content="5;url=/next"></main>';
+  assert.ok(auditAccessibilityHtml(metaRefresh).issues.some((i) => i.code === 'A11Y_META_REFRESH'));
+  expect(metaRefresh).not.toBeAccessible();
 
+  const unnamedMultiNav = '<main><nav><a href="/a">A</a></nav><nav><a href="/b">B</a></nav></main>';
+  assert.ok(auditAccessibilityHtml(unnamedMultiNav).issues.some((i) => i.code === 'A11Y_NAV_LABEL'));
+  expect(unnamedMultiNav).not.toBeAccessible();
+  expect('<main><nav><a href="/a">A</a></nav></main>').toBeAccessible();
+  expect(
+    '<main><nav aria-label="Main menu"><a href="/a">A</a></nav><nav aria-label="Breadcrumbs"><a href="/b">B</a></nav></main>'
+  ).toBeAccessible();
 
+  const dupMain = '<main><h1>One</h1></main><main><h2>Two</h2></main>';
+  assert.ok(auditAccessibilityHtml(dupMain).issues.some((i) => i.code === 'A11Y_DUPLICATE_MAIN'));
+  expect(dupMain).not.toBeAccessible();
 
+  const emptyHeading = '<main><h1> <span> </span> </h1></main>';
+  assert.ok(auditAccessibilityHtml(emptyHeading).issues.some((i) => i.code === 'A11Y_EMPTY_HEADING'));
+  expect(emptyHeading).not.toBeAccessible();
+  expect('<main><h1 aria-label="Dashboard"></h1></main>').toBeAccessible();
 
+  const nestedControl = '<main><h1>Menu</h1><a href="/dash"><button type="button">Open</button></a></main>';
+  assert.ok(auditAccessibilityHtml(nestedControl).issues.some((i) => i.code === 'A11Y_NESTED_INTERACTIVE'));
+  expect(nestedControl).not.toBeAccessible();
+  expect('<main><h1>Menu</h1><button type="button">Save</button><a href="/dash">Open</a></main>').toBeAccessible();
 
+  const marqueeHtml = '<main><h1>Feed</h1><marquee>Live</marquee></main>';
+  assert.ok(auditAccessibilityHtml(marqueeHtml).issues.some((i) => i.code === 'A11Y_MARQUEE_BLINK'));
+  expect(marqueeHtml).not.toBeAccessible();
 
+  const badRoleImg = '<main><h1>Chart</h1><div role="img"></div></main>';
+  assert.ok(auditAccessibilityHtml(badRoleImg).issues.some((i) => i.code === 'A11Y_ROLE_IMG_ALT'));
+  expect(badRoleImg).not.toBeAccessible();
+  expect('<main><h1>Chart</h1><div role="img" aria-label="CPU gauge"></div></main>').toBeAccessible();
 
+  const badTabpanel = '<main><h1 id="tab-a">View</h1><div role="tabpanel">Content</div></main>';
+  assert.ok(auditAccessibilityHtml(badTabpanel).issues.some((i) => i.code === 'A11Y_TABPANEL_LABEL'));
+  expect(badTabpanel).not.toBeAccessible();
+  expect('<main><h1 id="tab-a">View</h1><div role="tabpanel" aria-labelledby="tab-a">Content</div></main>').toBeAccessible();
+});
 
+test('@valdevra/core Phase 45: expect().toHaveValidSeo() matchers and OG image / JSON-LD validation', async () => {
+  const validDoc = `<!doctype html>
+  <html lang="en">
+    <head>
+      <title>Valdevra Orders Dashboard</title>
+      <meta name="description" content="Real-time order tracking and fulfillment analytics powered by Valdevra.js." />
+      <link rel="canonical" href="https://valdevra.dev/orders" />
+      <meta property="og:image" content="/og/orders.png" />
+      ${buildJsonLdScript({ '@context': 'https://schema.org', '@type': 'WebPage', name: 'Orders' })}
+    </head>
+    <body>
+      <main><h1>Orders</h1></main>
+    </body>
+  </html>`;
+
+  expect(validDoc).toHaveValidSeo();
+  await expect(Promise.resolve(validDoc)).resolves.toHaveValidSeo();
+
+  const SeoView = defineComponent((props: { heading: string }) =>
+    h('main', null, h('h1', null, props.heading))
+  );
+  const ssrRes = renderViewToString(h(SeoView, { heading: 'Billing Overview' }));
+  expect(ssrRes).toHaveValidSeo({
+    meta: {
+      title: 'Valdevra Billing Overview',
+      description: 'Manage workspace invoices, payment methods, and usage telemetry in Valdevra.js.',
+      canonical: 'https://valdevra.dev/billing',
+      openGraph: { image: '/og/billing.png' },
+    },
+  });
+
+  const tv = renderTestView(SeoView, { heading: 'Billing Overview' });
+  expect(tv).toHaveValidSeo({
+    allowWarnings: true,
+    meta: {
+      title: 'Valdevra Billing',
+      description: 'Inspect invoices, receipts, and subscription billing status in Valdevra.js.',
+    },
+  });
+  tv.unmount();
+
+  const unsafeOgReport = auditSeoMetadata({
+    title: 'Valdevra Unsafe OG Image Test',
+    description: 'Verifies that javascript: or protocol-relative og:image URLs fail validation.',
+    canonical: 'https://valdevra.dev/test',
+    openGraph: { image: 'javascript:alert(1)' },
+  });
+  assert.equal(unsafeOgReport.passed, false);
+  assert.ok(unsafeOgReport.issues.some((i) => i.code === 'SEO_INVALID_OG_IMAGE'));
+  expect({
+    html: '<main><h1>Test</h1></main>',
+    meta: {
+      title: 'Valdevra Unsafe OG Image Test',
+      description: 'Verifies that javascript: or protocol-relative og:image URLs fail validation.',
+      canonical: 'https://valdevra.dev/test',
+      openGraph: { image: 'javascript:alert(1)' },
+    },
+  }).not.toHaveValidSeo();
+
+  const badJsonLdDoc = `<!doctype html>
+  <html lang="en">
+    <head>
+      <title>Valdevra Malformed Structured Data</title>
+      <meta name="description" content="Verifies that malformed application/ld+json script blocks are rejected as SEO errors." />
+      <link rel="canonical" href="https://valdevra.dev/ld" />
+      <meta property="og:image" content="/og/ld.png" />
+      <script type="application/ld+json">{ "@type": "WebPage", invalid }</script>
+    </head>
+    <body><main><h1>LD</h1></main></body>
+  </html>`;
+  const badLdAudit = auditSeoMetadata({}, badJsonLdDoc);
+  assert.ok(badLdAudit.issues.some((i) => i.code === 'SEO_INVALID_JSON_LD'));
+  expect(badJsonLdDoc).not.toHaveValidSeo({ allowWarnings: true });
+  assert.throws(
+    () => expect(badJsonLdDoc).toHaveValidSeo({ allowWarnings: true }),
+    (err: unknown) => err instanceof Error && err.message.includes('SEO_INVALID_JSON_LD')
+  );
+  expect(badJsonLdDoc).toHaveValidSeo({
+    allowWarnings: true,
+    ignoreCodes: ['SEO_INVALID_JSON_LD'],
+  });
+});
+
+test('@valdevra/core Phase 46: exact title extraction, JSON-LD arrays & OpenGraph/Twitter URL validation', async () => {
+  const { extractSeoMetadataFromHtml } = await import('../../../src/valdevra/seoA11y.ts');
+
+  const shortTitleDoc = `<!doctype html>
+  <html lang="en">
+    <head>
+      <title>Valdevra Studio &amp; &#x27;Edge&#x27;</title>
+      <meta name="description" content="Complete zero-dependency web framework for edge, server, and reactive browser runtimes." />
+      <link rel="canonical" href="https://valdevra.dev/studio" />
+      <meta property="og:image" content="https://valdevra.dev/og.png" />
+      <meta property="og:url" content="https://valdevra.dev/studio" />
+      <meta name="twitter:image" content="/tw/studio.png" />
+      <script type="application/ld+json">
+        [
+          { "@context": "https://schema.org", "@type": "Organization", "name": "Valdevra" },
+          { "@context": "https://schema.org", "@type": "WebSite", "name": "Studio" }
+        ]
+      </SCRIPT >
+    </head>
+    <body><main><h1>Studio</h1></main></body>
+  </html>`;
+
+  const extracted = extractSeoMetadataFromHtml(shortTitleDoc);
+  assert.equal(extracted.title, "Valdevra Studio & 'Edge'");
+  assert.equal(extracted.jsonLd?.length, 2);
+  assert.equal(extracted.jsonLd?.[0]?.['@type'], 'Organization');
+  assert.equal(extracted.jsonLd?.[1]?.['@type'], 'WebSite');
+  expect(shortTitleDoc).toHaveValidSeo();
+
+  const unsafeOgUrl = auditSeoMetadata({
+    title: 'Valdevra Safe Title Here',
+    description: 'Verifies that javascript: or data: URLs on openGraph.url and twitter.image are rejected.',
+    canonical: 'https://valdevra.dev/safe',
+    openGraph: { image: '/ok.png', url: 'javascript:alert(1)' },
+    twitter: { image: 'data:text/html,<script>1</script>' },
+  });
+  assert.equal(unsafeOgUrl.passed, false);
+  assert.ok(unsafeOgUrl.issues.some((i) => i.code === 'SEO_INVALID_OG_URL'));
+  assert.ok(unsafeOgUrl.issues.some((i) => i.code === 'SEO_INVALID_TWITTER_IMAGE'));
+});
+
+test('@valdevra/core Phase 48: WCAG 2.1 computeContrastRatio, inline contrast errors, autofocus & generic link warnings', () => {
+  assert.equal(computeContrastRatio('#000000', '#ffffff'), 21);
+  assert.equal(computeContrastRatio('black', 'white'), 21);
+  const slateRatio = computeContrastRatio('#94a3b8', '#ffffff');
+  assert.ok(slateRatio !== null && slateRatio < 3.0);
+  const highRatio = computeContrastRatio('#0f172a', 'rgb(255 255 255)');
+  assert.ok(highRatio !== null && highRatio >= 17);
+  const alphaFgRatio = computeContrastRatio('rgba(0, 0, 0, 0.5)', '#ffffff');
+  assert.ok(alphaFgRatio !== null && alphaFgRatio > 3.5 && alphaFgRatio < 6);
+  assert.equal(computeContrastRatio('#000000', 'transparent'), null);
+
+  const contrastFailHtml = `<html lang="en"><body><main>
+    <h1>Release Notes</h1>
+    <p style="color: #94a3b8; background-color: #ffffff;">Low contrast inline text</p>
+    <input aria-label="Search" autofocus />
+    <a href="/next">click here</a>
+  </main></body></html>`;
+
+  const report = auditAccessibilityHtml(contrastFailHtml);
+  assert.equal(report.passed, false);
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_LOW_CONTRAST' && i.level === 'error'));
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_AUTOFOCUS' && i.level === 'warning'));
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_GENERIC_LINK_TEXT' && i.level === 'warning'));
+
+  expect(contrastFailHtml).not.toBeAccessible();
+
+  // Large bold 19px text with ~4.0:1 ratio (#767676 on #ffffff is 4.54:1; #808080 on #ffffff is 3.95:1 >= 3.0)
+  const largeTextPassHtml = `<html lang="en"><body><main>
+    <h1 style="font-size: 24px; color: #808080; background-color: #ffffff;">Large Heading</h1>
+    <a href="/docs" aria-label="Read Valdevra framework documentation">Read more</a>
+  </main></body></html>`;
+  expect(largeTextPassHtml).toBeAccessible();
+});
+
+test('@valdevra/core Phase 49: WCAG 2.1 broken skip links, orphan label[for], missing h1, interactive role names & input[type=image]', () => {
+  const brokenHtml = `<html lang="en"><body>
+    <a href="#main-content">Skip to main content</a>
+    <main>
+      <label for="missing-email">Email</label>
+      <div role="switch"></div>
+      <input type="image" src="/go.png" />
+    </main>
+  </body></html>`;
+
+  const report = auditAccessibilityHtml(brokenHtml);
+  assert.equal(report.passed, false);
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_BROKEN_SKIP_LINK' && i.level === 'warning'));
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_ORPHAN_LABEL_FOR' && i.level === 'warning'));
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_MISSING_H1' && i.level === 'warning'));
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_ROLE_INTERACTIVE_NAME' && i.level === 'error'));
+  assert.ok(report.issues.some((i) => i.code === 'A11Y_IMG_MISSING_ALT' && i.tag === 'input'));
+
+  const validHtml = `<html lang="en"><body>
+    <a href="#main-content">Skip to main content</a>
+    <main id="main-content">
+      <h1>Dashboard</h1>
+      <label for="user-email">Email</label>
+      <input id="user-email" type="email" />
+      <div role="switch" aria-label="Dark mode"></div>
+      <input type="image" src="/go.png" alt="Submit query" />
+    </main>
+  </body></html>`;
+
+  const validReport = auditAccessibilityHtml(validHtml);
+  assert.equal(validReport.passed, true);
+  assert.equal(validReport.errorCount, 0);
+  assert.equal(validReport.warningCount, 0);
+  expect(validHtml).toBeAccessible();
+});
+
+test('@valdevra/core Phase 55: createCapabilityRegistry normalizes NaN and non-positive concurrency bounds', async () => {
+  let releaseFirst!: () => void;
+  let resolveEntered!: () => void;
+  const firstEntered = new Promise<void>((resolve) => {
+    resolveEntered = resolve;
+  });
+  const capReg = createCapabilityRegistry({ maxConcurrentTotal: Number.NaN });
+  capReg.register(
+    defineCapability({
+      id: 'slow:cap',
+      maxConcurrent: 0,
+      execute: async () => {
+        resolveEntered();
+        await new Promise<void>((r) => {
+          releaseFirst = r;
+        });
+        return { ok: true };
+      },
+    })
+  );
+  const p1 = capReg.invoke('slow:cap', undefined);
+  await firstEntered;
+  await assert.rejects(
+    () => capReg.invoke('slow:cap', undefined),
+    (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'QUOTA_EXCEEDED'
+  );
+  releaseFirst();
+  await p1;
+});
+
+test('@valdevra/core Phase 60: Store/telemetry NaN & Infinity timer bounds, data streaming caps & router prototype safety', async () => {
+  const tagCache = createTagCache({
+    maxEntries: Number.NaN,
+    maxMemoryBytes: Number.NaN,
+    defaultTtlMs: Number.NaN,
+  });
+  tagCache.set('item', { ok: true }, { namespace: '__proto__', tags: ['__proto__', 'catalog'] });
+  assert.equal(Object.prototype.hasOwnProperty.call(tagCache.inspect().namespaces, '__proto__'), false);
+  assert.equal(tagCache.get<{ ok: boolean }>('item', { namespace: '__proto__' }).value?.ok, true);
+  assert.equal(tagCache.pruneExpired(Number.NaN), 0);
+
+  const healthCheck = await checkCacheHealth(tagCache, { pingTimeoutMs: Number.POSITIVE_INFINITY });
+  assert.equal(healthCheck.status, 'healthy');
+
+  const tracer = createTracer({ service: 'core-60', maxTraces: Number.NaN });
+  const span = tracer.startTrace('core:op');
+  span.setAttribute('__proto__', 'bad');
+  span.end('ok');
+  assert.equal(tracer.getTraces().length, 1);
+
+  const metrics = createMetricsRegistry({ maxSamplesPerMetric: Number.NaN });
+  metrics.increment('hits', Number.NaN);
+  metrics.increment('hits', 3);
+  metrics.observeLatency('GET /a\r\nBad: 1', 2.5);
+  const prom = metrics.toPrometheusText();
+  assert.match(prom, /valdevra_hits_total 3/);
+  assert.equal(prom.includes('\r'), false);
+
+  const health = createHealthRegistry({ defaultTimeoutMs: Number.POSITIVE_INFINITY });
+  health.register('mem', async () => true);
+  assert.equal((await health.runAll()).status, 'healthy');
+
+  const wire = serializeWireData({ payload: new Uint8Array([9, 8]) }, { maxDepth: Number.NaN });
+  assert.deepEqual(Array.from(deserializeWireData<{ payload: Uint8Array }>(wire).payload), [9, 8]);
+  assert.throws(
+    () => deserializeWireData({ $vwf: 1, pool: [['$Bytes', '@@bad@@']] }),
+    (err: unknown) => err instanceof ValdevraDataError && err.code === 'WIRE_DECODE_ERROR'
+  );
+
+  const router = createRouter(
+    [
+      defineTypedRoute({
+        path: '/safe',
+        meta: JSON.parse('{"title":"Safe","__proto__":{"p":1}}'),
+        loader: () => ({ ok: true }),
+      }),
+    ],
+    { maxPrefetchEntries: Number.NaN, maxTraces: Number.NaN }
+  );
+  const routeRes = await router.resolveRequest('/safe');
+  assert.equal(routeRes.status, 'matched');
+  assert.equal(({} as { p?: number }).p, undefined);
+});
+
+test('@valdevra/core Phase 61: WAI-ARIA 1.2 combobox attributes & nested interactive role="option|tab|menuitem" diagnostics', () => {
+  const brokenComboboxHtml = `<html lang="en"><body><main>
+    <h1>Command Launcher</h1>
+    <input type="text" role="combobox" aria-label="Search commands" />
+    <ul role="listbox">
+      <li role="option" aria-selected="true"><button type="button">Overview</button></li>
+    </ul>
+    <div role="tablist" aria-label="Sections">
+      <div role="tab" aria-selected="true"><a href="/first">First tab</a></div>
+    </div>
+  </main></body></html>`;
+
+  const brokenReport = auditAccessibilityHtml(brokenComboboxHtml);
+  assert.equal(brokenReport.passed, false);
+  assert.ok(brokenReport.issues.some((i) => i.code === 'A11Y_COMBOBOX_ATTRS' && i.level === 'error'));
+  assert.ok(brokenReport.issues.filter((i) => i.code === 'A11Y_NESTED_INTERACTIVE').length >= 2);
+  expect(brokenComboboxHtml).not.toBeAccessible();
+
+  const validComboboxHtml = `<html lang="en"><body><main>
+    <h1>Command Launcher</h1>
+    <input type="text" role="combobox" aria-label="Search commands" aria-expanded="true" aria-haspopup="listbox" aria-controls="cmd-list" />
+    <ul id="cmd-list" role="listbox" aria-label="Command results">
+      <li role="none"><button type="button" role="option" aria-selected="true">Overview</button></li>
+    </ul>
+  </main></body></html>`;
+
+  const validReport = auditAccessibilityHtml(validComboboxHtml);
+  assert.equal(validReport.passed, true);
+  assert.equal(validReport.errorCount, 0);
+  expect(validComboboxHtml).toBeAccessible();
+
+  const staleActiveDescendantHtml = `<html lang="en"><body><main>
+    <h1>Command Launcher</h1>
+    <input type="text" role="combobox" aria-label="Search" aria-expanded="true" aria-controls="opts" aria-activedescendant="opt-missing" />
+    <ul id="opts" role="listbox" aria-label="Options"><li role="none"><button id="opt-1" type="button" role="option" aria-selected="true">One</button></li></ul>
+  </main></body></html>`;
+  const staleDescReport = auditAccessibilityHtml(staleActiveDescendantHtml);
+  assert.ok(
+    staleDescReport.issues.some(
+      (i) => i.code === 'A11Y_BROKEN_ARIA_REF' && i.message.includes('aria-activedescendant="opt-missing"')
+    )
+  );
+  const validDescReport = auditAccessibilityHtml(
+    staleActiveDescendantHtml.replace('aria-activedescendant="opt-missing"', 'aria-activedescendant="opt-1"')
+  );
+  assert.equal(validDescReport.score, 100);
+});
 

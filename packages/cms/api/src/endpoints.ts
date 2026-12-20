@@ -179,7 +179,12 @@ export function createCmsEndpoints(
         if (!kernel.getSnapshot().booted) {
           await kernel.boot();
         }
-        const raw = decodeURIComponent(params.id ?? '');
+        let raw = params.id ?? '';
+        try {
+          raw = decodeURIComponent(raw);
+        } catch {
+          // Leave malformed percent-encoding as-is so lookup returns 404/not-found cleanly.
+        }
         const byId = await kernel.getContentService().getById(raw);
         const entry =
           byId ??

@@ -4,9 +4,14 @@ import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { v } from '../../../src/valdevra/validator.ts';
-import { adaptSqlPool } from '../../../src/valdevra/adapters.ts';
-import { ValdevraHttpError } from '../../../src/valdevra/telemetry.ts';
 import {
+  adaptRedisLikeCache,
+  adaptSqlPool,
+  createMemoryCacheAdapter,
+} from '../../../src/valdevra/adapters.ts';
+import { createHealthRegistry, ValdevraHttpError } from '../../../src/valdevra/telemetry.ts';
+import {
+  attachGracefulShutdown,
   authenticateJwtOrApiKey,
   buildHref,
   buildStaticSite,
@@ -62,6 +67,7 @@ import {
   defineComponent,
   defineEndpoint,
   defineGraphqlSchema,
+  defineIsland,
   definePage,
   definePolicy,
   defineRoute,
@@ -93,6 +99,7 @@ import {
   parseRequestBody,
   rateLimit,
   renderRscFlightStream,
+  renderSsrDocument,
   renderStreamingSsr,
   renderValdevraPage,
   renderViewToStream,
@@ -2139,18 +2146,21 @@ test('@valdevra/server Phase 21: Web CompressionStream gzip/deflate middleware, 
     path: '/api/slow',
     summary: 'Slow route',
     handler: async () => {
-      await new Promise((r) => setTimeout(r, 80));
+      await new Promise((r) => setTimeout(r, 140));
       return { ok: true };
     },
   });
 
-  const edge = createFetchHandler({
-    endpoints: [bigEp, slowEp],
+  const compressEdge = createFetchHandler({
+    endpoints: [bigEp],
     compress: { thresholdBytes: 64 },
-    timeoutMs: 25,
+  });
+  const timeoutEdge = createFetchHandler({
+    endpoints: [slowEp],
+    timeoutMs: 35,
   });
 
-  const compressedFetch = await edge(
+  const compressedFetch = await compressEdge(
     new Request('https://edge.valdevra.dev/api/big', {
       headers: { 'accept-encoding': 'deflate' },
     })
@@ -2164,7 +2174,7 @@ test('@valdevra/server Phase 21: Web CompressionStream gzip/deflate middleware, 
   assert.deepEqual(inflated, { message: bigMessage });
 
   // HEAD request preserves headers & omits body
-  const headRes = await edge(
+  const headRes = await compressEdge(
     new Request('https://edge.valdevra.dev/api/big', {
       method: 'HEAD',
       headers: { 'accept-encoding': 'gzip' },
@@ -2175,7 +2185,7 @@ test('@valdevra/server Phase 21: Web CompressionStream gzip/deflate middleware, 
   assert.equal((await headRes.text()).length, 0);
 
   // Timeout triggers 504 cleanly with Cache-Control: no-store
-  const timedOutRes = await edge(new Request('https://edge.valdevra.dev/api/slow'));
+  const timedOutRes = await timeoutEdge(new Request('https://edge.valdevra.dev/api/slow'));
   assert.equal(timedOutRes.status, 504);
   assert.equal(timedOutRes.headers.get('cache-control'), 'no-store');
   const timedOutJson = (await timedOutRes.json()) as { code: string };
@@ -2183,19 +2193,19 @@ test('@valdevra/server Phase 21: Web CompressionStream gzip/deflate middleware, 
 
   // Direct timeout() middleware aborts ctx.state.abortSignal & respects custom 408 statusCode
   let observedAbort = false;
-  const timeoutPipe = createPipeline().use(timeout({ ms: 15, statusCode: 408 }));
+  const timeoutPipe = createPipeline().use(timeout({ ms: 30, statusCode: 408 }));
   const customTimeout = await timeoutPipe.handle({ method: 'GET', path: '/hang' }, async (ctx) => {
     const sig = ctx.state.abortSignal as AbortSignal;
     sig.addEventListener('abort', () => {
       observedAbort = true;
     });
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 120));
     ctx.res.body = { late: true };
   });
   assert.equal(customTimeout.response.status, 408);
   assert.equal(observedAbort, true);
   // Wait briefly for downstream slow timer to finish cleanly without unhandled errors
-  await new Promise((r) => setTimeout(r, 70));
+  await new Promise((r) => setTimeout(r, 130));
 
   // Direct compressWebResponse() streaming Response wrapper
   const rawStreamRes = new Response('streaming-'.repeat(30), {
@@ -4845,7 +4855,627 @@ test('@valdevra/server Phase 34: HTTP Response Cache (Vary/HEAD/Private/SWR/LRU)
   srvReqCache.dispose();
 });
 
+test('@valdevra/server Phase 44: Drain-aware graceful shutdown flips health check to 503', async () => {
+  const health = createHealthRegistry();
+  let shuttingDown = false;
+  health.register('drain-gate', () => ({
+    ok: !shuttingDown,
+    status: shuttingDown ? 'unhealthy' : 'healthy',
+    detail: shuttingDown ? 'draining' : 'accepting-traffic',
+  }));
+  const srv = {
+    close: (cb?: () => void) => cb?.(),
+  };
+  const shutdownCtrl = attachGracefulShutdown(srv, {
+    hooks: [
+      () => {
+        shuttingDown = true;
+      },
+    ],
+    exitProcess: false,
+  });
+  shuttingDown = shutdownCtrl.isShuttingDown();
+  const readyBefore = await health.runAll();
+  assert.equal(readyBefore.httpStatus, 200);
+  assert.equal(readyBefore.status, 'healthy');
 
+  await shutdownCtrl.shutdown('SIGTERM');
+  shuttingDown = shutdownCtrl.isShuttingDown();
+  const readyAfter = await health.runAll();
+  assert.equal(readyAfter.httpStatus, 503);
+  assert.equal(readyAfter.status, 'unhealthy');
+  shutdownCtrl.detach();
+});
 
+test('@valdevra/server Phase 47: Container deployers isolate .env secrets, emit SIGTERM/drain config & sanitize healthPath', () => {
+  const cfg = defineConfig({ appName: 'edge-store', target: 'node', port: 4100 });
+  const flyPlan = createDeploymentPlan({
+    platform: 'fly-io',
+    config: cfg,
+    region: 'lhr',
+    healthPath: '/readyz',
+  });
+  const flyToml = flyPlan.files.find((f) => f.path === 'fly.toml')?.content ?? '';
+  const flyDocker = flyPlan.files.find((f) => f.path === 'Dockerfile')?.content ?? '';
+  const flyIgnore = flyPlan.files.find((f) => f.path === '.dockerignore')?.content ?? '';
+
+  assert.match(flyToml, /kill_signal = "SIGTERM"/);
+  assert.match(flyToml, /kill_timeout = "5s"/);
+  assert.match(flyToml, /path = "\/readyz"/);
+  assert.match(flyDocker, /STOPSIGNAL SIGTERM/);
+  assert.match(flyDocker, /http:\/\/127\.0\.0\.1:4100\/readyz/);
+  assert.match(flyIgnore, /^\.env$/m);
+  assert.match(flyIgnore, /^\.env\.\*$/m);
+  assert.match(flyIgnore, /^!\.env\.example$/m);
+  assert.match(flyIgnore, /^\.valdevra$/m);
+  assert.ok(flyPlan.compatibilityChecks.some((c) => c.check === 'Container Secret & Layer Hygiene' && c.status === 'pass'));
+
+  // Traversal / newline injection in healthPath fails closed to /api/health
+  const unsafeBundle = generateDeployBundle({
+    platform: 'docker-node',
+    config: cfg,
+    healthPath: '/readyz\nRUN evil/../../etc?x=1',
+  });
+  const safeDockerfile = unsafeBundle.find((f) => f.path === 'Dockerfile')?.content ?? '';
+  const safeIgnore = unsafeBundle.find((f) => f.path === '.dockerignore')?.content ?? '';
+  assert.match(safeDockerfile, /http:\/\/127\.0\.0\.1:4100\/api\/health/);
+  assert.equal(safeDockerfile.includes('RUN evil'), false);
+  assert.match(safeIgnore, /^\.env\.\*$/m);
+});
+
+test('@valdevra/server Phase 54: tenancy trustProxy & encoded traversal, workflow bounds, lexical analyzer & RSC cycles', async () => {
+  const reg = createTenantRegistry([
+    { id: 'tnt_alpha', slug: 'alpha', name: 'Alpha', quotas: { maxStorageBytes: 64 } },
+    { id: 'tnt_beta', slug: 'beta', name: 'Beta' },
+  ]);
+  const spoofed = resolveTenantFromRequest(
+    { path: '/', headers: { host: 'beta.valdevra.dev', 'x-forwarded-host': 'alpha.valdevra.dev' } },
+    { registry: reg, strategies: ['subdomain'], baseDomain: 'valdevra.dev' }
+  );
+  assert.equal(spoofed?.tenant.id, 'tnt_beta');
+  assert.throws(() => reg.recordStorageDelta('tnt_alpha', Number.NaN), ValdevraTenantError);
+  assert.throws(() => scopeArtifactKeyForTenant('tnt_alpha', '%2e%2e/tnt_beta/key.txt'), ValdevraTenantError);
+
+  const wf = createWorkflowEngine<{ stepLog: string[] }>({
+    name: 'server-p54',
+    steps: [
+      {
+        id: 'stop-here',
+        run: (ctx) => {
+          ctx.stop('done');
+          return { stepLog: ['stop-here'] };
+        },
+      },
+      {
+        id: 'never-runs',
+        dependsOn: ['stop-here'],
+        run: (ctx) => ({ stepLog: [...ctx.state.stepLog, 'never-runs'] }),
+      },
+    ],
+  });
+  const res = await wf.run({ stepLog: [] });
+  assert.equal(res.status, 'completed');
+  assert.deepEqual(res.state.stepLog, ['stop-here']);
+
+  // Shared non-cyclic object across concurrent async RSC chunks succeeds without false cycle errors
+  const sharedMeta = { env: 'prod', version: 2 };
+  const okFlight = renderRscFlightStream({
+    root: [
+      Promise.resolve(rscElement('span', { meta: sharedMeta })),
+      Promise.resolve(rscElement('span', { meta: sharedMeta })),
+    ],
+    exposeErrors: true,
+  });
+  const okText = await okFlight.collectText();
+  assert.equal(okText.includes('Cyclic object'), false);
+
+  const badObj: Record<string, unknown> = {};
+  badObj.loop = badObj;
+  const badFlight = renderRscFlightStream({ root: rscElement('div', { data: badObj }), exposeErrors: true });
+  const badText = await badFlight.collectText();
+  assert.match(badText, /Cyclic object reference detected/);
+});
+
+test('@valdevra/server Phase 55: GraphQL DataLoader/parser/introspection/handler hardening & OpenAPI SDK safety', async () => {
+  const loader = createDataLoader<string, number>(
+    async (keys) => keys.map((k) => k.length),
+    { maxBatchSize: Number.NaN }
+  );
+  assert.deepEqual(await loader.loadMany(['x', 'yy']), [1, 2]);
+
+  const schema = defineGraphqlSchema({
+    enums: { Role: { name: 'Role', values: ['ADMIN', 'VIEWER'] } },
+    query: {
+      role: graphqlQuery({ type: 'Role!', resolve: () => 'ADMIN' }),
+      cyclic: graphqlQuery({
+        type: 'PlainObj',
+        resolve: () => {
+          const obj: Record<string, unknown> = { id: '1' };
+          obj.self = obj;
+          return obj;
+        },
+      }),
+    },
+  });
+
+  const handler = createGraphqlHandler({ schema, maxDepth: Number.NaN, maxComplexity: Number.NaN });
+  const nestedRes = await handler(
+    new Request('https://edge.valdevra.dev/api/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ '.repeat(68) + 'role' + ' }'.repeat(68) }),
+    })
+  );
+  assert.equal(nestedRes.status, 400);
+
+  const arrVarsRes = await handler(
+    new Request('https://edge.valdevra.dev/api/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ role }', variables: [1, 2] }),
+    })
+  );
+  assert.equal(arrVarsRes.status, 400);
+
+  const okRes = await handler(
+    new Request('https://edge.valdevra.dev/api/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ __schema { types { name kind } } cyclic { id self { id } } }' }),
+    })
+  );
+  assert.equal(okRes.status, 200);
+  const okJson = (await okRes.json()) as {
+    data: { __schema: { types: Array<{ name: string; kind: string }> } };
+    errors?: Array<{ extensions?: { code?: string } }>;
+  };
+  assert.ok(okJson.data.__schema.types.some((t) => t.name === 'Role' && t.kind === 'ENUM'));
+  assert.equal(okJson.errors?.[0]?.extensions?.code, 'CIRCULAR_REFERENCE');
+
+  const weirdEp = defineEndpoint({
+    id: '123-deploy',
+    method: 'GET',
+    path: '/v1/orgs/:id/copy/:id',
+    summary: 'Copy route',
+    handler: () => ({ ok: true }),
+  });
+  const spec = generateOpenApiSpec({ title: 'Edge API', version: '1.1.0', endpoints: [weirdEp] });
+  const sdk = generateTypeScriptClient(spec, [weirdEp]);
+  assert.ok(sdk.includes('async op_123Deploy(params: { id: string }'));
+});
+
+test('@valdevra/server Phase 56: Artifacts, Cloud SigV4, JobQueue/Scheduler & Realtime boundary hardening', async () => {
+  // 1. Artifact streaming chunkSize & key/version/actor hardening
+  const artifacts = createArtifactStore({
+    maxBytesPerArtifact: Number.NaN,
+    maxTotalBytes: Number.NaN,
+    signingSecret: 'srv-phase56-secret',
+  });
+  await artifacts.save({ key: 'docs/report.txt', ownerId: 'org_1', data: 'report-contents' });
+  const stream = await artifacts.openReadStream('docs/report.txt', { chunkSize: Number.NaN });
+  assert.ok(stream);
+  assert.equal(await new Response(stream).text(), 'report-contents');
+  await assert.rejects(
+    () => artifacts.load('docs/%2e%2e/secret.txt'),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_KEY'
+  );
+  await assert.rejects(
+    () => artifacts.createSignedAccessToken({ key: 'docs/report.txt', actorId: '' }),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_ACTOR'
+  );
+
+  // 2. Cloud SigV4 CRLF header & presign NaN expiry hardening
+  await assert.rejects(
+    () =>
+      signAwsV4Request({
+        method: 'GET',
+        url: 'https://my-bucket.s3.us-east-1.amazonaws.com/key.txt',
+        region: 'us-east-1',
+        credentials: { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' },
+        headers: { 'x-meta': 'bad\nvalue' },
+      }),
+    (err: unknown) => err instanceof ValdevraArtifactError && err.code === 'INVALID_HEADER'
+  );
+  const s3 = createS3ArtifactBackend({
+    bucket: 'srv-b56',
+    region: 'us-east-1',
+    accessKeyId: 'AKIA',
+    secretAccessKey: 'SECRET',
+  });
+  const signedGet = await s3.presignGetUrl('docs/report.txt', { expiresSeconds: Number.NaN });
+  assert.ok(signedGet.includes('X-Amz-Expires=900'));
+
+  // 3. JobQueue & Scheduler NaN/invalid input resilience
+  const queue = createJobQueue({ concurrency: Number.NaN });
+  queue.register('echo', (v: string) => v.toUpperCase());
+  const j = queue.enqueue('echo', 'ok');
+  assert.equal(await queue.drain(), 1);
+  assert.equal(queue.getJob(j.id)?.result, 'OK');
+
+  const sched = createScheduler();
+  assert.throws(() => sched.schedule('bad', -5, () => {}), /Invalid scheduler intervalMs/);
+
+  // 4. RealtimeHub rate-limit NaN normalization
+  const hub = createRealtimeHub({
+    publishRateLimit: { windowMs: 1000, maxMessages: Number.NaN },
+  });
+  const errors: string[] = [];
+  const sock = {
+    readyState: 1,
+    send(raw: string) {
+      const parsed = JSON.parse(raw) as { code?: string };
+      if (parsed.code) errors.push(parsed.code);
+    },
+  };
+  await hub.handleMessage(
+    sock,
+    JSON.stringify({ type: 'channel:publish', id: 'e1', room: 'r1', event: 'ping', clientId: 'c1', displayName: 'C1' })
+  );
+  await hub.handleMessage(
+    sock,
+    JSON.stringify({ type: 'channel:publish', id: 'e2', room: 'r1', event: 'ping', clientId: 'c1', displayName: 'C1' })
+  );
+  assert.deepEqual(errors, ['RATE_LIMITED']);
+  await hub.close();
+});
+
+test('@valdevra/server Phase 57: Edge HTTP, CORS/Compress, ISR & Storage boundary hardening', async () => {
+  // 1. responseCache NaN/Infinity normalization, __proto__ query guard & multi-ETag 304
+  const httpCache = responseCache({
+    ttlMs: Number.NaN,
+    maxEntries: Number.NaN,
+    maxMemoryBytes: Number.POSITIVE_INFINITY,
+  });
+  const cachePipe = createPipeline().use(httpCache);
+  const res1 = await cachePipe.handle(
+    { method: 'GET', path: '/srv-cache?__proto__=polluted&k=1' },
+    (ctx) => {
+      ctx.res.body = { cached: 'ok' };
+    }
+  );
+  assert.equal(res1.response.headers['x-valdevra-cache'], 'MISS');
+  assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+  const res304 = await cachePipe.handle({
+    method: 'GET',
+    path: '/srv-cache?k=1',
+    headers: { 'if-none-match': `"stale", ${res1.response.headers['etag']}` },
+  });
+  assert.equal(res304.response.status, 304);
+  assert.equal(httpCache.inspect(Number.NaN).entries.length, 1);
+
+  // 2. Streamed parseRequestBody enforces maxBodyBytes on chunked ReadableStream + NaN fallback
+  const chunked = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(new TextEncoder().encode('123456'));
+      ctrl.enqueue(new TextEncoder().encode('789012'));
+      ctrl.close();
+    },
+  });
+  await assert.rejects(
+    () =>
+      parseRequestBody(
+        new Request('https://edge.valdevra.dev/srv-upload', {
+          method: 'POST',
+          headers: { 'content-type': 'text/plain' },
+          body: chunked,
+          duplex: 'half',
+        } as RequestInit),
+        { maxBodyBytes: 8 }
+      ),
+    (err: unknown) => err instanceof ValdevraHttpError && err.code === 'PAYLOAD_TOO_LARGE'
+  );
+
+  // 3. Static asset policy, cors CRLF guard & compress NaN threshold
+  const policy = resolveStaticAssetCachePolicy('/styles.css', 'body{}', {
+    mutableMaxAgeSec: Number.NaN,
+    lastModified: new Date('invalid-date'),
+  });
+  assert.equal(policy.cacheControl, 'public, max-age=0, must-revalidate');
+  assert.equal(policy.lastModified, undefined);
+  assert.throws(() => cors({ allowedHeaders: ['content-type\nX-Injected: 1'] }), /control characters/i);
+
+  const compRes = await compressWebResponse(
+    new Request('https://edge.valdevra.dev/tiny', { headers: { 'accept-encoding': 'gzip' } }),
+    new Response('tiny', { headers: { 'content-type': 'text/plain' } }),
+    { thresholdBytes: Number.NaN }
+  );
+  assert.equal(compRes.headers.get('content-encoding'), null);
+
+  // 4. ISR engine Infinity/NaN bounds & multi-tag If-None-Match 304
+  const isr = createIsrEngine({
+    maxCachedPages: Number.POSITIVE_INFINITY,
+    maxMemoryBytes: Number.NaN,
+    routes: [
+      defineStaticRoute({
+        path: '/srv-isr/:slug',
+        revalidateSeconds: Number.NaN,
+        title: (d) => `Page ${d.slug}`,
+        loader: ({ params }) => ({ slug: params.slug }),
+        render: (d) => `<section>${d.slug}</section>`,
+      }),
+    ],
+  });
+  const isrHit1 = await isr.resolve('/srv-isr/one');
+  const isrNotMod = await isr.resolve('/srv-isr/one', {
+    headers: { 'if-none-match': `"v0", ${isrHit1.etag}` },
+  });
+  assert.equal(isrNotMod.status, 304);
+
+  // 5. Storage NaN chunkSizeBytes streaming & metadata/TTL guards
+  const mem = createMemoryStorageAdapter({ chunkSizeBytes: Number.NaN });
+  const disk = createStorageDisk({
+    adapter: mem,
+    validation: { maxFileSizeBytes: Number.NaN, requireMagicByteMatch: false },
+  });
+  const obj = await disk.put({
+    key: 'srv/file.txt',
+    data: 'server-storage-57',
+    contentType: 'text/plain',
+    acl: 'public-read',
+  });
+  const streamRes = await disk.getStream('srv/file.txt');
+  assert.ok(streamRes);
+  assert.equal(await new Response(streamRes.stream).text(), 'server-storage-57');
+  const dl304 = await disk.serveDownloadResponse(
+    new Request('https://storage.local/srv/file.txt', {
+      headers: { 'if-none-match': `"old", ${obj.etag}` },
+    }),
+    'srv/file.txt'
+  );
+  assert.equal(dl304.status, 304);
+  await disk.close();
+});
+
+test('@valdevra/server Phase 58: Streaming SSR bounds, SSE CRLF/queue caps & RenderCache/mountEndpoints safety', async () => {
+  // 1. Streaming SSR fallback `$` pattern safety, unmatched </template> escaping & timeout fallback
+  const badProps: Record<string, unknown> = {};
+  badProps.loop = badProps;
+  assert.throws(() => defineIsland('Cyclic', badProps), /serialize/i);
+
+  const streamOut = renderStreamingSsr({
+    title: 'Server Phase 58',
+    shellHtml: '<div><!--island:a--><!--island:b--></div>',
+    timeoutMs: 25,
+    maxChunkTraces: 2,
+    islands: [
+      {
+        id: 'a',
+        fallbackHtml: 'Amount $$ $& $1',
+        resolve: async () => ({ html: '<b>A</b></template><script>bad()</script>' }),
+      },
+      {
+        id: 'b',
+        fallbackHtml: 'Wait...',
+        resolve: () => new Promise((r) => setTimeout(() => r({ html: '<i>late</i>' }), 150)),
+      },
+    ],
+  });
+  const html = await streamOut.collectText();
+  assert.equal(html.includes('Amount $$ $& $1'), true);
+  assert.equal(html.includes('&lt;/template><script>bad()</script>'), true);
+  assert.equal(html.includes('data-island-timeout="true"'), true);
+  assert.equal(streamOut.getChunkTraces().length <= 2, true);
+
+  // 2. SSE frame & stream bounds
+  const f = formatSseFrame({
+    id: 'id\r\n1',
+    event: 'ev\0',
+    retry: Number.NaN,
+    data: undefined,
+  });
+  assert.equal(f.includes('id: id1\n'), true);
+  assert.equal(f.includes('event: ev\n'), true);
+  assert.equal(f.includes('data: null\n'), true);
+  assert.equal(f.includes('retry:'), false);
+
+  const sse = createSseStream({
+    heartbeatMs: Number.NaN,
+    retryMs: Number.POSITIVE_INFINITY,
+    maxQueueSize: 2,
+  });
+  sse.send({ id: '1', data: 'drop-me' });
+  sse.send({ id: '2', data: 'keep-2' });
+  sse.send({ id: '3', data: 'keep-3' });
+  assert.throws(
+    () => sse.toResponse({ headers: { 'x-bad': '1\nInjected: yes' } }),
+    /control characters/i
+  );
+  sse.close();
+  const sseBody = await new Response(sse.stream).text();
+  assert.equal(sseBody.includes('drop-me'), false);
+  assert.equal(sseBody.includes('keep-2'), true);
+  assert.equal(sseBody.includes('keep-3'), true);
+
+  // 3. RenderCache multi-ETag 304 + CRLF guard + SSR JSON escaping
+  const ssrHtml = renderSsrDocument({
+    title: 'Srv',
+    bodyHtml: '<p>ok</p>',
+    state: { text: 'x\u2028y\u2029</script>' },
+  });
+  assert.equal(ssrHtml.includes('\\u2028'), true);
+  assert.equal(ssrHtml.includes('\\u003c/script>'), true);
+
+  const rc = createRenderCache();
+  const entry = await rc.getOrRenderHtml('k', () => '<p>Srv Cache</p>');
+  const res304 = rc.toResponse(
+    new Request('https://srv.valdevra.dev/', {
+      headers: { 'if-none-match': `"other", ${entry.artifact.etag}` },
+    }),
+    entry
+  );
+  assert.equal(res304.status, 304);
+  assert.throws(
+    () => rc.toResponse(new Request('https://srv.valdevra.dev/'), entry, { contentType: 'text/html\r\nBad: 1' }),
+    /Invalid render cache content-type/i
+  );
+  rc.close();
+
+  // 4. mountEndpoints prototype immunity & CacheAdapter NaN normalization
+  const routes: Array<(req: any, res: any) => unknown> = [];
+  mountEndpoints(
+    {
+      get: (_p, h) => routes.push(h),
+      post: () => {},
+      put: () => {},
+      patch: () => {},
+      delete: () => {},
+    },
+    [
+      defineEndpoint({
+        id: 'srv-ep',
+        method: 'GET',
+        path: '/srv/:id',
+        summary: 'Safe',
+        handler: (ctx) => ({
+          id: ctx.params.id,
+          protoParam: Object.prototype.hasOwnProperty.call(ctx.params, '__proto__'),
+          protoQuery: Object.prototype.hasOwnProperty.call(ctx.query, '__proto__'),
+        }),
+      }),
+    ]
+  );
+  let replyBody: Record<string, unknown> | undefined;
+  await routes[0](
+    {
+      params: JSON.parse('{"id":"99","__proto__":{"polluted":true}}'),
+      query: JSON.parse('{"__proto__":{"polluted":true}}'),
+      headers: {},
+    },
+    {
+      status: () => ({
+        json: (b: Record<string, unknown>) => {
+          replyBody = b;
+        },
+      }),
+    }
+  );
+  assert.equal(replyBody?.id, '99');
+  assert.equal(replyBody?.protoParam, false);
+  assert.equal(replyBody?.protoQuery, false);
+
+  const mem = createMemoryCacheAdapter({ maxEntries: Number.NaN });
+  await mem.set('a', 1, Number.NaN);
+  assert.equal(await mem.ttl?.('a'), -1);
+  assert.equal(mem.getStats?.().maxEntries, 1000);
+
+  const rCalls: unknown[][] = [];
+  const rCache = adaptRedisLikeCache(
+    {
+      get: async () => null,
+      set: async (...a: unknown[]) => {
+        rCalls.push(a);
+        return 'OK';
+      },
+      del: async () => 0,
+    },
+    { mode: 'node-redis' }
+  );
+  await rCache.set('k', 'v', Number.NaN);
+  assert.equal(rCalls[0].length, 2);
+});
+
+test('@valdevra/server Phase 59: Auth, OAuth/OIDC, repository LIKE escaping & DB infrastructure bounds', async () => {
+  const jwt = createJwtManager({
+    secret: 'srv-p59-secret',
+    defaultTtlSec: Number.NaN,
+    clockToleranceSec: Number.NaN,
+  });
+  const tok = await jwt.sign({ sub: 'srv_u1' }, Number.NaN, 1_000_000);
+  assert.equal((await jwt.verify(tok, 1_000_000)).valid, true);
+  assert.equal((await jwt.verify(tok, 5_000_000)).valid, false);
+
+  const apiKeys = createApiKeyStore();
+  await assert.rejects(
+    () => apiKeys.issue({ ownerId: 'srv_u1', name: 'bad', scopes: [], expiresInSec: Number.POSITIVE_INFINITY }),
+    /positive finite number/i
+  );
+
+  const lockout = createAccountLockoutManager({ maxAttempts: Number.NaN });
+  for (let i = 0; i < 5; i++) lockout.recordFailure('k', 50_000 + i);
+  assert.equal(lockout.isLocked('k', 50_006), true);
+
+  const sessions = createServerSessionStore({ idleTimeoutSec: Number.NaN, maxEntries: Number.NaN });
+  const created = await sessions.create({
+    subjectId: 'srv_u1',
+    data: JSON.parse('{"ok":true,"__proto__":{"bad":1}}'),
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(created.record.data, '__proto__'), false);
+
+  const t = defineTable<{ id: string; title: string }>({
+    name: 'articles',
+    primaryKey: 'id',
+    schema: v.object({ id: v.string(), title: v.string() }),
+  });
+  const repo = createRepository(t);
+  const q = repo.query().where({ title: { contains: '50%_off' } }).toSql();
+  assert.equal(q.sql, "SELECT * FROM articles WHERE title LIKE $1 ESCAPE '\\'");
+  assert.deepEqual(q.params, ['%50\\%\\_off%']);
+
+  const pool = createConnectionPool(
+    {
+      dialect: 'postgres',
+      createConnection: () => ({
+        dialect: 'postgres',
+        query: async <Row extends Record<string, unknown> = Record<string, unknown>>() => ({
+          rows: [{ ok: 1 }] as unknown as Row[],
+          rowCount: 1,
+        }),
+        execute: async () => ({ affectedRows: 1 }),
+        transaction: async (fn) =>
+          fn({
+            dialect: 'postgres',
+            query: async () => ({ rows: [], rowCount: 0 }),
+            execute: async () => ({ affectedRows: 0 }),
+            transaction: async () => undefined as never,
+          }),
+      }),
+    },
+    { max: Number.NaN, maxQueueSize: Number.NaN, acquireTimeoutMs: Number.NaN }
+  );
+  const reg = createDatabaseRegistry();
+  assert.throws(() => reg.register('constructor', pool), ValdevraDatabaseError);
+  const health = await checkDatabaseHealth(pool, { timeoutMs: Number.POSITIVE_INFINITY });
+  assert.equal(health.status, 'healthy');
+  await pool.close();
+});
+
+test('@valdevra/server Phase 61: deploy manifests include security headers, health path vars & Dockerfile source maps', () => {
+  const edgeCfg = defineConfig({ appName: 'pro-edge-app', target: 'edge', routing: 'file-based', port: 3000 });
+  const nodeCfg = defineConfig({ appName: 'pro-node-app', target: 'node', routing: 'file-based', port: 4100 });
+
+  const cfBundle = generateDeployBundle({
+    platform: 'cloudflare-workers',
+    config: edgeCfg,
+    healthPath: '/readyz',
+  });
+  const wrangler = cfBundle.find((f) => f.path === 'wrangler.toml')?.content ?? '';
+  assert.match(wrangler, /VALDEVRA_HEALTH_PATH = "\/readyz"/);
+
+  const vercelPlan = createDeploymentPlan({
+    platform: 'vercel-edge',
+    config: edgeCfg,
+  });
+  const vercelJsonRaw = vercelPlan.files.find((f) => f.path === 'vercel.json')?.content ?? '{}';
+  const vercelJson = JSON.parse(vercelJsonRaw) as {
+    headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+  };
+  const rootHeaders = vercelJson.headers?.find((rule) => rule.source === '/(.*)')?.headers ?? [];
+  assert.equal(rootHeaders.find((h) => h.key === 'X-Content-Type-Options')?.value, 'nosniff');
+  assert.equal(rootHeaders.find((h) => h.key === 'X-Frame-Options')?.value, 'SAMEORIGIN');
+  assert.equal(rootHeaders.find((h) => h.key === 'Referrer-Policy')?.value, 'strict-origin-when-cross-origin');
+  assert.match(
+    vercelPlan.compatibilityChecks.find((c) => c.check === 'Container Secret & Layer Hygiene')?.detail ?? '',
+    /security headers/i
+  );
+
+  const dockerPlan = createDeploymentPlan({
+    platform: 'docker-node',
+    config: nodeCfg,
+    healthPath: '/api/valdevra/ready',
+  });
+  const dockerfile = dockerPlan.files.find((f) => f.path === 'Dockerfile')?.content ?? '';
+  assert.match(dockerfile, /ENV NODE_OPTIONS="--enable-source-maps"/);
+  assert.match(dockerfile, /\/api\/valdevra\/ready/);
+});
 
 

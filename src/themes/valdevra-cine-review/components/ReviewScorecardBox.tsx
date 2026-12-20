@@ -176,7 +176,7 @@ export function ReviewScorecardBox({
     <motion.section
       id="review-verdict"
       aria-label={verdictHeading}
-      initial={timing.enabled ? { opacity: 0, y: timing.offsetY } : false}
+      initial={timing.enabled ? { opacity: 1, y: Math.min(8, timing.offsetY) } : false}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 'some' }}
       transition={{ duration: timing.duration, ease: timing.ease }}
@@ -339,7 +339,7 @@ export function ReviewScorecardBox({
                   {review.pros.map((item, idx) => (
                     <motion.li
                       key={`pro-${idx}`}
-                      initial={timing.enabled ? { opacity: 0, x: -6 } : false}
+                      initial={timing.enabled ? { opacity: 1, x: -4 } : false}
                       whileInView={{ opacity: 1, x: 0 }}
                       viewport={{ once: true, amount: 'some' }}
                       transition={{
@@ -376,7 +376,7 @@ export function ReviewScorecardBox({
                   {review.cons.map((item, idx) => (
                     <motion.li
                       key={`con-${idx}`}
-                      initial={timing.enabled ? { opacity: 0, x: -6 } : false}
+                      initial={timing.enabled ? { opacity: 1, x: -4 } : false}
                       whileInView={{ opacity: 1, x: 0 }}
                       viewport={{ once: true, amount: 'some' }}
                       transition={{
