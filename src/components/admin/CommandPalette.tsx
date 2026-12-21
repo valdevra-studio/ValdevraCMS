@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useValdevraRouter } from '@/src/core/navigation';
+import { cmsRoutes } from '@/src/core/routes';
 import { Command, FileText, Search, ArrowRight } from 'lucide-react';
 import { useValdevraStore } from '@/src/core/store';
 
@@ -54,7 +55,7 @@ export function CommandPalette() {
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 px-4 pt-20 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 px-3 sm:px-4 pt-6 sm:pt-20 pb-4 backdrop-blur-[2px]"
       onClick={closePalette}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -64,11 +65,11 @@ export function CommandPalette() {
       }}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+        className="flex max-h-[calc(100dvh-3rem)] sm:max-h-[calc(100dvh-7rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
-          <Search className="h-4 w-4 text-slate-400" aria-hidden="true" />
+        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3 border-b border-slate-200 px-3.5 sm:px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
           <input
             type="text"
             autoFocus
@@ -76,18 +77,18 @@ export function CommandPalette() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Type a command, route, or entry title..."
-            className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            className="w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
           <button
             type="button"
             onClick={closePalette}
-            className="rounded border border-slate-200 px-2 py-0.5 font-mono text-[11px] text-slate-500 hover:bg-slate-100"
+            className="shrink-0 rounded border border-slate-200 px-2 py-1 font-mono text-[11px] text-slate-500 hover:bg-slate-100"
           >
             ESC
           </button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
           <div className="p-2">
             <p className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400">
               SDK Commands ({commands.length})
@@ -125,7 +126,7 @@ export function CommandPalette() {
                   type="button"
                   onClick={() => {
                     closePalette();
-                    router.push(`/admin/editor/${entry.id}`);
+                    router.push(cmsRoutes.contentEntry(entry.id));
                   }}
                   className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-sm text-slate-800 hover:bg-slate-100 transition-colors"
                 >

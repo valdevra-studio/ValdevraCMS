@@ -98,6 +98,10 @@ interface VerticalSchemaWorkspaceProps {
   disabled?: boolean;
   /** Compact inline mode for cards (e.g. SettingsBackupView / ExtensionsHealthView). */
   compact?: boolean;
+  /** Dedicated full-page layout mode (no modal scroll lock; responsive rail/tabs). */
+  fullPage?: boolean;
+  /** Called whenever the user switches to a different settings section. */
+  onSectionChange?: (sectionId: string) => void;
   /** Optional contextual banner above fields (e.g. inactive plugin notice). */
   noticeText?: string;
   /** Custom render callback for special non-field sections. */
@@ -127,6 +131,8 @@ export function VerticalSchemaWorkspace({
   submitLabel = 'Save Settings',
   disabled = false,
   compact = false,
+  fullPage = false,
+  onSectionChange,
   noticeText,
   renderSpecialPanel,
 }: VerticalSchemaWorkspaceProps) {
@@ -134,7 +140,8 @@ export function VerticalSchemaWorkspace({
   const serializedValues = JSON.stringify(safeValues);
   const [prevSerialized, setPrevSerialized] = useState(serializedValues);
   const [formState, setFormState] = useState<Record<string, unknown>>(safeValues);
-  const [railExpanded, setRailExpanded] = useState(false);
+  const [railExpanded, setRailExpanded] = useState(fullPage);
+  const [prevInitialSectionId, setPrevInitialSectionId] = useState<string | undefined>(initialSectionId);
   const [activeSectionId, setActiveSectionId] = useState<string>(
     initialSectionId && sections.some((s) => s.id === initialSectionId)
       ? initialSectionId
@@ -145,6 +152,22 @@ export function VerticalSchemaWorkspace({
   const [copiedJson, setCopiedJson] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  if (initialSectionId !== prevInitialSectionId) {
+    setPrevInitialSectionId(initialSectionId);
+    if (initialSectionId && sections.some((s) => s.id === initialSectionId)) {
+      setActiveSectionId(initialSectionId);
+      setSearchQuery('');
+    } else if (!initialSectionId && sections[0]?.id) {
+      setActiveSectionId(sections[0].id);
+    }
+  }
+
+  const selectSection = (nextId: string) => {
+    setActiveSectionId(nextId);
+    setSearchQuery('');
+    onSectionChange?.(nextId);
+  };
 
   if (serializedValues !== prevSerialized) {
     setPrevSerialized(serializedValues);
@@ -219,8 +242,7 @@ export function VerticalSchemaWorkspace({
       if (badKey) {
         const targetSec = fieldToSectionMap.get(badKey);
         if (targetSec && targetSec.id !== resolvedActiveId) {
-          setActiveSectionId(targetSec.id);
-          setSearchQuery('');
+          selectSection(targetSec.id);
         }
         if (partitionAdvancedKeys([badKey], extensionKind, extensionId).advancedKeys.length > 0) {
           setAdvancedOpen(true);
@@ -279,20 +301,58 @@ export function VerticalSchemaWorkspace({
 
   return (
     <div
-      className={`flex min-w-0 overflow-hidden bg-white ${
+      className={`flex min-w-0 bg-white ${
         compact
-          ? 'rounded-md border border-slate-200 min-h-[260px]'
-          : 'flex-1 min-h-0'
+          ? 'overflow-hidden rounded-md border border-slate-200 min-h-[260px]'
+          : fullPage
+            ? 'flex-col md:flex-row rounded-lg border border-slate-200 overflow-x-clip'
+            : 'overflow-hidden flex-1 min-h-0'
       }`}
     >
-      {/* Left Vertical Menu Rail: small icons only by default, expands via arrow */}
+      {/* Mobile / Narrow Viewport Horizontal Scrollable Tabs (fullPage mode) */}
+      {fullPage ? (
+        <nav
+          aria-label={`${extensionName} section tabs`}
+          className="flex md:hidden items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2 shrink-0"
+        >
+          {sections.map((sec) => {
+            const Icon = ICON_MAP[sec.icon];
+            const active = !isSearching && resolvedActiveId === sec.id;
+            const dirtyCount = sec.fieldKeys.filter((k) => dirtyKeys.has(k)).length;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => selectSection(sec.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{sec.label}</span>
+                {dirtyCount > 0 ? (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+
+      {/* Left Vertical Menu Rail: hidden on narrow fullPage viewports (tabs shown above) */}
       <aside
         aria-label={`${extensionName} settings menu`}
         data-testid="extension-vertical-rail"
         data-expanded={railExpanded ? 'true' : 'false'}
-        className={`flex flex-col shrink-0 border-r border-slate-200 bg-slate-50/90 transition-[width] duration-200 ease-out ${
-          railExpanded ? 'w-52' : 'w-12'
-        }`}
+        className={`flex-col shrink-0 border-r border-slate-200 bg-slate-50/90 transition-[width] duration-200 ease-out ${
+          fullPage ? 'hidden md:flex' : 'flex'
+        } ${railExpanded ? 'w-56' : 'w-12'}`}
       >
         {/* Rail Top Header with Arrow Expand / Collapse Button */}
         <div
@@ -344,10 +404,7 @@ export function VerticalSchemaWorkspace({
                     <button
                       key={sec.id}
                       type="button"
-                      onClick={() => {
-                        setActiveSectionId(sec.id);
-                        setSearchQuery('');
-                      }}
+                      onClick={() => selectSection(sec.id)}
                       aria-label={sec.label}
                       aria-current={active ? 'page' : undefined}
                       title={
@@ -469,10 +526,14 @@ export function VerticalSchemaWorkspace({
           ) : null}
         </div>
 
-        {/* Scrollable Active Section Body */}
+        {/* Active Section Body */}
         <div
-          className={`flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4 ${
-            compact ? 'max-h-[420px]' : ''
+          className={`flex-1 px-4 sm:px-6 py-5 space-y-4 ${
+            compact
+              ? 'overflow-y-auto max-h-[420px]'
+              : fullPage
+                ? ''
+                : 'overflow-y-auto'
           }`}
         >
           {noticeText ? (
@@ -498,8 +559,7 @@ export function VerticalSchemaWorkspace({
                           <button
                             type="button"
                             onClick={() => {
-                              setActiveSectionId(origin.id);
-                              setSearchQuery('');
+                              selectSection(origin.id);
                               if (isAdv) setAdvancedOpen(true);
                             }}
                             className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-700 cursor-pointer"
@@ -528,8 +588,7 @@ export function VerticalSchemaWorkspace({
             </fieldset>
           ) : activeSection?.specialPanel && renderSpecialPanel ? (
             renderSpecialPanel(activeSection, (nextId) => {
-              setActiveSectionId(nextId);
-              setSearchQuery('');
+              selectSection(nextId);
             })
           ) : activeSectionFields.length > 0 ? (
             <fieldset disabled={disabled} className="space-y-4 disabled:opacity-70">
@@ -678,7 +737,11 @@ export function VerticalSchemaWorkspace({
         (isSearching ||
           (activeSection?.specialPanel !== 'theme-plugins-hub' &&
             activeSection?.specialPanel !== 'linked-plugin-settings')) ? (
-          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/80 px-4 sm:px-5 py-2.5">
+          <div
+            className={`shrink-0 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50/95 px-4 sm:px-6 py-3 ${
+              fullPage ? 'sticky bottom-0 z-10 rounded-b-lg backdrop-blur-xs' : ''
+            }`}
+          >
             <div className="flex items-center gap-2 text-[11px] text-slate-500">
               {dirtyKeys.size > 0 ? (
                 <>
@@ -739,7 +802,9 @@ interface ThemeSettingsStudioProps {
   isActive: boolean;
   inAccount?: boolean;
   compact?: boolean;
+  fullPage?: boolean;
   initialSectionId?: string;
+  onSectionChange?: (sectionId: string) => void;
   onSave: (next: Record<string, unknown>) => Promise<unknown> | void;
   onQuickApply?: (next: Record<string, unknown>, message?: { title: string; description?: string }) => Promise<unknown> | void;
   onActivate?: () => Promise<unknown> | void;
@@ -755,7 +820,9 @@ export function ThemeSettingsStudio({
   isActive,
   inAccount = true,
   compact = false,
+  fullPage = false,
   initialSectionId,
+  onSectionChange,
   onSave,
   onQuickApply,
   onActivate,
@@ -1327,6 +1394,37 @@ export function ThemeSettingsStudio({
     );
   }
 
+  if (fullPage) {
+    return (
+      <VerticalSchemaWorkspace
+        key={theme.manifest.id}
+        extensionName={theme.manifest.name}
+        extensionKind="theme"
+        extensionId={theme.manifest.id}
+        initialSectionId={initialSectionId}
+        onSectionChange={onSectionChange}
+        sections={sections}
+        schema={theme.customizerSchema}
+        values={mergedVals}
+        defaults={defaultVals}
+        submitLabel="Save Settings"
+        disabled={!canManage}
+        fullPage
+        onSubmit={onSave}
+        onResetDefaults={() =>
+          applyImmediate(
+            { ...defaultVals },
+            {
+              title: `${theme.manifest.name} defaults restored`,
+              description: 'All theme settings returned to defaults.',
+            }
+          )
+        }
+        renderSpecialPanel={renderSpecialPanel}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full flex-col min-h-0">
       {/* Drawer Header */}
@@ -1388,6 +1486,7 @@ export function ThemeSettingsStudio({
         extensionKind="theme"
         extensionId={theme.manifest.id}
         initialSectionId={initialSectionId}
+        onSectionChange={onSectionChange}
         sections={sections}
         schema={theme.customizerSchema}
         values={mergedVals}
@@ -1426,6 +1525,9 @@ interface PluginSettingsStudioProps {
   inAccount?: boolean;
   trackedDisposals?: number;
   compact?: boolean;
+  fullPage?: boolean;
+  initialSectionId?: string;
+  onSectionChange?: (sectionId: string) => void;
   onSave?: (next: Record<string, unknown>) => Promise<unknown> | void;
   onToggleActive?: () => Promise<unknown> | void;
   onToggleHidden?: () => Promise<unknown> | void;
@@ -1446,6 +1548,9 @@ export function PluginSettingsStudio({
   inAccount = true,
   trackedDisposals = 0,
   compact = false,
+  fullPage = false,
+  initialSectionId,
+  onSectionChange,
   onSave,
   onToggleActive,
   onToggleHidden,
@@ -1553,6 +1658,36 @@ export function PluginSettingsStudio({
     );
   }
 
+  if (fullPage) {
+    return (
+      <VerticalSchemaWorkspace
+        key={plugin.manifest.id}
+        extensionName={plugin.manifest.name}
+        extensionKind="plugin"
+        extensionId={plugin.manifest.id}
+        initialSectionId={initialSectionId}
+        onSectionChange={onSectionChange}
+        sections={sections}
+        schema={settingsSchema}
+        values={mergedVals}
+        defaults={settingsDefaults}
+        submitLabel="Save Settings"
+        disabled={!canManage}
+        fullPage
+        noticeText={
+          !isActive && !isCore && settingsSchema
+            ? 'This plugin is currently inactive. Your saved settings will apply automatically when activated.'
+            : undefined
+        }
+        onSubmit={onSave}
+        onResetDefaults={
+          settingsDefaults && onSave ? () => onSave({ ...settingsDefaults }) : undefined
+        }
+        renderSpecialPanel={renderSpecialPanel}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full flex-col min-h-0">
       {/* Drawer Header */}
@@ -1636,6 +1771,8 @@ export function PluginSettingsStudio({
         extensionName={plugin.manifest.name}
         extensionKind="plugin"
         extensionId={plugin.manifest.id}
+        initialSectionId={initialSectionId}
+        onSectionChange={onSectionChange}
         sections={sections}
         schema={settingsSchema}
         values={mergedVals}

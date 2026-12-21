@@ -38,6 +38,12 @@ import { valdevraCookieConsentPlugin } from '@/src/plugins/valdevra-cookie-conse
 import { valdevraRedirectManagerPlugin } from '@/src/plugins/valdevra-redirect-manager';
 import { valdevraMaintenanceModePlugin } from '@/src/plugins/valdevra-maintenance-mode';
 import { valdevraAccessibilityKitPlugin } from '@/src/plugins/valdevra-accessibility-kit';
+import { valdevraDashEditorialCalendarPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-editorial-calendar';
+import { valdevraDashContentInsightsPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-content-insights';
+import { valdevraDashQuickDockPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-quick-dock';
+import { valdevraDashGovernanceAuditPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-governance-audit';
+import { valdevraDashRuntimeConsolePlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-runtime-console';
+import { valdevraDashLayoutStudioPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-layout-studio';
 
 export {
   coreProPlugin,
@@ -74,6 +80,12 @@ export {
   valdevraRedirectManagerPlugin,
   valdevraMaintenanceModePlugin,
   valdevraAccessibilityKitPlugin,
+  valdevraDashEditorialCalendarPlugin,
+  valdevraDashContentInsightsPlugin,
+  valdevraDashQuickDockPlugin,
+  valdevraDashGovernanceAuditPlugin,
+  valdevraDashRuntimeConsolePlugin,
+  valdevraDashLayoutStudioPlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -308,6 +320,48 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['accessibility', 'a11y', 'wcag', 'contrast', 'text-size', 'toolbar'],
     settingsConfig: valdevraAccessibilityKitPlugin.settingsConfig,
     plugin: valdevraAccessibilityKitPlugin,
+  },
+  {
+    id: valdevraDashEditorialCalendarPlugin.manifest.id,
+    category: 'Dashboard Extensions',
+    tags: ['dashboard', 'editorial', 'queue', 'timeline', 'drafts'],
+    settingsConfig: valdevraDashEditorialCalendarPlugin.settingsConfig,
+    plugin: valdevraDashEditorialCalendarPlugin,
+  },
+  {
+    id: valdevraDashContentInsightsPlugin.manifest.id,
+    category: 'Dashboard Extensions',
+    tags: ['dashboard', 'analytics', 'insights', 'content-types', 'media'],
+    settingsConfig: valdevraDashContentInsightsPlugin.settingsConfig,
+    plugin: valdevraDashContentInsightsPlugin,
+  },
+  {
+    id: valdevraDashQuickDockPlugin.manifest.id,
+    category: 'Dashboard Extensions',
+    tags: ['dashboard', 'shortcuts', 'commands', 'quick-actions'],
+    settingsConfig: valdevraDashQuickDockPlugin.settingsConfig,
+    plugin: valdevraDashQuickDockPlugin,
+  },
+  {
+    id: valdevraDashGovernanceAuditPlugin.manifest.id,
+    category: 'Dashboard Extensions',
+    tags: ['dashboard', 'governance', 'rbac', 'roles', 'audit'],
+    settingsConfig: valdevraDashGovernanceAuditPlugin.settingsConfig,
+    plugin: valdevraDashGovernanceAuditPlugin,
+  },
+  {
+    id: valdevraDashRuntimeConsolePlugin.manifest.id,
+    category: 'Dashboard Extensions',
+    tags: ['dashboard', 'runtime', 'console', 'diagnostics', 'cache'],
+    settingsConfig: valdevraDashRuntimeConsolePlugin.settingsConfig,
+    plugin: valdevraDashRuntimeConsolePlugin,
+  },
+  {
+    id: valdevraDashLayoutStudioPlugin.manifest.id,
+    category: 'Dashboard Extensions',
+    tags: ['dashboard', 'layout', 'banner', 'customization'],
+    settingsConfig: valdevraDashLayoutStudioPlugin.settingsConfig,
+    plugin: valdevraDashLayoutStudioPlugin,
   },
 ];
 

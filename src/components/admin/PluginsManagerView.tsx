@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Code2,
   Cpu,
@@ -12,17 +13,13 @@ import {
   Store,
   Trash2,
   Upload,
-  X,
   XCircle,
 } from 'lucide-react';
 import type { ValdevraComplianceReport, ValdevraPlugin } from '@cmsvaldevra/sdk';
-import { checkPluginCompliance } from '@/src/core/compliance';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
+import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
-import { PluginSettingsStudio } from './ExtensionSettingsStudio';
-import { InstallExternalModal } from './InstallExternalModal';
-import { CoreProView } from './CoreProView';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
 
 type VisibilityFilter = 'visible' | 'all' | 'hidden';
@@ -31,32 +28,28 @@ type StatusFilter = 'all' | 'active' | 'inactive';
 export function PluginsManagerView() {
   const { kernel, snapshot } = useValdevraStore();
   const navSearch = useValdevraSearch();
-  const urlPlugin = parseQueryString(navSearch).plugin || null;
-  const [search, setSearch] = useState('');
-  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('visible');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [drawerPluginId, setDrawerPluginId] = useState<string | null>(urlPlugin);
-  const [prevUrlPlugin, setPrevUrlPlugin] = useState<string | null>(urlPlugin);
+  const query = parseQueryString(navSearch);
+  const visibilityFilter: VisibilityFilter =
+    query.visibility === 'all' || query.visibility === 'hidden' ? query.visibility : 'visible';
+  const statusFilter: StatusFilter =
+    query.status === 'active' || query.status === 'inactive' ? query.status : 'all';
+  const search = query.q ?? '';
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
-  const [uploadOpen, setUploadOpen] = useState(false);
 
-  if (urlPlugin !== prevUrlPlugin) {
-    setPrevUrlPlugin(urlPlugin);
-    if (urlPlugin) {
-      setDrawerPluginId(urlPlugin);
-    }
-  }
-
-  useEffect(() => {
-    if (!drawerPluginId) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDrawerPluginId(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerPluginId]);
+  const updateFilters = (next: {
+    visibility?: VisibilityFilter;
+    status?: StatusFilter;
+    q?: string;
+  }) => {
+    navigateWithValdevra(
+      cmsRoutes.plugins({
+        visibility: next.visibility ?? visibilityFilter,
+        status: next.status ?? statusFilter,
+        q: next.q !== undefined ? next.q : search,
+      }),
+      { replace: true }
+    );
+  };
 
   const catalogEntries = useMemo(() => (kernel ? kernel.getPluginCatalog() : []), [kernel]);
 
@@ -117,10 +110,6 @@ export function PluginsManagerView() {
     navigateWithValdevra(path);
   };
 
-  const drawerPlugin = drawerPluginId ? resolvePlugin(drawerPluginId) : undefined;
-  const drawerSettingsCfg = drawerPluginId ? kernel.getPluginSettingsConfig(drawerPluginId) : undefined;
-  const drawerSettingsValues = drawerPluginId ? kernel.getPluginSettingsValues(drawerPluginId) : undefined;
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -135,24 +124,24 @@ export function PluginsManagerView() {
           <button
             type="button"
             disabled={!canManage}
-            onClick={() => setUploadOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40"
+            onClick={() => navigateView(cmsRoutes.pluginsInstall({ from: 'plugins' }))}
+            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             Upload Plugin
           </button>
           <button
             type="button"
-            onClick={() => navigateView('/admin/api')}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            onClick={() => navigateView(cmsRoutes.api('builder'))}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
           >
             <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
             Developer API
           </button>
           <button
             type="button"
-            onClick={() => navigateView('/admin/catalog?tab=plugins')}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            onClick={() => navigateView(cmsRoutes.catalog('plugins'))}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
           >
             <Store className="h-3.5 w-3.5" aria-hidden="true" />
             Open Plugin Catalog ({catalogEntries.length})
@@ -187,6 +176,8 @@ export function PluginsManagerView() {
               <div key={item.id} className="flex items-start gap-2 text-xs">
                 {item.status === 'pass' ? (
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : item.status === 'warn' ? (
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
                 ) : (
                   <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden="true" />
                 )}
@@ -201,9 +192,9 @@ export function PluginsManagerView() {
       ) : null}
 
       <div className="space-y-4">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5 sm:p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <div className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-lg bg-slate-100 p-1 max-w-full">
               {(
                 [
                   { id: 'visible', label: 'Visible' },
@@ -214,8 +205,8 @@ export function PluginsManagerView() {
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setVisibilityFilter(opt.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  onClick={() => updateFilters({ visibility: opt.id })}
+                  className={`shrink-0 rounded-md px-2.5 py-1.5 sm:py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     visibilityFilter === opt.id
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -226,13 +217,13 @@ export function PluginsManagerView() {
               ))}
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+            <div className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-lg bg-slate-100 p-1 max-w-full">
               {(['all', 'active', 'inactive'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+                  onClick={() => updateFilters({ status: st })}
+                  className={`shrink-0 rounded-md px-2.5 py-1.5 sm:py-1 text-xs font-medium capitalize transition-colors whitespace-nowrap cursor-pointer ${
                     statusFilter === st
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -244,13 +235,13 @@ export function PluginsManagerView() {
             </div>
           </div>
 
-          <div className="relative w-full lg:w-64">
+          <div className="relative w-full lg:w-64 shrink-0">
             <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <input
               type="search"
               aria-label="Search my plugins"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => updateFilters({ q: e.target.value })}
               placeholder="Search my plugins..."
               className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900"
             />
@@ -266,19 +257,16 @@ export function PluginsManagerView() {
               {hiddenInAccountCount > 0 ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setVisibilityFilter('all');
-                    setStatusFilter('all');
-                  }}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  onClick={() => updateFilters({ visibility: 'all', status: 'all' })}
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   Show All (incl. {hiddenInAccountCount} Hidden)
                 </button>
               ) : null}
               <button
                 type="button"
-                onClick={() => navigateView('/admin/catalog?tab=plugins')}
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                onClick={() => navigateView(cmsRoutes.catalog('plugins'))}
+                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
               >
                 Open Plugin Catalog
               </button>
@@ -298,7 +286,7 @@ export function PluginsManagerView() {
               return (
                 <div
                   key={id}
-                  className={`rounded-lg border bg-white p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between ${
+                  className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between ${
                     isHidden ? 'border-slate-200 bg-slate-50/70' : 'border-slate-200'
                   }`}
                 >
@@ -337,8 +325,8 @@ export function PluginsManagerView() {
                     {id === CORE_PRO_PLUGIN_ID ? (
                       <button
                         type="button"
-                        onClick={() => navigateView('/admin/core')}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
+                        onClick={() => navigateView(cmsRoutes.core(undefined, { from: 'plugins' }))}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
                       >
                         <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
                         Open Core Pro
@@ -348,8 +336,14 @@ export function PluginsManagerView() {
                       type="button"
                       aria-label={`Settings for ${plugin.manifest.name}`}
                       title={`Configure ${plugin.manifest.name} settings`}
-                      onClick={() => setDrawerPluginId(id)}
-                      className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      onClick={() =>
+                        navigateView(
+                          id === CORE_PRO_PLUGIN_ID
+                            ? cmsRoutes.core(undefined, { from: 'plugins' })
+                            : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
+                        )
+                      }
+                      className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                     >
                       <Settings className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -434,115 +428,6 @@ export function PluginsManagerView() {
           </div>
         )}
       </div>
-
-      {/* Per-Plugin Settings Drawer (expands cleanly to full Core Pro Studio for valdevra-core-pro) */}
-      {drawerPluginId ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            drawerPluginId === CORE_PRO_PLUGIN_ID
-              ? 'ValdevraCMS Core Pro configuration modal'
-              : `${drawerPlugin?.manifest.name ?? 'Plugin'} settings`
-          }
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setDrawerPluginId(null);
-            }
-          }}
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
-        >
-          {drawerPluginId === CORE_PRO_PLUGIN_ID ? (
-            <div className="relative w-full max-w-4xl bg-white h-full overflow-y-auto p-5 flex flex-col gap-4 shadow-xl border-l border-slate-200">
-              <button
-                type="button"
-                aria-label="Close plugin settings"
-                onClick={() => setDrawerPluginId(null)}
-                className="absolute right-4 top-4 z-10 rounded-md border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <div className="pr-10 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    ValdevraCMS Core Pro Studio
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    All-in-one core settings with icon-only expandable vertical menu.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawerPluginId(null);
-                    navigateView('/admin/core');
-                  }}
-                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-                >
-                  Full Page View
-                </button>
-              </div>
-              <div className="flex-1 min-h-0">
-                <CoreProView embedded onCloseEmbedded={() => setDrawerPluginId(null)} />
-              </div>
-            </div>
-          ) : drawerPlugin ? (
-            <div className="relative w-full max-w-3xl bg-white h-full flex flex-col overflow-hidden shadow-xl border-l border-slate-200">
-              <PluginSettingsStudio
-                key={`${drawerPluginId}:${drawerSettingsCfg?.id ?? 'none'}`}
-                plugin={drawerPlugin}
-                settingsSchema={drawerSettingsCfg?.schema}
-                settingsValues={drawerSettingsValues}
-                settingsDefaults={drawerSettingsCfg?.defaults as Record<string, unknown> | undefined}
-                canManage={canManage}
-                isActive={enabledPluginSet.has(drawerPluginId)}
-                isCore={Boolean(
-                  drawerPlugin.manifest.isCoreModule ||
-                    kernel.getCatalogPluginEntry(drawerPluginId)?.isCore
-                )}
-                isHidden={hiddenPluginIds.includes(drawerPluginId)}
-                inAccount={userPluginIds.includes(drawerPluginId)}
-                trackedDisposals={kernel.disposal.getCount(drawerPluginId)}
-                onAddToAccount={() => kernel.addPluginToAccount(drawerPluginId)}
-                onToggleActive={() =>
-                  enabledPluginSet.has(drawerPluginId)
-                    ? kernel.deactivatePlugin(drawerPluginId)
-                    : kernel.activatePlugin(drawerPluginId)
-                }
-                onToggleHidden={() =>
-                  hiddenPluginIds.includes(drawerPluginId)
-                    ? kernel.unhidePluginForUser(drawerPluginId)
-                    : kernel.hidePluginForUser(drawerPluginId)
-                }
-                onRunSdkCheck={() =>
-                  setComplianceReport(
-                    checkPluginCompliance(drawerPlugin, new Set(snapshot.registeredPluginIds))
-                  )
-                }
-                onClose={() => setDrawerPluginId(null)}
-                onSave={
-                  drawerSettingsCfg
-                    ? async (next) => {
-                        if (!canManage) return;
-                        await kernel.updatePluginSettings(drawerSettingsCfg.id, next);
-                        kernel.notify({
-                          title: 'Plugin settings saved',
-                          description: `Updated configuration for ${drawerPlugin.manifest.name}.`,
-                          variant: 'success',
-                        });
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      <InstallExternalModal
-        open={uploadOpen}
-        expectedKind="plugin"
-        onClose={() => setUploadOpen(false)}
-      />
     </div>
   );
 }

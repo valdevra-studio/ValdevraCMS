@@ -283,10 +283,10 @@ export function PluginActivationNoticeModal() {
         aria-modal="true"
         aria-labelledby="valdevra-activation-notice-title"
         aria-describedby="valdevra-activation-notice-subtitle"
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl"
+        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 sm:gap-4 border-b border-slate-200 px-4 sm:px-5 py-3.5 sm:py-4">
           <div className="flex items-start gap-3 min-w-0">
             <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50">
               <HeaderIcon className={`h-4 w-4 ${headerIconClass}`} aria-hidden="true" />
@@ -323,7 +323,7 @@ export function PluginActivationNoticeModal() {
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
           {/* Safety reassurance bar */}
           <div
             className={`flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-xs ${
@@ -428,7 +428,7 @@ export function PluginActivationNoticeModal() {
           {/* BATCH VIEW */}
           {isBatch ? (
             <>
-              <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-md border border-slate-200 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 rounded-md border border-slate-200 text-xs">
                 <div className="px-3.5 py-2.5">
                   <p className="font-mono text-base font-bold tabular-nums text-emerald-700">
                     {batchActivated.length}

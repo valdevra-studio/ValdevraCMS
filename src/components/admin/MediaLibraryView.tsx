@@ -122,7 +122,7 @@ export function MediaLibraryView() {
         </div>
 
         {canWrite ? (
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap">
+          <label className="inline-flex self-start sm:self-auto cursor-pointer items-center justify-center gap-1.5 rounded-md bg-slate-900 px-4 py-2.5 sm:py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             Upload Image
             <input
@@ -138,7 +138,7 @@ export function MediaLibraryView() {
       {canWrite ? (
         <form
           onSubmit={(e) => void handleAddByUrl(e)}
-          className="rounded-lg border border-slate-200 bg-white p-4 grid gap-3 sm:grid-cols-4 items-end"
+          className="rounded-lg border border-slate-200 bg-white p-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 items-end"
         >
           <label className="block text-xs font-medium text-slate-700">
             Asset URL
@@ -172,7 +172,7 @@ export function MediaLibraryView() {
           </label>
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+            className="inline-flex min-h-9 sm:min-h-0 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Register Asset
@@ -180,7 +180,7 @@ export function MediaLibraryView() {
         </form>
       ) : null}
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
           <input
@@ -197,11 +197,11 @@ export function MediaLibraryView() {
         </span>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filteredMedia.map((item) => (
           <div
             key={item.id}
-            className="overflow-hidden rounded-lg border border-slate-200 bg-white flex flex-col"
+            className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white flex flex-col"
           >
             <div className="aspect-[4/3] bg-slate-100 border-b border-slate-200 overflow-hidden flex items-center justify-center">
               {failedImageIds[item.id] ? (
@@ -236,7 +236,7 @@ export function MediaLibraryView() {
                 <button
                   type="button"
                   onClick={() => copyUrl(item.id, item.url)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900"
+                  className="inline-flex min-h-9 sm:min-h-0 items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900"
                 >
                   {copiedId === item.id ? (
                     <>
@@ -255,7 +255,7 @@ export function MediaLibraryView() {
                     type="button"
                     aria-label={`Delete ${item.filename}`}
                     onClick={() => void kernel.deleteMediaItem(item.id)}
-                    className="rounded p-1 text-red-700 hover:bg-red-50"
+                    className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded text-red-700 hover:bg-red-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

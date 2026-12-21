@@ -25,8 +25,9 @@ import {
   type ValdevraPlugin,
 } from '@cmsvaldevra/sdk';
 import { checkPluginCompliance, checkThemeCompliance } from '@/src/core/compliance';
+import { navigateWithValdevra } from '@/src/core/navigation';
+import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
-import { ThemeSettingsStudio } from './ExtensionSettingsStudio';
 
 type TabId = 'plugins' | 'themes' | 'compliance' | 'health';
 
@@ -38,7 +39,6 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
   const { kernel, snapshot } = useValdevraStore();
   const [prevInitialTab, setPrevInitialTab] = useState<TabId>(initialTab);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
-  const [selectedThemeForCustomizer, setSelectedThemeForCustomizer] = useState<string | null>(null);
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
   const [scaffoldKind, setScaffoldKind] = useState<'plugin' | 'theme'>('plugin');
   const [scaffoldId, setScaffoldId] = useState('valdevra-custom-addon');
@@ -52,13 +52,16 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
     setActiveTab(initialTab);
   }
 
+  const selectTab = (tab: TabId) => {
+    setActiveTab(tab);
+    navigateWithValdevra(cmsRoutes.extensions(tab));
+  };
+
   if (!kernel || !snapshot) return null;
 
   const canManageExtensions = kernel.can('settings:write');
   const plugins = kernel.getAllPlugins();
   const themes = kernel.getAllThemes();
-  const customizerThemeId = selectedThemeForCustomizer ?? snapshot.activeThemeId;
-  const customizerTheme = kernel.getThemeById(customizerThemeId) ?? kernel.getActiveTheme();
   const registeredServices = kernel.listRegisteredServices();
   const hookSummary = kernel.getHookSummary();
   const storageSummary = kernel.listPluginStorageSummary();
@@ -68,7 +71,7 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
     if (!plugin) return;
     const report = checkPluginCompliance(plugin, new Set(snapshot.registeredPluginIds));
     setComplianceReport(report);
-    setActiveTab('compliance');
+    selectTab('compliance');
   };
 
   const runThemeCheck = (themeId: string) => {
@@ -76,7 +79,7 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
     if (!theme) return;
     const report = checkThemeCompliance(theme);
     setComplianceReport(report);
-    setActiveTab('compliance');
+    selectTab('compliance');
   };
 
   const runInvalidContractSimulation = () => {
@@ -156,7 +159,7 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
     };
     kernel.registerPlugin(crashingPlugin);
     await kernel.activatePlugin(crashId);
-    setActiveTab('health');
+    selectTab('health');
   };
 
   return (
@@ -192,7 +195,7 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm'
@@ -271,146 +274,103 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
       ) : null}
 
       {activeTab === 'themes' ? (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 space-y-4">
-            {themes.map((theme) => {
-              const isActive = snapshot.activeThemeId === theme.manifest.id;
-              return (
-                <div
-                  key={theme.manifest.id}
-                  className="rounded-lg border border-slate-200 bg-white p-5 space-y-4"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-base font-semibold text-slate-900">
-                          {theme.manifest.name}
-                        </h2>
-                        <span className="font-mono text-xs text-slate-500">
-                          v{theme.manifest.version}
-                        </span>
-                        {isActive ? (
-                          <span className="text-xs font-semibold text-emerald-700">· Active Theme</span>
-                        ) : null}
-                      </div>
-                      <p className="text-sm text-slate-600">{theme.manifest.description}</p>
-                      <p className="text-xs text-slate-500">
-                        Author: {theme.manifest.author} · Dark mode:{' '}
-                        {theme.manifest.supports.darkMode ? 'Yes' : 'No'}
-                      </p>
+        <div className="grid gap-4 md:grid-cols-2">
+          {themes.map((theme) => {
+            const isActive = snapshot.activeThemeId === theme.manifest.id;
+            return (
+              <div
+                key={theme.manifest.id}
+                className="rounded-lg border border-slate-200 bg-white p-5 space-y-4 flex flex-col justify-between"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-semibold text-slate-900">
+                        {theme.manifest.name}
+                      </h2>
+                      <span className="font-mono text-xs text-slate-500">
+                        v{theme.manifest.version}
+                      </span>
+                      {isActive ? (
+                        <span className="text-xs font-semibold text-emerald-700">· Active Theme</span>
+                      ) : null}
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div
-                        aria-hidden="true"
-                        className="flex items-center gap-1 rounded border border-slate-200 p-1"
-                      >
-                        <span
-                          className="h-4 w-4 rounded-sm border border-black/10"
-                          style={{ backgroundColor: theme.tokens.colors.background }}
-                        />
-                        <span
-                          className="h-4 w-4 rounded-sm border border-black/10"
-                          style={{ backgroundColor: theme.tokens.colors.accent }}
-                        />
-                        <span
-                          className="h-4 w-4 rounded-sm border border-black/10"
-                          style={{ backgroundColor: theme.tokens.colors.text }}
-                        />
-                      </div>
-                    </div>
+                    <p className="text-sm text-slate-600">{theme.manifest.description}</p>
+                    <p className="text-xs text-slate-500">
+                      Author: {theme.manifest.author} · Dark mode:{' '}
+                      {theme.manifest.supports.darkMode ? 'Yes' : 'No'}
+                    </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                    {!isActive ? (
-                      <button
-                        type="button"
-                        disabled={!canManageExtensions}
-                        aria-label={`Activate ${theme.manifest.name}`}
-                        onClick={() => {
-                          void kernel.switchTheme(theme.manifest.id);
-                          setSelectedThemeForCustomizer(theme.manifest.id);
-                        }}
-                        className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
-                      >
-                        Activate Theme
-                      </button>
-                    ) : (
-                      <a
-                        href="/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        Preview Live Site
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={`Customize ${theme.manifest.name}`}
-                      onClick={() => setSelectedThemeForCustomizer(theme.manifest.id)}
-                      className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div
+                      aria-hidden="true"
+                      className="flex items-center gap-1 rounded border border-slate-200 p-1"
                     >
-                      Customize Tokens
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Verify ${theme.manifest.name}`}
-                      onClick={() => runThemeCheck(theme.manifest.id)}
-                      className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      Verify Contract
-                    </button>
+                      <span
+                        className="h-4 w-4 rounded-sm border border-black/10"
+                        style={{ backgroundColor: theme.tokens.colors.background }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-sm border border-black/10"
+                        style={{ backgroundColor: theme.tokens.colors.accent }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-sm border border-black/10"
+                        style={{ backgroundColor: theme.tokens.colors.text }}
+                      />
+                    </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
 
-          <div className="lg:col-span-5">
-            {customizerTheme ? (
-              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden sticky top-20">
-                <div className="border-b border-slate-200 px-4 py-3">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Theme Customizer: {customizerTheme.manifest.name}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Grouped by vertical icon menu. Use the arrow button to expand section labels.
-                  </p>
-                </div>
-                <ThemeSettingsStudio
-                  key={customizerTheme.manifest.id}
-                  theme={customizerTheme}
-                  values={snapshot.themeCustomizers[customizerTheme.manifest.id] ?? {}}
-                  canManage={canManageExtensions}
-                  isActive={snapshot.activeThemeId === customizerTheme.manifest.id}
-                  compact
-                  onRunSdkCheck={() => runThemeCheck(customizerTheme.manifest.id)}
-                  onQuickApply={async (next, message) => {
-                    if (!canManageExtensions) return;
-                    await kernel.updateThemeCustomizer(customizerTheme.manifest.id, next);
-                    if (message) {
-                      kernel.notify({
-                        title: message.title,
-                        description: message.description,
-                        variant: 'success',
-                      });
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                  {!isActive ? (
+                    <button
+                      type="button"
+                      disabled={!canManageExtensions}
+                      aria-label={`Activate ${theme.manifest.name}`}
+                      onClick={() => void kernel.switchTheme(theme.manifest.id)}
+                      className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+                    >
+                      Activate Theme
+                    </button>
+                  ) : (
+                    <a
+                      href="/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Preview Live Site
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Customize ${theme.manifest.name}`}
+                    onClick={() =>
+                      navigateWithValdevra(
+                        cmsRoutes.themeSettings(theme.manifest.id, undefined, {
+                          from: 'extensions',
+                        })
+                      )
                     }
-                  }}
-                  onSave={async (next) => {
-                    if (!canManageExtensions) return;
-                    await kernel.updateThemeCustomizer(customizerTheme.manifest.id, next);
-                    kernel.notify({
-                      title: 'Theme customizer saved',
-                      description: `Updated tokens for ${customizerTheme.manifest.name}.`,
-                      variant: 'success',
-                    });
-                  }}
-                />
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Customize Tokens
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Verify ${theme.manifest.name}`}
+                    onClick={() => runThemeCheck(theme.manifest.id)}
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Verify Contract
+                  </button>
+                </div>
               </div>
-            ) : null}
-          </div>
+            );
+          })}
         </div>
       ) : null}
 

@@ -9,10 +9,82 @@ import {
 } from '@valdevra-cms/shared';
 import {
   PluginManifestSchema,
+  ResponsiveContractSchema,
   ThemeManifestSchema,
   ThemeTokensSchema,
 } from '@valdevra-cms/validation';
+import type { ValdevraResponsiveContract } from '@valdevra-cms/shared';
 import type { ValdevraPlugin, ValdevraTheme } from './types.js';
+
+function evaluateResponsiveContract(
+  targetType: 'plugin' | 'theme',
+  responsive: ValdevraResponsiveContract | undefined
+): ValdevraComplianceCheckItem {
+  const label =
+    targetType === 'theme' ? 'Responsive Theme Contract' : 'Responsive Plugin Contract';
+  if (!responsive) {
+    return {
+      id: 'responsive-contract',
+      label,
+      status: 'warn',
+      detail:
+        targetType === 'theme'
+          ? 'No explicit manifest.responsive contract declared. Declare mobile, tablet, desktop, and ultrawide support with fluidLayout: true.'
+          : 'No explicit manifest.responsive contract declared. Containment is enforced by ValdevraSlot, but explicit responsive metadata is recommended.',
+    };
+  }
+  const parsed = ResponsiveContractSchema.safeParse(responsive);
+  if (!parsed.success) {
+    return {
+      id: 'responsive-contract',
+      label,
+      status: 'fail',
+      detail: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+    };
+  }
+  const contract = parsed.data;
+  const viewports = new Set(contract.supportedViewports);
+  const requiredViewports =
+    targetType === 'theme'
+      ? (['mobile', 'tablet', 'desktop', 'ultrawide'] as const)
+      : (['mobile', 'tablet', 'desktop'] as const);
+  const missing = requiredViewports.filter((v) => !viewports.has(v));
+  if (!contract.fluidLayout) {
+    return {
+      id: 'responsive-contract',
+      label,
+      status: 'fail',
+      detail: `Declares fluidLayout: false. All ${targetType}s must use fluid responsive containers without fixed desktop widths.`,
+    };
+  }
+  if (missing.length > 0) {
+    return {
+      id: 'responsive-contract',
+      label,
+      status: missing.includes('mobile') ? 'fail' : 'warn',
+      detail: `Missing viewport declarations: ${missing.join(', ')}.`,
+    };
+  }
+  if (contract.minViewportPx !== undefined && contract.minViewportPx > 360) {
+    return {
+      id: 'responsive-contract',
+      label,
+      status: 'warn',
+      detail: `Declares minViewportPx=${contract.minViewportPx}px; recommended minimum is 320px for small phones.`,
+    };
+  }
+  const extras = [
+    contract.mobileNavigation ? `nav:${contract.mobileNavigation}` : null,
+    contract.touchFriendly ? 'touch-friendly' : null,
+    contract.containerQueries ? 'container-queries' : null,
+  ].filter(Boolean);
+  return {
+    id: 'responsive-contract',
+    label,
+    status: 'pass',
+    detail: `Fluid responsive contract verified (${contract.supportedViewports.join(', ')}${extras.length > 0 ? ` · ${extras.join(', ')}` : ''}).`,
+  };
+}
 
 export function checkPluginCompliance(
   plugin: ValdevraPlugin,
@@ -139,6 +211,8 @@ export function checkPluginCompliance(
     });
   }
 
+  items.push(evaluateResponsiveContract('plugin', plugin.manifest?.responsive));
+
   return {
     targetId: plugin.manifest?.id ?? 'unknown-plugin',
     targetType: 'plugin',
@@ -229,6 +303,8 @@ export function checkThemeCompliance(theme: ValdevraTheme): ValdevraComplianceRe
       ? 'customizerDefaults passes customizerSchema runtime validation.'
       : 'customizerDefaults failed customizerSchema validation.',
   });
+
+  items.push(evaluateResponsiveContract('theme', theme.manifest?.responsive));
 
   return {
     targetId: theme.manifest?.id ?? 'unknown-theme',

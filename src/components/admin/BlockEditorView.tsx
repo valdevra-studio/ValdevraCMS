@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { useValdevraRouter } from '@/src/core/navigation';
+import { useValdevraRouter, useValdevraSearch } from '@/src/core/navigation';
+import { parseQueryString } from '@/src/core/routing';
+import { cmsRoutes, resolveBackTarget } from '@/src/core/routes';
 import {
   ArrowDown,
   ArrowLeft,
@@ -87,6 +89,11 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
   const [saving, setSaving] = useState(false);
   const blockSeqRef = useRef(0);
 
+  const backTarget = resolveBackTarget(parseQueryString(useValdevraSearch()).from, {
+    label: 'Content Engine',
+    href: cmsRoutes.content(),
+  });
+
   if (sourceEntry !== trackedSource) {
     setTrackedSource(sourceEntry);
     if (sourceEntry) {
@@ -102,10 +109,10 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
         <p className="text-sm font-medium text-slate-900">Content entry not found.</p>
         <button
           type="button"
-          onClick={() => router.push('/admin/content')}
+          onClick={() => router.push(backTarget.href)}
           className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white"
         >
-          Back to Content
+          Back to {backTarget.label}
         </button>
       </div>
     );
@@ -353,23 +360,23 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
   return (
     <div className="space-y-6">
       {/* Editor Toolbar */}
-      <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between min-w-0">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
-            onClick={() => router.push('/admin/content')}
-            className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            onClick={() => router.push(backTarget.href)}
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back
+            {backTarget.label}
           </button>
-          <div className="text-xs text-slate-500">
+          <div className="min-w-0 truncate text-xs text-slate-500">
             <span className="font-semibold text-slate-900">{contentType?.singularName ?? draft.typeId}</span>{' '}
             · <span className="font-mono">{draft.slug}</span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <ValdevraSlot
             name="editor.toolbar"
             context={{
@@ -458,10 +465,10 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
       ) : null}
 
       {/* Main Split Editor */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 min-w-0">
+        <div className="min-w-0 lg:col-span-8 space-y-6">
           {/* Title & Slug */}
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
             <label className="block text-xs font-medium text-slate-600">
               {isDefaultLocale ? 'Entry Title' : `Localized Title (${locale.toUpperCase()})`}
               <input
@@ -665,7 +672,7 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
           />
 
           {/* Modular Block Editor / Live Preview */}
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
               <h2 className="text-sm font-semibold text-slate-900">
                 {previewMode ? 'Sanitized Block Preview' : `Block Canvas (${activeBlocks.length})`}
@@ -788,37 +795,37 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
                       key={block.id}
                       className="rounded-lg border border-slate-200 bg-slate-50/40 p-4 space-y-3"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-slate-600">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-slate-600 truncate">
                           {def?.label ?? block.type}
                         </span>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5 sm:gap-1 shrink-0">
                           <button
                             type="button"
                             aria-label="Move block up"
                             onClick={() => moveBlock(index, -1)}
                             disabled={index === 0}
-                            className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                            className="inline-flex h-8 w-8 sm:h-6 sm:w-6 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                           >
-                            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                            <ArrowUp className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             aria-label="Move block down"
                             onClick={() => moveBlock(index, 1)}
                             disabled={index === activeBlocks.length - 1}
-                            className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                            className="inline-flex h-8 w-8 sm:h-6 sm:w-6 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                           >
-                            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                            <ArrowDown className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             aria-label="Duplicate block"
                             onClick={() => duplicateBlock(index)}
-                            className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100"
+                            className="inline-flex h-8 w-8 sm:h-6 sm:w-6 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                             title="Duplicate block"
                           >
-                            <Copy className="h-3 w-3" aria-hidden="true" />
+                            <Copy className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -826,9 +833,9 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
                             onClick={() =>
                               setBlocksForLocale(activeBlocks.filter((b) => b.id !== block.id))
                             }
-                            className="rounded border border-red-200 bg-white p-1 text-red-700 hover:bg-red-50"
+                            className="inline-flex h-8 w-8 sm:h-6 sm:w-6 items-center justify-center rounded border border-red-200 bg-white text-red-700 hover:bg-red-50"
                           >
-                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            <Trash2 className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
@@ -862,7 +869,7 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
         </div>
 
         {/* Right Sidebar: Workflow + Plugin Slots + Revisions */}
-        <aside className="lg:col-span-4 space-y-5">
+        <aside className="min-w-0 lg:col-span-4 space-y-5">
           <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
             <h2 className="text-sm font-semibold text-slate-900">Publishing Workflow</h2>
             <label className="block text-xs font-medium text-slate-700">
@@ -902,17 +909,19 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
           </div>
 
           {/* Plugin Sidebar Slot (valdevra-seo-pro injects here) */}
-          <ValdevraSlot
-            name="editor.sidebar"
-            context={{
-              surface: 'admin',
-              entry: draft,
-              contentType,
-              locale,
-              onUpdateEntry: (patch) => setDraft((prev) => (prev ? { ...prev, ...patch } : prev)),
-            }}
-            className="space-y-4"
-          />
+          <div className="min-w-0 valdevra-slot-region">
+            <ValdevraSlot
+              name="editor.sidebar"
+              context={{
+                surface: 'admin',
+                entry: draft,
+                contentType,
+                locale,
+                onUpdateEntry: (patch) => setDraft((prev) => (prev ? { ...prev, ...patch } : prev)),
+              }}
+              className="space-y-4"
+            />
+          </div>
 
           {/* Revision History Drawer */}
           {showRevisions ? (

@@ -152,7 +152,7 @@ export function CoreObservabilityPanel({
       </div>
 
       {/* 4-Up KPI Summary Strip (Single Elevation Hairline) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 sm:divide-x divide-slate-200 rounded-md border border-slate-200 bg-white">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 rounded-md border border-slate-200 bg-white">
         <div className="px-4 py-2.5">
           <p className="font-mono text-base font-bold tabular-nums text-emerald-700 uppercase">
             {summary.phase}
@@ -187,7 +187,7 @@ export function CoreObservabilityPanel({
       <div
         role="tablist"
         aria-label="Valdevra Core observability views"
-        className="flex flex-wrap items-center gap-1 border-b border-slate-200 pb-2"
+        className="valdevra-scroll-strip flex flex-nowrap sm:flex-wrap items-center gap-1 border-b border-slate-200 pb-2"
       >
         <button
           type="button"
@@ -292,8 +292,8 @@ export function CoreObservabilityPanel({
       {/* TAB 1: DI GRAPH, EXTENSION POINTS & CAPABILITIES */}
       {activeTab === 'di-graph' ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
               <Search
                 className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400"
                 aria-hidden="true"
@@ -307,13 +307,13 @@ export function CoreObservabilityPanel({
                 className="w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
               />
             </div>
-            <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <div className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs max-w-full">
               {(['all', 'singleton', 'scoped', 'transient'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => setLifetimeFilter(mode)}
-                  className={`rounded px-2.5 py-1 capitalize cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap rounded px-2.5 py-1 capitalize cursor-pointer ${
                     lifetimeFilter === mode
                       ? 'bg-white font-semibold text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -425,8 +425,8 @@ export function CoreObservabilityPanel({
       {/* TAB 2: REACTIVE SIGNALS INSPECTOR */}
       {activeTab === 'signals' ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
               <Search
                 className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400"
                 aria-hidden="true"
@@ -564,8 +564,8 @@ export function CoreObservabilityPanel({
           </div>
 
           {/* Trace Search & Waterfall List */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
               <Search
                 className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400"
                 aria-hidden="true"

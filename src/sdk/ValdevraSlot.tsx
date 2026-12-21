@@ -32,6 +32,7 @@ export function ValdevraSlot({ name, context, className, style }: ValdevraSlotPr
     ? '[&:not(:has(>.valdevra-slot-item:not(:empty)))]:hidden'
     : '';
   const resolvedClassName = [
+    !isHeadSlot ? 'min-w-0 max-w-full' : '',
     needsDefaultStackGap ? 'flex flex-col gap-3' : '',
     slotIsolated ? '[isolation:isolate]' : '',
     hideWhenAllEmpty,

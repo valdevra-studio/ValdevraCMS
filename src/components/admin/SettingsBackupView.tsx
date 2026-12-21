@@ -1,16 +1,30 @@
 import React, { useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { SiteSettingsSchemaZod } from '@cmsvaldevra/sdk';
+import { navigateWithValdevra } from '@/src/core/navigation';
+import { cmsRoutes, type SystemSettingsSectionId } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { ExternalApiSettingsCard } from './ExternalApiSettingsCard';
 import { SchemaForm, inspectZodObject } from './SchemaForm';
 import { VerticalSchemaWorkspace } from './ExtensionSettingsStudio';
 import { buildPluginSettingsSections } from './extensionSettingsSections';
 
-export function SettingsBackupView() {
+interface SettingsBackupViewProps {
+  initialSection?: SystemSettingsSectionId;
+}
+
+const SETTINGS_TABS: readonly { id: SystemSettingsSectionId; label: string }[] = [
+  { id: 'general', label: 'General' },
+  { id: 'plugins', label: 'Plugin Configs' },
+  { id: 'api', label: 'External APIs' },
+  { id: 'backup', label: 'Backup & Restore' },
+];
+
+export function SettingsBackupView({ initialSection = 'general' }: SettingsBackupViewProps) {
   const { kernel, snapshot } = useValdevraStore();
   const [importJson, setImportJson] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const activeSection: SystemSettingsSectionId = initialSection;
 
   if (!kernel || !snapshot) return null;
   const canWriteSettings = kernel.can('settings:write');
@@ -72,9 +86,34 @@ export function SettingsBackupView() {
         ) : null}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* General Site Settings */}
-        <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+      {/* Section Tabs (URL-synced) */}
+      <div
+        role="tablist"
+        aria-label="System settings sections"
+        className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 w-full sm:w-fit max-w-full"
+      >
+        {SETTINGS_TABS.map((tab) => {
+          const active = activeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => navigateWithValdevra(cmsRoutes.settings(tab.id))}
+              className={`shrink-0 rounded-md px-3.5 py-2 sm:py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* General Site Settings */}
+      {activeSection === 'general' ? (
+        <div className="max-w-4xl rounded-lg border border-slate-200 bg-white p-4 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">General Site Configuration</h2>
             <p className="mt-0.5 text-xs text-slate-500">
@@ -93,8 +132,10 @@ export function SettingsBackupView() {
             }}
           />
         </div>
+      ) : null}
 
-        {/* Auto-Generated Plugin Settings */}
+      {/* Auto-Generated Plugin Settings */}
+      {activeSection === 'plugins' ? (
         <div className="space-y-6">
           {snapshot.settingsSchemas.map((cfg) => {
             const fieldKeys = inspectZodObject(cfg.schema).map((f) => f.key);
@@ -141,19 +182,22 @@ export function SettingsBackupView() {
             );
           })}
         </div>
-      </div>
+      ) : null}
 
       {/* Visual-only External API Allowlist */}
-      <ExternalApiSettingsCard
-        apis={snapshot.externalApis}
-        canWrite={canWriteSettings}
-        onAdd={(input) => kernel.addExternalApi(input)}
-        onToggle={(id, enabled) => kernel.toggleExternalApi(id, enabled)}
-        onRemove={(id) => kernel.removeExternalApi(id)}
-      />
+      {activeSection === 'api' ? (
+        <ExternalApiSettingsCard
+          apis={snapshot.externalApis}
+          canWrite={canWriteSettings}
+          onAdd={(input) => kernel.addExternalApi(input)}
+          onToggle={(id, enabled) => kernel.toggleExternalApi(id, enabled)}
+          onRemove={(id) => kernel.removeExternalApi(id)}
+        />
+      ) : null}
 
       {/* JSON Export & Import */}
-      <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-5">
+      {activeSection === 'backup' ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -166,7 +210,7 @@ export function SettingsBackupView() {
           <button
             type="button"
             onClick={handleDownloadBackup}
-            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex self-start sm:self-auto items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export Site JSON
@@ -213,7 +257,8 @@ export function SettingsBackupView() {
             Validate & Restore Site
           </button>
         </form>
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Cpu,
   Eye,
   EyeOff,
+  LayoutDashboard,
   Link2,
   Loader2,
   Palette,
@@ -16,27 +18,36 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Sliders,
   Store,
   Trash2,
-  X,
   XCircle,
 } from 'lucide-react';
-import type { ValdevraComplianceReport, ValdevraPlugin, ValdevraTheme } from '@cmsvaldevra/sdk';
+import type {
+  ValdevraComplianceReport,
+  ValdevraDashboardTheme,
+  ValdevraTheme,
+} from '@cmsvaldevra/sdk';
 import {
   getThemePresets,
   getThemeRecipe,
   resolveThemeDependencyStatus,
 } from '@/src/catalog/themeRecipes';
-import { checkPluginCompliance, checkThemeCompliance } from '@/src/core/compliance';
+import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
+import {
+  getDashboardPluginMeta,
+  isDashboardPluginId,
+} from '@/src/catalog/dashboardPluginsCatalog';
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
+import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
-import { CoreProView } from './CoreProView';
-import { PluginSettingsStudio, ThemeSettingsStudio } from './ExtensionSettingsStudio';
+import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
+import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
 
-type CatalogTab = 'plugins' | 'themes' | 'core';
+type CatalogTab = 'plugins' | 'themes' | 'dashboard-themes' | 'dashboard-plugins' | 'core';
 
 const PAGE_SIZE = 12;
 
@@ -45,112 +56,135 @@ interface CatalogViewProps {
 }
 
 export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
   const navSearch = useValdevraSearch();
-  const [activeTab, setActiveTab] = useState<CatalogTab>(initialTab);
-  const [prevInitialTab, setPrevInitialTab] = useState<CatalogTab>(initialTab);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('All');
+  const query = useMemo(() => parseQueryString(navSearch), [navSearch]);
+  const activeTab: CatalogTab = initialTab;
+  const search = query.q ?? '';
+  const categoryFilter = query.category || 'All';
+  const [prevTabKey, setPrevTabKey] = useState<string>(initialTab);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [drawerPluginId, setDrawerPluginId] = useState<string | null>(null);
-  const [drawerThemeId, setDrawerThemeId] = useState<string | null>(null);
-  const [drawerThemeInitialSectionId, setDrawerThemeInitialSectionId] = useState<string | undefined>(undefined);
   const [depBannerDismissedFor, setDepBannerDismissedFor] = useState<string | null>(null);
   const [depBusy, setDepBusy] = useState<string | null>(null);
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
   const [coreConflictReport, setCoreConflictReport] = useState<CoreConflictAuditReport | null>(null);
   const [checkingCoreId, setCheckingCoreId] = useState<string | null>(null);
+  const [dashApprovalModal, setDashApprovalModal] = useState<{
+    theme: ValdevraDashboardTheme;
+    mode: 'activate' | 'install-only';
+  } | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  const rawTab = parseQueryString(navSearch).tab;
-  const effectiveTab: CatalogTab =
-    rawTab === 'themes' || rawTab === 'plugins' || rawTab === 'core' ? rawTab : initialTab;
-
-  if (effectiveTab !== prevInitialTab) {
-    setPrevInitialTab(effectiveTab);
-    setActiveTab(effectiveTab);
-    setCategoryFilter('All');
-    setSearch('');
+  if (initialTab !== prevTabKey) {
+    setPrevTabKey(initialTab);
     setVisibleCount(PAGE_SIZE);
   }
 
-  useEffect(() => {
-    if (!drawerPluginId && !drawerThemeId) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDrawerPluginId(null);
-        setDrawerThemeId(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerPluginId, drawerThemeId]);
+  const pluginCatalog = kernel ? kernel.getPluginCatalog() : [];
+  const themeCatalog = kernel ? kernel.getThemeCatalog() : [];
+  const dashboardThemeCatalog = kernel ? kernel.getDashboardThemeCatalog() : [];
+  const coreCatalog = kernel ? kernel.getCorePluginCatalog() : [];
 
-  const pluginCatalog = useMemo(() => (kernel ? kernel.getPluginCatalog() : []), [kernel]);
-  const themeCatalog = useMemo(() => (kernel ? kernel.getThemeCatalog() : []), [kernel]);
-  const coreCatalog = useMemo(() => (kernel ? kernel.getCorePluginCatalog() : []), [kernel]);
+  const filteredPlugins = pluginCatalog.filter((entry) => {
+    if (entry.isCoreSdkPlugin || entry.plugin.manifest.isCoreSdkPlugin) return false;
+    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        entry.plugin.manifest.name.toLowerCase().includes(q) ||
+        entry.plugin.manifest.description.toLowerCase().includes(q) ||
+        entry.category.toLowerCase().includes(q) ||
+        entry.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
 
-  const filteredPlugins = useMemo(() => {
-    return pluginCatalog.filter((entry) => {
-      if (entry.isCoreSdkPlugin || entry.plugin.manifest.isCoreSdkPlugin) return false;
-      if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        return (
-          entry.plugin.manifest.name.toLowerCase().includes(q) ||
-          entry.plugin.manifest.description.toLowerCase().includes(q) ||
-          entry.category.toLowerCase().includes(q) ||
-          entry.tags.some((t) => t.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-  }, [pluginCatalog, categoryFilter, search]);
+  const filteredThemes = themeCatalog.filter((entry) => {
+    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        entry.theme.manifest.name.toLowerCase().includes(q) ||
+        entry.theme.manifest.description.toLowerCase().includes(q) ||
+        entry.category.toLowerCase().includes(q) ||
+        entry.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
 
-  const filteredThemes = useMemo(() => {
-    return themeCatalog.filter((entry) => {
-      if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        return (
-          entry.theme.manifest.name.toLowerCase().includes(q) ||
-          entry.theme.manifest.description.toLowerCase().includes(q) ||
-          entry.category.toLowerCase().includes(q) ||
-          entry.tags.some((t) => t.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-  }, [themeCatalog, categoryFilter, search]);
+  const filteredDashboardThemes = dashboardThemeCatalog.filter((entry) => {
+    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        entry.theme.manifest.name.toLowerCase().includes(q) ||
+        entry.theme.manifest.description.toLowerCase().includes(q) ||
+        entry.category.toLowerCase().includes(q) ||
+        entry.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
 
-  const filteredCorePlugins = useMemo(() => {
-    return coreCatalog.filter((entry) => {
-      if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        return (
-          entry.plugin.manifest.name.toLowerCase().includes(q) ||
-          entry.plugin.manifest.description.toLowerCase().includes(q) ||
-          entry.category.toLowerCase().includes(q) ||
-          (entry.coreSubsystem ?? '').toLowerCase().includes(q) ||
-          entry.tags.some((t) => t.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-  }, [coreCatalog, categoryFilter, search]);
+  const filteredDashboardPlugins = pluginCatalog.filter((entry) => {
+    if (!isDashboardPluginId(entry.id)) return false;
+    const meta = getDashboardPluginMeta(entry.id);
+    const effectiveCategory = meta?.category ?? entry.category;
+    if (categoryFilter !== 'All' && effectiveCategory !== categoryFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        entry.plugin.manifest.name.toLowerCase().includes(q) ||
+        entry.plugin.manifest.description.toLowerCase().includes(q) ||
+        effectiveCategory.toLowerCase().includes(q) ||
+        (meta?.tags ?? []).some((t) => t.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
+
+  const filteredCorePlugins = coreCatalog.filter((entry) => {
+    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        entry.plugin.manifest.name.toLowerCase().includes(q) ||
+        entry.plugin.manifest.description.toLowerCase().includes(q) ||
+        entry.category.toLowerCase().includes(q) ||
+        (entry.coreSubsystem ?? '').toLowerCase().includes(q) ||
+        entry.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
 
   const totalCount =
     activeTab === 'plugins'
       ? filteredPlugins.length
       : activeTab === 'themes'
         ? filteredThemes.length
-        : filteredCorePlugins.length;
+        : activeTab === 'dashboard-themes'
+          ? filteredDashboardThemes.length
+          : activeTab === 'dashboard-plugins'
+            ? filteredDashboardPlugins.length
+            : filteredCorePlugins.length;
   const hasMore = visibleCount < totalCount;
 
-  const loadMore = useCallback(() => {
+  const updateCatalogQuery = (next: { category?: string; q?: string }) => {
+    navigateWithValdevra(
+      cmsRoutes.catalog(activeTab, {
+        category: next.category !== undefined ? next.category : categoryFilter,
+        q: next.q !== undefined ? next.q : search,
+      }),
+      { replace: true }
+    );
+  };
+
+  const loadMore = () => {
     setVisibleCount((prev) => Math.min(totalCount, prev + PAGE_SIZE));
-  }, [totalCount]);
+  };
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -158,14 +192,14 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          loadMore();
+          setVisibleCount((prev) => Math.min(totalCount, prev + PAGE_SIZE));
         }
       },
       { rootMargin: '40px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasMore, loadMore, activeTab, visibleCount]);
+  }, [hasMore, totalCount, activeTab, visibleCount]);
 
   if (!kernel || !snapshot) return null;
 
@@ -185,16 +219,39 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const activeThemeLinkedSet = new Set(
     (snapshot.themeLinkedPlugins?.[activeThemeId] ?? []).filter((pid) => enabledPluginSet.has(pid))
   );
+  const activeDashboardThemeId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+  const activeDashboardThemeName =
+    kernel.getDashboardThemeById(activeDashboardThemeId)?.manifest.name ?? activeDashboardThemeId;
+  const activeDashboardLinkedSet = new Set(
+    kernel
+      .getDashboardThemeLinkedPlugins(activeDashboardThemeId)
+      .filter((pid) => enabledPluginSet.has(pid))
+  );
 
   const categories =
     activeTab === 'plugins'
       ? ['All', ...Array.from(new Set(pluginCatalog.map((c) => c.category)))]
       : activeTab === 'themes'
         ? ['All', ...Array.from(new Set(themeCatalog.map((c) => c.category)))]
-        : ['All', ...Array.from(new Set(coreCatalog.map((c) => c.category)))];
+        : activeTab === 'dashboard-themes'
+          ? ['All', ...Array.from(new Set(dashboardThemeCatalog.map((c) => c.category)))]
+          : activeTab === 'dashboard-plugins'
+            ? [
+                'All',
+                ...Array.from(
+                  new Set(
+                    pluginCatalog
+                      .filter((c) => isDashboardPluginId(c.id))
+                      .map((c) => getDashboardPluginMeta(c.id)?.category ?? c.category)
+                  )
+                ),
+              ]
+            : ['All', ...Array.from(new Set(coreCatalog.map((c) => c.category)))];
 
   const visiblePlugins = filteredPlugins.slice(0, visibleCount);
   const visibleThemes = filteredThemes.slice(0, visibleCount);
+  const visibleDashboardThemes = filteredDashboardThemes.slice(0, visibleCount);
+  const visibleDashboardPlugins = filteredDashboardPlugins.slice(0, visibleCount);
   const visibleCorePlugins = filteredCorePlugins.slice(0, visibleCount);
 
   const navigateAdmin = (path: string) => {
@@ -202,29 +259,26 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   };
 
   const switchTab = (tab: CatalogTab) => {
-    setActiveTab(tab);
-    setCategoryFilter('All');
-    setSearch('');
     setVisibleCount(PAGE_SIZE);
-    navigateAdmin(`/admin/catalog?tab=${tab}`);
+    navigateAdmin(cmsRoutes.catalog(tab));
   };
-
-  const resolvePlugin = (pluginId: string): ValdevraPlugin | undefined =>
-    kernel.getPluginById(pluginId) ??
-    kernel.getCatalogPluginEntry(pluginId)?.plugin ??
-    kernel.getCoreCatalogEntry(pluginId)?.plugin;
 
   const resolveTheme = (themeId: string): ValdevraTheme | undefined =>
     kernel.getThemeById(themeId) ?? kernel.getCatalogThemeEntry(themeId)?.theme;
 
   const openThemeDrawer = (themeId: string, sectionId?: string) => {
-    setDrawerThemeInitialSectionId(sectionId);
-    setDrawerThemeId(themeId);
+    navigateAdmin(cmsRoutes.catalogTheme(themeId, sectionId, { from: 'catalog-themes' }));
   };
 
-  const closeThemeDrawer = () => {
-    setDrawerThemeId(null);
-    setDrawerThemeInitialSectionId(undefined);
+  const openPluginInspector = (
+    pluginId: string,
+    origin: 'catalog-plugins' | 'catalog-dashboard-plugins' | 'catalog-core' = 'catalog-plugins'
+  ) => {
+    if (pluginId === CORE_PRO_PLUGIN_ID) {
+      navigateAdmin(cmsRoutes.core(undefined, { from: origin }));
+      return;
+    }
+    navigateAdmin(cmsRoutes.catalogPlugin(pluginId, undefined, { from: origin }));
   };
 
   const handleActivateTheme = async (themeId: string) => {
@@ -245,18 +299,6 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
     }
   };
 
-  const drawerTheme = drawerThemeId ? resolveTheme(drawerThemeId) : undefined;
-  const drawerPlugin = drawerPluginId ? resolvePlugin(drawerPluginId) : undefined;
-  const isCoreCatalogDrawerPlugin = Boolean(
-    drawerPluginId && kernel.getCoreCatalogEntry(drawerPluginId)
-  );
-  const drawerPluginSettingsCfg = drawerPluginId
-    ? kernel.getPluginSettingsConfig(drawerPluginId)
-    : undefined;
-  const drawerPluginSettingsValues = drawerPluginId
-    ? kernel.getPluginSettingsValues(drawerPluginId)
-    : undefined;
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -273,7 +315,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         <div
           role="tablist"
           aria-label="Catalog sections"
-          className="inline-flex w-full sm:w-auto shrink-0 flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
+          className="valdevra-scroll-strip flex w-full sm:w-auto max-w-full shrink-0 flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
         >
           <button
             type="button"
@@ -295,14 +337,44 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             role="tab"
             aria-selected={activeTab === 'themes'}
             onClick={() => switchTab('themes')}
-            className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'themes'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Palette className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Themes</span>
+            <span>Website Themes</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'dashboard-themes'}
+            onClick={() => switchTab('dashboard-themes')}
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'dashboard-themes'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Dashboard Themes</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'dashboard-plugins'}
+            onClick={() => switchTab('dashboard-plugins')}
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'dashboard-plugins'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Dashboard Plugins</span>
           </button>
 
           <button
@@ -310,7 +382,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             role="tab"
             aria-selected={activeTab === 'core'}
             onClick={() => switchTab('core')}
-            className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'core'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -349,6 +421,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               <div key={item.id} className="flex items-start gap-2 text-xs">
                 {item.status === 'pass' ? (
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : item.status === 'warn' ? (
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
                 ) : (
                   <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden="true" />
                 )}
@@ -363,14 +437,14 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       ) : null}
 
       {/* Filter & Search Bar */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+      <div className="rounded-lg border border-slate-200 bg-white p-3.5 sm:p-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between min-w-0">
+        <div className="valdevra-scroll-strip flex min-w-0 flex-1 flex-nowrap sm:flex-wrap items-center gap-1.5">
           {categories.map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => {
-                setCategoryFilter(cat);
+                updateCatalogQuery({ category: cat });
                 setVisibleCount(PAGE_SIZE);
               }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
@@ -391,7 +465,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             aria-label={`Search ${activeTab} catalog`}
             value={search}
             onChange={(e) => {
-              setSearch(e.target.value);
+              updateCatalogQuery({ q: e.target.value });
               setVisibleCount(PAGE_SIZE);
             }}
             placeholder={`Search ${activeTab} catalog...`}
@@ -407,7 +481,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             No plugins match your search or category filter.
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
             {visiblePlugins.map((entry) => {
               const { plugin } = entry;
               const id = entry.id;
@@ -420,15 +494,26 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 <div
                   key={id}
                   data-catalog-item="plugin"
-                  className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4"
+                  className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-2">
                     <div>
-                      <h2 className="text-base font-semibold text-slate-900">{plugin.manifest.name}</h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-base font-semibold text-slate-900">{plugin.manifest.name}</h2>
+                        {isDashboardPluginId(id) ? (
+                          <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                            Dashboard Plugin
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {entry.category} · <span className="font-mono">v{plugin.manifest.version}</span> ·{' '}
                         {entry.isCore ? (
                           'Core Module'
+                        ) : isDashboardPluginId(id) && activeDashboardLinkedSet.has(id) ? (
+                          <span className="font-semibold text-emerald-700">
+                            Active · Linked in {activeDashboardThemeName}
+                          </span>
                         ) : isLinkedToActiveTheme ? (
                           <span className="font-semibold text-emerald-700">
                             Active · Linked in {activeThemeName}
@@ -482,10 +567,40 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       )}
 
                       {!entry.isCore ? (
-                        isLinkedToActiveTheme ? (
+                        isDashboardPluginId(id) ? (
+                          activeDashboardLinkedSet.has(id) ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigateAdmin(cmsRoutes.dashboardTheme(`plugin:${id}`))
+                              }
+                              title={`Open ${plugin.manifest.name} settings inside ${activeDashboardThemeName}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              In Active Dashboard
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!canManage}
+                              title={`Install, activate, and show settings inside ${activeDashboardThemeName}`}
+                              onClick={() =>
+                                void kernel.activatePluginFromDashboardTheme(
+                                  activeDashboardThemeId,
+                                  id
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-40 whitespace-nowrap"
+                            >
+                              <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+                              {isActive ? 'Link in Dashboard' : 'Install in Dashboard'}
+                            </button>
+                          )
+                        ) : isLinkedToActiveTheme ? (
                           <button
                             type="button"
-                            onClick={() => setDrawerThemeId(activeThemeId)}
+                            onClick={() => openThemeDrawer(activeThemeId)}
                             title={`Open ${activeThemeName} settings to manage this linked plugin`}
                             className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
                           >
@@ -511,7 +626,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         type="button"
                         aria-label={`Settings for ${plugin.manifest.name}`}
                         title={`Configure ${plugin.manifest.name} settings`}
-                        onClick={() => setDrawerPluginId(id)}
+                        onClick={() => openPluginInspector(id, 'catalog-plugins')}
                         className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                       >
                         <Settings className="h-4 w-4" aria-hidden="true" />
@@ -626,7 +741,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {missingIds.map((pid) => {
-                    const pluginObj = resolvePlugin(pid);
+                    const pluginObj =
+                      kernel.getPluginById(pid) ?? kernel.getCatalogPluginEntry(pid)?.plugin;
                     const isGlobalOnly = globalOnlySet.has(pid);
                     return (
                       <button
@@ -662,7 +778,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             No themes match your search or category filter.
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
             {visibleThemes.map((entry) => {
               const { theme } = entry;
               const inAccount = userThemeIds.includes(entry.id);
@@ -672,7 +788,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 <div
                   key={entry.id}
                   data-catalog-item="theme"
-                  className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4"
+                  className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
@@ -791,6 +907,274 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         </div>
       ) : null}
 
+      {/* Tab 2b: Dashboard Themes Catalog */}
+      {activeTab === 'dashboard-themes' ? (() => {
+        const installedDashIds = kernel.getUserDashboardThemeIds();
+        const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+        return visibleDashboardThemes.length === 0 ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+            No dashboard themes match your search or category filter.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {visibleDashboardThemes.map((entry) => {
+              const dt = entry.theme;
+              const isInstalled = installedDashIds.includes(entry.id);
+              const isDashActive = activeDashId === entry.id;
+              const isPreviewing = previewDashboardThemeId === entry.id;
+
+              return (
+                <div
+                  key={entry.id}
+                  data-catalog-item="dashboard-theme"
+                  className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <DashboardThemePreviewMini theme={dt} active={isDashActive} />
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="text-base font-semibold text-slate-900">
+                          {dt.manifest.name}
+                        </h2>
+                        <span className="font-mono text-[10px] text-slate-500">
+                          v{dt.manifest.version}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {entry.category} ·{' '}
+                        {isDashActive ? (
+                          <span className="font-semibold text-emerald-700">Active Dashboard</span>
+                        ) : isInstalled ? (
+                          <span className="font-medium text-slate-800">Installed</span>
+                        ) : (
+                          'Available'
+                        )}
+                      </p>
+                      <p className="mt-2 text-xs text-slate-600 leading-relaxed">
+                        {dt.manifest.description}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px] text-slate-500">
+                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5">
+                          {dt.manifest.navStyle}
+                        </span>
+                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5">
+                          {dt.manifest.density}
+                        </span>
+                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5">
+                          {dt.manifest.appearance}
+                        </span>
+                        <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                          {dt.manifest.responsive.minViewportPx ?? 320}px+ fluid
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isInstalled ? (
+                        <button
+                          type="button"
+                          disabled={!canManage}
+                          onClick={() => void kernel.addDashboardThemeToAccount(entry.id)}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          Install Theme
+                        </button>
+                      ) : !isDashActive ? (
+                        <button
+                          type="button"
+                          disabled={!canManage}
+                          onClick={async () => {
+                            const hasPending = dt.manifest.dependencies.some((dep) => {
+                              const exists = Boolean(
+                                kernel.getPluginById(dep.pluginId) ??
+                                  kernel.getCatalogPluginEntry(dep.pluginId)?.plugin
+                              );
+                              if (!exists) return false;
+                              const tLinked = kernel.getDashboardThemeLinkedPlugins(entry.id);
+                              return !(tLinked.includes(dep.pluginId) && enabledPluginSet.has(dep.pluginId));
+                            });
+                            if (hasPending) {
+                              setDashApprovalModal({ theme: dt, mode: 'activate' });
+                              return;
+                            }
+                            setPreviewDashboardThemeId(null);
+                            await kernel.switchDashboardTheme(entry.id);
+                          }}
+                          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                        >
+                          Activate
+                        </button>
+                      ) : (
+                        <span className="text-xs font-semibold text-emerald-700 px-1">Active</span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDashboardThemeId(isPreviewing ? null : entry.id)}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+                          isPreviewing
+                            ? 'border-amber-300 bg-amber-50 text-amber-900'
+                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isPreviewing ? 'Exit' : 'Preview'}
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label={`Configure ${dt.manifest.name}`}
+                        onClick={() =>
+                          navigateAdmin(
+                            cmsRoutes.catalogDashboardTheme(entry.id, undefined, {
+                              from: 'catalog-dashboard-themes',
+                            })
+                          )
+                        }
+                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+                      >
+                        <Settings className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <span className="text-[11px] text-slate-500">
+                      {dt.manifest.dependencies.length} optional plugin
+                      {dt.manifest.dependencies.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })() : null}
+
+      {/* Tab 2c: Dashboard Plugins Catalog */}
+      {activeTab === 'dashboard-plugins' ? (() => {
+        const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+        const activeDashTheme = kernel.getDashboardThemeById(activeDashId);
+        const linkedDashSet = new Set(
+          kernel.getDashboardThemeLinkedPlugins(activeDashId).filter((pid) => enabledPluginSet.has(pid))
+        );
+        return visibleDashboardPlugins.length === 0 ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+            No dashboard plugins match your search or category filter.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-white p-4 text-xs text-slate-600">
+              Dashboard plugins extend the active administration workspace (
+              <strong className="text-slate-900">{activeDashTheme?.manifest.name ?? activeDashId}</strong>
+              ) using real repository and runtime data. Permissions are always reviewed explicitly before activation.
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              {visibleDashboardPlugins.map((entry) => {
+                const { plugin, id } = entry;
+                const meta = getDashboardPluginMeta(id);
+                const inAccount = userPluginIds.includes(id);
+                const isActive = enabledPluginSet.has(id);
+                const isLinked = linkedDashSet.has(id);
+                const matchesCurrentDash = activeDashTheme
+                  ? (meta?.compatibleDashboardTypes.includes(activeDashTheme.manifest.homePreset) ?? false)
+                  : false;
+
+                return (
+                  <div
+                    key={id}
+                    data-catalog-item="dashboard-plugin"
+                    className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 ${
+                      isLinked ? 'border-emerald-300' : 'border-slate-200'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h2 className="text-base font-semibold text-slate-900">
+                            {plugin.manifest.name}
+                          </h2>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {meta?.category ?? entry.category} ·{' '}
+                            <span className="font-mono">v{plugin.manifest.version}</span>
+                            {matchesCurrentDash ? (
+                              <span className="font-semibold text-emerald-700"> · Best fit</span>
+                            ) : null}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {meta?.summary ?? plugin.manifest.description}
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {plugin.manifest.permissions.slice(0, 4).map((perm) => (
+                          <span
+                            key={perm}
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-600"
+                          >
+                            {perm}
+                          </span>
+                        ))}
+                      </div>
+                      {meta ? (
+                        <p className="font-mono text-[10px] text-slate-400">
+                          types: {meta.compatibleDashboardTypes.join(' · ')}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isLinked ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => navigateAdmin(cmsRoutes.dashboardTheme(`plugin:${id}`))}
+                              className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                            >
+                              Theme Settings
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canManage}
+                              onClick={() =>
+                                void kernel.unlinkPluginFromDashboardTheme(activeDashId, id, {
+                                  deactivate: true,
+                                })
+                              }
+                              className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40 whitespace-nowrap"
+                            >
+                              Deactivate
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canManage}
+                            onClick={() => void kernel.activatePluginFromDashboardTheme(activeDashId, id)}
+                            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                          >
+                            {isActive ? 'Link to Dashboard' : inAccount ? 'Activate & Link' : 'Install & Link'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Settings for ${plugin.manifest.name}`}
+                          onClick={() => openPluginInspector(id, 'catalog-dashboard-plugins')}
+                          className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+                        >
+                          <Settings className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })() : null}
+
       {/* Tab 3: Core Catalog (Core SDK Pro Only) */}
       {activeTab === 'core' ? (
         <div className="space-y-4">
@@ -815,7 +1199,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               </button>
               <button
                 type="button"
-                onClick={() => navigateAdmin('/admin/core?section=core-catalog')}
+                onClick={() => navigateAdmin(cmsRoutes.core('core-catalog', { from: 'catalog-core' }))}
                 className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
               >
                 <span>Open Core Pro Catalog</span>
@@ -878,7 +1262,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               No Core SDK Pro plugins match your search or category filter.
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {visibleCorePlugins.map((entry) => {
                 const { plugin } = entry;
                 const id = entry.id;
@@ -889,7 +1273,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                   <div
                     key={id}
                     data-catalog-item="core-plugin"
-                    className={`rounded-lg border bg-white p-5 flex flex-col justify-between gap-4 ${
+                    className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 ${
                       isDocked ? 'border-emerald-300' : 'border-slate-200'
                     }`}
                   >
@@ -946,7 +1330,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         {isDocked ? (
                           <button
                             type="button"
-                            onClick={() => navigateAdmin(`/admin/core?section=${encodeURIComponent(id)}`)}
+                            onClick={() => navigateAdmin(cmsRoutes.core(id, { from: 'catalog-core' }))}
                             title="Open this docked module inside ValdevraCMS Core Pro"
                             className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                           >
@@ -989,7 +1373,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           type="button"
                           aria-label={`Settings for ${plugin.manifest.name}`}
                           title={`Configure ${plugin.manifest.name} settings`}
-                          onClick={() => setDrawerPluginId(id)}
+                          onClick={() => openPluginInspector(id, 'catalog-core')}
                           className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                         >
                           <Settings className="h-4 w-4" aria-hidden="true" />
@@ -1016,7 +1400,14 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           <p className="tabular-nums">
             Showing <strong className="text-slate-800">{Math.min(visibleCount, totalCount)}</strong> of{' '}
             <strong className="text-slate-800">{totalCount}</strong>{' '}
-            {activeTab === 'core' ? 'core modules' : activeTab} in catalog
+            {activeTab === 'core'
+              ? 'core modules'
+              : activeTab === 'dashboard-themes'
+                ? 'dashboard themes'
+                : activeTab === 'dashboard-plugins'
+                  ? 'dashboard plugins'
+                  : activeTab}{' '}
+            in catalog
           </p>
           {hasMore ? (
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1040,160 +1431,12 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         </div>
       ) : null}
 
-      {/* Quick Per-Plugin Settings Drawer */}
-      {drawerPluginId ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            drawerPluginId === CORE_PRO_PLUGIN_ID
-              ? 'ValdevraCMS Core Pro configuration modal'
-              : `${drawerPlugin?.manifest.name ?? 'Plugin'} settings`
-          }
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setDrawerPluginId(null);
-            }
-          }}
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
-        >
-          {drawerPluginId === CORE_PRO_PLUGIN_ID ? (
-            <div className="relative w-full max-w-4xl bg-white h-full overflow-y-auto p-5 flex flex-col gap-4 shadow-xl border-l border-slate-200">
-              <button
-                type="button"
-                aria-label="Close plugin settings"
-                onClick={() => setDrawerPluginId(null)}
-                className="absolute right-4 top-4 z-10 rounded-md border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <div className="pr-10">
-                <h2 className="text-base font-bold text-slate-900">
-                  ValdevraCMS Core Pro Studio
-                </h2>
-                <p className="text-xs text-slate-500">
-                  All-in-one core settings with icon-only expandable vertical menu.
-                </p>
-              </div>
-              <div className="flex-1 min-h-0">
-                <CoreProView embedded onCloseEmbedded={() => setDrawerPluginId(null)} />
-              </div>
-            </div>
-          ) : drawerPlugin ? (
-            <div className="relative w-full max-w-3xl bg-white h-full flex flex-col overflow-hidden shadow-xl border-l border-slate-200">
-              <PluginSettingsStudio
-                key={`${drawerPluginId}:${drawerPluginSettingsCfg?.id ?? 'none'}`}
-                plugin={drawerPlugin}
-                settingsSchema={drawerPluginSettingsCfg?.schema}
-                settingsValues={drawerPluginSettingsValues}
-                settingsDefaults={
-                  drawerPluginSettingsCfg?.defaults as Record<string, unknown> | undefined
-                }
-                canManage={canManage}
-                isActive={
-                  isCoreCatalogDrawerPlugin
-                    ? enabledCoreSet.has(drawerPluginId)
-                    : enabledPluginSet.has(drawerPluginId)
-                }
-                isCore={
-                  isCoreCatalogDrawerPlugin
-                    ? false
-                    : Boolean(
-                        drawerPlugin.manifest.isCoreModule ||
-                          kernel.getCatalogPluginEntry(drawerPluginId)?.isCore
-                      )
-                }
-                isHidden={!isCoreCatalogDrawerPlugin && hiddenPluginIds.includes(drawerPluginId)}
-                inAccount={isCoreCatalogDrawerPlugin ? true : userPluginIds.includes(drawerPluginId)}
-                trackedDisposals={kernel.disposal.getCount(drawerPluginId)}
-                onAddToAccount={
-                  isCoreCatalogDrawerPlugin
-                    ? undefined
-                    : () => kernel.addPluginToAccount(drawerPluginId)
-                }
-                onToggleActive={() =>
-                  isCoreCatalogDrawerPlugin
-                    ? enabledCoreSet.has(drawerPluginId)
-                      ? kernel.deactivateCorePlugin(drawerPluginId)
-                      : kernel.activateCorePlugin(drawerPluginId)
-                    : enabledPluginSet.has(drawerPluginId)
-                      ? kernel.deactivatePlugin(drawerPluginId)
-                      : kernel.activatePlugin(drawerPluginId)
-                }
-                onRunSdkCheck={() =>
-                  setComplianceReport(
-                    checkPluginCompliance(drawerPlugin, new Set(snapshot.registeredPluginIds))
-                  )
-                }
-                onClose={() => setDrawerPluginId(null)}
-                onSave={
-                  drawerPluginSettingsCfg
-                    ? async (next) => {
-                        if (!canManage) return;
-                        await kernel.updatePluginSettings(drawerPluginSettingsCfg.id, next);
-                        kernel.notify({
-                          title: 'Plugin settings saved',
-                          description: `Updated configuration for ${drawerPlugin.manifest.name}.`,
-                          variant: 'success',
-                        });
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* Quick Per-Theme Settings Drawer */}
-      {drawerTheme ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${drawerTheme.manifest.name} settings`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              closeThemeDrawer();
-            }
-          }}
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
-        >
-          <div className="relative w-full max-w-3xl bg-white h-full flex flex-col overflow-hidden shadow-xl border-l border-slate-200">
-            <ThemeSettingsStudio
-              key={`${drawerTheme.manifest.id}:${drawerThemeInitialSectionId ?? 'default'}`}
-              theme={drawerTheme}
-              values={snapshot.themeCustomizers[drawerTheme.manifest.id] ?? {}}
-              canManage={canManage}
-              isActive={snapshot.activeThemeId === drawerTheme.manifest.id}
-              inAccount={userThemeIds.includes(drawerTheme.manifest.id)}
-              initialSectionId={drawerThemeInitialSectionId}
-              onAddToAccount={() => kernel.addThemeToAccount(drawerTheme.manifest.id)}
-              onActivate={() => handleActivateTheme(drawerTheme.manifest.id)}
-              onRunSdkCheck={() => setComplianceReport(checkThemeCompliance(drawerTheme))}
-              onClose={closeThemeDrawer}
-              onQuickApply={async (next, message) => {
-                if (!canManage) return;
-                await kernel.updateThemeCustomizer(drawerTheme.manifest.id, next);
-                if (message) {
-                  kernel.notify({
-                    title: message.title,
-                    description: message.description,
-                    variant: 'success',
-                  });
-                }
-              }}
-              onSave={async (next) => {
-                if (!canManage) return;
-                await kernel.updateThemeCustomizer(drawerTheme.manifest.id, next);
-                kernel.notify({
-                  title: 'Theme settings saved',
-                  description: `Updated configuration for ${drawerTheme.manifest.name}.`,
-                  variant: 'success',
-                });
-              }}
-            />
-          </div>
-        </div>
+      {dashApprovalModal ? (
+        <DashboardPluginApprovalModal
+          theme={dashApprovalModal.theme}
+          mode={dashApprovalModal.mode}
+          onClose={() => setDashApprovalModal(null)}
+        />
       ) : null}
     </div>
   );

@@ -93,14 +93,88 @@ export function RbacUsersView() {
       </div>
 
       {/* Users Section */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-5 py-3.5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8 rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div className="border-b border-slate-200 px-4 sm:px-5 py-3.5">
             <h2 className="text-sm font-semibold text-slate-900">
               Team Accounts ({snapshot.users.length})
             </h2>
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Mobile & Compact Tablet User Cards */}
+          <div className="divide-y divide-slate-100 md:hidden">
+            {snapshot.users.map((user) => {
+              const isCurrent = user.id === snapshot.activeUserId;
+              return (
+                <div key={user.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 break-words">{user.name}</p>
+                      <p className="font-mono text-xs text-slate-500 break-all">{user.email}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!canManageAuth || isCurrent}
+                      aria-label={`Toggle status for ${user.name}`}
+                      onClick={() =>
+                        void kernel.saveUser({
+                          ...user,
+                          status: user.status === 'active' ? 'disabled' : 'active',
+                        })
+                      }
+                      className={`shrink-0 rounded border px-2.5 py-1 text-xs font-medium capitalize disabled:opacity-50 ${
+                        user.status === 'active'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-slate-300 bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {user.status}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`Role for ${user.name}`}
+                      disabled={!canManageAuth}
+                      value={user.roleId}
+                      onChange={(e) => void kernel.saveUser({ ...user, roleId: e.target.value })}
+                      className="flex-1 min-w-[140px] rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 disabled:opacity-50"
+                    >
+                      {snapshot.roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                    {isCurrent ? (
+                      <span className="px-2 text-xs font-semibold text-emerald-700">Current</span>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void kernel.switchActiveUser(user.id)}
+                          className="min-h-9 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                        >
+                          Impersonate
+                        </button>
+                        {canManageAuth ? (
+                          <button
+                            type="button"
+                            aria-label={`Delete ${user.name}`}
+                            onClick={() => void kernel.deleteUser(user.id)}
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-red-200 text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block valdevra-table-scroll">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                 <tr>
@@ -190,7 +264,7 @@ export function RbacUsersView() {
 
         <form
           onSubmit={(e) => void handleAddUser(e)}
-          className="lg:col-span-4 rounded-lg border border-slate-200 bg-white p-5 space-y-4 h-fit"
+          className="min-w-0 lg:col-span-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4 h-fit"
         >
           <h2 className="text-sm font-semibold text-slate-900">Invite Team Member</h2>
           <label className="block text-xs font-medium text-slate-700">
@@ -299,7 +373,7 @@ export function RbacUsersView() {
           {showNewRoleForm && canManageAuth ? (
             <form
               onSubmit={(e) => void handleCreateRole(e)}
-              className="rounded-md border border-slate-200 bg-slate-50 p-4 grid gap-3 sm:grid-cols-3 items-end"
+              className="rounded-md border border-slate-200 bg-slate-50 p-4 grid grid-cols-1 gap-3 md:grid-cols-3 items-end"
             >
               <label className="block text-xs font-medium text-slate-700">
                 Role Name
@@ -345,7 +419,7 @@ export function RbacUsersView() {
               <strong>{selectedRole.name}</strong> holds wildcard <code className="font-mono">*</code> access across all core and plugin capabilities.
             </p>
           ) : (
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {allPermissions.map((perm) => {
                 const granted = selectedRole.permissions.includes(perm);
                 return (

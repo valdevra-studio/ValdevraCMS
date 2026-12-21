@@ -136,6 +136,12 @@ export function migrateLegacyBackupPayload(backup: ValdevraSiteBackup): Valdevra
     userThemeLibrary: backup.userThemeLibrary
       ? remapLegacyLibraryMap(backup.userThemeLibrary)
       : undefined,
+    activeDashboardThemeId: backup.activeDashboardThemeId,
+    previousDashboardThemeId: backup.previousDashboardThemeId,
+    userDashboardThemeLibrary: backup.userDashboardThemeLibrary,
+    dashboardThemeConfigs: backup.dashboardThemeConfigs,
+    dashboardThemeLinkedPlugins: backup.dashboardThemeLinkedPlugins,
+    dashboardPreferences: backup.dashboardPreferences,
   };
 }
 
@@ -205,6 +211,25 @@ export function createSeedState(): ValdevraPersistedState {
         'valdevra-obsidian',
       ],
     },
+    activeDashboardThemeId: 'dashboard-classic-cms',
+    previousDashboardThemeId: 'dashboard-classic-cms',
+    userDashboardThemeLibrary: {
+      'user-superadmin': [
+        'dashboard-classic-cms',
+        'dashboard-enterprise-admin',
+        'dashboard-editorial-studio',
+      ],
+      'user-editor': [
+        'dashboard-classic-cms',
+        'dashboard-editorial-studio',
+      ],
+      'user-viewer': [
+        'dashboard-classic-cms',
+      ],
+    },
+    dashboardThemeConfigs: {},
+    dashboardThemeLinkedPlugins: {},
+    dashboardPreferences: {},
     siteSettings: {
       siteTitle: 'Valdevra Editorial',
       tagline: 'Modular publishing powered by a frozen microkernel architecture.',
@@ -1467,6 +1492,12 @@ export function migratePersistedState(raw: unknown): ValdevraPersistedState | nu
       : seed.userPluginLibrary,
     userHiddenPlugins: remapLegacyLibraryMap(candidate.userHiddenPlugins),
     userThemeLibrary: mergedUserThemeLibrary,
+    activeDashboardThemeId: candidate.activeDashboardThemeId ?? seed.activeDashboardThemeId,
+    previousDashboardThemeId: candidate.previousDashboardThemeId ?? candidate.activeDashboardThemeId ?? seed.activeDashboardThemeId,
+    userDashboardThemeLibrary: candidate.userDashboardThemeLibrary ?? seed.userDashboardThemeLibrary,
+    dashboardThemeConfigs: candidate.dashboardThemeConfigs ?? {},
+    dashboardThemeLinkedPlugins: candidate.dashboardThemeLinkedPlugins ?? {},
+    dashboardPreferences: candidate.dashboardPreferences ?? {},
     externalPluginPackages: Array.isArray(candidate.externalPluginPackages)
       ? candidate.externalPluginPackages
       : [],

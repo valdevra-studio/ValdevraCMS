@@ -36,6 +36,7 @@ import {
   valdevraObsidianTheme,
   valdevraStoreProTheme,
 } from '@/src/catalog/themesCatalog';
+import { DASHBOARD_THEME_CATALOG_DATABASE } from '@/src/catalog/dashboardThemesCatalog';
 import { CommandPalette } from './admin/CommandPalette';
 import { PluginActivationNoticeModal } from './admin/PluginActivationNoticeModal';
 
@@ -94,6 +95,10 @@ function getOrCreateKernel(): ValdevraKernel {
 
     for (const coreEntry of CORE_PLUGIN_CATALOG_DATABASE) {
       sharedKernel.registerCoreCatalogPlugin(coreEntry);
+    }
+
+    for (const dashEntry of DASHBOARD_THEME_CATALOG_DATABASE) {
+      sharedKernel.registerCatalogDashboardTheme(dashEntry);
     }
   }
   return sharedKernel;
@@ -206,7 +211,7 @@ export function ValdevraRuntimeProvider({ children }: { children: React.ReactNod
       {snapshot && snapshot.toasts.length > 0 ? (
         <div
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
+          className="fixed bottom-16 lg:bottom-4 left-0 right-0 lg:left-auto lg:right-4 z-50 flex w-full lg:max-w-sm flex-col gap-2 px-3 sm:px-4 lg:px-0 pointer-events-none [&>*]:pointer-events-auto"
         >
           {snapshot.toasts.map((toast) => {
             const Icon =

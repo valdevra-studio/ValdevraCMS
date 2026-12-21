@@ -29,6 +29,8 @@ import {
   buildPluginIntegrationGuideMarkdown,
   buildThemeIntegrationGuideMarkdown,
 } from '@cmsvaldevra/sdk';
+import { navigateWithValdevra } from '@/src/core/navigation';
+import { cmsRoutes, type DocsChapterRouteId } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { ExtensionComplianceNotice } from './ExtensionComplianceNotice';
 import { AiBuilderPromptsBar } from './docs/AiBuilderPromptsBar';
@@ -137,9 +139,24 @@ function downloadMarkdown(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-export function DocsHubView() {
+interface DocsHubViewProps {
+  initialChapter?: DocsChapterRouteId;
+}
+
+export function DocsHubView({ initialChapter = 'all' }: DocsHubViewProps) {
   const { snapshot } = useValdevraStore();
-  const [chapter, setChapter] = useState<DocsChapterId>('all');
+  const [chapter, setChapter] = useState<DocsChapterId>(initialChapter);
+  const [prevInitialChapter, setPrevInitialChapter] = useState<DocsChapterRouteId>(initialChapter);
+
+  if (initialChapter !== prevInitialChapter) {
+    setPrevInitialChapter(initialChapter);
+    setChapter(initialChapter);
+  }
+
+  const selectChapter = (next: DocsChapterId) => {
+    setChapter(next);
+    navigateWithValdevra(cmsRoutes.docs(next));
+  };
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showPluginJson, setShowPluginJson] = useState(false);
@@ -496,7 +513,7 @@ export function DocsHubView() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setChapter(item.id)}
+                onClick={() => selectChapter(item.id)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                   active
                     ? 'bg-slate-900 text-white font-semibold'
@@ -539,7 +556,7 @@ export function DocsHubView() {
             type="button"
             onClick={() => {
               setQuery('');
-              setChapter('all');
+              selectChapter('all');
               setPermissionCategory('All');
             }}
             className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
@@ -910,7 +927,7 @@ export function DocsHubView() {
               </button>
               <button
                 type="button"
-                onClick={() => navigateAdmin('/admin/api?tab=theme-api')}
+                onClick={() => navigateAdmin(cmsRoutes.api('theme-api'))}
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
               >
                 <span>Inspect Theme API &amp; Auditor</span>

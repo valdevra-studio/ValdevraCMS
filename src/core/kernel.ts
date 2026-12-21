@@ -27,6 +27,9 @@ import {
 } from './valdevraRuntime';
 import {
   API_VERSION,
+  DashboardPreferencesSchema,
+  DashboardThemeConfigSchema,
+  DashboardThemeManifestSchema,
   ExternalApiConfigSchemaZod,
   MANDATORY_THEME_SLOTS,
   PluginManifestSchema,
@@ -53,6 +56,7 @@ import type {
   PluginAuditSourceFile,
   ValdevraAdminMenuItem,
   ValdevraBlockDefinition,
+  ValdevraCatalogDashboardThemeEntry,
   ValdevraCatalogPluginEntry,
   ValdevraCatalogThemeEntry,
   ValdevraCommandConfig,
@@ -60,6 +64,9 @@ import type {
   ValdevraContentQueryFilter,
   ValdevraContentRevision,
   ValdevraContentTypeSchema,
+  ValdevraDashboardPreferences,
+  ValdevraDashboardTheme,
+  ValdevraDashboardThemeConfig,
   ValdevraDiagnosticLog,
   ValdevraExternalApiConfig,
   ValdevraExternalApiMethod,
@@ -126,6 +133,10 @@ import {
   evaluateCoreModuleConflicts,
   type CoreConflictAuditReport,
 } from './coreConflictGuard';
+import {
+  BUILTIN_DASHBOARD_THEMES,
+  DEFAULT_DASHBOARD_THEME_ID,
+} from '@/src/catalog/dashboardThemesCatalog';
 
 export type {
   ActivatePluginOptions,
@@ -278,6 +289,8 @@ export interface KernelSnapshot {
   booted: boolean;
   safeMode: boolean;
   activeThemeId: string;
+  activeDashboardThemeId: string;
+  previousDashboardThemeId: string;
   activeUserId: string;
   enabledPlugins: string[];
   enabledCorePlugins: string[];
@@ -286,11 +299,13 @@ export interface KernelSnapshot {
   userPluginLibrary: Record<string, string[]>;
   userHiddenPlugins: Record<string, string[]>;
   userThemeLibrary: Record<string, string[]>;
+  userDashboardThemeLibrary: Record<string, string[]>;
   registeredPluginIds: string[];
   registeredThemeIds: string[];
   pluginCatalogIds: string[];
   corePluginCatalogIds: string[];
   themeCatalogIds: string[];
+  dashboardThemeCatalogIds: string[];
   externalPluginPackageIds: string[];
   externalThemePackageIds: string[];
   externalApis: ValdevraExternalApiConfig[];
@@ -304,6 +319,9 @@ export interface KernelSnapshot {
   pluginSettings: Record<string, Record<string, unknown>>;
   themeCustomizers: Record<string, Record<string, unknown>>;
   themeLinkedPlugins: Record<string, string[]>;
+  dashboardThemeConfigs: Record<string, Record<string, unknown>>;
+  dashboardThemeLinkedPlugins: Record<string, string[]>;
+  dashboardPreferences: Record<string, ValdevraDashboardPreferences>;
   slots: ValdevraSlotRegistration[];
   adminMenuItems: ValdevraAdminMenuItem[];
   adminRoutes: ValdevraRouteConfig[];
@@ -418,6 +436,8 @@ export class ValdevraKernel {
   private themes = new Map<string, ValdevraTheme>();
   private lazyThemeLoaders = new Map<string, ValdevraLazyThemeLoader>();
   private themeCatalog = new Map<string, ValdevraCatalogThemeEntry>();
+  private dashboardThemes = new Map<string, ValdevraDashboardTheme>();
+  private dashboardThemeCatalog = new Map<string, ValdevraCatalogDashboardThemeEntry>();
   private services = new Map<string, { pluginId: string; impl: unknown }>();
 
   private slots = new Map<string, ValdevraSlotRegistration>();
@@ -487,6 +507,10 @@ export class ValdevraKernel {
     this.coreLogger = createCmsCoreLogger((level, source, message, details) => {
       this.pushDiagnosticLog(level, source, message, details);
     });
+
+    for (const dt of BUILTIN_DASHBOARD_THEMES) {
+      this.dashboardThemes.set(dt.manifest.id, dt);
+    }
 
     this.vwfApp = this.buildVwfApp();
 
@@ -5027,6 +5051,410 @@ export class ValdevraKernel {
     this.emit();
   }
 
+  /* ------------------------------------------------------------------------ */
+  /* Dashboard Themes & Preferences (isolated from public website themes)     */
+  /* ------------------------------------------------------------------------ */
+
+  private requirePermission(permission: string): boolean {
+    if (this.can(permission)) return true;
+    this.notify({
+      title: 'Permission Denied',
+      description: `Requires "${permission}" permission to perform this action.`,
+      variant: 'warning',
+    });
+    return false;
+  }
+
+  registerDashboardTheme(theme: ValdevraDashboardTheme): void {
+    const parsed = DashboardThemeManifestSchema.safeParse(theme.manifest);
+    if (!parsed.success) {
+      throw new ValdevraValidationError(
+        `Invalid dashboard theme manifest for "${theme.manifest?.id ?? 'unknown'}": ${parsed.error.message}`
+      );
+    }
+    this.dashboardThemes.set(theme.manifest.id, theme);
+  }
+
+  registerCatalogDashboardTheme(entry: ValdevraCatalogDashboardThemeEntry): void {
+    this.dashboardThemeCatalog.set(entry.id, entry);
+    this.registerDashboardTheme(entry.theme);
+  }
+
+  getDashboardThemeCatalog(): ValdevraCatalogDashboardThemeEntry[] {
+    return Array.from(this.dashboardThemeCatalog.values());
+  }
+
+  getCatalogDashboardThemeEntry(themeId: string): ValdevraCatalogDashboardThemeEntry | undefined {
+    return this.dashboardThemeCatalog.get(themeId);
+  }
+
+  getDashboardThemeById(themeId: string): ValdevraDashboardTheme | undefined {
+    return this.dashboardThemes.get(themeId) ?? this.dashboardThemeCatalog.get(themeId)?.theme;
+  }
+
+  getAllDashboardThemes(): ValdevraDashboardTheme[] {
+    return Array.from(this.dashboardThemes.values());
+  }
+
+  getActiveDashboardTheme(): ValdevraDashboardTheme {
+    if (this.safeMode) {
+      return (
+        this.getDashboardThemeById(DEFAULT_DASHBOARD_THEME_ID) ??
+        Array.from(this.dashboardThemes.values())[0]!
+      );
+    }
+    const id = this.state.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID;
+    return (
+      this.getDashboardThemeById(id) ??
+      this.getDashboardThemeById(DEFAULT_DASHBOARD_THEME_ID) ??
+      Array.from(this.dashboardThemes.values())[0]!
+    );
+  }
+
+  getUserDashboardThemeIds(userId = this.state.activeUserId): string[] {
+    const raw = this.state.userDashboardThemeLibrary?.[userId];
+    const base = Array.isArray(raw) && raw.length > 0 ? raw : [DEFAULT_DASHBOARD_THEME_ID];
+    const result = new Set<string>(base.filter((id) => Boolean(this.getDashboardThemeById(id))));
+    result.add(DEFAULT_DASHBOARD_THEME_ID);
+    return Array.from(result);
+  }
+
+  async addDashboardThemeToAccount(
+    themeId: string,
+    userId = this.state.activeUserId
+  ): Promise<boolean> {
+    if (!this.requirePermission('settings:write')) return false;
+    const theme = this.getDashboardThemeById(themeId);
+    if (!theme) {
+      this.addLog('warn', 'dashboard-theme', `Cannot install unknown dashboard theme "${themeId}".`);
+      return false;
+    }
+    const existing = this.getUserDashboardThemeIds(userId);
+    if (!existing.includes(themeId)) {
+      this.state.userDashboardThemeLibrary = {
+        ...(this.state.userDashboardThemeLibrary ?? {}),
+        [userId]: [...existing, themeId],
+      };
+      await this.persist('THEME_CHANGED', `dashboard-install:${themeId}`);
+      this.addLog('info', 'dashboard-theme', `Installed dashboard theme "${theme.manifest.name}".`);
+      this.notify({
+        title: `${theme.manifest.name} added to My Dashboard Themes`,
+        description: 'Open Dashboard Themes to preview, activate, or configure it.',
+        variant: 'success',
+      });
+      this.emit();
+    }
+    return true;
+  }
+
+  async removeDashboardThemeFromAccount(
+    themeId: string,
+    userId = this.state.activeUserId
+  ): Promise<boolean> {
+    if (!this.requirePermission('settings:write')) return false;
+    const theme = this.getDashboardThemeById(themeId);
+    if (theme?.manifest.isCoreFallback || themeId === DEFAULT_DASHBOARD_THEME_ID) {
+      this.notify({
+        title: 'Protected Fallback Theme',
+        description: 'Classic CMS is required for Safe Mode recovery and cannot be removed.',
+        variant: 'warning',
+      });
+      return false;
+    }
+    if ((this.state.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID) === themeId) {
+      this.notify({
+        title: 'Cannot Remove Active Dashboard Theme',
+        description: 'Switch to another dashboard theme before removing this one.',
+        variant: 'warning',
+      });
+      return false;
+    }
+    const nextList = this.getUserDashboardThemeIds(userId).filter((id) => id !== themeId);
+    this.state.userDashboardThemeLibrary = {
+      ...(this.state.userDashboardThemeLibrary ?? {}),
+      [userId]: nextList,
+    };
+    await this.persist('THEME_CHANGED', `dashboard-remove:${themeId}`);
+    this.addLog('info', 'dashboard-theme', `Removed dashboard theme "${themeId}" from account.`);
+    this.emit();
+    return true;
+  }
+
+  async switchDashboardTheme(themeId: string): Promise<boolean> {
+    if (!this.requirePermission('settings:write')) return false;
+    const theme = this.getDashboardThemeById(themeId);
+    if (!theme) {
+      this.addLog('error', 'dashboard-theme', `Cannot activate missing dashboard theme "${themeId}".`);
+      return false;
+    }
+    const currentId = this.state.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID;
+    if (currentId !== themeId) {
+      this.state.previousDashboardThemeId = currentId;
+    }
+    this.state.activeDashboardThemeId = themeId;
+    const uid = this.state.activeUserId;
+    const installed = this.getUserDashboardThemeIds(uid);
+    if (!installed.includes(themeId)) {
+      this.state.userDashboardThemeLibrary = {
+        ...(this.state.userDashboardThemeLibrary ?? {}),
+        [uid]: [...installed, themeId],
+      };
+    }
+    if (!this.state.dashboardThemeConfigs?.[themeId]) {
+      this.state.dashboardThemeConfigs = {
+        ...(this.state.dashboardThemeConfigs ?? {}),
+        [themeId]: { ...theme.configDefaults },
+      };
+    }
+    await this.hooks.doAction('dashboardTheme:switched', {
+      themeId,
+      previousThemeId: currentId,
+      themeName: theme.manifest.name,
+    });
+    await this.persist('THEME_CHANGED', `dashboard-switch:${themeId}`);
+    this.addLog(
+      'info',
+      'dashboard-theme',
+      `Switched active dashboard theme to "${theme.manifest.name}" (previous: "${currentId}").`
+    );
+    this.notify({
+      title: `Dashboard switched to ${theme.manifest.name}`,
+      description: 'You can roll back to the previous dashboard theme at any time.',
+      variant: 'success',
+    });
+    this.emit();
+    return true;
+  }
+
+  async rollbackDashboardTheme(): Promise<boolean> {
+    const currentId = this.state.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID;
+    const prevId = this.state.previousDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID;
+    const targetId =
+      prevId && prevId !== currentId && this.getDashboardThemeById(prevId)
+        ? prevId
+        : DEFAULT_DASHBOARD_THEME_ID;
+    const ok = await this.switchDashboardTheme(targetId);
+    if (ok) {
+      const target = this.getDashboardThemeById(targetId);
+      this.addLog(
+        'info',
+        'dashboard-theme',
+        `Rolled back dashboard theme from "${currentId}" to "${targetId}".`
+      );
+      this.notify({
+        title: `Rolled back to ${target?.manifest.name ?? targetId}`,
+        variant: 'default',
+      });
+    }
+    return ok;
+  }
+
+  getDashboardThemeConfig(themeId: string): ValdevraDashboardThemeConfig {
+    const theme =
+      this.getDashboardThemeById(themeId) ??
+      this.getDashboardThemeById(DEFAULT_DASHBOARD_THEME_ID)!;
+    const saved = (this.state.dashboardThemeConfigs?.[themeId] ?? {}) as Partial<ValdevraDashboardThemeConfig>;
+    return {
+      ...theme.configDefaults,
+      ...saved,
+    };
+  }
+
+  async updateDashboardThemeConfig(
+    themeId: string,
+    patch: Partial<ValdevraDashboardThemeConfig>
+  ): Promise<boolean> {
+    if (!this.requirePermission('settings:write')) return false;
+    const merged = {
+      ...this.getDashboardThemeConfig(themeId),
+      ...patch,
+    };
+    const parsed = DashboardThemeConfigSchema.safeParse(merged);
+    if (!parsed.success) {
+      throw new ValdevraError(
+        `Invalid dashboard theme configuration: ${parsed.error.message}`,
+        'INVALID_CUSTOMIZER'
+      );
+    }
+    this.state.dashboardThemeConfigs = {
+      ...(this.state.dashboardThemeConfigs ?? {}),
+      [themeId]: parsed.data,
+    };
+    await this.persist('THEME_CHANGED', `dashboard-config:${themeId}`);
+    this.addLog('info', 'dashboard-theme', `Updated configuration for dashboard theme "${themeId}".`);
+    this.emit();
+    return true;
+  }
+
+  async resetDashboardThemeConfig(themeId: string): Promise<boolean> {
+    if (!this.requirePermission('settings:write')) return false;
+    const theme = this.getDashboardThemeById(themeId);
+    if (!theme) return false;
+    this.state.dashboardThemeConfigs = {
+      ...(this.state.dashboardThemeConfigs ?? {}),
+      [themeId]: { ...theme.configDefaults },
+    };
+    await this.persist('THEME_CHANGED', `dashboard-reset:${themeId}`);
+    this.emit();
+    return true;
+  }
+
+  getDashboardPreferences(themeId: string): ValdevraDashboardPreferences {
+    const theme =
+      this.getDashboardThemeById(themeId) ??
+      this.getDashboardThemeById(DEFAULT_DASHBOARD_THEME_ID)!;
+    const saved = this.state.dashboardPreferences?.[themeId];
+    if (!saved) {
+      return {
+        activePreset: theme.manifest.homePreset,
+        widgetOrder: theme.defaultWidgets.map((w) => ({ ...w })),
+      };
+    }
+    const existingIds = new Set(saved.widgetOrder.map((w) => w.id));
+    const missing = theme.defaultWidgets.filter((w) => !existingIds.has(w.id));
+    return {
+      activePreset: saved.activePreset,
+      widgetOrder: [...saved.widgetOrder.map((w) => ({ ...w })), ...missing.map((w) => ({ ...w }))],
+    };
+  }
+
+  async updateDashboardPreferences(
+    themeId: string,
+    prefs: ValdevraDashboardPreferences
+  ): Promise<boolean> {
+    if (!this.requirePermission('settings:write')) return false;
+    const parsed = DashboardPreferencesSchema.safeParse(prefs);
+    if (!parsed.success) {
+      throw new ValdevraError(
+        `Invalid dashboard widget preferences: ${parsed.error.message}`,
+        'INVALID_CUSTOMIZER'
+      );
+    }
+    this.state.dashboardPreferences = {
+      ...(this.state.dashboardPreferences ?? {}),
+      [themeId]: parsed.data,
+    };
+    await this.persist('THEME_CHANGED', `dashboard-prefs:${themeId}`);
+    this.emit();
+    return true;
+  }
+
+  async resetDashboardPreferences(themeId: string): Promise<boolean> {
+    if (!this.requirePermission('settings:write')) return false;
+    const nextMap = { ...(this.state.dashboardPreferences ?? {}) };
+    delete nextMap[themeId];
+    this.state.dashboardPreferences = nextMap;
+    await this.persist('THEME_CHANGED', `dashboard-prefs-reset:${themeId}`);
+    this.emit();
+    return true;
+  }
+
+  getDashboardThemeLinkedPlugins(themeId: string): string[] {
+    const raw = this.state.dashboardThemeLinkedPlugins?.[themeId];
+    return Array.isArray(raw) ? [...raw] : [];
+  }
+
+  async activatePluginFromDashboardTheme(
+    themeId: string,
+    pluginId: string,
+    options?: ActivatePluginOptions
+  ): Promise<boolean> {
+    if (!themeId || !pluginId) return false;
+    if (!this.requirePermission('settings:write')) return false;
+    if (this.isCoreSdkPluginId(pluginId)) {
+      this.notify({
+        title: 'Core SDK Pro Module Protected',
+        description: `"${pluginId}" cannot be linked to a dashboard theme.`,
+        variant: 'warning',
+      });
+      return false;
+    }
+    if (!this.getUserPluginIds().includes(pluginId)) {
+      await this.addPluginToAccount(pluginId);
+    }
+    const alreadyActive = this.state.enabledPlugins.includes(pluginId);
+    const ok = alreadyActive ? true : await this.activatePlugin(pluginId, options);
+    if (!ok || !this.state.enabledPlugins.includes(pluginId)) return false;
+
+    const currentMap = this.state.dashboardThemeLinkedPlugins ?? {};
+    const existing = Array.isArray(currentMap[themeId]) ? currentMap[themeId] : [];
+    if (!existing.includes(pluginId)) {
+      this.state.dashboardThemeLinkedPlugins = {
+        ...currentMap,
+        [themeId]: [...existing, pluginId],
+      };
+      await this.persist('PLUGIN_TOGGLED', `dash-link:${themeId}:${pluginId}`);
+      this.addLog(
+        'info',
+        'dashboard-theme',
+        `Linked plugin "${pluginId}" to dashboard theme "${themeId}".`
+      );
+      this.emit();
+    }
+    return true;
+  }
+
+  async unlinkPluginFromDashboardTheme(
+    themeId: string,
+    pluginId: string,
+    options?: { deactivate?: boolean }
+  ): Promise<void> {
+    if (!this.requirePermission('settings:write')) return;
+    const currentMap = this.state.dashboardThemeLinkedPlugins ?? {};
+    const existing = Array.isArray(currentMap[themeId]) ? currentMap[themeId] : [];
+    if (existing.includes(pluginId)) {
+      const nextMap = { ...currentMap };
+      const filtered = existing.filter((id) => id !== pluginId);
+      if (filtered.length > 0) {
+        nextMap[themeId] = filtered;
+      } else {
+        delete nextMap[themeId];
+      }
+      this.state.dashboardThemeLinkedPlugins = nextMap;
+      await this.persist('PLUGIN_TOGGLED', `dash-unlink:${themeId}:${pluginId}`);
+      this.emit();
+    }
+    if (options?.deactivate && this.state.enabledPlugins.includes(pluginId)) {
+      await this.deactivatePlugin(pluginId);
+    }
+  }
+
+  async installRecommendedPluginsForDashboardTheme(
+    themeId: string,
+    pluginIds: readonly string[]
+  ): Promise<{ activated: string[]; alreadyActiveLinked: string[]; failed: string[] }> {
+    const activated: string[] = [];
+    const alreadyActiveLinked: string[] = [];
+    const failed: string[] = [];
+
+    if (!this.requirePermission('settings:write')) {
+      return { activated, alreadyActiveLinked, failed: [...pluginIds] };
+    }
+
+    for (const pluginId of pluginIds) {
+      const wasActive = this.state.enabledPlugins.includes(pluginId);
+      const ok = await this.activatePluginFromDashboardTheme(themeId, pluginId);
+      if (!ok) {
+        failed.push(pluginId);
+      } else if (wasActive) {
+        alreadyActiveLinked.push(pluginId);
+      } else {
+        activated.push(pluginId);
+      }
+    }
+
+    if (activated.length > 0 || alreadyActiveLinked.length > 0) {
+      this.notify({
+        title: 'Dashboard plugins ready',
+        description: `${activated.length} activated${alreadyActiveLinked.length > 0 ? `, ${alreadyActiveLinked.length} linked` : ''}${failed.length > 0 ? `, ${failed.length} skipped` : ''} inside dashboard theme settings.`,
+        variant: failed.length > 0 ? 'warning' : 'success',
+      });
+      this.emit();
+    }
+
+    return { activated, alreadyActiveLinked, failed };
+  }
+
   getPluginSettingsConfig(pluginId: string): ValdevraSettingsConfig | null {
     for (const cfg of this.settingsSchemas.values()) {
       if (cfg.registeredBy === pluginId || cfg.id === pluginId) {
@@ -5928,6 +6356,8 @@ export class ValdevraKernel {
       exportedAt: new Date().toISOString(),
       cmsVersion: API_VERSION,
       activeThemeId: this.state.activeThemeId,
+      activeDashboardThemeId: this.state.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID,
+      previousDashboardThemeId: this.state.previousDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID,
       enabledPlugins: [...this.state.enabledPlugins],
       enabledCorePlugins: [...(this.state.enabledCorePlugins ?? [])],
       coreLinkedModules: [...(this.state.coreLinkedModules ?? [])],
@@ -5944,6 +6374,10 @@ export class ValdevraKernel {
       userPluginLibrary: structuredClone(this.state.userPluginLibrary ?? {}),
       userHiddenPlugins: structuredClone(this.state.userHiddenPlugins ?? {}),
       userThemeLibrary: structuredClone(this.state.userThemeLibrary ?? {}),
+      userDashboardThemeLibrary: structuredClone(this.state.userDashboardThemeLibrary ?? {}),
+      dashboardThemeConfigs: structuredClone(this.state.dashboardThemeConfigs ?? {}),
+      dashboardThemeLinkedPlugins: structuredClone(this.state.dashboardThemeLinkedPlugins ?? {}),
+      dashboardPreferences: structuredClone(this.state.dashboardPreferences ?? {}),
       externalPluginPackages: structuredClone(this.state.externalPluginPackages ?? []),
       externalThemePackages: structuredClone(this.state.externalThemePackages ?? []),
       externalApis: structuredClone(this.state.externalApis ?? []),
@@ -5959,6 +6393,12 @@ export class ValdevraKernel {
     this.state = {
       ...this.state,
       activeThemeId: b.activeThemeId,
+      activeDashboardThemeId:
+        b.activeDashboardThemeId ?? this.state.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID,
+      previousDashboardThemeId:
+        b.previousDashboardThemeId ??
+        this.state.previousDashboardThemeId ??
+        DEFAULT_DASHBOARD_THEME_ID,
       enabledPlugins: b.enabledPlugins,
       enabledCorePlugins: b.enabledCorePlugins ?? [],
       coreLinkedModules: b.coreLinkedModules ?? [],
@@ -5979,6 +6419,12 @@ export class ValdevraKernel {
       userPluginLibrary: b.userPluginLibrary ?? this.state.userPluginLibrary,
       userHiddenPlugins: b.userHiddenPlugins ?? this.state.userHiddenPlugins,
       userThemeLibrary: b.userThemeLibrary ?? this.state.userThemeLibrary,
+      userDashboardThemeLibrary:
+        b.userDashboardThemeLibrary ?? this.state.userDashboardThemeLibrary,
+      dashboardThemeConfigs: b.dashboardThemeConfigs ?? this.state.dashboardThemeConfigs ?? {},
+      dashboardThemeLinkedPlugins:
+        b.dashboardThemeLinkedPlugins ?? this.state.dashboardThemeLinkedPlugins ?? {},
+      dashboardPreferences: b.dashboardPreferences ?? this.state.dashboardPreferences ?? {},
       externalPluginPackages: b.externalPluginPackages ?? this.state.externalPluginPackages ?? [],
       externalThemePackages: b.externalThemePackages ?? this.state.externalThemePackages ?? [],
       externalApis: b.externalApis ?? [],
@@ -6375,6 +6821,10 @@ export class ValdevraKernel {
       booted: this.booted,
       safeMode: this.safeMode,
       activeThemeId: this.state.activeThemeId,
+      activeDashboardThemeId: this.safeMode
+        ? DEFAULT_DASHBOARD_THEME_ID
+        : (this.state.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID),
+      previousDashboardThemeId: this.state.previousDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID,
       activeUserId: this.state.activeUserId,
       enabledPlugins: [...this.state.enabledPlugins],
       enabledCorePlugins: [...(this.state.enabledCorePlugins ?? [])],
@@ -6383,11 +6833,13 @@ export class ValdevraKernel {
       userPluginLibrary: this.state.userPluginLibrary ?? {},
       userHiddenPlugins: this.state.userHiddenPlugins ?? {},
       userThemeLibrary: this.state.userThemeLibrary ?? {},
+      userDashboardThemeLibrary: this.state.userDashboardThemeLibrary ?? {},
       registeredPluginIds: Array.from(this.plugins.keys()),
       registeredThemeIds: Array.from(this.themes.keys()),
       pluginCatalogIds: Array.from(this.pluginCatalog.keys()),
       corePluginCatalogIds: Array.from(this.corePluginCatalog.keys()),
       themeCatalogIds: Array.from(this.themeCatalog.keys()),
+      dashboardThemeCatalogIds: Array.from(this.dashboardThemeCatalog.keys()),
       externalPluginPackageIds: (this.state.externalPluginPackages ?? []).map((p) => p.manifest.id),
       externalThemePackageIds: (this.state.externalThemePackages ?? []).map((t) => t.manifest.id),
       externalApis: structuredClone(this.state.externalApis ?? []),
@@ -6401,6 +6853,9 @@ export class ValdevraKernel {
       pluginSettings: this.state.pluginSettings,
       themeCustomizers: this.state.themeCustomizers,
       themeLinkedPlugins: structuredClone(this.state.themeLinkedPlugins ?? {}),
+      dashboardThemeConfigs: structuredClone(this.state.dashboardThemeConfigs ?? {}),
+      dashboardThemeLinkedPlugins: structuredClone(this.state.dashboardThemeLinkedPlugins ?? {}),
+      dashboardPreferences: structuredClone(this.state.dashboardPreferences ?? {}),
       slots: Array.from(this.slots.values()).sort(compareSlotRegistrations),
       adminMenuItems: Array.from(this.adminMenus.values()).sort(
         (a, b) => (a.order ?? 50) - (b.order ?? 50)

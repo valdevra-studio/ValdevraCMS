@@ -65,6 +65,8 @@ import {
   type ValdevraThemeTemplateProps,
 } from '@cmsvaldevra/sdk';
 import { z } from 'zod';
+import { navigateWithValdevra } from '@/src/core/navigation';
+import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import type { WorkspaceExtensionDiscoveryReport } from '@/src/core/discovery';
 import { ExternalFolderValidatorCard } from './developer-api/ExternalFolderValidatorCard';
@@ -1164,7 +1166,10 @@ test('${slug} activates, updates, and disposes cleanly', async () => {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                navigateWithValdevra(cmsRoutes.api(tab.id));
+              }}
               className={`inline-flex w-full sm:w-auto items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm'

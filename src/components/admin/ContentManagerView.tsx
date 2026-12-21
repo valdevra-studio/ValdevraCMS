@@ -1,48 +1,54 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useValdevraRouter, useValdevraSearch } from '@/src/core/navigation';
 import { Copy, Edit3, ExternalLink, Layers, Plus, Search, Trash2 } from 'lucide-react';
 import type {
   ValdevraContentEntry,
   ValdevraContentStatus,
-  ValdevraContentTypeSchema,
-  ValdevraFieldDefinition,
 } from '@cmsvaldevra/sdk';
 import { parseQueryString } from '@/src/core/routing';
+import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { resolveCoreProSettings } from '@/src/modules/core-pro';
 
-function toSingular(plural: string): string {
-  const trimmed = plural.trim();
-  if (!trimmed) return 'Entry';
-  if (/ies$/i.test(trimmed)) return trimmed.replace(/ies$/i, 'y');
-  if (/(ch|sh|x|z|s)es$/i.test(trimmed)) return trimmed.replace(/es$/i, '');
-  if (/s$/i.test(trimmed) && !/ss$/i.test(trimmed)) return trimmed.replace(/s$/i, '');
-  return trimmed;
+function buildNewEntryIds(prefix: string, blockType: string) {
+  const stamp = Date.now().toString(36);
+  const blockSuffix = Math.random().toString(36).slice(2, 6);
+  const safePrefix = prefix.endsWith('/') ? prefix : `${prefix}/`;
+  return {
+    slug: `${safePrefix}untitled-${stamp}`,
+    blockId: `blk-${stamp}-${blockSuffix}-${blockType}`,
+  };
 }
 
 export function ContentManagerView() {
   const router = useValdevraRouter();
   const navSearch = useValdevraSearch();
   const { kernel, snapshot } = useValdevraStore();
-  const urlType = parseQueryString(navSearch).type || 'all';
-  const [selectedTypeId, setSelectedTypeId] = useState<string>(urlType);
-  const [prevUrlType, setPrevUrlType] = useState<string>(urlType);
-  const [statusFilter, setStatusFilter] = useState<ValdevraContentStatus | 'all'>('all');
-  const [search, setSearch] = useState('');
-  const [showTypeBuilder, setShowTypeBuilder] = useState(false);
+  const query = parseQueryString(navSearch);
+  const selectedTypeId = query.type || 'all';
+  const statusFilter = (
+    query.status === 'published' ||
+    query.status === 'draft' ||
+    query.status === 'scheduled' ||
+    query.status === 'archived'
+      ? query.status
+      : 'all'
+  ) as ValdevraContentStatus | 'all';
+  const search = query.q ?? '';
 
-  if (urlType !== prevUrlType) {
-    setPrevUrlType(urlType);
-    setSelectedTypeId(urlType);
-  }
-
-  // New Content Type Builder state
-  const [newTypeName, setNewTypeName] = useState('');
-  const [newTypeId, setNewTypeId] = useState('');
-  const [newTypePrefix, setNewTypePrefix] = useState('/items/');
-  const [newTypeFields, setNewTypeFields] = useState<ValdevraFieldDefinition[]>([
-    { key: 'summary', label: 'Summary', type: 'textarea', localizable: true },
-  ]);
+  const updateFilters = (next: {
+    type?: string;
+    status?: ValdevraContentStatus | 'all';
+    q?: string;
+  }) => {
+    router.replace(
+      cmsRoutes.content({
+        type: next.type ?? selectedTypeId,
+        status: next.status ?? statusFilter,
+        q: next.q !== undefined ? next.q : search,
+      })
+    );
+  };
 
   useEffect(() => {
     if (kernel) {
@@ -73,7 +79,6 @@ export function ContentManagerView() {
   const handleCreateEntry = async (typeId: string) => {
     const ct = snapshot.contentTypes.find((c) => c.id === typeId) ?? snapshot.contentTypes[0];
     const prefix = ct?.slugPrefix ?? '/posts/';
-    const slug = `${prefix.endsWith('/') ? prefix : `${prefix}/`}untitled-${Date.now().toString(36)}`;
     const registeredBlock = snapshot.blocks.find((b) => b.type === defaultBlockType);
     const initialBlockData = registeredBlock?.defaultData
       ? structuredClone(registeredBlock.defaultData)
@@ -82,7 +87,7 @@ export function ContentManagerView() {
         : defaultBlockType === 'image'
           ? { url: '/assets/images/hero_editorial_studio.jpg', alt: '', caption: '' }
           : { text: 'Start writing...' };
-    const blockSuffix = Math.random().toString(36).slice(2, 6);
+    const { slug, blockId } = buildNewEntryIds(prefix, defaultBlockType);
     try {
       const created = await kernel.saveEntry(
         {
@@ -93,7 +98,7 @@ export function ContentManagerView() {
           fields: {},
           blocks: [
             {
-              id: `blk-${Date.now().toString(36)}-${blockSuffix}-${defaultBlockType}`,
+              id: blockId,
               type: defaultBlockType,
               data: initialBlockData,
             },
@@ -101,7 +106,7 @@ export function ContentManagerView() {
         },
         'Initial entry created'
       );
-      router.push(`/admin/editor/${created.id}`);
+      router.push(cmsRoutes.contentEntry(created.id, { from: 'content' }));
     } catch (err) {
       kernel.notify({
         title: 'Unable to create entry',
@@ -125,33 +130,7 @@ export function ContentManagerView() {
       `Duplicated from "${entry.title}"`
     );
     kernel.notify({ title: `Duplicated "${entry.title}" as draft`, variant: 'success' });
-    router.push(`/admin/editor/${duplicated.id}`);
-  };
-
-  const handleCreateContentType = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const id = (newTypeId || newTypeName)
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/^-|-$/g, '');
-    if (!id || !newTypeName.trim()) return;
-
-    const schema: ValdevraContentTypeSchema = {
-      id,
-      name: newTypeName.trim(),
-      singularName: toSingular(newTypeName),
-      slugPrefix: newTypePrefix.startsWith('/') ? newTypePrefix : `/${newTypePrefix}`,
-      supportsBlocks: true,
-      supportsI18n: true,
-      fields: newTypeFields.filter((f) => f.key.trim() && f.label.trim()),
-      registeredBy: 'custom-schema-builder',
-    };
-    await kernel.saveCustomContentType(schema);
-    setNewTypeName('');
-    setNewTypeId('');
-    setShowTypeBuilder(false);
-    setSelectedTypeId(schema.id);
-    kernel.notify({ title: `Content Type "${schema.name}" created`, variant: 'success' });
+    router.push(cmsRoutes.contentEntry(duplicated.id, { from: 'content' }));
   };
 
   return (
@@ -168,11 +147,11 @@ export function ContentManagerView() {
           {canSchema ? (
             <button
               type="button"
-              onClick={() => setShowTypeBuilder((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              onClick={() => router.push(cmsRoutes.contentNewType())}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-              {showTypeBuilder ? 'Close Schema Builder' : 'New Content Type'}
+              New Content Type
             </button>
           ) : null}
 
@@ -195,134 +174,14 @@ export function ContentManagerView() {
         </div>
       </div>
 
-      {/* Custom Content Type Builder */}
-      {showTypeBuilder ? (
-        <form
-          onSubmit={(e) => void handleCreateContentType(e)}
-          className="rounded-lg border border-slate-200 bg-white p-5 space-y-4"
-        >
-          <h2 className="text-sm font-semibold text-slate-900">
-            Define Custom Content Type Schema
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className="block text-xs font-medium text-slate-700">
-              Plural Name
-              <input
-                type="text"
-                required
-                value={newTypeName}
-                onChange={(e) => setNewTypeName(e.target.value)}
-                placeholder="Case Studies"
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
-              />
-            </label>
-            <label className="block text-xs font-medium text-slate-700">
-              Type ID (slug)
-              <input
-                type="text"
-                value={newTypeId}
-                onChange={(e) => setNewTypeId(e.target.value)}
-                placeholder="case-study"
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm text-slate-900"
-              />
-            </label>
-            <label className="block text-xs font-medium text-slate-700">
-              URL Prefix
-              <input
-                type="text"
-                value={newTypePrefix}
-                onChange={(e) => setNewTypePrefix(e.target.value)}
-                placeholder="/case-studies/"
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm text-slate-900"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-slate-700">Schema Fields</p>
-              <button
-                type="button"
-                onClick={() =>
-                  setNewTypeFields((prev) => [
-                    ...prev,
-                    { key: `field_${prev.length + 1}`, label: 'Custom Field', type: 'text' },
-                  ])
-                }
-                className="text-xs font-medium text-blue-700 hover:underline"
-              >
-                + Add Field
-              </button>
-            </div>
-            {newTypeFields.map((field, idx) => (
-              <div key={idx} className="grid gap-2 sm:grid-cols-3">
-                <input
-                  type="text"
-                  aria-label="Field key"
-                  value={field.key}
-                  onChange={(e) =>
-                    setNewTypeFields((prev) =>
-                      prev.map((f, i) => (i === idx ? { ...f, key: e.target.value } : f))
-                    )
-                  }
-                  placeholder="field_key"
-                  className="rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
-                />
-                <input
-                  type="text"
-                  aria-label="Field label"
-                  value={field.label}
-                  onChange={(e) =>
-                    setNewTypeFields((prev) =>
-                      prev.map((f, i) => (i === idx ? { ...f, label: e.target.value } : f))
-                    )
-                  }
-                  placeholder="Field Label"
-                  className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-                <select
-                  aria-label="Field type"
-                  value={field.type}
-                  onChange={(e) =>
-                    setNewTypeFields((prev) =>
-                      prev.map((f, i) => (i === idx ? { ...f, type: e.target.value } : f))
-                    )
-                  }
-                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  <option value="text">Text</option>
-                  <option value="textarea">Textarea</option>
-                  <option value="richtext">Rich Text</option>
-                  <option value="media">Media Picker</option>
-                  <option value="boolean">Boolean Toggle</option>
-                  <option value="date">Date</option>
-                  {snapshot.fieldTypes.map((ft) => (
-                    <option key={ft.type} value={ft.type}>
-                      {ft.label} (Plugin)
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="submit"
-            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-          >
-            Save Content Type
-          </button>
-        </form>
-      ) : null}
-
       {/* Type & Workflow Filters */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-200/70 p-1">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="valdevra-scroll-strip flex flex-nowrap sm:flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full">
             <button
               type="button"
-              onClick={() => setSelectedTypeId('all')}
-              className={`rounded-md px-3 py-1 text-xs font-semibold ${
+              onClick={() => updateFilters({ type: 'all' })}
+              className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 sm:py-1 text-xs font-semibold cursor-pointer ${
                 selectedTypeId === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
               }`}
             >
@@ -332,8 +191,8 @@ export function ContentManagerView() {
               <button
                 key={ct.id}
                 type="button"
-                onClick={() => setSelectedTypeId(ct.id)}
-                className={`rounded-md px-3 py-1 text-xs font-semibold ${
+                onClick={() => updateFilters({ type: ct.id })}
+                className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 sm:py-1 text-xs font-semibold cursor-pointer ${
                   selectedTypeId === ct.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                 }`}
               >
@@ -343,12 +202,12 @@ export function ContentManagerView() {
           </div>
 
           {selectedTypeId !== 'all' ? (
-            <div className="inline-flex items-center gap-1.5">
+            <div className="inline-flex flex-wrap items-center gap-1.5">
               <a
                 href={`/archive/${selectedTypeId}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 sm:py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
               >
                 View Archive
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -358,10 +217,10 @@ export function ContentManagerView() {
                   type="button"
                   onClick={() => {
                     void kernel.deleteCustomContentType(selectedTypeId);
-                    setSelectedTypeId('all');
+                    updateFilters({ type: 'all' });
                     kernel.notify({ title: `Deleted custom type "${selectedTypeId}"` });
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 sm:py-1 text-xs font-medium text-red-700 hover:bg-red-50 cursor-pointer whitespace-nowrap"
                 >
                   <Trash2 className="h-3 w-3" aria-hidden="true" />
                   Delete Type
@@ -370,13 +229,13 @@ export function ContentManagerView() {
             </div>
           ) : null}
 
-          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-200/70 p-1">
+          <div className="valdevra-scroll-strip flex flex-nowrap sm:flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1 max-w-full">
             {(['all', 'published', 'draft', 'scheduled', 'archived'] as const).map((status) => (
               <button
                 key={status}
                 type="button"
-                onClick={() => setStatusFilter(status)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${
+                onClick={() => updateFilters({ status })}
+                className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 sm:py-1 text-xs font-medium capitalize cursor-pointer ${
                   statusFilter === status ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                 }`}
               >
@@ -386,13 +245,13 @@ export function ContentManagerView() {
           </div>
         </div>
 
-        <div className="relative w-full lg:w-64">
+        <div className="relative w-full lg:w-64 shrink-0">
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
           <input
             type="search"
             aria-label="Filter entries"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => updateFilters({ q: e.target.value })}
             placeholder="Search title or slug..."
             className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900"
           />
@@ -421,76 +280,137 @@ export function ContentManagerView() {
             ) : null}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">Title</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Slug</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Revisions</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredEntries.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3 font-medium text-slate-900">
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/admin/editor/${entry.id}`)}
-                        className="text-left hover:underline"
-                      >
-                        {entry.title}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{entry.typeId}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{entry.slug}</td>
-                    <td className="px-4 py-3 text-xs capitalize text-slate-700">{entry.status}</td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-slate-600">
-                      {entry.revisions.length}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+          <>
+            {/* Mobile & Compact Tablet Cards */}
+            <div className="divide-y divide-slate-100 md:hidden">
+              {filteredEntries.map((entry) => (
+                <div key={entry.id} className="p-4 space-y-3">
+                  <div className="min-w-0 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                      className="block w-full text-left text-sm font-semibold text-slate-900 hover:underline break-words"
+                    >
+                      {entry.title}
+                    </button>
+                    <p className="font-mono text-xs text-slate-500 break-all">{entry.slug}</p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+                      <span>{entry.typeId}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="capitalize">{entry.status}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{entry.revisions.length} rev</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Edit ${entry.title}`}
+                      onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                      className="flex-1 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Edit Entry
+                    </button>
+                    {canWrite ? (
+                      <>
                         <button
                           type="button"
-                          aria-label={`Edit ${entry.title}`}
-                          onClick={() => router.push(`/admin/editor/${entry.id}`)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          aria-label={`Duplicate ${entry.title}`}
+                          onClick={() => void handleDuplicateEntry(entry)}
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          title="Duplicate Entry"
                         >
-                          <Edit3 className="h-3 w-3" aria-hidden="true" />
-                          Edit
+                          <Copy className="h-4 w-4" aria-hidden="true" />
                         </button>
-                        {canWrite ? (
-                          <>
-                            <button
-                              type="button"
-                              aria-label={`Duplicate ${entry.title}`}
-                              onClick={() => void handleDuplicateEntry(entry)}
-                              className="rounded border border-slate-300 p-1 text-slate-700 hover:bg-slate-100"
-                              title="Duplicate Entry"
-                            >
-                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Delete ${entry.title}`}
-                              onClick={() => void kernel.deleteEntry(entry.id)}
-                              className="rounded border border-red-200 p-1 text-red-700 hover:bg-red-50"
-                              title="Delete Entry"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </>
-                        ) : null}
-                      </div>
-                    </td>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${entry.title}`}
+                          onClick={() => void kernel.deleteEntry(entry.id)}
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-red-200 bg-white text-red-700 hover:bg-red-50"
+                          title="Delete Entry"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block valdevra-table-scroll">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3">Title</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Slug</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Revisions</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredEntries.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-slate-50/60">
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        <button
+                          type="button"
+                          onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                          className="text-left hover:underline"
+                        >
+                          {entry.title}
+                        </button>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{entry.typeId}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-600 max-w-[240px] truncate">{entry.slug}</td>
+                      <td className="px-4 py-3 text-xs capitalize text-slate-700 whitespace-nowrap">{entry.status}</td>
+                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-slate-600">
+                        {entry.revisions.length}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${entry.title}`}
+                            onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                          >
+                            <Edit3 className="h-3 w-3" aria-hidden="true" />
+                            Edit
+                          </button>
+                          {canWrite ? (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={`Duplicate ${entry.title}`}
+                                onClick={() => void handleDuplicateEntry(entry)}
+                                className="rounded border border-slate-300 p-1 text-slate-700 hover:bg-slate-100"
+                                title="Duplicate Entry"
+                              >
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Delete ${entry.title}`}
+                                onClick={() => void kernel.deleteEntry(entry.id)}
+                                className="rounded border border-red-200 p-1 text-red-700 hover:bg-red-50"
+                                title="Delete Entry"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

@@ -23,6 +23,15 @@ export const coreAdminPlugin: ValdevraPlugin = {
     });
 
     api.ui.registerAdminMenuItem({
+      id: 'dashboard-theme',
+      label: 'Dashboard Theme',
+      path: '/admin/dashboard-theme',
+      group: 'Appearance',
+      icon: 'Sliders',
+      order: 12,
+    });
+
+    api.ui.registerAdminMenuItem({
       id: 'plugins',
       label: 'Plugins',
       path: '/admin/plugins',
@@ -79,6 +88,19 @@ export const coreAdminPlugin: ValdevraPlugin = {
     });
 
     api.commands.registerCommand({
+      id: 'nav-dashboard-theme',
+      label: 'Configure Active Dashboard Theme & Widgets',
+      group: 'Appearance',
+      action: () => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('valdevra:navigate', { detail: '/admin/dashboard-theme' })
+          );
+        }
+      },
+    });
+
+    api.commands.registerCommand({
       id: 'nav-plugins',
       label: 'Manage My Plugins & Settings',
       group: 'Extensions',
@@ -95,7 +117,7 @@ export const coreAdminPlugin: ValdevraPlugin = {
       group: 'Extensions',
       action: () => {
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('valdevra:navigate', { detail: '/admin/api' }));
+          window.dispatchEvent(new CustomEvent('valdevra:navigate', { detail: '/admin/api/builder' }));
         }
       },
     });
@@ -117,7 +139,7 @@ export const coreAdminPlugin: ValdevraPlugin = {
       group: 'Extensions',
       action: () => {
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('valdevra:navigate', { detail: '/admin/catalog?tab=plugins' }));
+          window.dispatchEvent(new CustomEvent('valdevra:navigate', { detail: '/admin/catalog/plugins' }));
         }
       },
     });

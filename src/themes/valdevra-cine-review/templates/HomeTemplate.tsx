@@ -1175,7 +1175,7 @@ export function HomeTemplate(props: ValdevraThemeTemplateProps) {
                   </p>
                   <button
                     type="button"
-                    onClick={() => onNavigate('/admin/themes?theme=valdevra-cine-review')}
+                    onClick={() => onNavigate('/admin/themes/valdevra-cine-review')}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline cursor-pointer"
                     style={{ color: 'var(--valdevra-highlight-text)' }}
                   >

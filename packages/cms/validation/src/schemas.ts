@@ -41,6 +41,24 @@ export const PermissionZodSchema = z.enum(
   ValdevraPermissionEnum as [ValdevraPermission, ...ValdevraPermission[]]
 );
 
+export const ResponsiveViewportSchema = z.enum([
+  'mobile',
+  'tablet',
+  'desktop',
+  'ultrawide',
+]);
+
+export const ResponsiveContractSchema = z.object({
+  supportedViewports: z.array(ResponsiveViewportSchema).min(1),
+  fluidLayout: z.boolean(),
+  mobileNavigation: z
+    .enum(['drawer', 'bottom-tabs', 'stacked', 'scrollable-tabs', 'none'])
+    .optional(),
+  touchFriendly: z.boolean().optional(),
+  containerQueries: z.boolean().optional(),
+  minViewportPx: z.number().int().min(280).max(1920).optional(),
+});
+
 export const PluginManifestSchema = z.object({
   id: z
     .string()
@@ -72,6 +90,7 @@ export const PluginManifestSchema = z.object({
     .max(64)
     .regex(/^[a-z0-9-]+$/, 'exclusiveDomain must be lowercase kebab-case')
     .optional(),
+  responsive: ResponsiveContractSchema.optional(),
   isCoreModule: z.boolean().optional(),
   isCoreSdkPlugin: z.boolean().optional(),
   coreSubsystem: z.string().max(80).optional(),
@@ -93,6 +112,7 @@ export const ThemeManifestSchema = z.object({
     menus: z.array(z.string()),
     widgetAreas: z.array(z.string()),
   }),
+  responsive: ResponsiveContractSchema.optional(),
 });
 
 export const ThemeTokensSchema = z.object({
@@ -452,9 +472,29 @@ export const SiteBackupSchemaZod = z.object({
   pluginSettings: z.record(z.string(), z.record(z.string(), z.unknown())),
   themeCustomizers: z.record(z.string(), z.record(z.string(), z.unknown())),
   themeLinkedPlugins: z.record(z.string(), z.array(z.string())).optional(),
+  activeDashboardThemeId: z.string().min(1).max(120).optional(),
+  previousDashboardThemeId: z.string().min(1).max(120).optional(),
   userPluginLibrary: z.record(z.string(), z.array(z.string())).optional(),
   userHiddenPlugins: z.record(z.string(), z.array(z.string())).optional(),
   userThemeLibrary: z.record(z.string(), z.array(z.string())).optional(),
+  userDashboardThemeLibrary: z.record(z.string(), z.array(z.string())).optional(),
+  dashboardThemeConfigs: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+  dashboardThemeLinkedPlugins: z.record(z.string(), z.array(z.string())).optional(),
+  dashboardPreferences: z
+    .record(
+      z.string(),
+      z.object({
+        activePreset: z.enum(['balanced', 'governance', 'editorial', 'analytics', 'console']),
+        widgetOrder: z.array(
+          z.object({
+            id: z.string().min(1).max(120),
+            visible: z.boolean(),
+            size: z.enum(['half', 'full']),
+          })
+        ),
+      })
+    )
+    .optional(),
   externalPluginPackages: z.array(ExternalPluginPackageSchema).optional(),
   externalThemePackages: z.array(ExternalThemePackageSchema).optional(),
   externalApis: z
@@ -609,4 +649,90 @@ export const ExternalApiConfigSchemaZod = z.object({
   description: z.string().trim().max(240).optional(),
   enabled: z.boolean(),
   createdAt: z.string(),
+});
+
+export const DashboardNavStyleSchema = z.enum([
+  'sidebar-classic',
+  'sidebar-compact',
+  'dual-rail',
+  'top-nav',
+  'command-console',
+]);
+
+export const DashboardDensitySchema = z.enum(['compact', 'comfortable', 'spacious']);
+
+export const DashboardAppearanceSchema = z.enum(['light', 'dark']);
+
+export const DashboardHomePresetSchema = z.enum([
+  'balanced',
+  'governance',
+  'editorial',
+  'analytics',
+  'console',
+]);
+
+export const DashboardThemeConfigSchema = z.object({
+  accentColor: z
+    .string()
+    .min(3)
+    .max(40)
+    .refine((val) => isSafeCssValue(val), { message: 'Unsafe CSS color value.' }),
+  appearanceOverride: z.enum(['default', 'light', 'dark']),
+  densityOverride: z.enum(['default', 'compact', 'comfortable', 'spacious']),
+  navStyleOverride: z.enum([
+    'default',
+    'sidebar-classic',
+    'sidebar-compact',
+    'dual-rail',
+    'top-nav',
+    'command-console',
+  ]),
+  cornerRadius: z.enum(['sharp', 'rounded', 'soft']),
+  showBreadcrumbs: z.boolean(),
+  showQuickStats: z.boolean(),
+  showRecoveryBanner: z.boolean(),
+  welcomeMessage: z.string().max(180),
+});
+
+export const DashboardWidgetLayoutItemSchema = z.object({
+  id: z.string().min(1).max(120),
+  visible: z.boolean(),
+  size: z.enum(['half', 'full']),
+});
+
+export const DashboardPreferencesSchema = z.object({
+  activePreset: DashboardHomePresetSchema,
+  widgetOrder: z.array(DashboardWidgetLayoutItemSchema),
+});
+
+export const DashboardThemeManifestSchema = z.object({
+  id: z.string().min(2).max(120),
+  name: z.string().min(2).max(120),
+  version: SemVerSchema,
+  apiVersion: SemVerSchema,
+  author: z.string().min(1).max(120),
+  description: z.string().min(2).max(400),
+  category: z.string().min(2).max(80),
+  tags: z.array(z.string()),
+  navStyle: DashboardNavStyleSchema,
+  density: DashboardDensitySchema,
+  appearance: DashboardAppearanceSchema,
+  homePreset: DashboardHomePresetSchema,
+  headerStyle: z.enum(['clean', 'bordered', 'ribbon', 'console']),
+  supports: z.object({
+    lightMode: z.boolean(),
+    darkMode: z.boolean(),
+    topNav: z.boolean(),
+    compactRail: z.boolean(),
+    widgetGrid: z.boolean(),
+  }),
+  responsive: ResponsiveContractSchema,
+  dependencies: z.array(
+    z.object({
+      pluginId: z.string().min(2).max(120),
+      required: z.boolean(),
+      reason: z.string().max(240),
+    })
+  ),
+  isCoreFallback: z.boolean().optional(),
 });

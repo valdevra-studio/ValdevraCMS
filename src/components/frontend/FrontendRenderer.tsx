@@ -6,11 +6,13 @@ import {
   type ValdevraThemeTemplateProps,
 } from '@cmsvaldevra/sdk';
 import {
+  navigateWithValdevra,
   useValdevraPathname,
   useValdevraRouter,
   useValdevraSearch,
 } from '@/src/core/navigation';
 import { matchPluginRoute, parseQueryString } from '@/src/core/routing';
+import { resolveLegacyRedirect } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { sanitizeHtml, sanitizeMetaText, sanitizeUrl } from '@/src/core/security/sanitizer';
 import { valdevraCoreTheme } from '@/src/themes/valdevra-core-theme';
@@ -27,6 +29,13 @@ export function FrontendRenderer() {
     () => parseQueryString(search),
     [search]
   );
+
+  useEffect(() => {
+    const redirect = resolveLegacyRedirect(pathname, search);
+    if (redirect) {
+      navigateWithValdevra(redirect, { replace: true });
+    }
+  }, [pathname, search]);
 
   const rawLocale: ValdevraLocale = userLocale ?? snapshot?.siteSettings.defaultLocale ?? 'en';
   let locale: ValdevraLocale = rawLocale;

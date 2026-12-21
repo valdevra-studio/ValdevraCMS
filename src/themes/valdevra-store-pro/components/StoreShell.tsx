@@ -283,7 +283,7 @@ export function StoreShell(props: ValdevraThemeShellProps) {
             Enable <strong>Valdevra Commerce Pro</strong> inside{' '}
             <button
               type="button"
-              onClick={() => navigateValdevra('/admin/themes?theme=valdevra-store-pro')}
+              onClick={() => navigateValdevra('/admin/themes/valdevra-store-pro')}
               className="underline font-semibold"
               style={{ color: palette.accent }}
             >
@@ -439,7 +439,7 @@ export function StoreShell(props: ValdevraThemeShellProps) {
                 </li>
                 <li>
                   <Link
-                    href="/admin/themes?theme=valdevra-store-pro"
+                    href="/admin/themes/valdevra-store-pro"
                     className="hover:underline"
                     style={{ color: palette.textSubtle }}
                   >

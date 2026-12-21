@@ -13,6 +13,7 @@ import {
   MANDATORY_EXTENSION_NOTICE,
   buildMandatoryComplianceNoticeMarkdown,
 } from '@cmsvaldevra/sdk';
+import { cmsRoutes } from '@/src/core/routes';
 
 export type ComplianceNoticeVariant = 'full' | 'banner' | 'compact';
 
@@ -297,7 +298,7 @@ export function ExtensionComplianceNotice({
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
-            onClick={() => triggerAdminNavigate('/admin/api', onNavigate)}
+            onClick={() => triggerAdminNavigate(cmsRoutes.api('builder'), onNavigate)}
             className="font-semibold text-slate-900 hover:underline whitespace-nowrap shrink-0"
           >
             Open Developer API
@@ -307,7 +308,7 @@ export function ExtensionComplianceNotice({
           </span>
           <button
             type="button"
-            onClick={() => triggerAdminNavigate('/admin/api?tab=validator', onNavigate)}
+            onClick={() => triggerAdminNavigate(cmsRoutes.api('validator'), onNavigate)}
             className="font-semibold text-slate-900 hover:underline whitespace-nowrap shrink-0"
           >
             Test &amp; Validate Package

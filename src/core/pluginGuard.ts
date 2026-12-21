@@ -124,15 +124,25 @@ export const CORE_PROTECTED_ADMIN_PATHS: ReadonlySet<string> = new Set([
   '/admin',
   '/admin/',
   '/admin/content',
+  '/admin/content/new-type',
   '/admin/media',
   '/admin/menus',
   '/admin/themes',
   '/admin/themes/settings',
   '/admin/themes/catalog',
+  '/admin/themes/install',
   '/admin/plugins',
   '/admin/plugins/settings',
   '/admin/plugins/catalog',
+  '/admin/plugins/install',
   '/admin/catalog',
+  '/admin/catalog/plugins',
+  '/admin/catalog/themes',
+  '/admin/catalog/dashboard-themes',
+  '/admin/catalog/dashboard-plugins',
+  '/admin/catalog/core',
+  '/admin/dashboard-theme',
+  '/admin/themes/dashboard',
   '/admin/api',
   '/admin/docs',
   '/admin/compliance',
@@ -142,6 +152,20 @@ export const CORE_PROTECTED_ADMIN_PATHS: ReadonlySet<string> = new Set([
   '/admin/core',
   '/admin/settings',
 ]);
+
+const CORE_PROTECTED_ADMIN_PREFIXES: readonly string[] = [
+  '/admin/editor/',
+  '/admin/content/',
+  '/admin/dashboard-theme/',
+  '/admin/themes/',
+  '/admin/plugins/',
+  '/admin/catalog/',
+  '/admin/core/',
+  '/admin/api/',
+  '/admin/docs/',
+  '/admin/settings/',
+  '/admin/extensions/',
+];
 
 export function normalizeRoutePath(raw: string): string {
   const trimmed = raw.trim();
@@ -156,7 +180,7 @@ export function normalizeRoutePath(raw: string): string {
 export function isProtectedCoreAdminRoute(rawPath: string): boolean {
   const norm = normalizeRoutePath(rawPath);
   if (CORE_PROTECTED_ADMIN_PATHS.has(norm)) return true;
-  if (norm.startsWith('/admin/editor/')) return true;
+  if (CORE_PROTECTED_ADMIN_PREFIXES.some((prefix) => norm.startsWith(prefix))) return true;
   return false;
 }
 

@@ -230,6 +230,17 @@ export interface ValdevraDiagnosticLog {
   timestamp: string;
 }
 
+export type ValdevraResponsiveViewport = 'mobile' | 'tablet' | 'desktop' | 'ultrawide';
+
+export interface ValdevraResponsiveContract {
+  supportedViewports: ValdevraResponsiveViewport[];
+  fluidLayout: boolean;
+  mobileNavigation?: 'drawer' | 'bottom-tabs' | 'stacked' | 'scrollable-tabs' | 'none';
+  touchFriendly?: boolean;
+  containerQueries?: boolean;
+  minViewportPx?: number;
+}
+
 export interface ValdevraPluginManifest {
   id: string;
   name: string;
@@ -242,6 +253,7 @@ export interface ValdevraPluginManifest {
   npmDependencies?: Record<string, string>;
   conflicts?: Record<string, string>;
   exclusiveDomain?: string;
+  responsive?: ValdevraResponsiveContract;
   isCoreModule?: boolean;
   isCoreSdkPlugin?: boolean;
   coreSubsystem?: string;
@@ -456,6 +468,7 @@ export interface ValdevraThemeManifest {
     menus: string[];
     widgetAreas: string[];
   };
+  responsive?: ValdevraResponsiveContract;
 }
 
 export interface ValdevraThemeTokens {
@@ -636,11 +649,144 @@ export interface ValdevraExternalThemePackage {
   };
 }
 
+export type ValdevraDashboardNavStyle =
+  | 'sidebar-classic'
+  | 'sidebar-compact'
+  | 'dual-rail'
+  | 'top-nav'
+  | 'command-console';
+
+export type ValdevraDashboardDensity = 'compact' | 'comfortable' | 'spacious';
+
+export type ValdevraDashboardAppearance = 'light' | 'dark';
+
+export type ValdevraDashboardHomePreset =
+  | 'balanced'
+  | 'governance'
+  | 'editorial'
+  | 'analytics'
+  | 'console';
+
+export type ValdevraDashboardHeaderStyle = 'clean' | 'bordered' | 'ribbon' | 'console';
+
+export interface ValdevraDashboardPluginDependency {
+  pluginId: string;
+  required: boolean;
+  reason: string;
+}
+
+export interface ValdevraDashboardThemeTokens {
+  colors: {
+    background: string;
+    surface: string;
+    surfaceMuted: string;
+    surfaceHover: string;
+    text: string;
+    textMuted: string;
+    border: string;
+    borderStrong: string;
+    accent: string;
+    accentText: string;
+    navBg: string;
+    navText: string;
+    navMuted: string;
+    navActiveBg: string;
+    navActiveText: string;
+    navBorder: string;
+    headerBg: string;
+  };
+  typography: {
+    displayFont: string;
+    bodyFont: string;
+    monoFont: string;
+  };
+  radii: {
+    card: string;
+    control: string;
+  };
+}
+
+export interface ValdevraDashboardThemeConfig {
+  accentColor: string;
+  appearanceOverride: 'default' | ValdevraDashboardAppearance;
+  densityOverride: 'default' | ValdevraDashboardDensity;
+  navStyleOverride: 'default' | ValdevraDashboardNavStyle;
+  cornerRadius: 'sharp' | 'rounded' | 'soft';
+  showBreadcrumbs: boolean;
+  showQuickStats: boolean;
+  showRecoveryBanner: boolean;
+  welcomeMessage: string;
+}
+
+export interface ValdevraDashboardWidgetLayoutItem {
+  id: string;
+  visible: boolean;
+  size: 'half' | 'full';
+}
+
+export interface ValdevraDashboardPreferences {
+  activePreset: ValdevraDashboardHomePreset;
+  widgetOrder: ValdevraDashboardWidgetLayoutItem[];
+}
+
+export interface ValdevraDashboardThemeManifest {
+  id: string;
+  name: string;
+  version: string;
+  apiVersion: string;
+  author: string;
+  description: string;
+  category: string;
+  tags: string[];
+  navStyle: ValdevraDashboardNavStyle;
+  density: ValdevraDashboardDensity;
+  appearance: ValdevraDashboardAppearance;
+  homePreset: ValdevraDashboardHomePreset;
+  headerStyle: ValdevraDashboardHeaderStyle;
+  supports: {
+    lightMode: boolean;
+    darkMode: boolean;
+    topNav: boolean;
+    compactRail: boolean;
+    widgetGrid: boolean;
+  };
+  responsive: ValdevraResponsiveContract;
+  dependencies: ValdevraDashboardPluginDependency[];
+  isCoreFallback?: boolean;
+}
+
+export interface ValdevraDashboardTheme {
+  readonly manifest: ValdevraDashboardThemeManifest;
+  readonly tokens: ValdevraDashboardThemeTokens;
+  readonly configDefaults: ValdevraDashboardThemeConfig;
+  readonly defaultWidgets: readonly ValdevraDashboardWidgetLayoutItem[];
+  readonly previewSwatches: readonly [string, string, string];
+}
+
+export interface ValdevraCatalogDashboardThemeEntry {
+  readonly id: string;
+  readonly category: string;
+  readonly tags: readonly string[];
+  readonly isCoreFallback?: boolean;
+  readonly theme: ValdevraDashboardTheme;
+}
+
+export interface ValdevraDashboardPluginMeta {
+  readonly pluginId: string;
+  readonly category: string;
+  readonly compatibleDashboardTypes: readonly ValdevraDashboardHomePreset[];
+  readonly targetSlots: readonly ValdevraSlotName[];
+  readonly tags: readonly string[];
+  readonly summary: string;
+}
+
 export interface ValdevraSiteBackup {
   backupVersion: number;
   exportedAt: string;
   cmsVersion: string;
   activeThemeId: string;
+  activeDashboardThemeId?: string;
+  previousDashboardThemeId?: string;
   enabledPlugins: string[];
   enabledCorePlugins?: string[];
   coreLinkedModules?: string[];
@@ -657,6 +803,10 @@ export interface ValdevraSiteBackup {
   userPluginLibrary?: Record<string, string[]>;
   userHiddenPlugins?: Record<string, string[]>;
   userThemeLibrary?: Record<string, string[]>;
+  userDashboardThemeLibrary?: Record<string, string[]>;
+  dashboardThemeConfigs?: Record<string, Record<string, unknown>>;
+  dashboardThemeLinkedPlugins?: Record<string, string[]>;
+  dashboardPreferences?: Record<string, ValdevraDashboardPreferences>;
   externalPluginPackages?: ValdevraExternalPluginPackage[];
   externalThemePackages?: ValdevraExternalThemePackage[];
   externalApis?: ValdevraExternalApiConfig[];
@@ -666,6 +816,8 @@ export interface ValdevraPersistedState {
   schemaVersion: number;
   seeded: boolean;
   activeThemeId: string;
+  activeDashboardThemeId?: string;
+  previousDashboardThemeId?: string;
   activeUserId: string;
   enabledPlugins: string[];
   enabledCorePlugins?: string[];
@@ -674,6 +826,7 @@ export interface ValdevraPersistedState {
   userPluginLibrary?: Record<string, string[]>;
   userHiddenPlugins?: Record<string, string[]>;
   userThemeLibrary?: Record<string, string[]>;
+  userDashboardThemeLibrary?: Record<string, string[]>;
   siteSettings: ValdevraSiteSettings;
   contentTypes: ValdevraContentTypeSchema[];
   entries: ValdevraContentEntry[];
@@ -684,6 +837,9 @@ export interface ValdevraPersistedState {
   pluginSettings: Record<string, Record<string, unknown>>;
   themeCustomizers: Record<string, Record<string, unknown>>;
   themeLinkedPlugins?: Record<string, string[]>;
+  dashboardThemeConfigs?: Record<string, Record<string, unknown>>;
+  dashboardThemeLinkedPlugins?: Record<string, string[]>;
+  dashboardPreferences?: Record<string, ValdevraDashboardPreferences>;
   pluginStorage: Record<string, { schemaVersion: number; data: Record<string, unknown> }>;
   pluginVersions?: Record<string, string>;
   externalPluginPackages?: ValdevraExternalPluginPackage[];

@@ -17,4 +17,12 @@ export const valdevraAtelierSerifManifest: ValdevraThemeManifest = {
     menus: ['primary', 'footer'],
     widgetAreas: [...MANDATORY_THEME_SLOTS],
   },
+  responsive: {
+    supportedViewports: ['mobile', 'tablet', 'desktop', 'ultrawide'],
+    fluidLayout: true,
+    mobileNavigation: 'drawer',
+    touchFriendly: true,
+    containerQueries: true,
+    minViewportPx: 320,
+  },
 };

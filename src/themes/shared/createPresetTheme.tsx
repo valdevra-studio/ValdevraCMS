@@ -791,6 +791,14 @@ export function createPresetTheme(spec: PresetThemeSpec): ValdevraTheme {
             ? Array.from(new Set([...MANDATORY_THEME_SLOTS, ...spec.manifest.supports.widgetAreas]))
             : [...MANDATORY_THEME_SLOTS],
       },
+      responsive: spec.manifest.responsive ?? {
+        supportedViewports: ['mobile', 'tablet', 'desktop', 'ultrawide'],
+        fluidLayout: true,
+        mobileNavigation: 'drawer',
+        touchFriendly: true,
+        containerQueries: true,
+        minViewportPx: 320,
+      },
     },
     tokens: spec.tokens,
     customizer: {

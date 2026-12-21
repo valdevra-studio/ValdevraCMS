@@ -143,7 +143,7 @@ export function createSeoAdminRoute(api: ValdevraPluginAPI) {
                       <td className="px-4 py-3 font-medium text-slate-900">
                         <button
                           type="button"
-                          onClick={() => navigateValdevra(`/admin/editor/${entry.id}`)}
+                          onClick={() => navigateValdevra(`/admin/content/${entry.id}`)}
                           className="text-left hover:underline"
                         >
                           {entry.title}

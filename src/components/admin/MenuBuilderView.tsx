@@ -147,7 +147,7 @@ export function MenuBuilderView() {
       {showNewMenuForm ? (
         <form
           onSubmit={(e) => void handleCreateMenu(e)}
-          className="rounded-lg border border-slate-200 bg-white p-4 grid gap-3 sm:grid-cols-3 items-end"
+          className="rounded-lg border border-slate-200 bg-white p-4 grid grid-cols-1 gap-3 md:grid-cols-3 items-end"
         >
           <label className="block text-xs font-medium text-slate-700">
             Menu Name
@@ -180,9 +180,9 @@ export function MenuBuilderView() {
         </form>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <h2 className="text-sm font-semibold text-slate-900">
               {activeMenu.name} Items ({activeMenu.items.length})
             </h2>
@@ -215,19 +215,19 @@ export function MenuBuilderView() {
           ) : (
             <div className="divide-y divide-slate-100">
               {activeMenu.items.map((item, idx) => (
-                <div key={item.id} className="py-3 flex items-center justify-between gap-3">
+                <div key={item.id} className="py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">{item.label}</p>
-                    <p className="font-mono text-xs text-slate-500">{item.href}</p>
+                    <p className="text-sm font-medium text-slate-900 break-words">{item.label}</p>
+                    <p className="font-mono text-xs text-slate-500 break-all">{item.href}</p>
                   </div>
                   {canWrite ? (
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 sm:gap-1 shrink-0">
                       <button
                         type="button"
                         aria-label={`Move ${item.label} up`}
                         disabled={idx === 0}
                         onClick={() => void moveItem(idx, -1)}
-                        className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                        className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                       >
                         <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -236,7 +236,7 @@ export function MenuBuilderView() {
                         aria-label={`Move ${item.label} down`}
                         disabled={idx === activeMenu.items.length - 1}
                         onClick={() => void moveItem(idx, 1)}
-                        className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                        className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                       >
                         <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -244,7 +244,7 @@ export function MenuBuilderView() {
                         type="button"
                         aria-label={`Remove ${item.label}`}
                         onClick={() => void removeItem(item.id)}
-                        className="rounded border border-red-200 p-1 text-red-700 hover:bg-red-50"
+                        className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded border border-red-200 text-red-700 hover:bg-red-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -258,7 +258,7 @@ export function MenuBuilderView() {
 
         <form
           onSubmit={(e) => void handleAddItem(e)}
-          className="lg:col-span-4 rounded-lg border border-slate-200 bg-white p-5 space-y-4 h-fit"
+          className="min-w-0 lg:col-span-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4 h-fit"
         >
           <h2 className="text-sm font-semibold text-slate-900">Add Menu Link</h2>
           <label className="block text-xs font-medium text-slate-700">

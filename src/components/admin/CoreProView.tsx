@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Archive,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
@@ -39,6 +40,9 @@ import {
 import { API_VERSION, type ValdevraComplianceReport, type VwfHealthReport } from '@cmsvaldevra/sdk';
 import { checkPluginCompliance } from '@/src/core/compliance';
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';
+import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
+import { parseQueryString } from '@/src/core/routing';
+import { cmsRoutes, resolveBackTarget } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import {
   CORE_ADMIN_PRO_DEFAULTS,
@@ -129,7 +133,23 @@ export function CoreProView({
   embedded = false,
 }: CoreProViewProps) {
   const { kernel, snapshot } = useValdevraStore();
+  const search = useValdevraSearch();
+  const queryParams = useMemo(() => parseQueryString(search), [search]);
+  const [prevInitialSection, setPrevInitialSection] = useState<string>(initialSection);
   const [activeSection, setActiveSection] = useState<string>(initialSection);
+  if (initialSection !== prevInitialSection) {
+    setPrevInitialSection(initialSection);
+    setActiveSection(initialSection);
+  }
+  const selectSection = (sectionId: string) => {
+    setActiveSection(sectionId);
+    if (!embedded) {
+      navigateWithValdevra(cmsRoutes.core(sectionId));
+    }
+  };
+  const backTarget = queryParams.from
+    ? resolveBackTarget(queryParams.from, { label: 'My Plugins', href: cmsRoutes.plugins() })
+    : null;
   // Vertical icon-only menu by default; user can expand to view full text labels
   const [railExpanded, setRailExpanded] = useState(false);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
@@ -438,6 +458,16 @@ export function CoreProView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {backTarget ? (
+              <button
+                type="button"
+                onClick={() => navigateWithValdevra(backTarget.href)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Back to {backTarget.label}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={handleExportCoreConfig}
@@ -458,17 +488,64 @@ export function CoreProView({
         </div>
       ) : null}
 
-      {/* Main Split Workspace: Vertical Icon-Only Menu (Expandable) + Active Section Pane */}
+      {/* Main Split Workspace: Horizontal tabs on mobile, expandable vertical rail on md+ */}
       <div
-        className={`flex min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden ${
+        className={`flex flex-col md:flex-row min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden ${
           embedded ? 'flex-1 min-h-[540px]' : 'min-h-[620px]'
         }`}
       >
-        {/* Collapsible Vertical Rail — ICONS ONLY by default, expandable to view text labels */}
+        {/* Mobile Horizontal Scrollable Section Tabs */}
+        <nav
+          aria-label="Core Pro sections"
+          className="md:hidden valdevra-scroll-strip flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2"
+        >
+          {CORE_PRO_SECTIONS.map((item) => {
+            const Icon = SECTION_ICONS[item.icon];
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectSection(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          {dockedCoreEntries.map((entry) => {
+            const active = activeSection === entry.id;
+            const ModuleIcon = CORE_MODULE_ICONS[entry.id] ?? Plug;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => selectSection(entry.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <ModuleIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{entry.plugin.manifest.name}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Collapsible Vertical Rail — hidden on phones, ICONS ONLY by default on md+ */}
         <aside
           aria-label="Core Pro sections menu"
           data-expanded={railExpanded ? 'true' : 'false'}
-          className={`shrink-0 border-r border-slate-200 bg-slate-50/90 flex flex-col transition-[width] duration-150 ${
+          className={`hidden md:flex shrink-0 border-r border-slate-200 bg-slate-50/90 flex-col transition-[width] duration-150 ${
             railExpanded ? 'w-56 sm:w-60' : 'w-14'
           }`}
         >
@@ -521,7 +598,7 @@ export function CoreProView({
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => setActiveSection(item.id)}
+                          onClick={() => selectSection(item.id)}
                           aria-label={item.label}
                           aria-current={active ? 'page' : undefined}
                           title={railExpanded ? undefined : `${item.label} — ${item.origin}`}
@@ -589,7 +666,7 @@ export function CoreProView({
                       <button
                         key={entry.id}
                         type="button"
-                        onClick={() => setActiveSection(entry.id)}
+                        onClick={() => selectSection(entry.id)}
                         aria-label={entry.plugin.manifest.name}
                         aria-current={active ? 'page' : undefined}
                         title={
@@ -689,7 +766,7 @@ export function CoreProView({
             {activeSection === 'core-catalog' ? (
               <CoreProCatalogPanel
                 canManage={canManage}
-                onOpenCorePlugin={(pluginId) => setActiveSection(pluginId)}
+                onOpenCorePlugin={(pluginId) => selectSection(pluginId)}
               />
             ) : null}
 
@@ -701,7 +778,7 @@ export function CoreProView({
                 services={meshReport.services.filter(
                   (svc) => svc.pluginId === activeCoreEntry.id
                 )}
-                onJumpToCatalog={() => setActiveSection('core-catalog')}
+                onJumpToCatalog={() => selectSection('core-catalog')}
               />
             ) : null}
             {/* =============================================================== */}
@@ -709,7 +786,7 @@ export function CoreProView({
             {/* =============================================================== */}
             {activeSection === 'overview' ? (
               <>
-                <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 sm:divide-x divide-slate-200 rounded-md border border-slate-200">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 rounded-md border border-slate-200">
                   <div className="px-4 py-3">
                     <p className="font-mono text-lg font-bold tabular-nums text-slate-900">
                       {snapshot.contentTypes.length}
@@ -753,7 +830,7 @@ export function CoreProView({
                       {valdevraSummary.tracesCount} traces
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border-b border-slate-200">
+                  <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border-b border-slate-200">
                     <div className="px-4 py-2.5">
                       <p className="font-mono text-sm font-bold tabular-nums text-slate-900">
                         {snapshot.valdevraCore.modulesCount}
@@ -796,7 +873,7 @@ export function CoreProView({
                       <div className="flex flex-wrap items-center gap-3 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setActiveSection('observability')}
+                          onClick={() => selectSection('observability')}
                           className="inline-flex items-center gap-1 font-semibold text-slate-800 hover:text-slate-950 underline underline-offset-2 cursor-pointer"
                         >
                           <span>Inspect DI, Signals &amp; Traces</span>
@@ -832,7 +909,7 @@ export function CoreProView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setActiveSection('core-catalog')}
+                      onClick={() => selectSection('core-catalog')}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-slate-800 hover:text-slate-950 underline underline-offset-2 cursor-pointer"
                     >
                       <span>Search &amp; Install Modules</span>
@@ -849,7 +926,7 @@ export function CoreProView({
                       </p>
                       <button
                         type="button"
-                        onClick={() => setActiveSection('core-catalog')}
+                        onClick={() => selectSection('core-catalog')}
                         className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -864,7 +941,7 @@ export function CoreProView({
                           <button
                             key={entry.id}
                             type="button"
-                            onClick={() => setActiveSection(entry.id)}
+                            onClick={() => selectSection(entry.id)}
                             className="w-full flex items-center justify-between gap-4 px-4 py-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -911,7 +988,7 @@ export function CoreProView({
                         <button
                           key={spec.id}
                           type="button"
-                          onClick={() => setActiveSection(spec.id)}
+                          onClick={() => selectSection(spec.id)}
                           className="w-full flex items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-50 transition-colors"
                         >
                           <div className="flex items-start gap-3 min-w-0">
@@ -942,7 +1019,7 @@ export function CoreProView({
                       </p>
                       <button
                         type="button"
-                        onClick={() => setActiveSection('content-engine')}
+                        onClick={() => selectSection('content-engine')}
                         className="text-xs font-medium text-slate-700 hover:text-slate-950 underline underline-offset-2"
                       >
                         Configure
@@ -975,7 +1052,7 @@ export function CoreProView({
                       </p>
                       <button
                         type="button"
-                        onClick={() => setActiveSection('admin-governance')}
+                        onClick={() => selectSection('admin-governance')}
                         className="text-xs font-medium text-slate-700 hover:text-slate-950 underline underline-offset-2"
                       >
                         Configure
@@ -1286,7 +1363,7 @@ export function CoreProView({
             {/* =============================================================== */}
             {activeSection === 'plugin-mesh' ? (
               <>
-                <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 sm:divide-x divide-slate-200 rounded-md border border-slate-200">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 rounded-md border border-slate-200">
                   <div className="px-4 py-3">
                     <p className="font-mono text-lg font-bold tabular-nums text-slate-900">
                       {meshReport.activePluginCount} / {meshReport.maxConcurrentActivePlugins}
@@ -1525,7 +1602,7 @@ export function CoreProView({
                       </button>
                     </div>
                   </div>
-                  <div className="overflow-x-auto">
+                  <div className="valdevra-table-scroll">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500">
@@ -1579,14 +1656,14 @@ export function CoreProView({
                       Plugin Topology &amp; Runtime Health ({filteredMeshNodes.length}/
                       {meshReport.nodes.length})
                     </span>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                       <input
                         type="search"
                         value={meshQuery}
                         onChange={(e) => setMeshQuery(e.target.value)}
                         placeholder="Filter plugin ID or name..."
                         aria-label="Filter plugin topology"
-                        className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 placeholder:text-slate-400 w-44 focus:outline-none focus:border-slate-900"
+                        className="rounded border border-slate-300 bg-white px-2.5 py-1.5 sm:py-1 text-xs text-slate-900 placeholder:text-slate-400 w-full sm:w-48 focus:outline-none focus:border-slate-900"
                       />
                       <div className="inline-flex rounded border border-slate-300 bg-white overflow-hidden text-[11px]">
                         {(['all', 'active', 'quarantined'] as const).map((mode) => (
@@ -1594,7 +1671,7 @@ export function CoreProView({
                             key={mode}
                             type="button"
                             onClick={() => setMeshFilter(mode)}
-                            className={`px-2 py-1 capitalize font-medium whitespace-nowrap ${
+                            className={`px-2.5 sm:px-2 py-1.5 sm:py-1 capitalize font-medium whitespace-nowrap ${
                               meshFilter === mode
                                 ? 'bg-slate-900 text-white'
                                 : 'text-slate-600 hover:bg-slate-50'
@@ -1606,7 +1683,7 @@ export function CoreProView({
                       </div>
                     </div>
                   </div>
-                  <div className="overflow-x-auto">
+                  <div className="valdevra-table-scroll">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500">
@@ -2213,7 +2290,7 @@ export function CoreProView({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setActiveSection('core-catalog')}
+                      onClick={() => selectSection('core-catalog')}
                       className="inline-flex items-center gap-1 font-medium text-slate-800 hover:text-slate-950 underline underline-offset-2 cursor-pointer"
                     >
                       <Sparkles className="h-3 w-3" aria-hidden="true" />

@@ -1,12 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Code2,
   Download,
   ExternalLink,
+  Eye,
+  LayoutDashboard,
+  Palette,
   Plug,
+  RotateCcw,
   Settings,
   ShieldCheck,
+  Sliders,
   Store,
   Trash2,
   Upload,
@@ -15,6 +21,7 @@ import {
 } from 'lucide-react';
 import type {
   ValdevraComplianceReport,
+  ValdevraDashboardTheme,
   ValdevraTheme,
 } from '@cmsvaldevra/sdk';
 import {
@@ -24,46 +31,33 @@ import {
   resolveThemeDependencyStatus,
 } from '@/src/catalog/themeRecipes';
 import { checkThemeCompliance } from '@/src/core/compliance';
-import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
-import { parseQueryString } from '@/src/core/routing';
+import { navigateWithValdevra } from '@/src/core/navigation';
+import { cmsRoutes } from '@/src/core/routes';
+import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { useValdevraStore } from '@/src/core/store';
-import { ThemeSettingsStudio } from './ExtensionSettingsStudio';
-import { InstallExternalModal } from './InstallExternalModal';
+import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
+import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
 
-export function ThemesManagerView() {
-  const { kernel, snapshot } = useValdevraStore();
-  const navSearch = useValdevraSearch();
-  const urlTheme = parseQueryString(navSearch).theme || null;
-  const [drawerThemeId, setDrawerThemeId] = useState<string | null>(urlTheme);
-  const [drawerInitialSectionId, setDrawerInitialSectionId] = useState<string | undefined>(undefined);
-  const [prevUrlTheme, setPrevUrlTheme] = useState<string | null>(urlTheme);
+interface ThemesManagerViewProps {
+  initialTab?: 'website' | 'dashboard';
+}
+
+export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewProps) {
+  const { kernel, snapshot, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [recipeBusy, setRecipeBusy] = useState<'install' | 'demo' | null>(null);
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
   const [bannerDismissedFor, setBannerDismissedFor] = useState<string | null>(null);
-
-  if (urlTheme !== prevUrlTheme) {
-    setPrevUrlTheme(urlTheme);
-    if (urlTheme) {
-      setDrawerThemeId(urlTheme);
-    }
-  }
-
-  useEffect(() => {
-    if (!drawerThemeId) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDrawerThemeId(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerThemeId]);
+  const [dashApprovalModal, setDashApprovalModal] = useState<{
+    theme: ValdevraDashboardTheme;
+    mode: 'activate' | 'install-only';
+  } | null>(null);
 
   const catalogEntries = useMemo(() => (kernel ? kernel.getThemeCatalog() : []), [kernel]);
 
   if (!kernel || !snapshot) return null;
+
+  const activeTab = initialTab;
 
   const canManage = kernel.can('settings:write');
   const userThemeIds = kernel.getUserThemeIds();
@@ -91,8 +85,6 @@ export function ThemesManagerView() {
     .map((id) => resolveTheme(id))
     .filter((t): t is ValdevraTheme => Boolean(t));
 
-  const drawerTheme = drawerThemeId ? resolveTheme(drawerThemeId) : undefined;
-
   const navigateView = (path: string) => {
     navigateWithValdevra(path);
   };
@@ -102,13 +94,7 @@ export function ThemesManagerView() {
   };
 
   const openThemeSettings = (themeId: string, sectionId?: string) => {
-    setDrawerInitialSectionId(sectionId);
-    setDrawerThemeId(themeId);
-  };
-
-  const closeThemeSettings = () => {
-    setDrawerThemeId(null);
-    setDrawerInitialSectionId(undefined);
+    navigateWithValdevra(cmsRoutes.themeSettings(themeId, sectionId, { from: 'themes' }));
   };
 
   const handleActivateTheme = async (themeId: string) => {
@@ -133,40 +119,278 @@ export function ThemesManagerView() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Themes</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {activeTab === 'dashboard' ? 'My Dashboard Themes' : 'My Themes'}
+          </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Manage personal account themes and click each theme&apos;s settings icon to customize its tokens and layout.
+            {activeTab === 'dashboard'
+              ? 'Manage installed administration dashboard themes independently from public storefront themes.'
+              : "Manage personal account themes and click each theme's settings icon to customize its tokens and layout."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
-          <button
-            type="button"
-            disabled={!canManage}
-            onClick={() => setUploadOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            Upload Theme
-          </button>
-          <button
-            type="button"
-            onClick={() => navigateView('/admin/api?tab=theme-api')}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Theme API
-          </button>
-          <button
-            type="button"
-            onClick={() => navigateView('/admin/catalog?tab=themes')}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Store className="h-3.5 w-3.5" aria-hidden="true" />
-            Open Theme Catalog ({catalogEntries.length})
-          </button>
+          {activeTab === 'dashboard' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => navigateView(cmsRoutes.dashboardTheme())}
+                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+              >
+                <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
+                Configure Active Dashboard
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateView(cmsRoutes.catalog('dashboard-themes'))}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              >
+                <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                Dashboard Theme Catalog
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={!canManage}
+                onClick={() => navigateView(cmsRoutes.themesInstall({ from: 'themes' }))}
+                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                Upload Theme
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateView(cmsRoutes.api('theme-api'))}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              >
+                <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Theme API
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateView(cmsRoutes.catalog('themes'))}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              >
+                <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                Open Theme Catalog ({catalogEntries.length})
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {/* Installed Themes Sub-Tabs: Website vs. Dashboard */}
+      <div
+        role="tablist"
+        aria-label="Installed theme types"
+        className="valdevra-scroll-strip flex w-full sm:w-fit flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'website'}
+          onClick={() => navigateView(cmsRoutes.themes())}
+          className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+            activeTab === 'website'
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Palette className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Website Themes ({userThemes.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'dashboard'}
+          onClick={() => navigateView(cmsRoutes.dashboardThemes())}
+          className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+            activeTab === 'dashboard'
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <LayoutDashboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Dashboard Themes ({kernel.getUserDashboardThemeIds().length})</span>
+        </button>
+      </div>
+
+      {activeTab === 'dashboard' ? (() => {
+        const installedDashIds = kernel.getUserDashboardThemeIds();
+        const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+        const prevDashId = snapshot.previousDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+        const canRollback = prevDashId !== activeDashId && Boolean(kernel.getDashboardThemeById(prevDashId));
+        const installedDashThemes = installedDashIds
+          .map((id) => kernel.getDashboardThemeById(id))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span>
+                <strong className="tabular-nums text-slate-900">{installedDashThemes.length}</strong>{' '}
+                dashboard themes installed · Active:{' '}
+                <code className="font-mono text-slate-900">{activeDashId}</code>
+              </span>
+              {canRollback ? (
+                <button
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() => void kernel.rollbackDashboardTheme()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Roll back to {kernel.getDashboardThemeById(prevDashId)?.manifest.name ?? prevDashId}
+                </button>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              {installedDashThemes.map((dt) => {
+                const isDashActive = dt.manifest.id === activeDashId;
+                const isFallback = Boolean(dt.manifest.isCoreFallback || dt.manifest.id === DEFAULT_DASHBOARD_THEME_ID);
+                const isPreviewing = previewDashboardThemeId === dt.manifest.id;
+                const linkedCount = kernel
+                  .getDashboardThemeLinkedPlugins(dt.manifest.id)
+                  .filter((pid) => snapshot.enabledPlugins.includes(pid)).length;
+                const pendingDepsCount = dt.manifest.dependencies.filter((dep) => {
+                  const exists = Boolean(
+                    kernel.getPluginById(dep.pluginId) ??
+                      kernel.getCatalogPluginEntry(dep.pluginId)?.plugin
+                  );
+                  if (!exists) return false;
+                  const tLinked = kernel.getDashboardThemeLinkedPlugins(dt.manifest.id);
+                  return !(
+                    tLinked.includes(dep.pluginId) && snapshot.enabledPlugins.includes(dep.pluginId)
+                  );
+                }).length;
+
+                return (
+                  <div
+                    key={dt.manifest.id}
+                    data-testid={`installed-dashboard-theme-${dt.manifest.id}`}
+                    className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3">
+                      <DashboardThemePreviewMini theme={dt} active={isDashActive} />
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h2 className="text-base font-semibold text-slate-900">{dt.manifest.name}</h2>
+                          <span className="font-mono text-[10px] text-slate-500">
+                            v{dt.manifest.version}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          {dt.manifest.category} ·{' '}
+                          {isDashActive ? (
+                            <span className="font-semibold text-emerald-700">Active Dashboard</span>
+                          ) : isFallback ? (
+                            'Safe Mode Fallback'
+                          ) : (
+                            'Installed'
+                          )}
+                          {linkedCount > 0 ? ` · ${linkedCount} linked plugin${linkedCount === 1 ? '' : 's'}` : ''}
+                        </p>
+                        <p className="text-xs text-slate-600 leading-relaxed">{dt.manifest.description}</p>
+                        <p className="font-mono text-[10px] text-slate-500">
+                          {dt.manifest.navStyle} · {dt.manifest.density} · {dt.manifest.appearance}
+                        </p>
+                        {pendingDepsCount > 0 ? (
+                          <button
+                            type="button"
+                            disabled={!canManage}
+                            onClick={() =>
+                              setDashApprovalModal({ theme: dt, mode: isDashActive ? 'install-only' : 'activate' })
+                            }
+                            className="mt-1 inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+                          >
+                            <Plug className="h-3 w-3" aria-hidden="true" />
+                            {pendingDepsCount} recommended plugin{pendingDepsCount === 1 ? '' : 's'} available
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!isDashActive ? (
+                          <button
+                            type="button"
+                            disabled={!canManage}
+                            onClick={async () => {
+                              if (pendingDepsCount > 0) {
+                                setDashApprovalModal({ theme: dt, mode: 'activate' });
+                                return;
+                              }
+                              setPreviewDashboardThemeId(null);
+                              await kernel.switchDashboardTheme(dt.manifest.id);
+                            }}
+                            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                          >
+                            Activate
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => navigateView(cmsRoutes.admin())}
+                            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                          >
+                            Open Dashboard
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewDashboardThemeId(isPreviewing ? null : dt.manifest.id)
+                          }
+                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+                            isPreviewing
+                              ? 'border-amber-300 bg-amber-50 text-amber-900'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          {isPreviewing ? 'Stop' : 'Preview'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Configure ${dt.manifest.name}`}
+                          onClick={() =>
+                            navigateView(
+                              cmsRoutes.dashboardThemeSettings(dt.manifest.id, undefined, {
+                                from: 'dashboard-themes',
+                              })
+                            )
+                          }
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                        >
+                          <Settings className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      {!isFallback && !isDashActive ? (
+                        <button
+                          type="button"
+                          disabled={!canManage}
+                          aria-label={`Remove ${dt.manifest.name}`}
+                          onClick={() => void kernel.removeDashboardThemeFromAccount(dt.manifest.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })() : (
+      <>
 
       {complianceReport ? (
         <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
@@ -195,6 +419,8 @@ export function ThemesManagerView() {
               <div key={item.id} className="flex items-start gap-2 text-xs">
                 {item.status === 'pass' ? (
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : item.status === 'warn' ? (
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
                 ) : (
                   <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden="true" />
                 )}
@@ -362,7 +588,7 @@ export function ThemesManagerView() {
           <code className="font-mono text-slate-900">{snapshot.activeThemeId}</code>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {userThemes.map((theme) => {
             const isActive = snapshot.activeThemeId === theme.manifest.id;
             const catalogMeta = kernel.getCatalogThemeEntry(theme.manifest.id);
@@ -371,11 +597,11 @@ export function ThemesManagerView() {
             return (
               <div
                 key={theme.manifest.id}
-                className="rounded-lg border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4"
+                className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
               >
-                <div className="space-y-2">
+                <div className="space-y-2 min-w-0">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="text-base font-semibold text-slate-900">{theme.manifest.name}</h2>
                       <p className="text-xs text-slate-500 mt-0.5">
                         <span className="font-mono">v{theme.manifest.version}</span> ·{' '}
@@ -473,7 +699,7 @@ export function ThemesManagerView() {
                       aria-label={`Settings for ${theme.manifest.name}`}
                       title={`Configure ${theme.manifest.name} settings`}
                       onClick={() => openThemeSettings(theme.manifest.id)}
-                      className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                     >
                       <Settings className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -482,7 +708,7 @@ export function ThemesManagerView() {
                       type="button"
                       aria-label={`Verify ${theme.manifest.name}`}
                       onClick={() => handleRunCheck(theme)}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                      className="inline-flex min-h-9 sm:min-h-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
                     >
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                       Verify
@@ -496,7 +722,7 @@ export function ThemesManagerView() {
                         aria-label={`Export ${theme.manifest.name} package`}
                         title={`Export ${theme.manifest.name} as .valdevra.json`}
                         onClick={() => handleExportExternalTheme(theme.manifest.id)}
-                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                        className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                       >
                         <Download className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -524,61 +750,16 @@ export function ThemesManagerView() {
           })}
         </div>
       </div>
+      </>
+      )}
 
-      {/* Per-Theme Settings Drawer */}
-      {drawerTheme ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${drawerTheme.manifest.name} settings`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              closeThemeSettings();
-            }
-          }}
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/40"
-        >
-          <div className="relative w-full max-w-3xl bg-white h-full flex flex-col overflow-hidden shadow-xl border-l border-slate-200">
-            <ThemeSettingsStudio
-              key={`${drawerTheme.manifest.id}:${drawerInitialSectionId ?? 'default'}`}
-              theme={drawerTheme}
-              values={snapshot.themeCustomizers[drawerTheme.manifest.id] ?? {}}
-              canManage={canManage}
-              isActive={snapshot.activeThemeId === drawerTheme.manifest.id}
-              inAccount={userThemeIds.includes(drawerTheme.manifest.id)}
-              initialSectionId={drawerInitialSectionId}
-              onActivate={() => handleActivateTheme(drawerTheme.manifest.id)}
-              onRunSdkCheck={() => handleRunCheck(drawerTheme)}
-              onClose={closeThemeSettings}
-              onQuickApply={async (next, message) => {
-                if (!canManage) return;
-                await kernel.updateThemeCustomizer(drawerTheme.manifest.id, next);
-                if (message) {
-                  kernel.notify({
-                    title: message.title,
-                    description: message.description,
-                    variant: 'success',
-                  });
-                }
-              }}
-              onSave={async (next) => {
-                if (!canManage) return;
-                await kernel.updateThemeCustomizer(drawerTheme.manifest.id, next);
-                kernel.notify({
-                  title: 'Theme settings saved',
-                  description: `Updated configuration for ${drawerTheme.manifest.name}.`,
-                  variant: 'success',
-                });
-              }}
-            />
-          </div>
-        </div>
+      {dashApprovalModal ? (
+        <DashboardPluginApprovalModal
+          theme={dashApprovalModal.theme}
+          mode={dashApprovalModal.mode}
+          onClose={() => setDashApprovalModal(null)}
+        />
       ) : null}
-      <InstallExternalModal
-        open={uploadOpen}
-        expectedKind="theme"
-        onClose={() => setUploadOpen(false)}
-      />
     </div>
   );
 }
