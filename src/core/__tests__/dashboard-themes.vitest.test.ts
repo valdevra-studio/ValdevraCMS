@@ -123,7 +123,7 @@ describe('Dashboard Themes & Plugins Platform', () => {
       expect(meta?.compatibleDashboardTypes.length).toBeGreaterThan(0);
     }
 
-    expect(DASHBOARD_PLUGIN_CATALOG_META.length).toBe(8);
+    expect(DASHBOARD_PLUGIN_CATALOG_META.length).toBe(9);
     expect(getDashboardPluginsForPreset('analytics').some((m) => m.pluginId === 'valdevra-dash-content-insights')).toBe(true);
     expect(getDashboardPluginsForPreset('editorial').some((m) => m.pluginId === 'valdevra-dash-editorial-calendar')).toBe(true);
     expect(getDashboardPluginsForPreset('console').some((m) => m.pluginId === 'valdevra-dash-runtime-console')).toBe(true);

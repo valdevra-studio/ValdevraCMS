@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Bell,
   BookOpen,
+  Box,
+  Check,
   ChevronDown,
   ChevronRight,
   Code2,
@@ -14,6 +17,7 @@ import {
   Layers,
   LayoutDashboard,
   Menu,
+  Moon,
   Navigation,
   Palette,
   PanelLeftClose,
@@ -25,13 +29,17 @@ import {
   ShieldCheck,
   Sliders,
   Store,
+  Sun,
   X,
 } from 'lucide-react';
-import { ValdevraErrorBoundary, ValdevraLink, ValdevraSlot } from '@cmsvaldevra/sdk';
+import { API_VERSION, ValdevraErrorBoundary, ValdevraLink, ValdevraSlot } from '@cmsvaldevra/sdk';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
+import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/widgetsCatalog';
+import { getAccessibleForeground } from '@/src/core/colorContrast';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { SnapshotStudioAutoRunner } from './snapshots/SnapshotStudioAutoRunner';
 
 type PrimaryMenuId = 'dashboard' | 'content' | 'themes' | 'plugins' | 'catalog' | 'docs' | 'system';
 
@@ -134,6 +142,8 @@ interface AdminShellProps {
 export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) {
   const { kernel, snapshot, setCommandPaletteOpen, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeHeaderMenu, setActiveHeaderMenu] = useState<'theme' | 'alerts' | null>(null);
+  const headerMenusRef = useRef<HTMLDivElement | null>(null);
   const currentSearch = useValdevraSearch();
 
   const visibleMenuItems = useMemo(() => {
@@ -166,6 +176,31 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     setExpandedPrimary(inferredPrimary);
   }
 
+  useEffect(() => {
+    if (!mobileOpen && !activeHeaderMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+        setActiveHeaderMenu(null);
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        activeHeaderMenu &&
+        headerMenusRef.current &&
+        !headerMenusRef.current.contains(e.target as Node)
+      ) {
+        setActiveHeaderMenu(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [mobileOpen, activeHeaderMenu]);
+
   if (!snapshot || !kernel) {
     return (
       <div
@@ -178,10 +213,21 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   }
 
   const currentUser = kernel.getCurrentUser();
+  const canManageSettings = kernel.can('settings:write');
   const userPluginCount = kernel.getUserPluginIds().length;
   const userThemeCount = kernel.getUserThemeIds().length;
   const userDashboardThemeCount = kernel.getUserDashboardThemeIds().length;
+  const allDashboardThemes = kernel.getAllDashboardThemes();
   const submenuLayout = snapshot.siteSettings.submenuLayout === 'external' ? 'external' : 'accordion';
+
+  // Real system alerts sourced strictly from kernel diagnostics, collisions, and quarantine state
+  const alertDiagnostics = snapshot.diagnostics.filter(
+    (d) => d.level === 'error' || d.level === 'warn'
+  );
+  const totalAlertCount =
+    alertDiagnostics.length +
+    snapshot.routeCollisions.length +
+    snapshot.quarantinedPluginIds.length;
 
   // Resolve effective Dashboard Theme (Safe Mode ALWAYS forces Classic CMS fallback)
   const isPreviewingDashboard = Boolean(!snapshot.safeMode && previewDashboardThemeId);
@@ -224,6 +270,25 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
 
   const isDarkDash = effectiveAppearance === 'dark';
   const c = effectiveDashTheme.tokens.colors;
+  const effectiveAccent = dashConfig.accentColor || c.accent;
+  const accessibleAccentText = getAccessibleForeground(effectiveAccent, c.accentText);
+
+  // Sync sidebar palette cleanly when appearance overrides invert theme native mode
+  const useNativeNav =
+    (isDarkDash && effectiveDashTheme.manifest.appearance === 'dark') ||
+    (!isDarkDash && effectiveDashTheme.manifest.appearance === 'light');
+  const navBg = useNativeNav ? c.navBg : isDarkDash ? '#080c13' : '#0f172a';
+  const navText = useNativeNav ? c.navText : '#f1f5f9';
+  const navMuted = useNativeNav ? c.navMuted : '#94a3b8';
+  const navActiveBg = useNativeNav ? c.navActiveBg : isDarkDash ? effectiveAccent : '#ffffff';
+  const navActiveText = useNativeNav
+    ? c.navActiveText
+    : isDarkDash
+      ? accessibleAccentText
+      : '#0f172a';
+  const navBorder = useNativeNav ? c.navBorder : '#1e293b';
+  const headerBg = useNativeNav ? c.headerBg : isDarkDash ? '#111827' : '#ffffff';
+
   const adminCssVars = {
     fontFamily: effectiveDashTheme.tokens.typography.bodyFont,
     '--dash-bg': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#0b0f17' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#f8fafc' : c.background),
@@ -234,8 +299,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     '--dash-text-muted': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#94a3b8' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#475569' : c.textMuted),
     '--dash-border': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#253147' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#e2e8f0' : c.border),
     '--dash-border-strong': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#334155' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#cbd5e1' : c.borderStrong),
-    '--dash-accent': dashConfig.accentColor || c.accent,
-    '--dash-accent-text': isDarkDash ? '#052e16' : c.accentText,
+    '--dash-accent': effectiveAccent,
+    '--dash-accent-text': accessibleAccentText,
     '--dash-radius-card': radiusCard,
     '--dash-radius-control': radiusControl,
     '--dash-font-body': effectiveDashTheme.tokens.typography.bodyFont,
@@ -245,12 +310,29 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
 
   const navigateTo = (targetPath: string) => {
     setMobileOpen(false);
+    setActiveHeaderMenu(null);
     navigateWithValdevra(targetPath);
   };
 
   const toggleSubmenuLayout = () => {
     const next = submenuLayout === 'accordion' ? 'external' : 'accordion';
     void kernel.updateSiteSettings({ submenuLayout: next });
+  };
+
+  const toggleAppearanceMode = async () => {
+    if (!canManageSettings || snapshot.safeMode) return;
+    const nextAppearance = effectiveAppearance === 'dark' ? 'light' : 'dark';
+    try {
+      await kernel.updateDashboardThemeConfig(effectiveDashTheme.manifest.id, {
+        appearanceOverride: nextAppearance,
+      });
+    } catch (err) {
+      kernel.notify({
+        title: 'Unable to update color mode',
+        description: err instanceof Error ? err.message : String(err),
+        variant: 'error',
+      });
+    }
   };
 
   const getSubmenuForPrimary = (primary: PrimaryMenuId): { title: string; items: SubMenuItem[] } => {
@@ -325,12 +407,6 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             path: cmsRoutes.dashboardThemes(),
             icon: LayoutDashboard,
             badge: String(userDashboardThemeCount),
-          },
-          {
-            id: 'themes-dashboard-config',
-            label: 'Dashboard Theme',
-            path: cmsRoutes.dashboardTheme(),
-            icon: Sliders,
           },
           {
             id: 'themes-menus',
@@ -411,6 +487,20 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             icon: Sliders,
           },
           {
+            id: 'catalog-website-widgets',
+            label: 'Website Widgets',
+            path: cmsRoutes.catalog('website-widgets'),
+            icon: Layers,
+            badge: String(WEBSITE_WIDGET_CATALOG.length),
+          },
+          {
+            id: 'catalog-dashboard-widgets',
+            label: 'Dashboard Widgets',
+            path: cmsRoutes.catalog('dashboard-widgets'),
+            icon: Box,
+            badge: String(DASHBOARD_WIDGET_CATALOG.length),
+          },
+          {
             id: 'catalog-core',
             label: 'Core Catalog',
             path: cmsRoutes.catalog('core'),
@@ -464,6 +554,12 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     if (itemPath === '/admin/catalog/dashboard-plugins') {
       return pathname === '/admin/catalog/dashboard-plugins';
     }
+    if (itemPath === '/admin/catalog/website-widgets') {
+      return pathname === '/admin/catalog/website-widgets';
+    }
+    if (itemPath === '/admin/catalog/dashboard-widgets') {
+      return pathname === '/admin/catalog/dashboard-widgets';
+    }
     if (itemPath === '/admin/catalog/core') {
       return pathname === '/admin/catalog/core' || pathname.startsWith('/admin/catalog/core/');
     }
@@ -486,10 +582,10 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
       );
     }
     if (itemPath === '/admin/themes/dashboard') {
-      return pathname.startsWith('/admin/themes/dashboard');
-    }
-    if (itemPath === '/admin/dashboard-theme') {
-      return pathname.startsWith('/admin/dashboard-theme');
+      return (
+        pathname.startsWith('/admin/themes/dashboard') ||
+        pathname.startsWith('/admin/dashboard-theme')
+      );
     }
     if (itemPath === '/admin/plugins') {
       return pathname === '/admin/plugins' || pathname.startsWith('/admin/plugins/');
@@ -518,7 +614,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           : 'Dock submenu inside menu'
       }
       data-testid="submenu-layout-toggle"
-      className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors shrink-0"
+      className="rounded p-1.5 opacity-75 hover:opacity-100 transition-opacity shrink-0"
+      style={{ color: navText }}
     >
       {submenuLayout === 'accordion' ? (
         <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -531,10 +628,14 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   const renderAccordionNavigation = (isMobile: boolean) => (
     <div
       data-testid="admin-nav-accordion"
-      className="w-[min(18rem,calc(100vw-2.5rem))] lg:w-60 xl:w-64 shrink-0 bg-slate-900 text-slate-200 flex flex-col justify-between h-full border-r border-slate-800"
+      className="w-[min(18rem,calc(100vw-2.5rem))] lg:w-60 xl:w-64 shrink-0 flex flex-col justify-between h-full border-r"
+      style={{ backgroundColor: navBg, color: navText, borderColor: navBorder }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-4">
+        <div
+          className="flex items-center justify-between gap-2 border-b px-4 py-4"
+          style={{ borderColor: navBorder }}
+        >
           <button
             type="button"
             onClick={() => {
@@ -542,7 +643,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
               setExpandedPrimary('dashboard');
               navigateTo('/admin');
             }}
-            className="text-left font-bold tracking-tight text-white text-sm whitespace-nowrap"
+            className="text-left font-bold tracking-tight text-sm whitespace-nowrap"
+            style={{ color: navText }}
           >
             ValdevraCMS Pro
           </button>
@@ -553,7 +655,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                 type="button"
                 aria-label="Close navigation drawer"
                 onClick={() => setMobileOpen(false)}
-                className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded p-1 opacity-80 hover:opacity-100"
+                style={{ color: navText }}
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -583,27 +686,35 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                       navigateTo(item.defaultPath);
                     }
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-xs font-semibold transition-opacity whitespace-nowrap hover:opacity-100"
+                  style={
                     isSelected
-                      ? 'bg-slate-800 text-white shadow-sm ring-1 ring-slate-700'
-                      : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
-                  }`}
+                      ? {
+                          backgroundColor: navActiveBg,
+                          color: navActiveText,
+                        }
+                      : {
+                          color: navText,
+                          opacity: 0.85,
+                        }
+                  }
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {isExpanded ? (
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
                   ) : (
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
                   )}
                 </button>
 
                 {isExpanded ? (
                   <nav
                     aria-label={`${subMenu.title} submenu`}
-                    className="ml-3 pl-2.5 border-l border-slate-700/80 space-y-0.5 py-0.5"
+                    className="ml-3 pl-2.5 border-l space-y-0.5 py-0.5"
+                    style={{ borderColor: navBorder }}
                   >
                     {subMenu.items.map((sub) => {
                       const SubIcon = sub.icon;
@@ -616,22 +727,24 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                             setSelectedPrimary(item.id);
                             navigateTo(sub.path);
                           }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                            active
-                              ? 'bg-white text-slate-900 font-semibold shadow-sm'
-                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                          className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition-opacity whitespace-nowrap ${
+                            active ? 'font-semibold' : 'font-medium opacity-80 hover:opacity-100'
                           }`}
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: effectiveAccent,
+                                  color: accessibleAccentText,
+                                }
+                              : { color: navText }
+                          }
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <SubIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span className="truncate">{sub.label}</span>
                           </span>
                           {sub.badge !== undefined ? (
-                            <span
-                              className={`font-mono text-[10px] tabular-nums shrink-0 ${
-                                active ? 'text-slate-600' : 'text-slate-400'
-                              }`}
-                            >
+                            <span className="font-mono text-[10px] tabular-nums shrink-0 opacity-75">
                               {sub.badge}
                             </span>
                           ) : null}
@@ -646,7 +759,10 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         </nav>
       </div>
 
-      <div className="border-t border-slate-800 p-3 pb-16 space-y-3 bg-slate-900">
+      <div
+        className="border-t p-3 pb-16 lg:pb-4 space-y-3"
+        style={{ backgroundColor: navBg, borderColor: navBorder }}
+      >
         <div className="text-slate-900">
           <ValdevraSlot
             name="admin.sidebar.footer"
@@ -654,13 +770,18 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             className="space-y-2"
           />
         </div>
-        <label className="block text-[11px] font-medium text-slate-400">
+        <label className="block text-[11px] font-medium" style={{ color: navMuted }}>
           Active Session Role
           <select
             aria-label="Switch active user session"
             value={snapshot.activeUserId}
             onChange={(e) => void kernel.switchActiveUser(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-100"
+            className="mt-1 w-full rounded-md border px-2 py-1.5 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--dash-surface)',
+              color: 'var(--dash-text)',
+              borderColor: 'var(--dash-border-strong)',
+            }}
           >
             {snapshot.users.map((u) => {
               const role = snapshot.roles.find((r) => r.id === u.roleId);
@@ -672,9 +793,11 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             })}
           </select>
         </label>
-        <div className="flex items-center justify-between pt-1 text-[10px] text-slate-400">
-          <span className="font-mono">SDK v1.0.0</span>
-          <span className="truncate max-w-[130px] text-slate-300">{currentUser?.name ?? 'User'}</span>
+        <div className="flex items-center justify-between pt-1 text-[10px]" style={{ color: navMuted }}>
+          <span className="font-mono">SDK v{API_VERSION}</span>
+          <span className="truncate max-w-[130px]" style={{ color: navText }}>
+            {currentUser?.name ?? 'User'}
+          </span>
         </div>
       </div>
     </div>
@@ -683,9 +806,15 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   const renderDualNavigation = (isMobile: boolean) => (
     <div data-testid="admin-nav-external" className="flex h-full">
       {/* Tier 1: Left Big Menu Rail */}
-      <div className="w-44 xl:w-48 shrink-0 bg-slate-900 text-slate-200 flex flex-col justify-between">
+      <div
+        className="w-44 xl:w-48 shrink-0 flex flex-col justify-between"
+        style={{ backgroundColor: navBg, color: navText }}
+      >
         <div>
-          <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-4">
+          <div
+            className="flex items-center justify-between gap-2 border-b px-3.5 py-4"
+            style={{ borderColor: navBorder }}
+          >
             <button
               type="button"
               onClick={() => {
@@ -693,7 +822,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                 setExpandedPrimary('dashboard');
                 navigateTo('/admin');
               }}
-              className="text-left font-bold tracking-tight text-white text-sm whitespace-nowrap"
+              className="text-left font-bold tracking-tight text-sm whitespace-nowrap"
+              style={{ color: navText }}
             >
               ValdevraCMS Pro
             </button>
@@ -704,7 +834,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                   type="button"
                   aria-label="Close navigation drawer"
                   onClick={() => setMobileOpen(false)}
-                  className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  className="rounded p-1 opacity-80 hover:opacity-100"
+                  style={{ color: navText }}
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -726,11 +857,12 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                     setExpandedPrimary(item.id);
                     navigateTo(item.defaultPath);
                   }}
-                  className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className="flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-xs font-semibold transition-opacity whitespace-nowrap hover:opacity-100"
+                  style={
                     isSelected
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
+                      ? { backgroundColor: navActiveBg, color: navActiveText }
+                      : { color: navText, opacity: 0.85 }
+                  }
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
@@ -740,20 +872,31 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           </nav>
         </div>
 
-        <div className="border-t border-slate-800 p-3 pb-16 space-y-2">
-          <p className="font-mono text-[10px] text-slate-400">SDK v1.0.0</p>
-          <p className="text-[11px] text-slate-300 truncate">{currentUser?.name ?? 'User'}</p>
+        <div className="border-t p-3 pb-16 lg:pb-4 space-y-2" style={{ borderColor: navBorder }}>
+          <p className="font-mono text-[10px]" style={{ color: navMuted }}>
+            SDK v{API_VERSION}
+          </p>
+          <p className="text-[11px] truncate" style={{ color: navText }}>
+            {currentUser?.name ?? 'User'}
+          </p>
         </div>
       </div>
 
       {/* Tier 2: External Right Submenu Panel */}
-      <div className="w-48 xl:w-52 shrink-0 bg-white border-r border-slate-200 flex flex-col justify-between">
+      <div
+        className="w-48 xl:w-52 shrink-0 border-r flex flex-col justify-between"
+        style={{
+          backgroundColor: 'var(--dash-surface)',
+          borderColor: 'var(--dash-border)',
+          color: 'var(--dash-text)',
+        }}
+      >
         <div>
-          <div className="border-b border-slate-200 px-4 py-4">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-              Menu
+          <div className="border-b px-4 py-4" style={{ borderColor: 'var(--dash-border)' }}>
+            <p className="text-[11px] font-medium" style={{ color: 'var(--dash-text-muted)' }}>
+              Section
             </p>
-            <h2 className="text-sm font-bold text-slate-900 mt-0.5">{activeSubmenu.title}</h2>
+            <h2 className="text-sm font-bold mt-0.5">{activeSubmenu.title}</h2>
           </div>
 
           <nav aria-label={`${activeSubmenu.title} submenu`} className="p-2.5 space-y-1">
@@ -765,22 +908,21 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                   key={sub.id}
                   type="button"
                   onClick={() => navigateTo(sub.path)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-xs transition-opacity whitespace-nowrap ${
+                    active ? 'font-semibold' : 'font-medium hover:bg-slate-100'
                   }`}
+                  style={
+                    active
+                      ? { backgroundColor: effectiveAccent, color: accessibleAccentText }
+                      : { color: 'var(--dash-text)' }
+                  }
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <SubIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">{sub.label}</span>
                   </span>
                   {sub.badge !== undefined ? (
-                    <span
-                      className={`font-mono text-[10px] tabular-nums shrink-0 ${
-                        active ? 'text-slate-300' : 'text-slate-400'
-                      }`}
-                    >
+                    <span className="font-mono text-[10px] tabular-nums shrink-0 opacity-75">
                       {sub.badge}
                     </span>
                   ) : null}
@@ -790,19 +932,24 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           </nav>
         </div>
 
-        <div className="border-t border-slate-200 p-3 pb-8 space-y-3">
+        <div className="border-t p-3 pb-8 space-y-3" style={{ borderColor: 'var(--dash-border)' }}>
           <ValdevraSlot
             name="admin.sidebar.footer"
             context={{ surface: 'admin', pathname }}
             className="space-y-2"
           />
-          <label className="block text-[11px] font-medium text-slate-500">
+          <label className="block text-[11px] font-medium" style={{ color: 'var(--dash-text-muted)' }}>
             Active Session Role
             <select
               aria-label="Switch active user session"
               value={snapshot.activeUserId}
               onChange={(e) => void kernel.switchActiveUser(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-800"
+              className="mt-1 w-full rounded-md border px-2 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--dash-surface-muted)',
+                borderColor: 'var(--dash-border-strong)',
+                color: 'var(--dash-text)',
+              }}
             >
               {snapshot.users.map((u) => {
                 const role = snapshot.roles.find((r) => r.id === u.roleId);
@@ -824,9 +971,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
       data-testid="admin-nav-compact"
       className="w-[68px] shrink-0 flex flex-col justify-between h-full border-r"
       style={{
-        backgroundColor: effectiveDashTheme.tokens.colors.navBg,
-        color: effectiveDashTheme.tokens.colors.navText,
-        borderColor: effectiveDashTheme.tokens.colors.navBorder,
+        backgroundColor: navBg,
+        color: navText,
+        borderColor: navBorder,
       }}
     >
       <div className="flex flex-col items-center gap-1 py-3">
@@ -837,8 +984,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           onClick={() => navigateTo('/admin')}
           className="mb-2 flex h-9 w-9 items-center justify-center rounded-md font-mono text-xs font-bold"
           style={{
-            backgroundColor: dashConfig.accentColor || effectiveDashTheme.tokens.colors.accent,
-            color: effectiveDashTheme.tokens.colors.accentText,
+            backgroundColor: effectiveAccent,
+            color: accessibleAccentText,
           }}
         >
           V
@@ -858,14 +1005,11 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                   setSelectedPrimary(item.id);
                   navigateTo(item.defaultPath);
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-md transition-colors"
+                className="flex h-10 w-10 items-center justify-center rounded-md transition-opacity hover:opacity-100"
                 style={
                   active
-                    ? {
-                        backgroundColor: effectiveDashTheme.tokens.colors.navActiveBg,
-                        color: effectiveDashTheme.tokens.colors.navActiveText,
-                      }
-                    : { color: effectiveDashTheme.tokens.colors.navMuted }
+                    ? { backgroundColor: navActiveBg, color: navActiveText }
+                    : { color: navMuted }
                 }
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
@@ -874,21 +1018,21 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           })}
           <button
             type="button"
-            title="Dashboard Theme Configurator"
-            aria-label="Dashboard Theme Configurator"
+            title="Configure Dashboard"
+            aria-label="Configure Dashboard"
             onClick={() => navigateTo(cmsRoutes.dashboardTheme())}
             className="mt-2 flex h-10 w-10 items-center justify-center rounded-md transition-colors border"
-            style={{
-              borderColor: effectiveDashTheme.tokens.colors.navBorder,
-              color: effectiveDashTheme.tokens.colors.navText,
-            }}
+            style={{ borderColor: navBorder, color: navText }}
           >
             <Sliders className="h-4 w-4" aria-hidden="true" />
           </button>
         </nav>
       </div>
-      <div className="flex flex-col items-center gap-2 pb-4 border-t pt-3" style={{ borderColor: effectiveDashTheme.tokens.colors.navBorder }}>
-        <span className="font-mono text-[9px] opacity-60">v1.0</span>
+      <div
+        className="flex flex-col items-center gap-2 pb-4 border-t pt-3"
+        style={{ borderColor: navBorder }}
+      >
+        <span className="font-mono text-[9px] opacity-60">v{API_VERSION}</span>
       </div>
     </div>
   );
@@ -914,6 +1058,14 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
       className="min-h-screen min-h-dvh flex overflow-x-clip"
       style={adminCssVars}
     >
+      {/* Keyboard Skip Link */}
+      <a
+        href="#admin-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-md focus:bg-slate-900 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Sidebar (hidden when Top-Nav Ribbon mode is active) */}
       {!isTopNavDesktop ? (
         <aside className="hidden lg:block shrink-0 sticky top-0 h-dvh">{renderNavigation(false)}</aside>
@@ -931,7 +1083,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             className="fixed inset-0 bg-slate-950/45"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-full max-w-[calc(100vw-2.5rem)] bg-slate-900 shadow-2xl">
+          <aside className="relative z-10 h-full max-w-[calc(100vw-2.5rem)] shadow-2xl">
             {renderNavigation(true)}
           </aside>
         </div>
@@ -952,7 +1104,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={!kernel.can('settings:write')}
+                disabled={!canManageSettings}
                 onClick={async () => {
                   await kernel.switchDashboardTheme(effectiveDashTheme.manifest.id);
                   setPreviewDashboardThemeId(null);
@@ -1000,11 +1152,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           <div
             data-testid="admin-nav-topnav"
             className="hidden lg:block border-b"
-            style={{
-              backgroundColor: effectiveDashTheme.tokens.colors.navBg,
-              color: effectiveDashTheme.tokens.colors.navText,
-              borderColor: effectiveDashTheme.tokens.colors.navBorder,
-            }}
+            style={{ backgroundColor: navBg, color: navText, borderColor: navBorder }}
           >
             <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-4 px-5 py-2.5">
               <div className="flex items-center gap-4 min-w-0">
@@ -1028,14 +1176,11 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                           setSelectedPrimary(item.id);
                           navigateTo(item.defaultPath);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors"
+                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-opacity"
                         style={
                           active
-                            ? {
-                                backgroundColor: effectiveDashTheme.tokens.colors.navActiveBg,
-                                color: effectiveDashTheme.tokens.colors.navActiveText,
-                              }
-                            : { color: effectiveDashTheme.tokens.colors.navText, opacity: 0.82 }
+                            ? { backgroundColor: navActiveBg, color: navActiveText }
+                            : { color: navText, opacity: 0.82 }
                         }
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1049,7 +1194,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                     className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap opacity-90 hover:opacity-100"
                   >
                     <Sliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Dashboard Theme</span>
+                    <span>Configure</span>
                   </button>
                 </nav>
               </div>
@@ -1057,7 +1202,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                 {currentUser?.name ?? 'User'}
               </span>
             </div>
-            <div className="border-t bg-white/5" style={{ borderColor: effectiveDashTheme.tokens.colors.navBorder }}>
+            <div className="border-t bg-white/5" style={{ borderColor: navBorder }}>
               <div className="mx-auto flex max-w-[1680px] items-center gap-1 px-5 py-1.5 valdevra-scroll-strip">
                 {activeSubmenu.items.map((sub) => {
                   const active = isSubItemActive(sub.path);
@@ -1079,7 +1224,14 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           </div>
         ) : null}
 
-        <header className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 sm:gap-4 border-b border-slate-200 bg-white px-3 sm:px-5 lg:px-6 py-2 sm:py-2.5">
+        <header
+          className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-2 sm:gap-4 border-b px-3 sm:px-5 lg:px-6 py-2 sm:py-2.5"
+          style={{
+            backgroundColor: headerBg,
+            borderColor: 'var(--dash-border)',
+            color: 'var(--dash-text)',
+          }}
+        >
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
@@ -1104,12 +1256,203 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div ref={headerMenusRef} className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
             <ValdevraSlot
               name="admin.topbar.actions"
               context={{ surface: 'admin', pathname }}
               className="hidden sm:flex items-center gap-2 valdevra-slot-region max-w-[200px] overflow-x-auto"
             />
+
+            {/* Quick Light / Dark Appearance Toggle */}
+            {!snapshot.safeMode && canManageSettings ? (
+              <button
+                type="button"
+                aria-label={isDarkDash ? 'Switch admin to light mode' : 'Switch admin to dark mode'}
+                title={isDarkDash ? 'Switch to light mode' : 'Switch to dark mode'}
+                onClick={() => void toggleAppearanceMode()}
+                className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 shrink-0"
+              >
+                {isDarkDash ? (
+                  <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
+
+            {/* Quick Dashboard Theme Switcher Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Switch dashboard theme"
+                aria-expanded={activeHeaderMenu === 'theme'}
+                aria-haspopup="menu"
+                title="Switch dashboard theme"
+                onClick={() =>
+                  setActiveHeaderMenu((cur) => (cur === 'theme' ? null : 'theme'))
+                }
+                className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 shrink-0"
+              >
+                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              {activeHeaderMenu === 'theme' ? (
+                <div
+                  role="menu"
+                  aria-label="Dashboard theme switcher"
+                  className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-white p-2 shadow-xl z-40"
+                >
+                  <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-100">
+                    <span className="text-xs font-semibold text-slate-900">Dashboard Theme</span>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(cmsRoutes.dashboardTheme())}
+                      className="text-[11px] font-medium text-blue-700 hover:underline"
+                    >
+                      Customize
+                    </button>
+                  </div>
+                  <div className="mt-1 space-y-1">
+                    {allDashboardThemes.map((t) => {
+                      const active = t.manifest.id === effectiveDashTheme.manifest.id;
+                      return (
+                        <button
+                          key={t.manifest.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={async () => {
+                            setActiveHeaderMenu(null);
+                            if (canManageSettings) {
+                              setPreviewDashboardThemeId(null);
+                              await kernel.switchDashboardTheme(t.manifest.id);
+                            } else {
+                              setPreviewDashboardThemeId(t.manifest.id);
+                            }
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
+                            active
+                              ? 'bg-slate-100 font-semibold text-slate-900'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className="flex items-center gap-0.5 shrink-0"
+                            >
+                              {t.previewSwatches.slice(0, 3).map((hex) => (
+                                <span
+                                  key={hex}
+                                  className="h-3 w-3 rounded-sm border border-black/10"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate">{t.manifest.name}</p>
+                              <p className="truncate text-[10px] font-normal text-slate-500">
+                                {t.manifest.navStyle} · {t.manifest.appearance}
+                              </p>
+                            </div>
+                          </div>
+                          {active ? (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Real System Alerts & Diagnostics Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-label={`System alerts (${totalAlertCount})`}
+                aria-expanded={activeHeaderMenu === 'alerts'}
+                aria-haspopup="menu"
+                title="System alerts & diagnostics"
+                onClick={() =>
+                  setActiveHeaderMenu((cur) => (cur === 'alerts' ? null : 'alerts'))
+                }
+                className="relative inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 shrink-0"
+              >
+                <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                {totalAlertCount > 0 ? (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+                    {totalAlertCount > 9 ? '9+' : totalAlertCount}
+                  </span>
+                ) : null}
+              </button>
+
+              {activeHeaderMenu === 'alerts' ? (
+                <div
+                  role="menu"
+                  aria-label="System alerts and diagnostics"
+                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl z-40 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="text-xs font-semibold text-slate-900">
+                      System Alerts ({totalAlertCount})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(cmsRoutes.health())}
+                      className="text-[11px] font-medium text-blue-700 hover:underline"
+                    >
+                      Open Health
+                    </button>
+                  </div>
+
+                  {totalAlertCount === 0 ? (
+                    <p className="py-3 text-center text-xs text-slate-500">
+                      No active warnings, collisions, or quarantined plugins.
+                    </p>
+                  ) : (
+                    <div className="max-h-64 overflow-y-auto space-y-2 text-xs">
+                      {snapshot.routeCollisions.map((col) => (
+                        <div
+                          key={`${col.surface}:${col.path}`}
+                          className="rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-950"
+                        >
+                          <p className="font-semibold">Route Collision</p>
+                          <p className="font-mono text-[11px] break-all">
+                            {col.path} ({col.winnerPlugin})
+                          </p>
+                        </div>
+                      ))}
+                      {snapshot.quarantinedPluginIds.map((pid) => (
+                        <div
+                          key={pid}
+                          className="rounded-md border border-red-200 bg-red-50 p-2 text-red-950"
+                        >
+                          <p className="font-semibold">Quarantined Plugin</p>
+                          <p className="font-mono text-[11px] break-all">{pid}</p>
+                        </div>
+                      ))}
+                      {alertDiagnostics.slice(0, 6).map((log) => (
+                        <div
+                          key={log.id}
+                          className={`rounded-md border p-2 ${
+                            log.level === 'error'
+                              ? 'border-red-200 bg-red-50 text-red-950'
+                              : 'border-amber-200 bg-amber-50 text-amber-950'
+                          }`}
+                        >
+                          <p className="font-semibold">
+                            {log.level.toUpperCase()} · {log.source}
+                          </p>
+                          <p className="mt-0.5 text-[11px]">{log.message}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+
             <button
               type="button"
               aria-label="Open command palette"
@@ -1141,7 +1484,11 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 px-[var(--admin-pad-x)] pt-[var(--admin-pad-y)] pb-20 lg:pb-[var(--admin-pad-y)] max-w-[1600px] 2xl:max-w-[1680px] w-full mx-auto">
+        <main
+          id="admin-main-content"
+          tabIndex={-1}
+          className="flex-1 min-w-0 px-[var(--admin-pad-x)] pt-[var(--admin-pad-y)] pb-20 lg:pb-[var(--admin-pad-y)] max-w-[1600px] 2xl:max-w-[1680px] w-full mx-auto focus:outline-none"
+        >
           <ValdevraErrorBoundary
             key={pathname}
             sourceLabel={`Admin View (${breadcrumb})`}
@@ -1195,6 +1542,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           </button>
         </nav>
       </div>
+      <SnapshotStudioAutoRunner />
     </div>
   );
 }

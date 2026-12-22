@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Globe, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Globe, Lock, Plus, ShieldAlert, ShieldCheck, Trash2, X } from 'lucide-react';
 import {
   isSafeExternalApiUrl,
   type ValdevraExternalApiConfig,
@@ -40,7 +40,19 @@ export function ExternalApiSettingsCard({
   const [description, setDescription] = useState('');
   const [selectedMethods, setSelectedMethods] = useState<ValdevraExternalApiMethod[]>(['GET']);
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<ValdevraExternalApiConfig | null>(null);
+
+  useEffect(() => {
+    if (!pendingRemove) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingRemove(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingRemove]);
 
   const enabledCount = apis.filter((item) => item.enabled).length;
 
@@ -241,6 +253,14 @@ export function ExternalApiSettingsCard({
         </form>
 
         <div className="border-t border-slate-200 pt-4">
+          {actionError ? (
+            <p
+              role="alert"
+              className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+            >
+              {actionError}
+            </p>
+          ) : null}
           {apis.length === 0 ? (
             <div className="flex items-center gap-2.5 rounded-md border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-600">
               <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" aria-hidden="true" />
@@ -288,18 +308,32 @@ export function ExternalApiSettingsCard({
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
-                            disabled={!canWrite}
-                            onClick={() => void onToggle(api.id, !api.enabled)}
-                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
+                            disabled={!canWrite || busyId === api.id}
+                            onClick={async () => {
+                              setActionError(null);
+                              setBusyId(api.id);
+                              try {
+                                const ok = await onToggle(api.id, !api.enabled);
+                                if (!ok) setActionError(`Could not update status for "${api.name}".`);
+                              } catch (err) {
+                                setActionError(err instanceof Error ? err.message : `Failed to update "${api.name}".`);
+                              } finally {
+                                setBusyId(null);
+                              }
+                            }}
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                           >
-                            {api.enabled ? 'Disable' : 'Enable'}
+                            {busyId === api.id ? 'Updating...' : api.enabled ? 'Disable' : 'Enable'}
                           </button>
                           <button
                             type="button"
-                            disabled={!canWrite}
+                            disabled={!canWrite || busyId === api.id}
                             aria-label={`Remove ${api.name}`}
-                            onClick={() => void onRemove(api.id)}
-                            className="inline-flex items-center rounded border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                            onClick={() => {
+                              setActionError(null);
+                              setPendingRemove(api);
+                            }}
+                            className="inline-flex items-center rounded border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -313,6 +347,80 @@ export function ExternalApiSettingsCard({
           )}
         </div>
       </div>
+
+      {pendingRemove ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="remove-external-api-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && busyId !== pendingRemove.id) {
+              setPendingRemove(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="h-5 w-5 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <h3 id="remove-external-api-title" className="text-sm font-semibold text-slate-900">
+                    Remove External API?
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                    Removing <strong className="text-slate-900">{pendingRemove.name}</strong> revokes its allowlist entry for{' '}
+                    <code className="font-mono text-[11px] break-all">{pendingRemove.baseUrl}</code>.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close confirmation dialog"
+                disabled={busyId === pendingRemove.id}
+                onClick={() => setPendingRemove(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busyId === pendingRemove.id}
+                onClick={() => setPendingRemove(null)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyId === pendingRemove.id}
+                onClick={async () => {
+                  const target = pendingRemove;
+                  setActionError(null);
+                  setBusyId(target.id);
+                  try {
+                    const ok = await onRemove(target.id);
+                    if (!ok) {
+                      setActionError(`Could not remove "${target.name}".`);
+                    }
+                    setPendingRemove(null);
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : `Failed to remove "${target.name}".`);
+                    setPendingRemove(null);
+                  } finally {
+                    setBusyId(null);
+                  }
+                }}
+                className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+              >
+                {busyId === pendingRemove.id ? 'Removing...' : 'Remove API'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

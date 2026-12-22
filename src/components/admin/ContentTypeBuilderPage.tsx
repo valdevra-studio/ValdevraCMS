@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import type { ValdevraContentTypeSchema, ValdevraFieldDefinition } from '@cmsvaldevra/sdk';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
@@ -22,33 +22,78 @@ export function ContentTypeBuilderPage() {
   const [newTypeFields, setNewTypeFields] = useState<ValdevraFieldDefinition[]>([
     { key: 'summary', label: 'Summary', type: 'textarea', localizable: true },
   ]);
+  const [formError, setFormError] = useState<string | null>(null);
 
   if (!kernel || !snapshot) return null;
 
   const canSchema = kernel.can('content:schema');
 
+  const moveField = (index: number, delta: -1 | 1) => {
+    setNewTypeFields((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      if (!item) return prev;
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSchema) return;
+    setFormError(null);
     const id = (newTypeId || newTypeName)
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, '-')
       .replace(/^-|-$/g, '');
-    if (!id || !newTypeName.trim()) return;
+    if (!id || !newTypeName.trim()) {
+      setFormError('Enter a valid plural name and type ID.');
+      return;
+    }
+    if (snapshot.contentTypes.some((ct) => ct.id.toLowerCase() === id)) {
+      setFormError(`A content type with ID "${id}" already exists.`);
+      return;
+    }
+    const cleanFields = newTypeFields
+      .map((f) => ({
+        ...f,
+        key: f.key.trim().replace(/[^a-zA-Z0-9_]+/g, '_'),
+        label: f.label.trim(),
+      }))
+      .filter((f) => f.key && f.label);
+
+    const seenKeys = new Set<string>();
+    for (const f of cleanFields) {
+      if (seenKeys.has(f.key)) {
+        setFormError(`Duplicate field key "${f.key}". Each field key must be unique.`);
+        return;
+      }
+      seenKeys.add(f.key);
+    }
+
+    const rawPrefix = newTypePrefix.trim() || `/${id}/`;
+    const withLead = rawPrefix.startsWith('/') ? rawPrefix : `/${rawPrefix}`;
+    const normalizedPrefix = withLead === '/' ? '/' : withLead.endsWith('/') ? withLead : `${withLead}/`;
 
     const schema: ValdevraContentTypeSchema = {
       id,
       name: newTypeName.trim(),
       singularName: toSingular(newTypeName),
-      slugPrefix: newTypePrefix.startsWith('/') ? newTypePrefix : `/${newTypePrefix}`,
+      slugPrefix: normalizedPrefix,
       supportsBlocks: true,
       supportsI18n: true,
-      fields: newTypeFields.filter((f) => f.key.trim() && f.label.trim()),
+      fields: cleanFields,
       registeredBy: 'custom-schema-builder',
     };
-    await kernel.saveCustomContentType(schema);
-    kernel.notify({ title: `Content Type "${schema.name}" created`, variant: 'success' });
-    navigateWithValdevra(cmsRoutes.content({ type: schema.id }));
+    try {
+      await kernel.saveCustomContentType(schema);
+      kernel.notify({ title: `Content Type "${schema.name}" created`, variant: 'success' });
+      navigateWithValdevra(cmsRoutes.content({ type: schema.id }));
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to save content type.');
+    }
   };
 
   return (
@@ -191,20 +236,46 @@ export function ContentTypeBuilderPage() {
                       </option>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    aria-label={`Remove field ${field.label || idx + 1}`}
-                    onClick={() =>
-                      setNewTypeFields((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-200 bg-white text-slate-500 hover:bg-red-50 hover:border-red-200 hover:text-red-700 cursor-pointer justify-self-end"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  <div className="flex items-center gap-1 justify-self-end">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      aria-label={`Move field ${field.label || idx + 1} up`}
+                      onClick={() => moveField(idx, -1)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === newTypeFields.length - 1}
+                      aria-label={`Move field ${field.label || idx + 1} down`}
+                      onClick={() => moveField(idx, 1)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove field ${field.label || idx + 1}`}
+                      onClick={() =>
+                        setNewTypeFields((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-200 bg-white text-slate-500 hover:bg-red-50 hover:border-red-200 hover:text-red-700 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
+
+          {formError ? (
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+              {formError}
+            </p>
+          ) : null}
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
             <button

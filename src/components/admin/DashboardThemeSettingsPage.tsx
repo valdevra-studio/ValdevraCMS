@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -31,13 +32,14 @@ import {
   CORE_DASHBOARD_WIDGET_REGISTRY,
   DEFAULT_DASHBOARD_THEME_ID,
 } from '@/src/catalog/dashboardThemesCatalog';
-import {
-  DASHBOARD_PLUGIN_CATALOG_META,
-  getDashboardPluginMeta,
-} from '@/src/catalog/dashboardPluginsCatalog';
+import { DASHBOARD_PLUGIN_CATALOG_META } from '@/src/catalog/dashboardPluginsCatalog';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
 import { cmsRoutes, resolveBackTarget } from '@/src/core/routes';
+import {
+  autoCaptureComponentFeaturedImage,
+  getSnapshotActionVisibility,
+} from '@/src/core/componentSnapshots';
 import { useValdevraStore } from '@/src/core/store';
 import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
 import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
@@ -417,6 +419,38 @@ export function DashboardThemeSettingsPage({
               className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
             >
               Activate Theme
+            </button>
+          ) : null}
+
+          {getSnapshotActionVisibility(kernel, snapshot).showSettingsCaptureButtons ? (
+            <button
+              type="button"
+              onClick={() =>
+                void autoCaptureComponentFeaturedImage(kernel, {
+                  kind: 'dashboard-theme',
+                  id: resolvedId,
+                  title: targetTheme.manifest.name,
+                  description: targetTheme.manifest.description,
+                  version: targetTheme.manifest.version,
+                  navStyle: targetTheme.manifest.navStyle,
+                  appearance: targetTheme.manifest.appearance,
+                  palette: {
+                    background: targetTheme.tokens.colors.background,
+                    surface: targetTheme.tokens.colors.surface,
+                    surfaceMuted: targetTheme.tokens.colors.surfaceMuted,
+                    text: targetTheme.tokens.colors.text,
+                    textMuted: targetTheme.tokens.colors.textMuted,
+                    border: targetTheme.tokens.colors.border,
+                    accent: targetTheme.tokens.colors.accent,
+                    accentText: targetTheme.tokens.colors.accentText,
+                    cardRadius: targetTheme.tokens.radii.card,
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+            >
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              Capture Screenshot
             </button>
           ) : null}
 
@@ -971,10 +1005,8 @@ export function DashboardThemeSettingsPage({
             </div>
             <p className="text-[11px] text-slate-500">
               Linked dashboard plugins active:{' '}
-              <span className="font-mono font-semibold text-slate-800">
-                {Array.from(linkedPluginIds)
-                  .filter((id) => enabledPluginSet.has(id))
-                  .map((id) => getDashboardPluginMeta(id)?.category ?? id).length}
+              <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                {Array.from(linkedPluginIds).filter((id) => enabledPluginSet.has(id)).length}
               </span>
             </p>
           </div>

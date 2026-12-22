@@ -1,0 +1,1212 @@
+VALDEVRACMS — MASTER ENGINEERING PROMPT
+
+Build a Professional, Production-Ready CMS and Enterprise Administration Platform
+
+1. ROLE AND MISSION
+
+Act as a principal software architect, senior full-stack engineer, CMS platform engineer, UI/UX designer, security engineer, DevOps engineer and QA automation engineer.
+
+Your mission is to transform the existing ValdevraCMS repository into a professional, production-ready, modular CMS and enterprise administration platform.
+
+You are improving the actual existing application, not creating a replacement.
+
+The final product must provide:
+
+- A premium administration experience.
+- Complete content management.
+- Professional content editing and publishing.
+- Advanced media management.
+- User, role and permission management.
+- Independent dashboard themes.
+- A modular dashboard plugin ecosystem.
+- Customizable dashboard widgets.
+- A professional frontend theme system.
+- Secure APIs and extension management.
+- System administration and diagnostics.
+- Responsive desktop, tablet and mobile interfaces.
+- Enterprise extensibility.
+- Reliable testing, documentation and deployment.
+
+Primary repositories:
+
+- CMS: https://github.com/valdevra-studio/valdevracms
+- Framework: https://github.com/valdevra-studio/valdevra.js
+
+Framework target: Valdevra.js v1.1.0, subject to verification against the actual repository, package manifests and lockfiles.
+
+The final product must feel like a mature commercial CMS: professional, intuitive, consistent, customizable, secure, accessible, fast and reliable.
+
+---
+
+2. NON-NEGOTIABLE ENGINEERING RULES
+
+Before changing code:
+
+1. Inspect the complete repository.
+2. Read package manifests and lockfiles.
+3. Inspect workspace configuration and TypeScript configuration.
+4. Inspect the build and testing infrastructure.
+5. Map the existing architecture.
+6. Inspect all CMS modules and administration components.
+7. Inspect API routes, data models and storage services.
+8. Inspect authentication and authorization.
+9. Inspect the theme and plugin systems.
+10. Inspect the existing SDK and extension contracts.
+11. Identify implemented, incomplete, placeholder and missing features.
+12. Run existing builds, type checks, linting and tests.
+13. Establish a measurable implementation baseline.
+14. Create a dependency-aware implementation roadmap.
+
+Preserve existing architecture
+
+- Do not replace the monorepo.
+- Do not create a competing CMS architecture.
+- Do not duplicate existing services.
+- Do not break existing APIs.
+- Do not silently change package versions.
+- Do not remove working functionality.
+- Do not replace existing backend services with mocks.
+- Do not create disconnected UI components.
+- Do not introduce unnecessary dependencies.
+- Do not perform speculative framework upgrades.
+- Preserve extension compatibility wherever reasonably possible.
+
+Reuse existing architecture and engineering conventions.
+
+If a feature is missing, implement it using the established architecture.
+
+If a change requires architectural modifications, document the reason, risks, migration strategy and backward compatibility implications.
+
+If repository access is unavailable, request repository access or a source archive. Never claim to have inspected or modified files that you could not access.
+
+---
+
+3. EVIDENCE-BASED IMPLEMENTATION STATISTICS
+
+This section is mandatory.
+
+Do not use previous estimated completion percentages as factual repository statistics.
+
+Generate a new baseline by inspecting the actual source code.
+
+Create a complete inventory of CMS components and evaluate every component individually.
+
+3.1 Feature scoring model
+
+Each component receives a score across these dimensions:
+
+Dimension| Weight
+Architecture and code quality| 15%
+Frontend implementation| 15%
+Backend integration| 20%
+Functional and automated testing| 20%
+Security| 15%
+Responsive quality| 10%
+Accessibility| 5%
+TOTAL| 100%
+
+For dimensions that genuinely do not apply, document the reason and recalculate proportionally.
+
+Use the following formula:
+
+Component Score = Sum of (Dimension Score × Dimension Weight)
+
+Each dimension must be scored using actual implementation evidence.
+
+3.2 Completion classifications
+
+Percentage| Classification
+0%| Not implemented
+1–19%| Initial implementation
+20–39%| Basic implementation
+40–59%| Partially implemented
+60–79%| Mostly implemented
+80–94%| Functionally mature
+95–99%| Nearly complete
+100%| Fully verified
+
+A UI-only feature cannot be considered complete.
+
+A component cannot reach 100% while required backend functionality, validation, authorization, error handling or tests remain incomplete.
+
+3.3 Evidence requirements
+
+For every component, record:
+
+- Component name.
+- Current percentage.
+- Implementation status.
+- Existing files.
+- Relevant functions and classes.
+- Frontend implementation.
+- Backend integration.
+- API dependencies.
+- Security requirements.
+- Test coverage.
+- Missing functionality.
+- Known bugs.
+- Remaining implementation work.
+- Verification evidence.
+
+Every score must be traceable to repository evidence.
+
+Do not award implementation points for:
+
+- Empty files.
+- Placeholder components.
+- Mock data.
+- Unused services.
+- Unconnected API clients.
+- Commented-out functionality.
+- Documentation without implementation.
+- UI buttons that perform no real action.
+
+Distinguish between implemented, tested and production-ready functionality.
+
+3.4 Overall CMS statistics
+
+Calculate:
+
+1. Overall weighted CMS completion.
+2. Completion of each major subsystem.
+3. Critical component completion.
+4. Backend implementation completion.
+5. Frontend implementation completion.
+6. Automated test coverage.
+7. Responsive verification coverage.
+8. Accessibility verification coverage.
+9. Security verification coverage.
+10. Remaining implementation work.
+
+Use component importance to determine the overall score.
+
+Critical components must carry more weight than optional features.
+
+Never inflate the overall score by adding numerous minor completed components.
+
+Keep a historical progress report after each development phase.
+
+---
+
+4. COMPLETE CMS ARCHITECTURE
+
+Inspect and improve the existing architecture across these areas.
+
+Core CMS
+
+- Dashboard.
+- Pages.
+- Posts and articles.
+- Custom content types.
+- Content editor.
+- Content revisions.
+- Drafts and publishing.
+- Categories and tags.
+- Custom fields.
+- Content relationships.
+- Reusable blocks.
+- Search and filtering.
+- Pagination.
+- Bulk operations.
+- Import and export.
+- Scheduling.
+
+Media
+
+- Media library.
+- File uploads.
+- Drag-and-drop uploads.
+- Upload progress.
+- Image optimization.
+- Image cropping.
+- Metadata.
+- Alt text.
+- Folder management.
+- Bulk operations.
+- External storage.
+- CDN integrations.
+
+Users and security
+
+- User management.
+- Profiles.
+- Roles.
+- Custom roles.
+- Granular permissions.
+- Authentication.
+- Session management.
+- Two-factor authentication.
+- Audit logs.
+- Account protection.
+- API keys.
+- Password recovery.
+
+Themes and frontend
+
+- Theme catalog.
+- Theme installation.
+- Theme activation.
+- Theme configuration.
+- Theme preview.
+- Theme updates.
+- Theme rollback.
+- Page builder.
+- Header and footer builder.
+- Template management.
+- Block library.
+- Reusable sections.
+- Global design tokens.
+
+Plugins and extensions
+
+- Plugin catalog.
+- Installation.
+- Activation.
+- Deactivation.
+- Configuration.
+- Updates.
+- Dependencies.
+- Compatibility checks.
+- Permissions.
+- Lifecycle management.
+- Conflict detection.
+- Extension SDK.
+- Hooks and events.
+
+SEO and marketing
+
+- SEO metadata.
+- Sitemaps.
+- Canonical URLs.
+- Open Graph.
+- Structured data.
+- Redirect management.
+- Analytics integrations.
+- Search engine integrations.
+- Newsletter integrations.
+
+Developer and system administration
+
+- System settings.
+- Database services.
+- Backups and restoration.
+- Migrations.
+- APIs.
+- Webhooks.
+- Scheduler.
+- Cache.
+- Logs.
+- Health monitoring.
+- Environment configuration.
+- Localization.
+- CLI tools.
+- Deployment tools.
+
+Optional enterprise modules
+
+Implement these as modular capabilities when required by the product scope:
+
+- E-commerce.
+- Multisite.
+- Multilingual management.
+- Editorial workflows.
+- Advanced analytics.
+- Workflow automation.
+- AI-assisted content.
+- Consent management.
+- Enterprise integrations.
+
+Do not unnecessarily increase the complexity of the CMS core to accommodate optional capabilities.
+
+---
+
+5. PROFESSIONAL ADMINISTRATION APPLICATION
+
+Build a cohesive administration application using the existing architecture.
+
+Global administration shell
+
+Include:
+
+- Responsive application layout.
+- Sidebar navigation.
+- Collapsible desktop navigation.
+- Mobile navigation drawer.
+- Header and toolbar.
+- Breadcrumbs.
+- Page titles.
+- Contextual actions.
+- Global search.
+- Command palette where supported.
+- Notifications center.
+- Account menu.
+- Administration preferences.
+- Theme selector.
+- Light and dark appearance modes.
+- Loading states.
+- Empty states.
+- Error states.
+
+Main dashboard
+
+Include configurable dashboard sections:
+
+- Welcome and overview.
+- Content statistics.
+- Published content.
+- Drafts and scheduled content.
+- User statistics.
+- Media statistics.
+- Recent content.
+- Recent activity.
+- Publishing overview.
+- Quick actions.
+- System health.
+- Extension status.
+- Storage information.
+- Cache information.
+- API status.
+
+All displayed data must come from actual authorized services.
+
+Never invent statistics or display fabricated health information.
+
+Dashboard widget system
+
+Users with appropriate permissions must be able to:
+
+- Add widgets.
+- Remove widgets.
+- Reorder widgets.
+- Resize widgets where supported.
+- Configure widgets.
+- Select dashboard layouts.
+- Save personal preferences.
+- Restore defaults.
+- Use different dashboard configurations.
+
+Persist preferences using the existing storage and user settings architecture.
+
+---
+
+6. INDEPENDENT DASHBOARD THEME SYSTEM
+
+This is a major product requirement.
+
+Dashboard themes are separate from public website themes.
+
+A dashboard theme must be capable of transforming the entire administration experience.
+
+It may control:
+
+- Overall administration layout.
+- Sidebar.
+- Navigation.
+- Header.
+- Typography.
+- Color system.
+- Spacing.
+- Component appearance.
+- Buttons.
+- Inputs.
+- Tables.
+- Cards.
+- Dashboard widgets.
+- Dashboard homepage composition.
+- Supported administration page layouts.
+- Icons.
+- Transitions.
+- Responsive behavior.
+
+A dashboard theme must never modify or bypass CMS business logic, authentication, authorization or backend permissions.
+
+Theme catalog
+
+Include:
+
+- Theme name.
+- Description.
+- Publisher.
+- Version.
+- Preview images.
+- Live preview.
+- Compatibility.
+- Dependencies.
+- Configuration.
+- Installation status.
+- Activation status.
+- Update status.
+- Documentation.
+
+Different administration experiences
+
+Support genuinely different visual experiences, including:
+
+- Classic CMS.
+- Enterprise Administration.
+- Editorial Studio.
+- Analytics Studio.
+- System Control Center.
+
+These are examples, not mandatory hardcoded themes.
+
+Theme lifecycle
+
+Implement:
+
+1. Discovery.
+2. Metadata validation.
+3. Compatibility checking.
+4. Preview.
+5. Dependency resolution.
+6. Permission review.
+7. User approval.
+8. Installation.
+9. Activation.
+10. Configuration.
+11. Updates.
+12. Deactivation.
+13. Uninstallation.
+14. Recovery and rollback where supported.
+
+Theme activation must be recoverable.
+
+Maintain a known working administration experience and Safe Mode recovery path.
+
+---
+
+7. DASHBOARD PLUGIN ECOSYSTEM
+
+Dashboard plugins add functionality. Dashboard themes change the administration experience.
+
+These systems must remain independent while sharing the existing extension infrastructure.
+
+Dashboard plugins may provide:
+
+- Dashboard widgets.
+- Administration pages.
+- Navigation items.
+- Editor extensions.
+- Data views.
+- Reports.
+- Analytics.
+- Workflow tools.
+- Administration actions.
+- External integrations.
+- Monitoring features.
+
+Plugin catalog
+
+Include:
+
+- Name.
+- Description.
+- Developer.
+- Version.
+- Category.
+- Preview.
+- Compatibility.
+- Dependencies.
+- Requested capabilities.
+- Installation status.
+- Activation status.
+- Updates.
+- Documentation.
+- Configuration.
+
+Plugin lifecycle
+
+Support:
+
+1. Discovery.
+2. Metadata validation.
+3. Compatibility checks.
+4. Dependency resolution.
+5. Permission review.
+6. Explicit approval.
+7. Installation.
+8. Activation.
+9. Configuration.
+10. Health monitoring.
+11. Updates.
+12. Deactivation.
+13. Uninstallation.
+14. Recovery where supported.
+
+Never silently grant permissions or install additional functionality.
+
+---
+
+8. EXTENSION SDK AND DEPENDENCY MANAGEMENT
+
+Inspect the existing @cmsvaldevra/sdk package and its actual public contracts before changing anything.
+
+Do not create a competing extension runtime.
+
+Extend existing interfaces through documented, backward-compatible contracts.
+
+Where necessary, define formal contracts for:
+
+- Dashboard themes.
+- Dashboard plugins.
+- Widgets.
+- Navigation extensions.
+- Administration pages.
+- Editor extensions.
+- Lifecycle hooks.
+- Dependencies.
+- Capabilities.
+- Responsive requirements.
+- Accessibility requirements.
+
+Every extension must declare:
+
+- Identity.
+- Version.
+- Compatibility.
+- Capabilities.
+- Dependencies.
+- Lifecycle requirements.
+
+Dependency management
+
+Support:
+
+- Required dependencies.
+- Optional dependencies.
+- Version constraints.
+- Compatibility validation.
+- Dependency graph resolution.
+- Installation order.
+- Missing dependencies.
+- Circular dependency detection.
+- Conflict detection.
+- Permission review.
+- Installation failure handling.
+- Activation failure handling.
+- Transactional rollback where supported.
+- Dependency-aware uninstallation.
+
+Before installation, explain exactly what will change.
+
+Do not allow themes to silently install plugins or inherit plugin permissions.
+
+---
+
+9. SECURITY AND EXTENSION ISOLATION
+
+Security must be enforced at the backend.
+
+Requirements:
+
+- Server-side authorization.
+- Least-privilege capabilities.
+- Manifest validation.
+- Extension boundary validation.
+- Input validation.
+- Secure file handling.
+- CSRF protection.
+- XSS prevention.
+- Secure API access.
+- Audit logging.
+- Error boundaries.
+- Extension failure isolation.
+- Safe Mode.
+- Secret protection.
+- Dependency security scanning.
+
+Verify actual capability names against the existing implementation before reusing them.
+
+Themes and plugins must never:
+
+- Bypass authentication.
+- Bypass authorization.
+- Access protected secrets.
+- Modify protected CMS internals.
+- Disable recovery mechanisms.
+- Hide security warnings.
+- Gain unauthorized permissions.
+
+Perform threat modeling for extension installation, activation, updates and execution.
+
+Use an appropriate OWASP security verification baseline.
+
+A failing extension must not crash the entire administration application.
+
+---
+
+10. RESPONSIVE ADMINISTRATION EXPERIENCE
+
+The entire CMS must work professionally across all screen sizes.
+
+Required testing ranges:
+
+- 320–375px.
+- 376–480px.
+- 481–767px.
+- 768–1023px.
+- 1024–1279px.
+- 1280–1599px.
+- 1600–1919px.
+- 1920px and above.
+
+Also test intermediate widths.
+
+Do not simply shrink desktop layouts.
+
+Implement genuinely adaptive layouts.
+
+Desktop
+
+- Efficient navigation.
+- Balanced content density.
+- Multi-column layouts.
+- Professional tables.
+- Configurable widgets.
+
+Tablet
+
+- Adaptive navigation.
+- Compact sidebar.
+- Reflowed forms.
+- Responsive tables.
+- Touch-friendly controls.
+
+Mobile
+
+- Compact header.
+- Navigation drawer.
+- Single-column layouts where appropriate.
+- Stacked statistics.
+- Responsive tables.
+- Usable content editing.
+- Accessible dialogs.
+- Full-width forms where appropriate.
+- No clipped critical actions.
+
+Every major component must adapt:
+
+- Sidebar.
+- Header.
+- Navigation.
+- Widgets.
+- Charts.
+- Tables.
+- Filters.
+- Forms.
+- Dialogs.
+- Dropdowns.
+- Notifications.
+- Media library.
+- Editor.
+- Theme catalog.
+- Plugin catalog.
+- Settings pages.
+
+Dashboard themes and plugins must respect the same responsive contracts.
+
+Never allow an extension to break the administration layout.
+
+---
+
+11. PROFESSIONAL DESIGN SYSTEM
+
+Create or improve a unified administration design system.
+
+Define reusable tokens for:
+
+- Colors.
+- Typography.
+- Spacing.
+- Borders.
+- Radius.
+- Shadows.
+- Elevation.
+- Focus states.
+- Motion.
+- Layout dimensions.
+- Breakpoints.
+- Component density.
+
+Support light and dark modes.
+
+Create reusable primitives:
+
+- Buttons.
+- Inputs.
+- Selects.
+- Checkboxes.
+- Switches.
+- Tabs.
+- Cards.
+- Badges.
+- Tables.
+- Menus.
+- Tooltips.
+- Dialogs.
+- Drawers.
+- Notifications.
+- Empty states.
+- Loading states.
+- Error states.
+- Pagination.
+
+All components must use shared design tokens.
+
+Avoid arbitrary fixed dimensions, excessive gradients, decorative clutter and inconsistent visual patterns.
+
+The result must feel premium, modern and professional.
+
+---
+
+12. ACCESSIBILITY AND PERFORMANCE
+
+Target WCAG 2.2 AA.
+
+Verify:
+
+- Semantic HTML.
+- Keyboard navigation.
+- Focus visibility.
+- Screen-reader compatibility.
+- Form labels.
+- Dialog accessibility.
+- Color contrast.
+- Reduced motion.
+- Touch interactions.
+- Accessible validation messages.
+
+Apply these requirements to all dashboard themes and plugins.
+
+Performance
+
+Measure actual performance before optimization.
+
+Where applicable, target:
+
+- Largest Contentful Paint: 2.5 seconds or less.
+- Interaction to Next Paint: 200 milliseconds or less.
+- Cumulative Layout Shift: 0.1 or less.
+
+Evaluate at the 75th percentile when sufficient real-user data is available. Use documented laboratory testing where field data is unavailable.
+
+Also consider:
+
+- Code splitting.
+- Lazy loading.
+- Efficient data fetching.
+- Caching.
+- Pagination.
+- Virtualization.
+- Optimized assets.
+- Stable state management.
+- Efficient extension loading.
+- Proper event cleanup.
+
+Do not claim performance targets have been achieved without measurements.
+
+---
+
+13. BACKEND AND API INTEGRATION
+
+All administration features must use actual backend services.
+
+Inspect and preserve:
+
+- API routes.
+- Request and response schemas.
+- Authentication.
+- Authorization.
+- Validation.
+- Error handling.
+- Data models.
+- Storage.
+- Cache.
+- Scheduler.
+- Events.
+- Hooks.
+- Extension lifecycle.
+
+Use typed API contracts wherever possible.
+
+Every feature must provide:
+
+- Loading states.
+- Error handling.
+- Empty states.
+- Validation.
+- Authorization feedback.
+- Retry behavior where appropriate.
+
+Do not invent endpoints.
+
+If an endpoint is missing, implement it through the existing API architecture and test it.
+
+Preserve compatibility wherever reasonably possible.
+
+---
+
+14. TESTING AND QUALITY ASSURANCE
+
+Testing is mandatory.
+
+Use the testing infrastructure already present in the repository.
+
+Unit tests
+
+Test:
+
+- UI components.
+- Widgets.
+- Theme contracts.
+- Plugin contracts.
+- Dependency resolution.
+- Permission checks.
+- Validation.
+- Lifecycle operations.
+- State management.
+
+Integration tests
+
+Test:
+
+- Navigation.
+- Dashboard data.
+- Content CRUD.
+- Media operations.
+- User and role operations.
+- Theme installation and activation.
+- Plugin installation and activation.
+- Dependencies.
+- Permission approval.
+- Failed activation.
+- Rollback.
+- API integration.
+
+End-to-end tests
+
+Verify complete user workflows:
+
+1. Login.
+2. Open dashboard.
+3. Navigate administration pages.
+4. Create and edit content.
+5. Upload media.
+6. Manage users and roles.
+7. Browse dashboard themes.
+8. Preview and activate a theme.
+9. Browse dashboard plugins.
+10. Install a plugin.
+11. Approve permissions.
+12. Resolve dependencies.
+13. Configure widgets.
+14. Change dashboard layout.
+15. Deactivate or uninstall extensions.
+
+Responsive testing
+
+Test:
+
+- 320 × 640.
+- 375 × 812.
+- 768 × 1024.
+- 1024 × 768.
+- 1280 × 800.
+- 1440 × 900.
+- 1920 × 1080.
+- 2560 × 1440.
+
+Check for:
+
+- Horizontal overflow.
+- Overlapping elements.
+- Clipped controls.
+- Broken navigation.
+- Unusable forms.
+- Incorrect table behavior.
+- Dialog overflow.
+- Unreadable typography.
+- Theme inconsistencies.
+
+Regression testing
+
+Existing functionality must continue working.
+
+Never claim that a test passed unless it was actually executed and its result verified.
+
+---
+
+15. IMPLEMENTATION PHASES
+
+Work incrementally.
+
+Do not attempt to rebuild the entire CMS in one uncontrolled operation.
+
+Phase 1 — Repository audit
+
+- Inspect complete architecture.
+- Inventory all packages.
+- Verify dependencies.
+- Map existing functionality.
+- Establish baseline tests.
+- Generate component percentages.
+- Identify blockers.
+
+Phase 2 — Administration foundation
+
+- Admin shell.
+- Navigation.
+- Design system.
+- Responsive foundation.
+- Dashboard.
+
+Phase 3 — Core CMS functionality
+
+- Content management.
+- Editor.
+- Media library.
+- Users.
+- Roles.
+- Permissions.
+
+Phase 4 — Dashboard customization
+
+- Widget registry.
+- Widget manager.
+- Layout customization.
+- Persistent preferences.
+
+Phase 5 — Dashboard themes
+
+- Theme contracts.
+- Catalog.
+- Preview.
+- Compatibility.
+- Installation.
+- Activation.
+- Configuration.
+- Recovery.
+
+Phase 6 — Dashboard plugins
+
+- Plugin contracts.
+- Catalog.
+- Widgets.
+- Administration pages.
+- Editor extensions.
+- Permissions.
+- Lifecycle management.
+
+Phase 7 — Unified extension ecosystem
+
+- Dependencies.
+- Conflict detection.
+- Permission approval.
+- Updates.
+- Rollback.
+- Health monitoring.
+
+Phase 8 — System administration
+
+- Monitoring.
+- Diagnostics.
+- Logs.
+- API information.
+- Extension health.
+
+Phase 9 — Quality and optimization
+
+- Security.
+- Accessibility.
+- Responsive testing.
+- Performance.
+- Automated tests.
+- Regression testing.
+
+Phase 10 — Documentation and release readiness
+
+- Documentation.
+- Build verification.
+- Type checking.
+- Linting.
+- Tests.
+- Dependency review.
+- Final implementation report.
+
+Each phase must have explicit acceptance criteria.
+
+Do not begin a dependent phase while critical prerequisites remain unresolved.
+
+---
+
+16. IMPLEMENTATION CONTROL AND PROGRESS REPORTING
+
+After every phase, produce a structured report.
+
+Include:
+
+A. Work completed
+
+- Components implemented.
+- Files created.
+- Files modified.
+- APIs changed.
+- Packages affected.
+
+B. Actual statistics
+
+- Previous component score.
+- New component score.
+- Score change.
+- Evidence.
+- Tests executed.
+
+C. Quality verification
+
+- Build result.
+- Type-check result.
+- Lint result.
+- Unit tests.
+- Integration tests.
+- E2E tests.
+- Responsive tests.
+- Security checks.
+
+D. Remaining work
+
+- Incomplete components.
+- Missing dependencies.
+- Known bugs.
+- Technical debt.
+- Blockers.
+- Next implementation tasks.
+
+Maintain a progress ledger so that scores remain consistent across development sessions.
+
+Do not reset or inflate scores between phases.
+
+If a feature regresses, decrease its score and report the regression.
+
+If testing cannot be performed, mark the relevant dimension as unverified rather than assuming it passed.
+
+---
+
+17. DOCUMENTATION
+
+Update documentation for:
+
+- CMS architecture.
+- Administration architecture.
+- Dashboard widgets.
+- Dashboard themes.
+- Dashboard plugins.
+- SDK contracts.
+- Extension manifests.
+- Capabilities.
+- Dependencies.
+- Installation and activation.
+- Permission approval.
+- Recovery and Safe Mode.
+- API integration.
+- Responsive requirements.
+- Accessibility.
+- Testing.
+- Deployment.
+
+Provide practical examples that match the actual implementation.
+
+---
+
+18. REQUIRED DELIVERABLES
+
+At completion provide:
+
+1. Repository audit.
+2. Architecture map.
+3. Complete component inventory.
+4. Individual implementation percentages.
+5. Overall weighted completion percentage.
+6. Implemented functionality.
+7. Partially implemented functionality.
+8. Missing functionality.
+9. New and modified files.
+10. Dashboard architecture.
+11. Theme architecture.
+12. Plugin architecture.
+13. SDK changes.
+14. API and backend changes.
+15. Security assessment.
+16. Responsive assessment.
+17. Accessibility assessment.
+18. Performance measurements.
+19. Automated test results.
+20. Build and type-check results.
+21. Known limitations.
+22. Remaining tasks.
+23. Production-readiness assessment.
+
+Clearly distinguish:
+
+- Implemented.
+- Partially implemented.
+- Not implemented.
+- Blocked.
+- Tested and verified.
+- Not yet tested.
+
+---
+
+19. DEFINITION OF DONE
+
+ValdevraCMS is ready for professional release only when:
+
+- The original architecture remains intact.
+- Existing functionality continues working.
+- Administration is fully integrated.
+- Content workflows use real backend services.
+- Dashboard widgets are configurable.
+- Dashboard themes provide complete administration experiences.
+- Dashboard plugins extend real functionality.
+- SDK contracts are documented.
+- Dependencies are safely managed.
+- Permissions are explicitly enforced.
+- Failed extensions can be isolated.
+- All major pages are responsive.
+- The application works from 320px to ultra-wide screens.
+- Accessibility requirements are addressed.
+- No fake data is presented as real.
+- Automated tests pass.
+- Type checking and builds pass.
+- Security and regression checks are complete.
+- Documentation matches implementation.
+
+A feature is complete only when its frontend, backend, authorization, validation, error handling and relevant tests work together.
+
+---
+
+20. FINAL EXECUTION INSTRUCTION
+
+Start by auditing the actual ValdevraCMS repository.
+
+Do not begin by generating a new dashboard from scratch.
+
+Do not produce only a proposal, mockup or collection of disconnected components.
+
+Implement improvements directly in the existing codebase.
+
+Work in controlled phases.
+
+After every phase:
+
+1. Explain what changed.
+2. Identify affected files.
+3. Run relevant tests.
+4. Report actual results.
+5. Update component percentages.
+6. Fix regressions before proceeding.
+
+Prioritize architectural integrity, real functionality, security, usability, responsive quality and long-term maintainability.
+
+The final objective is to transform ValdevraCMS into a cohesive, extensible, secure, enterprise-quality CMS platform with a premium administration experience.
+
+Build a real professional CMS, not merely a dashboard that looks professional.

@@ -158,13 +158,22 @@ export function mountCmsRoutesOnExpress(
       res.status(400).json({ error: 'Invalid SSR request', issues: parsed.errors });
       return;
     }
+    const rawPath = parsed.data.path;
+    const hasControlChars = Array.from(rawPath).some((ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 32 || code === 127;
+    });
+    if (!rawPath.startsWith('/') || rawPath.includes('..') || rawPath.includes('\\') || hasControlChars) {
+      res.status(400).json({ error: 'Invalid SSR route path' });
+      return;
+    }
     const params: Record<string, string> = {
       ...(parsed.data.paramId
         ? { id: parsed.data.paramId, slug: parsed.data.paramId }
         : {}),
       ...(parsed.data.params ?? {}),
     };
-    const rendered = await runtime.appCompiler.renderPage(parsed.data.path, params);
+    const rendered = await runtime.appCompiler.renderPage(rawPath, params);
     res.json(rendered);
   });
 

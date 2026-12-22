@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
   CheckCircle2,
   Cpu,
   Eye,
@@ -18,6 +19,11 @@ import {
   resolveBackTarget,
   type RouteOriginKey,
 } from '@/src/core/routes';
+import {
+  autoCaptureComponentFeaturedImage,
+  extractSettingsPreviewFields,
+  getSnapshotActionVisibility,
+} from '@/src/core/componentSnapshots';
 import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
 import { PluginSettingsStudio } from './ExtensionSettingsStudio';
@@ -166,6 +172,28 @@ export function PluginSettingsPage({
                 className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 Open in My Plugins
+              </button>
+            ) : null}
+            {getSnapshotActionVisibility(kernel, snapshot).showSettingsCaptureButtons ? (
+              <button
+                type="button"
+                onClick={() =>
+                  void autoCaptureComponentFeaturedImage(kernel, {
+                    kind: plugin.manifest.isCoreSdkPlugin ? 'core-plugin' : 'plugin',
+                    id: plugin.manifest.id,
+                    title: plugin.manifest.name,
+                    description: plugin.manifest.description,
+                    version: plugin.manifest.version,
+                    category: catalogMeta?.category,
+                    tags: catalogMeta?.tags,
+                    permissions: plugin.manifest.permissions,
+                    settingsFields: extractSettingsPreviewFields(settingsConfig?.schema, pluginValues),
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Capture Screenshot</span>
               </button>
             ) : null}
             <button

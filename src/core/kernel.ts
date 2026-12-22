@@ -5967,6 +5967,9 @@ export class ValdevraKernel {
     input: Partial<ValdevraContentEntry> & { typeId: string; title: string; slug: string },
     revisionNote?: string
   ): Promise<ValdevraContentEntry> {
+    if (!this.can('content:write')) {
+      throw new Error('Permission denied: content:write is required to save content entries.');
+    }
     const now = new Date().toISOString();
     const coreProCfg = this.state.pluginSettings['valdevra-core-pro'] as
       | {
@@ -6153,6 +6156,9 @@ export class ValdevraKernel {
   }
 
   async rollbackEntryRevision(entryId: string, revisionId: string): Promise<ValdevraContentEntry | null> {
+    if (!this.can('content:write')) {
+      throw new Error('Permission denied: content:write is required to roll back entry revisions.');
+    }
     const entry = this.state.entries.find((e) => e.id === entryId);
     if (!entry) return null;
     const rev = entry.revisions.find((r) => r.id === revisionId);
@@ -6173,6 +6179,9 @@ export class ValdevraKernel {
   }
 
   async deleteEntry(entryId: string): Promise<void> {
+    if (!this.can('content:write')) {
+      throw new Error('Permission denied: content:write is required to delete content entries.');
+    }
     const existing = this.state.entries.find((e) => e.id === entryId);
     this.state.entries = this.state.entries.filter((e) => e.id !== entryId);
     this.queryClient.invalidate('entries:');
@@ -6185,6 +6194,9 @@ export class ValdevraKernel {
   }
 
   async saveCustomContentType(schema: ValdevraContentTypeSchema): Promise<void> {
+    if (!this.can('content:schema')) {
+      throw new Error('Permission denied: content:schema is required to modify content types.');
+    }
     this.contentTypes.set(schema.id, schema);
     const exists = this.state.contentTypes.some((ct) => ct.id === schema.id);
     this.state.contentTypes = exists
@@ -6195,6 +6207,9 @@ export class ValdevraKernel {
   }
 
   async deleteCustomContentType(typeId: string): Promise<void> {
+    if (!this.can('content:schema')) {
+      throw new Error('Permission denied: content:schema is required to delete content types.');
+    }
     this.contentTypes.delete(typeId);
     this.state.contentTypes = this.state.contentTypes.filter((ct) => ct.id !== typeId);
     await this.persist('STATE_UPDATED', `contentType:${typeId}`);
@@ -6203,6 +6218,9 @@ export class ValdevraKernel {
 
   // Media Library
   async addMediaItem(item: Omit<ValdevraMediaItem, 'id' | 'createdAt'>): Promise<ValdevraMediaItem> {
+    if (!this.can('media:write')) {
+      throw new Error('Permission denied: media:write is required to upload media items.');
+    }
     const filtered = await this.hooks.applyFiltersAsync('media:beforeAdd', item);
     const created: ValdevraMediaItem = {
       ...filtered,
@@ -6216,14 +6234,104 @@ export class ValdevraKernel {
     return created;
   }
 
+  async updateMediaItem(
+    mediaId: string,
+    patch: Partial<Pick<ValdevraMediaItem, 'filename' | 'alt'>>
+  ): Promise<ValdevraMediaItem | null> {
+    if (!this.can('media:write')) {
+      throw new Error('Permission denied: media:write is required to update media metadata.');
+    }
+    const existing = this.state.media.find((m) => m.id === mediaId);
+    if (!existing) return null;
+    const nextFilename =
+      typeof patch.filename === 'string' && patch.filename.trim()
+        ? patch.filename.trim()
+        : existing.filename;
+    const nextAlt = typeof patch.alt === 'string' ? patch.alt.trim() : existing.alt;
+    const updated: ValdevraMediaItem = {
+      ...existing,
+      filename: nextFilename,
+      alt: nextAlt,
+    };
+    this.state.media = this.state.media.map((m) => (m.id === mediaId ? updated : m));
+    await this.persist('STATE_UPDATED', 'media');
+    this.emit();
+    return updated;
+  }
+
   async deleteMediaItem(mediaId: string): Promise<void> {
+    if (!this.can('media:write')) {
+      throw new Error('Permission denied: media:write is required to delete media items.');
+    }
     this.state.media = this.state.media.filter((m) => m.id !== mediaId);
     await this.persist('STATE_UPDATED', 'media');
     this.emit();
   }
 
+  async bulkUpdateEntriesStatus(
+    entryIds: string[],
+    status: ValdevraContentEntry['status']
+  ): Promise<{ updatedCount: number }> {
+    if (!this.can('content:write')) {
+      throw new Error('Permission denied: content:write is required for bulk status updates.');
+    }
+    const idSet = new Set(entryIds);
+    const now = new Date().toISOString();
+    let updatedCount = 0;
+    this.state.entries = this.state.entries.map((entry) => {
+      if (!idSet.has(entry.id) || entry.status === status) return entry;
+      updatedCount += 1;
+      const nextVersion = (entry.revisions[0]?.version ?? entry.revisions.length) + 1;
+      const rev: ValdevraContentRevision = {
+        id: `rev-${Date.now()}-${nextVersion}-${Math.random().toString(36).slice(2, 5)}`,
+        entryId: entry.id,
+        version: nextVersion,
+        title: entry.title,
+        slug: entry.slug,
+        status,
+        fields: structuredClone(entry.fields),
+        blocks: structuredClone(entry.blocks),
+        i18n: structuredClone(entry.i18n),
+        authorId: this.state.activeUserId,
+        note: `Bulk status changed to ${status}`,
+        createdAt: now,
+      };
+      return {
+        ...entry,
+        status,
+        updatedAt: now,
+        publishedAt: status === 'published' ? (entry.publishedAt ?? now) : entry.publishedAt,
+        revisions: [rev, ...entry.revisions].slice(0, 20),
+      };
+    });
+    if (updatedCount > 0) {
+      await this.hooks.doAction('content:bulkStatusChanged', { entryIds, status, updatedCount });
+      await this.persist('STATE_UPDATED', 'entries');
+      this.emit();
+    }
+    return { updatedCount };
+  }
+
+  async bulkDeleteEntries(entryIds: string[]): Promise<{ deletedCount: number }> {
+    if (!this.can('content:write')) {
+      throw new Error('Permission denied: content:write is required for bulk deletion.');
+    }
+    const idSet = new Set(entryIds);
+    const before = this.state.entries.length;
+    this.state.entries = this.state.entries.filter((e) => !idSet.has(e.id));
+    const deletedCount = before - this.state.entries.length;
+    if (deletedCount > 0) {
+      await this.persist('STATE_UPDATED', 'entries');
+      this.emit();
+    }
+    return { deletedCount };
+  }
+
   // Menus
   async saveMenu(menu: ValdevraMenu): Promise<void> {
+    if (!this.can('menus:write')) {
+      throw new Error('Permission denied: menus:write is required to save navigation menus.');
+    }
     const exists = this.state.menus.some((m) => m.id === menu.id);
     const updated: ValdevraMenu = { ...menu, updatedAt: new Date().toISOString() };
     this.state.menus = exists
@@ -6234,6 +6342,9 @@ export class ValdevraKernel {
   }
 
   async deleteMenu(menuId: string): Promise<void> {
+    if (!this.can('menus:write')) {
+      throw new Error('Permission denied: menus:write is required to delete navigation menus.');
+    }
     this.state.menus = this.state.menus.filter((m) => m.id !== menuId);
     await this.persist('STATE_UPDATED', 'menus');
     this.emit();
@@ -6261,6 +6372,9 @@ export class ValdevraKernel {
   }
 
   async saveRole(role: ValdevraRole): Promise<void> {
+    if (!this.can('auth:manage')) {
+      throw new Error('Permission denied: auth:manage is required to manage roles.');
+    }
     const exists = this.state.roles.some((r) => r.id === role.id);
     this.state.roles = exists
       ? this.state.roles.map((r) => (r.id === role.id ? role : r))
@@ -6270,6 +6384,9 @@ export class ValdevraKernel {
   }
 
   async saveUser(user: ValdevraUser): Promise<void> {
+    if (!this.can('auth:manage')) {
+      throw new Error('Permission denied: auth:manage is required to manage users.');
+    }
     const exists = this.state.users.some((u) => u.id === user.id);
     this.state.users = exists
       ? this.state.users.map((u) => (u.id === user.id ? user : u))
@@ -6279,6 +6396,14 @@ export class ValdevraKernel {
   }
 
   async deleteUser(userId: string): Promise<boolean> {
+    if (!this.can('auth:manage')) {
+      this.notify({
+        title: 'Permission denied',
+        description: 'Active role lacks auth:manage permission to delete users.',
+        variant: 'error',
+      });
+      return false;
+    }
     if (userId === this.state.activeUserId) {
       this.notify({
         title: 'Cannot delete active session user',
@@ -6323,6 +6448,14 @@ export class ValdevraKernel {
   }
 
   async deleteRole(roleId: string): Promise<boolean> {
+    if (!this.can('auth:manage')) {
+      this.notify({
+        title: 'Permission denied',
+        description: 'Active role lacks auth:manage permission to delete roles.',
+        variant: 'error',
+      });
+      return false;
+    }
     const role = this.state.roles.find((r) => r.id === roleId);
     if (!role) return false;
     if (role.isSystem) {
@@ -6385,6 +6518,9 @@ export class ValdevraKernel {
   }
 
   async importBackup(rawJson: unknown): Promise<void> {
+    if (!this.can('settings:write')) {
+      throw new Error('Permission denied: settings:write is required to restore site backups.');
+    }
     const parsed = SiteBackupSchemaZod.safeParse(rawJson);
     if (!parsed.success) {
       throw new ValdevraError(`Backup validation failed: ${parsed.error.message}`, 'INVALID_BACKUP');
@@ -6502,8 +6638,11 @@ export class ValdevraKernel {
     };
   }
 
-  getFrontendTokenStyles(): CSSProperties {
-    const theme = this.getActiveTheme();
+  getFrontendTokenStyles(themeIdOverride?: string): CSSProperties {
+    const theme =
+      (themeIdOverride
+        ? this.getThemeById(themeIdOverride) ?? this.getCatalogThemeEntry(themeIdOverride)?.theme
+        : undefined) ?? this.getActiveTheme();
     if (!theme) return {};
     const t = theme.tokens;
     const customizer = this.state.themeCustomizers[theme.manifest.id] ?? {};

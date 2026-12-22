@@ -150,17 +150,25 @@ export function createCmsEndpoints(
           await kernel.boot();
         }
         const typeId = query.type || '*';
-        const status = (query.status as 'published' | 'draft' | 'all' | undefined) ?? 'published';
+        const allowedStatuses = new Set(['published', 'draft', 'scheduled', 'archived', 'all']);
+        const rawStatus = typeof query.status === 'string' ? query.status.trim().toLowerCase() : '';
+        const status = (allowedStatuses.has(rawStatus) ? rawStatus : 'published') as
+          | 'published'
+          | 'draft'
+          | 'all';
         const items = await kernel.queryContent(typeId, {
           status,
           search: query.search || undefined,
           slug: query.slug || undefined,
         });
-        const page = Number(query.page ?? 1);
-        const pageSize = Number(query.pageSize ?? 20);
+        const rawPage = Number(query.page ?? 1);
+        const rawPageSize = Number(query.pageSize ?? 20);
+        const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.min(Math.floor(rawPage), 10_000) : 1;
+        const pageSize =
+          Number.isFinite(rawPageSize) && rawPageSize >= 1 ? Math.min(Math.floor(rawPageSize), 100) : 20;
         return paginateContentEntries(items, {
-          page: Number.isFinite(page) && page > 0 ? page : 1,
-          pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 20,
+          page,
+          pageSize,
         });
       },
     }),

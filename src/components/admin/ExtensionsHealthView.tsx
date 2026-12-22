@@ -28,6 +28,7 @@ import { checkPluginCompliance, checkThemeCompliance } from '@/src/core/complian
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { activateThemeWithDependencies } from '@/src/core/themeActivation';
 
 type TabId = 'plugins' | 'themes' | 'compliance' | 'health';
 
@@ -329,21 +330,25 @@ export function ExtensionsHealthView({ initialTab = 'plugins' }: ExtensionsHealt
                       type="button"
                       disabled={!canManageExtensions}
                       aria-label={`Activate ${theme.manifest.name}`}
-                      onClick={() => void kernel.switchTheme(theme.manifest.id)}
+                      onClick={() => void activateThemeWithDependencies(kernel, theme.manifest.id)}
                       className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
                     >
                       Activate Theme
                     </button>
                   ) : (
-                    <a
-                      href="/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    <button
+                      type="button"
+                      aria-label={`Preview ${theme.manifest.name} live`}
+                      onClick={() =>
+                        navigateWithValdevra(
+                          cmsRoutes.previewTheme(theme.manifest.id, { from: 'extensions' })
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       Preview Live Site
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
+                    </button>
                   )}
                   <button
                     type="button"

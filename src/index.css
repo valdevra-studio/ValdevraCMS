@@ -313,4 +313,12 @@ body {
   [data-valdevra-surface="frontend"] .valdevra-cta-sheen:hover::after {
     animation: none;
   }
+
+  [data-valdevra-surface="admin"] *,
+  [data-valdevra-surface="admin"] *::before,
+  [data-valdevra-surface="admin"] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

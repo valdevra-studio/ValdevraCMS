@@ -1,22 +1,41 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  Check,
+  EyeOff,
   FilePlus2,
   Files,
   Image as ImageIcon,
+  LayoutGrid,
+  Maximize2,
+  Minimize2,
   Navigation,
   Palette,
+  Plus,
   Puzzle,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sliders,
 } from 'lucide-react';
-import { ValdevraSlot } from '@cmsvaldevra/sdk';
+import { ValdevraSlot, type ValdevraDashboardWidgetLayoutItem } from '@cmsvaldevra/sdk';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
+import {
+  DASHBOARD_WIDGET_CATALOG,
+  DASHBOARD_WIDGET_STYLE_PRESETS,
+  findDashboardWidgetDescriptor,
+  getDashboardWidgetStylePreset,
+  isDashboardWidgetCompatible,
+  setDashboardWidgetStylePreset,
+  type DashboardWidgetStylePreset,
+} from '@/src/catalog/widgetsCatalog';
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { AdaptiveDashboardWidget } from './widgets/AdaptiveDashboardWidgets';
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
@@ -28,9 +47,12 @@ function formatBytes(bytes: number): string {
 export function DashboardView() {
   const router = useValdevraRouter();
   const { kernel, snapshot, previewDashboardThemeId } = useValdevraStore();
+  const [editingLayout, setEditingLayout] = useState(false);
+  const [styleRefreshKey, setStyleRefreshKey] = useState(0);
 
   if (!kernel || !snapshot) return null;
 
+  const canCustomize = kernel.can('settings:write');
   const activeDashId =
     !snapshot.safeMode && previewDashboardThemeId
       ? previewDashboardThemeId
@@ -39,10 +61,16 @@ export function DashboardView() {
     kernel.getDashboardThemeById(activeDashId) ?? kernel.getActiveDashboardTheme();
   const dashConfig = kernel.getDashboardThemeConfig(activeDashTheme.manifest.id);
   const prefs = kernel.getDashboardPreferences(activeDashTheme.manifest.id);
+  void styleRefreshKey;
+  const widgetStylePreset: DashboardWidgetStylePreset = getDashboardWidgetStylePreset(
+    activeDashTheme.manifest.id
+  );
+  const accentColor = dashConfig.accentColor || activeDashTheme.tokens.colors.accent || '#0f172a';
 
   const publishedCount = snapshot.entries.filter((e) => e.status === 'published').length;
   const draftCount = snapshot.entries.filter((e) => e.status === 'draft').length;
   const scheduledCount = snapshot.entries.filter((e) => e.status === 'scheduled').length;
+  const archivedCount = snapshot.entries.filter((e) => e.status === 'archived').length;
   const totalMediaBytes = snapshot.media.reduce((sum, m) => sum + (m.sizeBytes || 0), 0);
   const activeTheme =
     snapshot.registeredThemeIds.find((id) => id === snapshot.activeThemeId) ??
@@ -51,24 +79,80 @@ export function DashboardView() {
     ? kernel.getAllPlugins().filter((p) => Boolean(p.manifest.isCoreModule)).length
     : snapshot.enabledPlugins.length;
 
+  const updateWidgetOrder = async (next: ValdevraDashboardWidgetLayoutItem[]) => {
+    await kernel.updateDashboardPreferences(activeDashTheme.manifest.id, {
+      ...prefs,
+      widgetOrder: next,
+    });
+  };
+
+  const moveVisibleWidget = (widgetId: string, delta: -1 | 1) => {
+    const order = [...prefs.widgetOrder];
+    const currentIdx = order.findIndex((w) => w.id === widgetId);
+    if (currentIdx === -1) return;
+    let targetIdx = currentIdx + delta;
+    while (targetIdx >= 0 && targetIdx < order.length && !order[targetIdx].visible) {
+      targetIdx += delta;
+    }
+    if (targetIdx < 0 || targetIdx >= order.length) return;
+    const [item] = order.splice(currentIdx, 1);
+    if (!item) return;
+    order.splice(targetIdx, 0, item);
+    void updateWidgetOrder(order);
+  };
+
+  const toggleWidgetSize = (widgetId: string) => {
+    const next = prefs.widgetOrder.map((w) =>
+      w.id === widgetId ? { ...w, size: w.size === 'full' ? ('half' as const) : ('full' as const) } : w
+    );
+    void updateWidgetOrder(next);
+  };
+
+  const setWidgetVisible = (widgetId: string, visible: boolean) => {
+    const next = prefs.widgetOrder.map((w) => (w.id === widgetId ? { ...w, visible } : w));
+    void updateWidgetOrder(next);
+  };
+
+  const addCompatibleWidget = (widgetId: string, defaultSize: 'half' | 'full') => {
+    const exists = prefs.widgetOrder.some((w) => w.id === widgetId);
+    const next = exists
+      ? prefs.widgetOrder.map((w) => (w.id === widgetId ? { ...w, visible: true } : w))
+      : [...prefs.widgetOrder, { id: widgetId, size: defaultSize, visible: true }];
+    void updateWidgetOrder(next);
+  };
+
+  const handleStylePresetChange = (preset: DashboardWidgetStylePreset) => {
+    setDashboardWidgetStylePreset(activeDashTheme.manifest.id, preset);
+    setStyleRefreshKey((n) => n + 1);
+  };
+
   const renderWidget = (widgetId: string) => {
     switch (widgetId) {
       case 'core-kpis':
         if (!dashConfig.showQuickStats) return null;
         return (
           <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.content({ status: 'published' }))}
+              className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 text-left hover:border-slate-300 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500">Published Entries</p>
               <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
                 {publishedCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 <span className="tabular-nums">{draftCount}</span> drafts ·{' '}
-                <span className="tabular-nums">{scheduledCount}</span> scheduled
+                <span className="tabular-nums">{scheduledCount}</span> scheduled ·{' '}
+                <span className="tabular-nums">{archivedCount}</span> archived
               </p>
-            </div>
+            </button>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.content())}
+              className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 text-left hover:border-slate-300 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500">Content Schemas</p>
               <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
                 {snapshot.contentTypes.length}
@@ -76,17 +160,25 @@ export function DashboardView() {
               <p className="mt-1 text-xs text-slate-500">
                 <span className="tabular-nums">{snapshot.blocks.length}</span> registered blocks
               </p>
-            </div>
+            </button>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.media())}
+              className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 text-left hover:border-slate-300 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500">Media Library</p>
               <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
                 {snapshot.media.length}
               </p>
               <p className="mt-1 text-xs text-slate-500">{formatBytes(totalMediaBytes)} indexed</p>
-            </div>
+            </button>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.health())}
+              className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 text-left hover:border-slate-300 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500">System Health</p>
               <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
                 {snapshot.routeCollisions.length === 0
@@ -96,7 +188,7 @@ export function DashboardView() {
               <p className="mt-1 text-xs text-slate-500">
                 <span className="tabular-nums">{snapshot.diagnostics.length}</span> diagnostic logs
               </p>
-            </div>
+            </button>
           </div>
         );
 
@@ -126,36 +218,42 @@ export function DashboardView() {
               </button>
             </div>
 
-            <div className="divide-y divide-slate-100">
-              {snapshot.entries.slice(0, 5).map((entry) => (
-                <div key={entry.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
+            {snapshot.entries.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                No content entries yet. Create your first page or article from Content Engine.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {snapshot.entries.slice(0, 5).map((entry) => (
+                  <div key={entry.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(cmsRoutes.contentEntry(entry.id, { from: 'dashboard' }))
+                        }
+                        className="block truncate text-left text-sm font-medium text-slate-900 hover:underline"
+                      >
+                        {entry.title}
+                      </button>
+                      <p className="truncate text-xs text-slate-500">
+                        {entry.typeId} · <span className="capitalize">{entry.status}</span> ·{' '}
+                        <span className="font-mono">{entry.slug}</span>
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
                         router.push(cmsRoutes.contentEntry(entry.id, { from: 'dashboard' }))
                       }
-                      className="block truncate text-left text-sm font-medium text-slate-900 hover:underline"
+                      className="shrink-0 inline-flex items-center justify-center rounded border border-slate-200 px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 min-h-9 sm:min-h-0"
                     >
-                      {entry.title}
+                      Edit
                     </button>
-                    <p className="truncate text-xs text-slate-500">
-                      {entry.typeId} · <span className="capitalize">{entry.status}</span> ·{' '}
-                      <span className="font-mono">{entry.slug}</span>
-                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      router.push(cmsRoutes.contentEntry(entry.id, { from: 'dashboard' }))
-                    }
-                    className="shrink-0 inline-flex items-center justify-center rounded border border-slate-200 px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 min-h-9 sm:min-h-0"
-                  >
-                    Edit
-                  </button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         );
 
@@ -164,7 +262,7 @@ export function DashboardView() {
         return (
           <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">Content & Media Breakdown</h2>
+              <h2 className="text-sm font-semibold text-slate-900">Content &amp; Media Breakdown</h2>
               <button
                 type="button"
                 onClick={() => router.push('/admin/media')}
@@ -199,15 +297,31 @@ export function DashboardView() {
                 );
               })}
             </div>
-            <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs">
-              <div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 border-t border-slate-100 pt-3 text-xs">
+              <button
+                type="button"
+                onClick={() => router.push(cmsRoutes.content({ status: 'published' }))}
+                className="text-left hover:underline"
+              >
                 <p className="text-slate-500">Published</p>
                 <p className="font-mono font-bold tabular-nums text-slate-900">{publishedCount}</p>
-              </div>
-              <div>
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(cmsRoutes.content({ status: 'draft' }))}
+                className="text-left hover:underline"
+              >
                 <p className="text-slate-500">Drafts</p>
                 <p className="font-mono font-bold tabular-nums text-slate-900">{draftCount}</p>
-              </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(cmsRoutes.content({ status: 'scheduled' }))}
+                className="text-left hover:underline"
+              >
+                <p className="text-slate-500">Scheduled</p>
+                <p className="font-mono font-bold tabular-nums text-slate-900">{scheduledCount}</p>
+              </button>
               <div>
                 <p className="text-slate-500">Media Size</p>
                 <p className="font-mono font-bold tabular-nums text-slate-900">
@@ -226,7 +340,7 @@ export function DashboardView() {
               <div className="flex items-center gap-2 min-w-0">
                 <ShieldCheck className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
                 <h2 className="text-sm font-semibold text-slate-900 truncate">
-                  Governance & Access Summary
+                  Governance &amp; Access Summary
                 </h2>
               </div>
               <button
@@ -279,7 +393,7 @@ export function DashboardView() {
               <div className="flex items-center gap-2 min-w-0">
                 <Activity className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
                 <h2 className="text-sm font-semibold text-slate-900 truncate">
-                  Valdevra.js Runtime & Diagnostics
+                  Valdevra.js Runtime &amp; Diagnostics
                 </h2>
               </div>
               <button
@@ -328,6 +442,23 @@ export function DashboardView() {
                 </p>
               </div>
             </div>
+            {snapshot.diagnostics.length > 0 ? (
+              <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                {snapshot.diagnostics.slice(0, 3).map((log) => (
+                  <div key={log.id} className="flex items-start justify-between gap-3 py-1.5 text-xs">
+                    <p className="text-slate-700 min-w-0 truncate">
+                      <span className="font-mono font-semibold text-slate-900">
+                        [{log.level.toUpperCase()}]
+                      </span>{' '}
+                      {log.message}
+                    </p>
+                    <span className="font-mono text-[11px] text-slate-400 tabular-nums shrink-0">
+                      {new Date(log.timestamp).toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         );
 
@@ -340,7 +471,7 @@ export function DashboardView() {
                   { label: 'All Content', href: cmsRoutes.content(), icon: Files },
                   { label: 'Media Library', href: cmsRoutes.media(), icon: ImageIcon },
                   { label: 'Menus', href: cmsRoutes.menus(), icon: Navigation },
-                  { label: 'Dashboard Theme', href: cmsRoutes.dashboardTheme(), icon: Sliders },
+                  { label: 'Configure Dashboard', href: cmsRoutes.dashboardTheme(), icon: Sliders },
                   { label: 'Website Themes', href: cmsRoutes.themes(), icon: Palette },
                   { label: 'Plugins', href: cmsRoutes.plugins(), icon: Puzzle },
                 ] as const
@@ -363,11 +494,35 @@ export function DashboardView() {
         );
 
       default:
-        return null;
+        return (
+          <AdaptiveDashboardWidget
+            widgetId={widgetId}
+            snapshot={snapshot}
+            activeDashTheme={activeDashTheme}
+            dashConfig={dashConfig}
+            activePluginCount={activePluginCount}
+            onNavigate={(href) => router.push(href)}
+          />
+        );
     }
   };
 
   const visibleWidgets = prefs.widgetOrder.filter((w) => w.visible);
+  const hiddenWidgets = prefs.widgetOrder.filter((w) => !w.visible);
+  const presentWidgetIds = new Set(prefs.widgetOrder.map((w) => w.id));
+  const compatibleAvailableWidgets = DASHBOARD_WIDGET_CATALOG.filter(
+    (w) =>
+      !presentWidgetIds.has(w.id) &&
+      isDashboardWidgetCompatible(w, activeDashTheme.manifest.id)
+  );
+  const widgetWrapperClass =
+    widgetStylePreset === 'elevated'
+      ? 'shadow-sm hover:shadow-md transition-shadow rounded-lg'
+      : widgetStylePreset === 'minimal'
+        ? '[&>div]:!shadow-none [&>div]:!bg-transparent [&>div]:!border-slate-300/70'
+        : widgetStylePreset === 'accent-rail'
+          ? 'border-t-2 rounded-t-lg pt-0.5'
+          : '';
 
   return (
     <div className="space-y-[var(--admin-gap)]">
@@ -395,37 +550,230 @@ export function DashboardView() {
             <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
             Manage Content
           </button>
+          {canCustomize ? (
+            <button
+              type="button"
+              aria-pressed={editingLayout}
+              onClick={() => setEditingLayout((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold whitespace-nowrap ${
+                editingLayout
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {editingLayout ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  Done Editing
+                </>
+              ) : (
+                <>
+                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit Layout
+                </>
+              )}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => router.push(cmsRoutes.dashboardTheme())}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
           >
             <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
-            Customize Dashboard
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push(cmsRoutes.catalog('dashboard-plugins'))}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
-            Dashboard Plugins
+            Customize Theme
           </button>
         </div>
       </div>
 
+      {/* Inline Widget Manager Toolbar */}
+      {editingLayout && canCustomize ? (
+        <div
+          role="region"
+          aria-label="Dashboard layout editor"
+          className="rounded-lg border border-slate-300 bg-white p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Editing Layout for {activeDashTheme.manifest.name}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Reorder, resize, or toggle widgets below. Changes persist automatically.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void kernel.resetDashboardPreferences(activeDashTheme.manifest.id)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Restore Defaults
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(cmsRoutes.catalog('dashboard-widgets'))}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                Widget Catalog
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(cmsRoutes.catalog('dashboard-plugins'))}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
+                Plugin Widgets
+              </button>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">Widget style:</span>
+            {DASHBOARD_WIDGET_STYLE_PRESETS.map((preset) => {
+              const active = widgetStylePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.description}
+                  aria-pressed={active}
+                  onClick={() => handleStylePresetChange(preset.id)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {hiddenWidgets.length > 0 ? (
+            <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-500">Restore hidden widget:</span>
+              {hiddenWidgets.map((w) => {
+                const desc = findDashboardWidgetDescriptor(w.id);
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => setWidgetVisible(w.id, true)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    {desc?.title ?? w.id}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {compatibleAvailableWidgets.length > 0 ? (
+            <div className="border-t border-slate-100 pt-3 space-y-2">
+              <p className="text-xs font-medium text-slate-500">
+                Add compatible widgets for {activeDashTheme.manifest.name}:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {compatibleAvailableWidgets.map((widget) => (
+                  <button
+                    key={widget.id}
+                    type="button"
+                    onClick={() => addCompatibleWidget(widget.id, widget.defaultSize)}
+                    className="flex items-start justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 p-2.5 text-left hover:bg-slate-100 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 truncate">
+                        {widget.title}
+                      </p>
+                      <p className="text-[11px] text-slate-500 line-clamp-1">
+                        {widget.category} · {widget.defaultSize}
+                      </p>
+                    </div>
+                    <Plus className="h-3.5 w-3.5 shrink-0 mt-0.5 text-slate-600" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Dynamic Configurable Widget Grid */}
       <div className="grid grid-cols-1 gap-[var(--admin-gap)] lg:grid-cols-2">
-        {visibleWidgets.map((item) => {
+        {visibleWidgets.map((item, idx) => {
           const rendered = renderWidget(item.id);
-          if (!rendered) return null;
+          if (!rendered && !editingLayout) return null;
+          const desc = findDashboardWidgetDescriptor(item.id);
           return (
             <div
               key={item.id}
               data-dashboard-widget={item.id}
-              className={item.size === 'full' ? 'lg:col-span-2 min-w-0' : 'min-w-0'}
+              className={`${item.size === 'full' ? 'lg:col-span-2' : ''} min-w-0 space-y-2`}
             >
-              {rendered}
+              {editingLayout && canCustomize ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs">
+                  <span className="font-semibold text-slate-700 truncate">
+                    {desc?.title ?? item.id}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      aria-label={`Move ${desc?.title ?? item.id} up`}
+                      onClick={() => moveVisibleWidget(item.id, -1)}
+                      className="rounded border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100 disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === visibleWidgets.length - 1}
+                      aria-label={`Move ${desc?.title ?? item.id} down`}
+                      onClick={() => moveVisibleWidget(item.id, 1)}
+                      className="rounded border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100 disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Toggle width for ${desc?.title ?? item.id}`}
+                      onClick={() => toggleWidgetSize(item.id)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      {item.size === 'full' ? (
+                        <>
+                          <Minimize2 className="h-3 w-3" aria-hidden="true" />
+                          Half
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                          Full
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Hide ${desc?.title ?? item.id}`}
+                      onClick={() => setWidgetVisible(item.id, false)}
+                      className="inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                    >
+                      <EyeOff className="h-3 w-3" aria-hidden="true" />
+                      Hide
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <div
+                className={widgetWrapperClass}
+                style={widgetStylePreset === 'accent-rail' ? { borderTopColor: accentColor } : undefined}
+              >
+                {rendered}
+              </div>
             </div>
           );
         })}

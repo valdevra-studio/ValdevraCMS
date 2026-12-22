@@ -21,6 +21,16 @@ import { parseQueryString } from '@/src/core/routing';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
+import { isDashboardPluginId } from '@/src/catalog/dashboardPluginsCatalog';
+import {
+  buildSnapshotKey,
+  getSnapshotStudioSettings,
+  isSnapshotStudioActive,
+  useComponentSnapshots,
+} from '@/src/core/componentSnapshots';
+import { pluginToSnapshotInput } from '@/src/core/snapshotTargets';
+import { CatalogSnapshotBar } from './snapshots/CatalogSnapshotBar';
+import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 
 type VisibilityFilter = 'visible' | 'all' | 'hidden';
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -52,6 +62,7 @@ export function PluginsManagerView() {
   };
 
   const catalogEntries = useMemo(() => (kernel ? kernel.getPluginCatalog() : []), [kernel]);
+  const snapshots = useComponentSnapshots();
 
   if (!kernel || !snapshot) return null;
 
@@ -248,6 +259,22 @@ export function PluginsManagerView() {
           </div>
         </div>
 
+        <CatalogSnapshotBar
+          kernel={kernel}
+          kind="plugin"
+          label="My Plugins"
+          items={userPlugins.map((plugin) => {
+            const pid = plugin.manifest.id;
+            const meta = kernel.getCatalogPluginEntry(pid);
+            return pluginToSnapshotInput(kernel, snapshot, plugin, {
+              kind: isDashboardPluginId(pid) ? 'dashboard-plugin' : 'plugin',
+              category: meta?.category,
+              tags: meta?.tags,
+            });
+          })}
+          snapshots={snapshots}
+        />
+
         {filteredUserPlugins.length === 0 ? (
           <div className="rounded-lg border border-slate-200 bg-white p-8 text-center space-y-3">
             <p className="text-sm font-medium text-slate-800">
@@ -282,6 +309,16 @@ export function PluginsManagerView() {
               const isCore = Boolean(plugin.manifest.isCoreModule || catalogMeta?.isCore);
               const isExternal = externalPluginSet.has(id);
               const trackedDisposals = kernel.disposal.getCount(id);
+              const pluginKind = isDashboardPluginId(id) ? 'dashboard-plugin' : 'plugin';
+              const pluginSnapInput = pluginToSnapshotInput(kernel, snapshot, plugin, {
+                kind: pluginKind,
+                category: catalogMeta?.category,
+                tags: catalogMeta?.tags,
+              });
+              const pluginSnapRec = snapshots[buildSnapshotKey(pluginKind, id)];
+              const showThumb =
+                isSnapshotStudioActive(snapshot) &&
+                getSnapshotStudioSettings(kernel, snapshot).showFeaturedImages;
 
               return (
                 <div
@@ -290,7 +327,19 @@ export function PluginsManagerView() {
                     isHidden ? 'border-slate-200 bg-slate-50/70' : 'border-slate-200'
                   }`}
                 >
-                  <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0 flex-1">
+                    {showThumb ? (
+                      <div className="w-full sm:w-40 shrink-0">
+                        <FeaturedImageBanner
+                          kernel={kernel}
+                          input={pluginSnapInput}
+                          snapshotRecord={pluginSnapRec}
+                          compact
+                          showSourceBadge={false}
+                        />
+                      </div>
+                    ) : null}
+                    <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       <h2 className="font-semibold text-slate-900">{plugin.manifest.name}</h2>
                       <span className="text-xs text-slate-500 font-mono">
@@ -319,6 +368,7 @@ export function PluginsManagerView() {
                       Permissions: {plugin.manifest.permissions.join(', ')} · Disposals:{' '}
                       <span className="tabular-nums">{trackedDisposals}</span>
                     </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">

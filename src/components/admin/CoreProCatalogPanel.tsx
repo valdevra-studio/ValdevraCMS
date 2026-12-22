@@ -15,7 +15,15 @@ import {
 } from 'lucide-react';
 import { CORE_PLUGIN_BUNDLES } from '@/src/catalog/corePluginsCatalog';
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';
+import {
+  autoCaptureComponentFeaturedImage,
+  buildSnapshotKey,
+  extractSettingsPreviewFields,
+  useComponentSnapshots,
+} from '@/src/core/componentSnapshots';
 import { useValdevraStore } from '@/src/core/store';
+import { CatalogSnapshotBar } from './snapshots/CatalogSnapshotBar';
+import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 
 type CoreCatalogStatusFilter = 'all' | 'docked' | 'available' | 'global';
 
@@ -37,6 +45,7 @@ export function CoreProCatalogPanel({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [conflictReport, setConflictReport] = useState<CoreConflictAuditReport | null>(null);
+  const snapshots = useComponentSnapshots();
 
   const coreCatalog = useMemo(
     () => (kernel ? kernel.getCorePluginCatalog() : []),
@@ -87,11 +96,34 @@ export function CoreProCatalogPanel({
     );
   });
 
+  const captureCoreSnapshot = (pluginId: string) => {
+    const entry = coreCatalog.find((e) => e.id === pluginId);
+    if (!entry) return;
+    const settingsCfg = kernel.getPluginSettingsConfig(pluginId);
+    const values = snapshot.pluginSettings?.[pluginId] as Record<string, unknown> | undefined;
+    void autoCaptureComponentFeaturedImage(
+      kernel,
+      {
+        kind: 'core-plugin',
+        id: entry.id,
+        title: entry.plugin.manifest.name,
+        description: entry.plugin.manifest.description,
+        version: entry.plugin.manifest.version,
+        category: entry.coreSubsystem ?? entry.category,
+        tags: entry.tags,
+        permissions: entry.plugin.manifest.permissions,
+        settingsFields: extractSettingsPreviewFields(settingsCfg?.schema, values),
+      },
+      { quiet: true, isAutoTrigger: true }
+    );
+  };
+
   const handleActivateInCorePro = async (pluginId: string) => {
     if (!canManage) return;
     setBusyId(pluginId);
     try {
       await kernel.activateModuleFromCorePro(pluginId);
+      captureCoreSnapshot(pluginId);
     } finally {
       setBusyId(null);
     }
@@ -121,6 +153,9 @@ export function CoreProCatalogPanel({
     setBundleBusyId(bundleId);
     try {
       const res = await kernel.activateCoreModulesBatchFromCorePro(pluginIds);
+      for (const pid of [...res.activated, ...res.linkedExisting]) {
+        captureCoreSnapshot(pid);
+      }
       const added = res.activated.length + res.linkedExisting.length;
       const blockedCount = res.blocked.length + res.failed.length;
       kernel.notify({
@@ -152,6 +187,9 @@ export function CoreProCatalogPanel({
     setBulkBusy(true);
     try {
       const res = await kernel.activateCoreModulesBatchFromCorePro(missing);
+      for (const pid of [...res.activated, ...res.linkedExisting]) {
+        captureCoreSnapshot(pid);
+      }
       const totalAdded = res.activated.length + res.linkedExisting.length;
       const blockedCount = res.blocked.length + res.failed.length;
       kernel.notify({
@@ -419,6 +457,28 @@ export function CoreProCatalogPanel({
         </div>
       </div>
 
+      <CatalogSnapshotBar
+        kernel={kernel}
+        kind="core-plugin"
+        label="Core Modules"
+        items={coreCatalog.map((entry) => {
+          const settingsCfg = kernel.getPluginSettingsConfig(entry.id);
+          const values = snapshot.pluginSettings?.[entry.id] as Record<string, unknown> | undefined;
+          return {
+            kind: 'core-plugin' as const,
+            id: entry.id,
+            title: entry.plugin.manifest.name,
+            description: entry.plugin.manifest.description,
+            version: entry.plugin.manifest.version,
+            category: entry.coreSubsystem ?? entry.category,
+            tags: entry.tags,
+            permissions: entry.plugin.manifest.permissions,
+            settingsFields: extractSettingsPreviewFields(settingsCfg?.schema, values),
+          };
+        })}
+        snapshots={snapshots}
+      />
+
       {/* Filtered Core SDK Pro Module Cards */}
       {filteredEntries.length === 0 ? (
         <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-xs text-slate-600">
@@ -431,6 +491,20 @@ export function CoreProCatalogPanel({
             const isActive = activeCoreSet.has(entry.id);
             const isDocked = dockedCoreSet.has(entry.id);
             const isBusy = busyId === entry.id;
+            const settingsCfg = kernel.getPluginSettingsConfig(entry.id);
+            const values = snapshot.pluginSettings?.[entry.id] as Record<string, unknown> | undefined;
+            const coreSnapInput = {
+              kind: 'core-plugin' as const,
+              id: entry.id,
+              title: entry.plugin.manifest.name,
+              description: entry.plugin.manifest.description,
+              version: entry.plugin.manifest.version,
+              category: entry.coreSubsystem ?? entry.category,
+              tags: entry.tags,
+              permissions: entry.plugin.manifest.permissions,
+              settingsFields: extractSettingsPreviewFields(settingsCfg?.schema, values),
+            };
+            const coreSnapRec = snapshots[buildSnapshotKey('core-plugin', entry.id)];
 
             return (
               <div
@@ -444,7 +518,13 @@ export function CoreProCatalogPanel({
                       : 'border-slate-200 bg-white'
                 }`}
               >
-                <div className="space-y-1.5">
+                <div className="space-y-2">
+                  <FeaturedImageBanner
+                    kernel={kernel}
+                    input={coreSnapInput}
+                    snapshotRecord={coreSnapRec}
+                    compact
+                  />
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-900 truncate">

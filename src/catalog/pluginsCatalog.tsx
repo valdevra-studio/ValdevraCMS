@@ -44,6 +44,7 @@ import { valdevraDashQuickDockPlugin } from '@/src/catalog/dashboard-plugins/val
 import { valdevraDashGovernanceAuditPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-governance-audit';
 import { valdevraDashRuntimeConsolePlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-runtime-console';
 import { valdevraDashLayoutStudioPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-layout-studio';
+import { valdevraDashSnapshotStudioPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-snapshot-studio';
 
 export {
   coreProPlugin,
@@ -86,6 +87,7 @@ export {
   valdevraDashGovernanceAuditPlugin,
   valdevraDashRuntimeConsolePlugin,
   valdevraDashLayoutStudioPlugin,
+  valdevraDashSnapshotStudioPlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -362,6 +364,13 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['dashboard', 'layout', 'banner', 'customization'],
     settingsConfig: valdevraDashLayoutStudioPlugin.settingsConfig,
     plugin: valdevraDashLayoutStudioPlugin,
+  },
+  {
+    id: valdevraDashSnapshotStudioPlugin.manifest.id,
+    category: 'Dashboard Extensions',
+    tags: ['dashboard', 'print-screen', 'screenshots', 'featured-image', 'catalog'],
+    settingsConfig: valdevraDashSnapshotStudioPlugin.settingsConfig,
+    plugin: valdevraDashSnapshotStudioPlugin,
   },
 ];
 

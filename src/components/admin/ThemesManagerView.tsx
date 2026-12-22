@@ -16,7 +16,6 @@ import {
   Store,
   Trash2,
   Upload,
-  Wand2,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -25,11 +24,10 @@ import type {
   ValdevraTheme,
 } from '@cmsvaldevra/sdk';
 import {
-  getRequiredPluginIdsForTheme,
   getThemePresets,
-  getThemeRecipe,
   resolveThemeDependencyStatus,
 } from '@/src/catalog/themeRecipes';
+import { activateThemeWithDependencies } from '@/src/core/themeActivation';
 import { checkThemeCompliance } from '@/src/core/compliance';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
@@ -37,6 +35,16 @@ import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog
 import { useValdevraStore } from '@/src/core/store';
 import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
 import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
+import {
+  buildSnapshotKey,
+  useComponentSnapshots,
+} from '@/src/core/componentSnapshots';
+import {
+  dashboardThemeToSnapshotInput,
+  themeToSnapshotInput,
+} from '@/src/core/snapshotTargets';
+import { CatalogSnapshotBar } from './snapshots/CatalogSnapshotBar';
+import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 
 interface ThemesManagerViewProps {
   initialTab?: 'website' | 'dashboard';
@@ -45,15 +53,13 @@ interface ThemesManagerViewProps {
 export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewProps) {
   const { kernel, snapshot, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
-  const [recipeBusy, setRecipeBusy] = useState<'install' | 'demo' | null>(null);
-  const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
-  const [bannerDismissedFor, setBannerDismissedFor] = useState<string | null>(null);
   const [dashApprovalModal, setDashApprovalModal] = useState<{
     theme: ValdevraDashboardTheme;
     mode: 'activate' | 'install-only';
   } | null>(null);
 
   const catalogEntries = useMemo(() => (kernel ? kernel.getThemeCatalog() : []), [kernel]);
+  const snapshots = useComponentSnapshots();
 
   if (!kernel || !snapshot) return null;
 
@@ -98,21 +104,7 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
   };
 
   const handleActivateTheme = async (themeId: string) => {
-    await kernel.switchTheme(themeId);
-    const deps = resolveThemeDependencyStatus(
-      themeId,
-      snapshot.enabledPlugins,
-      snapshot.themeLinkedPlugins?.[themeId] ?? []
-    );
-    if (deps.missingRequiredIds.length > 0) {
-      setBannerDismissedFor((prev) => (prev === themeId ? null : prev));
-      const themeObj = resolveTheme(themeId);
-      kernel.notify({
-        title: `${themeObj?.manifest.name ?? themeId} requires ${deps.missingRequiredIds.length} plugin${deps.missingRequiredIds.length === 1 ? '' : 's'}`,
-        description: 'Install and activate the dependency plugins from the prompt or inside Theme Settings.',
-        variant: 'default',
-      });
-    }
+    await activateThemeWithDependencies(kernel, themeId);
   };
 
   return (
@@ -247,8 +239,18 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
               ) : null}
             </div>
 
+            <CatalogSnapshotBar
+              kernel={kernel}
+              kind="dashboard-theme"
+              label="My Dashboard Themes"
+              items={installedDashThemes.map((dt) => dashboardThemeToSnapshotInput(dt))}
+              snapshots={snapshots}
+            />
+
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {installedDashThemes.map((dt) => {
+                const dashSnapInput = dashboardThemeToSnapshotInput(dt);
+                const dashSnapRec = snapshots[buildSnapshotKey('dashboard-theme', dt.manifest.id)];
                 const isDashActive = dt.manifest.id === activeDashId;
                 const isFallback = Boolean(dt.manifest.isCoreFallback || dt.manifest.id === DEFAULT_DASHBOARD_THEME_ID);
                 const isPreviewing = previewDashboardThemeId === dt.manifest.id;
@@ -274,7 +276,13 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                     className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-3">
-                      <DashboardThemePreviewMini theme={dt} active={isDashActive} />
+                      <FeaturedImageBanner
+                        kernel={kernel}
+                        input={dashSnapInput}
+                        snapshotRecord={dashSnapRec}
+                        compact
+                        fallback={<DashboardThemePreviewMini theme={dt} active={isDashActive} />}
+                      />
                       <div className="space-y-1">
                         <div className="flex items-start justify-between gap-2">
                           <h2 className="text-base font-semibold text-slate-900">{dt.manifest.name}</h2>
@@ -434,172 +442,46 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
         </div>
       ) : null}
 
-      {/* Dependency Plugins & Demo Setup Prompt for Active Theme */}
-      {(() => {
-        const activeThemeObj = resolveTheme(snapshot.activeThemeId);
-        const recipe = getThemeRecipe(snapshot.activeThemeId);
-        const requiredIds = getRequiredPluginIdsForTheme(snapshot.activeThemeId);
-        if (!recipe || requiredIds.length === 0 || bannerDismissedFor === snapshot.activeThemeId) {
-          return null;
-        }
-        const deps = resolveThemeDependencyStatus(
-          snapshot.activeThemeId,
-          snapshot.enabledPlugins,
-          snapshot.themeLinkedPlugins?.[snapshot.activeThemeId] ?? []
-        );
-        if (deps.missingRequiredIds.length === 0) return null;
-        const missingIds = deps.missingRequiredIds;
-        const globalOnlySet = new Set(deps.globalOnlyRequiredIds);
-        const activeThemeName = activeThemeObj?.manifest.name ?? snapshot.activeThemeId;
-
-        return (
-          <div
-            role="status"
-            data-testid="theme-dependencies-prompt"
-            className="rounded-lg border border-amber-200 bg-amber-50/85 p-4 space-y-3"
-          >
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-              <div className="space-y-1 min-w-0">
-                <p className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                  <Plug className="h-4 w-4 text-amber-700 shrink-0" aria-hidden="true" />
-                  <span>
-                    {activeThemeName} needs{' '}
-                    <strong className="tabular-nums">{missingIds.length}</strong> dependency{' '}
-                    {missingIds.length === 1 ? 'plugin' : 'plugins'}
-                  </span>
-                </p>
-                <p className="text-xs text-slate-700 leading-relaxed max-w-3xl">
-                  {recipe.summary} Plugins activated from this theme automatically load their settings inside Theme Settings and hide them again when deactivated.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={!canManage || recipeBusy !== null || busyPluginId !== null}
-                  onClick={async () => {
-                    setRecipeBusy('install');
-                    try {
-                      await kernel.installRecommendedPluginsForTheme(
-                        snapshot.activeThemeId,
-                        missingIds
-                      );
-                    } finally {
-                      setRecipeBusy(null);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-45 cursor-pointer whitespace-nowrap"
-                >
-                  <Plug className="h-3.5 w-3.5" aria-hidden="true" />
-                  {recipeBusy === 'install'
-                    ? 'Installing...'
-                    : `Install & Activate All (${missingIds.length})`}
-                </button>
-                <button
-                  type="button"
-                  disabled={!canManage || recipeBusy !== null || busyPluginId !== null}
-                  onClick={async () => {
-                    setRecipeBusy('demo');
-                    try {
-                      await kernel.installRecommendedPluginsForTheme(
-                        snapshot.activeThemeId,
-                        requiredIds
-                      );
-                      await kernel.applyThemeDemoConfig(
-                        snapshot.activeThemeId,
-                        recipe.demoThemeCustomizer,
-                        recipe.demoPluginSettings
-                      );
-                    } finally {
-                      setRecipeBusy(null);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-45 cursor-pointer whitespace-nowrap"
-                >
-                  <Wand2 className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
-                  {recipeBusy === 'demo' ? 'Applying Demo...' : 'Install & Apply Demo'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openThemeSettings(snapshot.activeThemeId, 'theme-plugins-hub')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100/70 cursor-pointer whitespace-nowrap"
-                >
-                  <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                  Open Theme Plugins
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBannerDismissedFor(snapshot.activeThemeId)}
-                  className="rounded-md px-2 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  Dismiss
-                </button>
-              </div>
-            </div>
-
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {missingIds.map((pid) => {
-                const spec = recipe.plugins.find((p) => p.id === pid);
-                const pluginObj =
-                  kernel.getPluginById(pid) ?? kernel.getCatalogPluginEntry(pid)?.plugin;
-                const isGlobalOnly = globalOnlySet.has(pid);
-                const isBusy = busyPluginId === pid;
-                return (
-                  <div
-                    key={pid}
-                    data-testid={`missing-dep-${pid}`}
-                    className="flex items-center justify-between gap-2 rounded-md border border-amber-200/90 bg-white px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">
-                        {pluginObj?.manifest.name ?? pid}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {isGlobalOnly
-                          ? 'Active globally · not linked yet'
-                          : spec?.reason ?? 'Required theme plugin'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!canManage || isBusy || recipeBusy !== null}
-                      onClick={async () => {
-                        setBusyPluginId(pid);
-                        try {
-                          await kernel.activatePluginFromTheme(snapshot.activeThemeId, pid);
-                        } finally {
-                          setBusyPluginId(null);
-                        }
-                      }}
-                      className="shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900 disabled:opacity-45 cursor-pointer whitespace-nowrap"
-                    >
-                      {isBusy ? 'Linking...' : isGlobalOnly ? 'Link' : 'Install'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
-
       <div className="space-y-4">
         <div className="text-xs text-slate-600">
           <strong className="tabular-nums text-slate-900">{userThemes.length}</strong> themes in your account · Active:{' '}
           <code className="font-mono text-slate-900">{snapshot.activeThemeId}</code>
         </div>
 
+        <CatalogSnapshotBar
+          kernel={kernel}
+          kind="website-theme"
+          label="My Themes"
+          items={userThemes.map((t) => {
+            const meta = kernel.getCatalogThemeEntry(t.manifest.id);
+            return themeToSnapshotInput(t, { category: meta?.category, tags: meta?.tags });
+          })}
+          snapshots={snapshots}
+        />
+
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {userThemes.map((theme) => {
             const isActive = snapshot.activeThemeId === theme.manifest.id;
             const catalogMeta = kernel.getCatalogThemeEntry(theme.manifest.id);
             const isCore = theme.manifest.id === 'valdevra-core-theme' || Boolean(catalogMeta?.isCore);
+            const themeSnapInput = themeToSnapshotInput(theme, {
+              category: catalogMeta?.category,
+              tags: catalogMeta?.tags,
+            });
+            const themeSnapRec = snapshots[buildSnapshotKey('website-theme', theme.manifest.id)];
 
             return (
               <div
                 key={theme.manifest.id}
                 className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
               >
-                <div className="space-y-2 min-w-0">
+                <div className="space-y-3 min-w-0">
+                  <FeaturedImageBanner
+                    kernel={kernel}
+                    input={themeSnapInput}
+                    snapshotRecord={themeSnapRec}
+                    compact
+                  />
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h2 className="text-base font-semibold text-slate-900">{theme.manifest.name}</h2>
@@ -673,25 +555,44 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
                   <div className="flex flex-wrap items-center gap-2">
                     {!isActive ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={!canManage}
+                          aria-label={`Activate ${theme.manifest.name}`}
+                          onClick={() => void handleActivateTheme(theme.manifest.id)}
+                          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+                        >
+                          Activate Theme
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Preview ${theme.manifest.name}`}
+                          onClick={() =>
+                            navigateView(
+                              cmsRoutes.previewTheme(theme.manifest.id, { from: 'themes' })
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          Preview
+                        </button>
+                      </>
+                    ) : (
                       <button
                         type="button"
-                        disabled={!canManage}
-                        aria-label={`Activate ${theme.manifest.name}`}
-                        onClick={() => void handleActivateTheme(theme.manifest.id)}
-                        className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
-                      >
-                        Activate Theme
-                      </button>
-                    ) : (
-                      <a
-                        href="/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                        aria-label={`Preview ${theme.manifest.name} live`}
+                        onClick={() =>
+                          navigateView(
+                            cmsRoutes.previewTheme(theme.manifest.id, { from: 'themes' })
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                       >
                         Preview Live
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
+                      </button>
                     )}
 
                     <button

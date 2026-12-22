@@ -288,9 +288,13 @@ export function AdminRouter() {
               ? 'Catalog / Dashboard Themes'
               : route.tab === 'dashboard-plugins'
                 ? 'Catalog / Dashboard Plugins'
-                : route.tab === 'core'
-                  ? 'Catalog / Core Catalog'
-                  : 'Catalog / Plugin Catalog';
+                : route.tab === 'website-widgets'
+                  ? 'Catalog / Website Widgets'
+                  : route.tab === 'dashboard-widgets'
+                    ? 'Catalog / Dashboard Widgets'
+                    : route.tab === 'core'
+                      ? 'Catalog / Core Catalog'
+                      : 'Catalog / Plugin Catalog';
         content = <CatalogView initialTab={route.tab} />;
         break;
       case 'catalog-dashboard-theme': {

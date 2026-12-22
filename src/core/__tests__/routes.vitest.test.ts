@@ -12,6 +12,10 @@ import { isProtectedCoreAdminRoute } from '../pluginGuard';
 describe('canonical CMS routes', () => {
   it('builds canonical paths and omits default or empty filters', () => {
     expect(cmsRoutes.home()).toBe('/');
+    expect(cmsRoutes.previewTheme('valdevra-store-pro')).toBe('/?previewTheme=valdevra-store-pro');
+    expect(cmsRoutes.previewTheme('valdevra-store-pro', { from: 'themes' })).toBe(
+      '/?previewTheme=valdevra-store-pro&from=themes'
+    );
     expect(cmsRoutes.admin()).toBe('/admin');
     expect(cmsRoutes.content()).toBe('/admin/content');
     expect(cmsRoutes.content({ type: 'all', status: 'all', q: '  ' })).toBe('/admin/content');

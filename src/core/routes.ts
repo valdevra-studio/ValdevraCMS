@@ -35,6 +35,8 @@ export const CATALOG_TABS = [
   'themes',
   'dashboard-themes',
   'dashboard-plugins',
+  'website-widgets',
+  'dashboard-widgets',
   'core',
 ] as const;
 export type CatalogTabId = (typeof CATALOG_TABS)[number];
@@ -65,6 +67,8 @@ export type RouteOriginKey =
   | 'catalog-themes'
   | 'catalog-dashboard-themes'
   | 'catalog-dashboard-plugins'
+  | 'catalog-website-widgets'
+  | 'catalog-dashboard-widgets'
   | 'catalog-plugins'
   | 'catalog-core'
   | 'core'
@@ -91,6 +95,14 @@ const ORIGIN_BACK_MAP: Record<RouteOriginKey, RouteBackTarget> = {
   'catalog-dashboard-plugins': {
     label: 'Dashboard Plugin Catalog',
     href: '/admin/catalog/dashboard-plugins',
+  },
+  'catalog-website-widgets': {
+    label: 'Website Widgets',
+    href: '/admin/catalog/website-widgets',
+  },
+  'catalog-dashboard-widgets': {
+    label: 'Dashboard Widgets',
+    href: '/admin/catalog/dashboard-widgets',
   },
   'catalog-plugins': { label: 'Plugin Catalog', href: '/admin/catalog/plugins' },
   'catalog-core': { label: 'Core Catalog', href: '/admin/catalog/core' },
@@ -153,6 +165,11 @@ function appendQuery(
 
 export const cmsRoutes = {
   home: () => '/',
+  previewTheme: (themeId: string, options?: { from?: RouteOriginKey }) =>
+    appendQuery('/', {
+      previewTheme: themeId,
+      from: options?.from,
+    }),
   admin: () => '/admin',
   content: (filters?: { type?: string; status?: string; q?: string }) =>
     appendQuery('/admin/content', {
@@ -476,6 +493,12 @@ export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
     if (second === 'core' && segments.length === 2) return { kind: 'catalog', tab: 'core' };
     if (second === 'dashboard-plugins' && segments.length === 2) {
       return { kind: 'catalog', tab: 'dashboard-plugins' };
+    }
+    if (second === 'website-widgets' && segments.length === 2) {
+      return { kind: 'catalog', tab: 'website-widgets' };
+    }
+    if (second === 'dashboard-widgets' && segments.length === 2) {
+      return { kind: 'catalog', tab: 'dashboard-widgets' };
     }
     if (second === 'dashboard-themes') {
       if (!third) return { kind: 'catalog', tab: 'dashboard-themes' };

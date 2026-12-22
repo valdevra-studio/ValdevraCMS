@@ -12,9 +12,10 @@ import {
   useValdevraSearch,
 } from '@/src/core/navigation';
 import { matchPluginRoute, parseQueryString } from '@/src/core/routing';
-import { resolveLegacyRedirect } from '@/src/core/routes';
+import { cmsRoutes, resolveBackTarget, resolveLegacyRedirect } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { sanitizeHtml, sanitizeMetaText, sanitizeUrl } from '@/src/core/security/sanitizer';
+import { activateThemeWithDependencies } from '@/src/core/themeActivation';
 import { valdevraCoreTheme } from '@/src/themes/valdevra-core-theme';
 
 export function FrontendRenderer() {
@@ -23,12 +24,15 @@ export function FrontendRenderer() {
   const router = useValdevraRouter();
   const { kernel, snapshot } = useValdevraStore();
   const [userLocale, setUserLocale] = useState<ValdevraLocale | null>(null);
+  const [activatingPreview, setActivatingPreview] = useState(false);
   const previousPathnameRef = useRef<string | null>(null);
 
   const queryParams = useMemo<Record<string, string>>(
     () => parseQueryString(search),
     [search]
   );
+
+  const requestedPreviewThemeId = queryParams.previewTheme?.trim() || '';
 
   useEffect(() => {
     const redirect = resolveLegacyRedirect(pathname, search);
@@ -145,10 +149,20 @@ export function FrontendRenderer() {
     );
   }
 
-  const activeTheme = kernel.getActiveTheme() ?? valdevraCoreTheme;
+  const previewThemeObj = requestedPreviewThemeId
+    ? kernel.getThemeById(requestedPreviewThemeId) ??
+      kernel.getCatalogThemeEntry(requestedPreviewThemeId)?.theme
+    : undefined;
+  const isPreviewMode = Boolean(previewThemeObj);
+  const activeTheme = previewThemeObj ?? kernel.getActiveTheme() ?? valdevraCoreTheme;
   const fallbackTheme = kernel.getThemeById('valdevra-core-theme') ?? valdevraCoreTheme;
-  const tokenStyles = kernel.getFrontendTokenStyles();
+  const tokenStyles = kernel.getFrontendTokenStyles(activeTheme.manifest.id);
   const customizer = snapshot.themeCustomizers[activeTheme.manifest.id] ?? {};
+  const isPreviewThemeActive = snapshot.activeThemeId === activeTheme.manifest.id;
+  const previewBackTarget = resolveBackTarget(queryParams.from, {
+    label: 'My Themes',
+    href: cmsRoutes.themes(),
+  });
 
   if (snapshot.siteSettings.maintenanceMode) {
     return (
@@ -310,6 +324,55 @@ export function FrontendRenderer() {
       >
         <Shell {...templateProps}>{pageNode}</Shell>
       </ValdevraErrorBoundary>
+
+      {isPreviewMode ? (
+        <div
+          role="region"
+          aria-label="Theme preview toolbar"
+          data-testid="theme-preview-bar"
+          className="fixed bottom-4 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-950/95 px-4 py-2.5 text-white shadow-2xl backdrop-blur-sm"
+        >
+          <div className="min-w-0 text-xs">
+            <span className="font-semibold text-white">{activeTheme.manifest.name}</span>
+            <span className="ml-2 text-slate-300">
+              {isPreviewThemeActive ? 'Active theme' : 'Preview mode (not active)'}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isPreviewThemeActive && kernel.can('settings:write') ? (
+              <button
+                type="button"
+                disabled={activatingPreview}
+                onClick={async () => {
+                  setActivatingPreview(true);
+                  try {
+                    await activateThemeWithDependencies(kernel, activeTheme.manifest.id);
+                  } finally {
+                    setActivatingPreview(false);
+                  }
+                }}
+                className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                {activatingPreview ? 'Activating...' : 'Activate Theme'}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => navigateWithValdevra(previewBackTarget.href)}
+              className="rounded-md border border-slate-600 bg-slate-800 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-700 cursor-pointer whitespace-nowrap"
+            >
+              Back to {previewBackTarget.label}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateWithValdevra(cmsRoutes.home(), { replace: true })}
+              className="rounded-md px-2 py-1 text-xs font-medium text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useValdevraRouter, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
 import { cmsRoutes, resolveBackTarget } from '@/src/core/routes';
@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Save,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   ValdevraErrorBoundary,
@@ -70,6 +71,19 @@ function toLocalDateTimeInput(iso?: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function serializeEditableEntry(entry: ValdevraContentEntry | null | undefined): string {
+  if (!entry) return '';
+  return JSON.stringify({
+    title: entry.title,
+    slug: entry.slug,
+    status: entry.status,
+    scheduledAt: entry.scheduledAt ?? null,
+    fields: entry.fields,
+    blocks: entry.blocks,
+    i18n: entry.i18n,
+  });
+}
+
 interface BlockEditorViewProps {
   entryId: string;
 }
@@ -79,27 +93,74 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
   const { kernel, snapshot } = useValdevraStore();
   const sourceEntry = snapshot?.entries.find((e) => e.id === entryId);
   const [trackedSource, setTrackedSource] = useState<ValdevraContentEntry | undefined>(sourceEntry);
+  const [trackedEntryId, setTrackedEntryId] = useState<string>(entryId);
   const [draft, setDraft] = useState<ValdevraContentEntry | null>(() =>
     sourceEntry ? structuredClone(sourceEntry) : null
   );
+  const [baselineSignature, setBaselineSignature] = useState<string>(() =>
+    serializeEditableEntry(sourceEntry)
+  );
+  const [remoteUpdatePending, setRemoteUpdatePending] = useState(false);
+  const [pendingRollbackRevId, setPendingRollbackRevId] = useState<string | null>(null);
   const [locale, setLocale] = useState<ValdevraLocale>('en');
   const [revisionNote, setRevisionNote] = useState('');
   const [showRevisions, setShowRevisions] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const blockSeqRef = useRef(0);
+  const saveButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const isDirty = Boolean(draft) && serializeEditableEntry(draft) !== baselineSignature;
 
   const backTarget = resolveBackTarget(parseQueryString(useValdevraSearch()).from, {
     label: 'Content Engine',
     href: cmsRoutes.content(),
   });
 
-  if (sourceEntry !== trackedSource) {
+  if (entryId !== trackedEntryId) {
+    setTrackedEntryId(entryId);
+    setTrackedSource(sourceEntry);
+    setDraft(sourceEntry ? structuredClone(sourceEntry) : null);
+    setBaselineSignature(serializeEditableEntry(sourceEntry));
+    setRemoteUpdatePending(false);
+    setPendingRollbackRevId(null);
+  } else if (sourceEntry !== trackedSource) {
     setTrackedSource(sourceEntry);
     if (sourceEntry) {
-      setDraft(structuredClone(sourceEntry));
+      if (isDirty) {
+        setRemoteUpdatePending(true);
+      } else {
+        setDraft(structuredClone(sourceEntry));
+        setBaselineSignature(serializeEditableEntry(sourceEntry));
+        setRemoteUpdatePending(false);
+      }
     }
   }
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (saveButtonRef.current && !saveButtonRef.current.disabled) {
+          saveButtonRef.current.click();
+        }
+      } else if (e.key === 'Escape' && pendingRollbackRevId) {
+        setPendingRollbackRevId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingRollbackRevId]);
 
   if (!kernel || !snapshot) return null;
 
@@ -335,6 +396,8 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
         revisionNote.trim() || undefined
       );
       setDraft(structuredClone(saved));
+      setBaselineSignature(serializeEditableEntry(saved));
+      setRemoteUpdatePending(false);
       setRevisionNote('');
       kernel.notify({ title: 'Entry saved & revision recorded', variant: 'success' });
     } catch (err) {
@@ -349,13 +412,28 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
   };
 
   const handleRollback = async (revisionId: string) => {
-    const restored = await kernel.rollbackEntryRevision(draft.id, revisionId);
-    if (restored) {
-      setDraft(structuredClone(restored));
-      setShowRevisions(false);
-      kernel.notify({ title: 'Rolled back to selected revision', variant: 'success' });
+    try {
+      const restored = await kernel.rollbackEntryRevision(draft.id, revisionId);
+      if (restored) {
+        setDraft(structuredClone(restored));
+        setBaselineSignature(serializeEditableEntry(restored));
+        setRemoteUpdatePending(false);
+        setShowRevisions(false);
+        setPendingRollbackRevId(null);
+        kernel.notify({ title: 'Rolled back to selected revision', variant: 'success' });
+      }
+    } catch (err) {
+      kernel.notify({
+        title: 'Unable to roll back revision',
+        description: err instanceof Error ? err.message : String(err),
+        variant: 'error',
+      });
     }
   };
+
+  const pendingRollbackRev = pendingRollbackRevId
+    ? draft.revisions.find((r) => r.id === pendingRollbackRevId) ?? null
+    : null;
 
   return (
     <div className="space-y-6">
@@ -370,9 +448,20 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             {backTarget.label}
           </button>
-          <div className="min-w-0 truncate text-xs text-slate-500">
-            <span className="font-semibold text-slate-900">{contentType?.singularName ?? draft.typeId}</span>{' '}
-            · <span className="font-mono">{draft.slug}</span>
+          <div className="min-w-0 truncate text-xs text-slate-500 flex items-center gap-2">
+            <span className="truncate">
+              <span className="font-semibold text-slate-900">{contentType?.singularName ?? draft.typeId}</span>{' '}
+              · <span className="font-mono">{draft.slug}</span>
+            </span>
+            {isDirty ? (
+              <span className="inline-flex shrink-0 items-center rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                Unsaved
+              </span>
+            ) : (
+              <span className="inline-flex shrink-0 items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                Saved
+              </span>
+            )}
           </div>
         </div>
 
@@ -447,13 +536,15 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
           </button>
 
           <button
+            ref={saveButtonRef}
             type="button"
             disabled={!canWrite || saving}
             onClick={() => void handleSave()}
+            title="Save changes (Ctrl+S / Cmd+S)"
             className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving ? 'Saving...' : isDirty ? 'Save Changes*' : 'Save Changes'}
           </button>
         </div>
       </div>
@@ -461,6 +552,28 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
       {!canWrite ? (
         <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
           Read-only preview: Active role lacks <code className="font-mono">content:write</code> permission to publish or save changes.
+        </div>
+      ) : null}
+
+      {remoteUpdatePending && sourceEntry ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-900"
+        >
+          <span>
+            This entry was updated in another session while you have unsaved edits. Save to keep your draft, or reload the latest version.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(structuredClone(sourceEntry));
+              setBaselineSignature(serializeEditableEntry(sourceEntry));
+              setRemoteUpdatePending(false);
+            }}
+            className="shrink-0 rounded border border-blue-300 bg-white px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+          >
+            Reload Latest
+          </button>
         </div>
       ) : null}
 
@@ -943,8 +1056,9 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => void handleRollback(rev.id)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        disabled={!canWrite}
+                        onClick={() => setPendingRollbackRevId(rev.id)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
                         Rollback
@@ -957,6 +1071,59 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
           ) : null}
         </aside>
       </div>
+
+      {pendingRollbackRev ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="valdevra-rollback-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="valdevra-rollback-title" className="text-base font-bold text-slate-900">
+                  Roll back to v{pendingRollbackRev.version}?
+                </h2>
+                <p className="mt-1 text-xs text-slate-600">
+                  {pendingRollbackRev.note ?? 'Snapshot'} ·{' '}
+                  {new Date(pendingRollbackRev.createdAt).toLocaleString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close rollback confirmation"
+                onClick={() => setPendingRollbackRevId(null)}
+                className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              {isDirty
+                ? 'Your current unsaved changes will be replaced by this revision, and a new rollback revision will be recorded.'
+                : 'A new revision will be recorded with the restored title, slug, fields, and blocks.'}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingRollbackRevId(null)}
+                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRollback(pendingRollbackRev.id)}
+                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Confirm Rollback
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

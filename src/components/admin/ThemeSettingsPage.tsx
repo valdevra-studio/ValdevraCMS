@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
   CheckCircle2,
   ExternalLink,
   Plug,
@@ -22,6 +23,11 @@ import {
   resolveBackTarget,
   type RouteOriginKey,
 } from '@/src/core/routes';
+import {
+  autoCaptureComponentFeaturedImage,
+  getSnapshotActionVisibility,
+} from '@/src/core/componentSnapshots';
+import { activateThemeWithDependencies } from '@/src/core/themeActivation';
 import { useValdevraStore } from '@/src/core/store';
 import { ThemeSettingsStudio } from './ExtensionSettingsStudio';
 
@@ -189,13 +195,49 @@ export function ThemeSettingsPage({
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>SDK Check</span>
             </button>
+            {getSnapshotActionVisibility(kernel, snapshot).showSettingsCaptureButtons ? (
+              <button
+                type="button"
+                onClick={() =>
+                  void autoCaptureComponentFeaturedImage(kernel, {
+                    kind: 'website-theme',
+                    id: theme.manifest.id,
+                    title: theme.manifest.name,
+                    description: theme.manifest.description,
+                    version: theme.manifest.version,
+                    category: kernel.getCatalogThemeEntry(theme.manifest.id)?.category,
+                    palette: {
+                      background: theme.tokens.colors.background,
+                      surface: theme.tokens.colors.surface,
+                      surfaceMuted: theme.tokens.colors.surfaceMuted,
+                      text: theme.tokens.colors.text,
+                      textMuted: theme.tokens.colors.textMuted,
+                      border: theme.tokens.colors.border,
+                      accent: theme.tokens.colors.accent,
+                      accentText: theme.tokens.colors.accentText,
+                      cardRadius: theme.tokens.radii.card,
+                    },
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Capture Screenshot</span>
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => navigateWithValdevra(cmsRoutes.home())}
+              onClick={() =>
+                navigateWithValdevra(
+                  cmsRoutes.previewTheme(theme.manifest.id, {
+                    from: originKey ?? 'themes',
+                  })
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>View Site</span>
+              <span>Preview Live</span>
             </button>
             {!inAccount ? (
               <button
@@ -213,7 +255,7 @@ export function ThemeSettingsPage({
                 type="button"
                 disabled={!canManage}
                 onClick={async () => {
-                  await kernel.switchTheme(theme.manifest.id);
+                  await activateThemeWithDependencies(kernel, theme.manifest.id);
                 }}
                 className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
@@ -249,62 +291,78 @@ export function ThemeSettingsPage({
         </div>
       </div>
 
-      {/* Inline Required Plugin Notice (if any missing) */}
-      {isActive && depStatus.missingRequiredIds.length > 0 ? (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <Plug className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" aria-hidden="true" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-bold text-amber-950">
-                  {depStatus.missingRequiredIds.length} Recommended Plugin
-                  {depStatus.missingRequiredIds.length === 1 ? '' : 's'} Missing for {theme.manifest.name}
-                </p>
-                <p className="text-xs text-amber-900/90">
-                  Install and connect them to unlock their live settings right inside this theme workspace.
-                </p>
+      {/* Inline Required Plugin Notice (only inside activated theme when any required plugin is still missing) */}
+      {isActive && depStatus.missingRequiredIds.length > 0 ? (() => {
+        const globalOnlySet = new Set(depStatus.globalOnlyRequiredIds);
+        return (
+          <div
+            role="status"
+            data-testid="active-theme-dependencies-notice"
+            className="min-w-0 overflow-hidden rounded-lg border border-amber-300 bg-amber-50 p-3.5 sm:p-4 space-y-3"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <Plug className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 space-y-1">
+                  <p className="text-xs font-bold leading-snug text-amber-950 break-words">
+                    {depStatus.missingRequiredIds.length} Required Plugin
+                    {depStatus.missingRequiredIds.length === 1 ? '' : 's'} Missing for {theme.manifest.name}
+                  </p>
+                  <p className="text-xs leading-relaxed text-amber-900/90 break-words">
+                    Activate and connect them to unlock their live settings right inside this theme workspace.
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={!canManage || recipeBusy !== null}
-                onClick={() => void handleInstallAllRecommended()}
-                className="rounded-md bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950 disabled:opacity-45 cursor-pointer"
-              >
-                {recipeBusy === 'install' ? 'Installing...' : 'Install All Required'}
-              </button>
-              {recipe ? (
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center">
                 <button
                   type="button"
                   disabled={!canManage || recipeBusy !== null}
-                  onClick={() => void handleApplyDemo()}
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-45 cursor-pointer"
+                  onClick={() => void handleInstallAllRecommended()}
+                  className="inline-flex min-h-9 w-full items-center justify-center rounded-md bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950 disabled:opacity-45 cursor-pointer sm:min-h-0 sm:w-auto whitespace-nowrap"
                 >
-                  <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{recipeBusy === 'demo' ? 'Applying...' : 'Apply Demo Preset'}</span>
+                  {recipeBusy === 'install'
+                    ? 'Activating...'
+                    : `Activate All (${depStatus.missingRequiredIds.length})`}
                 </button>
-              ) : null}
+                {recipe ? (
+                  <button
+                    type="button"
+                    disabled={!canManage || recipeBusy !== null}
+                    onClick={() => void handleApplyDemo()}
+                    className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-45 cursor-pointer sm:min-h-0 sm:w-auto whitespace-nowrap"
+                  >
+                    <Wand2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{recipeBusy === 'demo' ? 'Applying...' : 'Apply Demo Preset'}</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap">
+              {depStatus.missingRequiredIds.map((pid) => {
+                const pObj = kernel.getPluginById(pid) ?? kernel.getCatalogPluginEntry(pid)?.plugin;
+                const isGlobalOnly = globalOnlySet.has(pid);
+                const isBusy = busyPluginId === pid;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    disabled={!canManage || busyPluginId !== null}
+                    onClick={() => void handleInstallSingleDependency(pid)}
+                    className="inline-flex min-h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-left text-[11px] font-medium text-amber-950 hover:bg-amber-100 disabled:opacity-45 cursor-pointer sm:min-h-0 lg:w-auto lg:justify-start"
+                  >
+                    <span className="min-w-0 truncate">
+                      {pObj?.manifest.name ?? pid}
+                    </span>
+                    <span className="shrink-0 font-semibold text-amber-800">
+                      {isBusy ? 'Linking...' : isGlobalOnly ? 'Link' : '+ Activate'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {depStatus.missingRequiredIds.map((pid) => {
-              const pObj = kernel.getPluginById(pid) ?? kernel.getCatalogPluginEntry(pid)?.plugin;
-              return (
-                <button
-                  key={pid}
-                  type="button"
-                  disabled={!canManage || busyPluginId !== null}
-                  onClick={() => void handleInstallSingleDependency(pid)}
-                  className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-950 hover:bg-amber-100 disabled:opacity-45 cursor-pointer"
-                >
-                  <span>+ {pObj?.manifest.name ?? pid}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+        );
+      })() : null}
 
       {/* Inline Compliance Report */}
       {complianceReport ? (
@@ -372,7 +430,7 @@ export function ThemeSettingsPage({
           }
         }}
         onActivate={async () => {
-          await kernel.switchTheme(theme.manifest.id);
+          await activateThemeWithDependencies(kernel, theme.manifest.id);
         }}
         onAddToAccount={async () => {
           await kernel.addThemeToAccount(theme.manifest.id);

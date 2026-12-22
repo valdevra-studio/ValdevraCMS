@@ -5499,7 +5499,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
     'valdevra-accessibility-kit',
   ] as const;
 
-  assert.equal(PLUGIN_CATALOG_DATABASE.length, 38);
+  assert.equal(PLUGIN_CATALOG_DATABASE.length, 39);
   assert.equal(STORE_PRO_REQUIRED_PLUGINS.length, 6);
 
   const readSourceFiles = (baseDir: string) =>
@@ -5613,7 +5613,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
   await kernel.switchTheme('valdevra-store-pro');
 
   const allInstallableIds = PLUGIN_CATALOG_DATABASE.filter((p) => !p.isCore).map((p) => p.id);
-  assert.equal(allInstallableIds.length, 37);
+  assert.equal(allInstallableIds.length, 38);
 
   // Install 1 bundle inside valdevra-store-pro, another inside valdevra-minimal -> strict isolation
   const storeBundle = BUSINESS_PLUGIN_BUNDLES[0]!;
@@ -5642,7 +5642,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
     const ok = await kernel.activatePlugin(pid);
     assert.equal(ok, true, `Failed to activate ${pid}`);
   }
-  assert.equal(kernel.getSnapshot().enabledPlugins.length, 38);
+  assert.equal(kernel.getSnapshot().enabledPlugins.length, 39);
   // Global activations MUST NOT leak into valdevra-store-pro's linked plugin rail
   assert.equal(kernel.getActiveThemeLinkedPlugins('valdevra-store-pro').length, 4);
 });
@@ -5672,7 +5672,7 @@ test('58. Core Catalog & 16 Core SDK Pro plugins pass SDK contracts, folder/sour
 
   assert.equal(CORE_PLUGIN_CATALOG_DATABASE.length, 16);
   assert.equal(CORE_PLUGIN_BUNDLES.length, 4);
-  assert.equal(PLUGIN_CATALOG_DATABASE.length, 38);
+  assert.equal(PLUGIN_CATALOG_DATABASE.length, 39);
 
   const bundleIds = CORE_PLUGIN_BUNDLES.flatMap((b) => [...b.pluginIds]);
   assert.equal(new Set(bundleIds).size, 16);
@@ -5787,17 +5787,17 @@ test('58. Core Catalog & 16 Core SDK Pro plugins pass SDK contracts, folder/sour
   for (const c of CORE_PLUGIN_CATALOG_DATABASE) kernel.registerCoreCatalogPlugin(c);
   await kernel.boot();
 
-  assert.equal(kernel.getPluginCatalog().length, 38);
+  assert.equal(kernel.getPluginCatalog().length, 39);
   assert.equal(kernel.getCorePluginCatalog().length, 16);
   assert.deepEqual(kernel.getSnapshot().enabledCorePlugins, []);
-  assert.equal(kernel.getSnapshot().enabledPlugins.length, 3);
+  assert.equal(kernel.getSnapshot().enabledPlugins.length, 4);
 
   const batch = await kernel.activateCorePluginsBatch(CORE_PLUGIN_CATALOG_DATABASE.map((c) => c.id));
   assert.equal(batch.activated.length, 16);
   assert.deepEqual(batch.failed, []);
   assert.equal(kernel.getSnapshot().enabledCorePlugins.length, 16);
   // Core SDK plugin activations remain cleanly isolated from theme-linked & regular plugin lists
-  assert.equal(kernel.getSnapshot().enabledPlugins.length, 3);
+  assert.equal(kernel.getSnapshot().enabledPlugins.length, 4);
 
   const i18nSvc = kernel.getRegisteredService<{ getFallbackChain?: (req: string) => string[] }>('core:i18n-matrix');
   assert.ok(i18nSvc?.getFallbackChain);

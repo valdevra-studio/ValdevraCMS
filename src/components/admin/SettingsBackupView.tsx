@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Download, Upload } from 'lucide-react';
-import { SiteSettingsSchemaZod } from '@cmsvaldevra/sdk';
+import React, { useEffect, useState } from 'react';
+import { Download, ShieldAlert, Upload, X } from 'lucide-react';
+import { SiteBackupSchemaZod, SiteSettingsSchemaZod } from '@cmsvaldevra/sdk';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes, type SystemSettingsSectionId } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
@@ -24,36 +24,106 @@ export function SettingsBackupView({ initialSection = 'general' }: SettingsBacku
   const { kernel, snapshot } = useValdevraStore();
   const [importJson, setImportJson] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<{
+    raw: unknown;
+    summary: {
+      entries: number;
+      contentTypes: number;
+      media: number;
+      menus: number;
+      users: number;
+      roles: number;
+      plugins: number;
+      activeThemeId: string;
+      activeDashboardThemeId: string;
+      exportedAt: string;
+    };
+  } | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const activeSection: SystemSettingsSectionId = initialSection;
+
+  useEffect(() => {
+    if (!pendingRestore) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingRestore(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingRestore]);
 
   if (!kernel || !snapshot) return null;
   const canWriteSettings = kernel.can('settings:write');
 
   const handleDownloadBackup = () => {
-    const data = kernel.exportBackup();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `valdevracms-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    kernel.notify({ title: 'Site backup exported', variant: 'success' });
+    try {
+      const data = kernel.exportBackup();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `valdevracms-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      kernel.notify({ title: 'Site backup exported', variant: 'success' });
+    } catch (err) {
+      kernel.notify({
+        title: 'Export failed',
+        description: err instanceof Error ? err.message : String(err),
+        variant: 'error',
+      });
+    }
   };
 
-  const handleImportSubmit = async (e: React.FormEvent) => {
+  const handleImportSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canWriteSettings) return;
     setImportError(null);
+    let parsedJson: unknown;
     try {
-      const parsed = JSON.parse(importJson) as unknown;
-      await kernel.importBackup(parsed);
-      setImportJson('');
-      kernel.notify({ title: 'Site backup restored cleanly', variant: 'success' });
+      parsedJson = JSON.parse(importJson) as unknown;
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Invalid JSON backup payload');
+      return;
+    }
+    const validated = SiteBackupSchemaZod.safeParse(parsedJson);
+    if (!validated.success) {
+      setImportError(`Backup validation failed: ${validated.error.issues[0]?.message ?? validated.error.message}`);
+      return;
+    }
+    const b = validated.data;
+    setPendingRestore({
+      raw: parsedJson,
+      summary: {
+        entries: b.entries.length,
+        contentTypes: b.contentTypes.length,
+        media: b.media.length,
+        menus: b.menus.length,
+        users: b.users.length,
+        roles: b.roles.length,
+        plugins: b.enabledPlugins.length,
+        activeThemeId: b.activeThemeId,
+        activeDashboardThemeId: b.activeDashboardThemeId ?? 'dashboard-classic-cms',
+        exportedAt: b.exportedAt,
+      },
+    });
+  };
+
+  const confirmRestore = async () => {
+    if (!pendingRestore || !canWriteSettings) return;
+    setRestoring(true);
+    setImportError(null);
+    try {
+      await kernel.importBackup(pendingRestore.raw);
+      setImportJson('');
+      setPendingRestore(null);
+      kernel.notify({ title: 'Site backup restored cleanly', variant: 'success' });
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Backup restore failed');
+      setPendingRestore(null);
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -61,6 +131,11 @@ export function SettingsBackupView({ initialSection = 'general' }: SettingsBacku
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setImportError(null);
+    if (file.size > 10 * 1024 * 1024) {
+      setImportError('Backup file exceeds the 10 MB safety limit.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -257,6 +332,66 @@ export function SettingsBackupView({ initialSection = 'general' }: SettingsBacku
             Validate & Restore Site
           </button>
         </form>
+        </div>
+      ) : null}
+
+      {pendingRestore ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="valdevra-restore-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-amber-600 shrink-0" aria-hidden="true" />
+                <h2 id="valdevra-restore-title" className="text-base font-bold text-slate-900">
+                  Confirm Full-Site Restore
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close restore confirmation"
+                onClick={() => setPendingRestore(null)}
+                className="rounded p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              This will replace your current site state with the validated backup exported{' '}
+              <span className="font-mono">{new Date(pendingRestore.summary.exportedAt).toLocaleString()}</span>.
+            </p>
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+              <div><span className="text-slate-500">Entries:</span> <strong className="font-mono tabular-nums">{pendingRestore.summary.entries}</strong></div>
+              <div><span className="text-slate-500">Content Types:</span> <strong className="font-mono tabular-nums">{pendingRestore.summary.contentTypes}</strong></div>
+              <div><span className="text-slate-500">Media:</span> <strong className="font-mono tabular-nums">{pendingRestore.summary.media}</strong></div>
+              <div><span className="text-slate-500">Menus:</span> <strong className="font-mono tabular-nums">{pendingRestore.summary.menus}</strong></div>
+              <div><span className="text-slate-500">Users / Roles:</span> <strong className="font-mono tabular-nums">{pendingRestore.summary.users} / {pendingRestore.summary.roles}</strong></div>
+              <div><span className="text-slate-500">Plugins:</span> <strong className="font-mono tabular-nums">{pendingRestore.summary.plugins}</strong></div>
+            </div>
+            <p className="font-mono text-[11px] text-slate-500">
+              Site theme: {pendingRestore.summary.activeThemeId} · Dashboard: {pendingRestore.summary.activeDashboardThemeId}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={restoring}
+                onClick={() => void confirmRestore()}
+                className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+              >
+                {restoring ? 'Restoring...' : 'Confirm Restore'}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

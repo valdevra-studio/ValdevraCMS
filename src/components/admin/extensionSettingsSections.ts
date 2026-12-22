@@ -273,6 +273,55 @@ const CURATED_THEME_BLUEPRINTS: Record<string, readonly CuratedSectionBlueprint[
 };
 
 const CURATED_PLUGIN_BLUEPRINTS: Record<string, readonly CuratedSectionBlueprint[]> = {
+  'valdevra-dash-snapshot-studio': [
+    {
+      id: 'automation',
+      label: 'Automation',
+      shortSubtitle: 'Auto-generate & sync',
+      description:
+        'Control automatic screenshot generation when activating the plugin, saving catalog items, and syncing to Media Library.',
+      icon: 'sparkles',
+      keys: ['autoGenerateAllOnActivate', 'autoCaptureOnSave', 'autoSyncToMedia'],
+    },
+    {
+      id: 'buttons',
+      label: 'Buttons & Auto-Hide',
+      shortSubtitle: 'Update, Capture, Remove',
+      description:
+        'Automatically hide manual Update, Capture, Remove, and toolbar controls while automation is active, or toggle each control individually.',
+      icon: 'shield',
+      keys: [
+        'hideManualButtonsWhenAutoActive',
+        'showCardCaptureButtons',
+        'showRemoveButtons',
+        'showBatchToolbar',
+        'showSettingsCaptureButtons',
+      ],
+    },
+    {
+      id: 'display',
+      label: 'Display & Preview',
+      shortSubtitle: 'Banners & badges',
+      description:
+        'Choose whether featured images, source badges, fullscreen inspect, and Live Preview toggles appear on cards.',
+      icon: 'eye',
+      keys: [
+        'showFeaturedImages',
+        'showSourceBadge',
+        'showInspectButton',
+        'showLivePreviewToggle',
+      ],
+    },
+    {
+      id: 'output',
+      label: 'Output & Export',
+      shortSubtitle: 'Format, quality & modal',
+      description:
+        'Configure screenshot image encoding and control Download and Save to Media buttons inside the preview modal.',
+      icon: 'sliders',
+      keys: ['imageFormat', 'imageQuality', 'showDownloadButton', 'showSaveToMediaButton'],
+    },
+  ],
   'valdevra-seo-pro': [
     {
       id: 'metadata',

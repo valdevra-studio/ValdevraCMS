@@ -65,6 +65,14 @@ export const DASHBOARD_PLUGIN_CATALOG_META: readonly ValdevraDashboardPluginMeta
     tags: ['guardrails', 'quality', 'excerpt', 'headlines'],
     summary: 'Enforces excerpt requirements and unique headlines during editorial workflows.',
   },
+  {
+    pluginId: 'valdevra-dash-snapshot-studio',
+    category: 'Dashboard Customization',
+    compatibleDashboardTypes: ['balanced', 'editorial', 'analytics', 'governance', 'console'],
+    targetSlots: ['admin.dashboard.widgets'],
+    tags: ['print-screen', 'screenshots', 'featured-image', 'catalog', 'settings-ui'],
+    summary: 'Automatic UI & background settings screenshots as featured images. Deactivating hides and disables all featured screenshots across the CMS.',
+  },
 ]);
 
 const DASHBOARD_PLUGIN_ID_SET = new Set(DASHBOARD_PLUGIN_CATALOG_META.map((m) => m.pluginId));

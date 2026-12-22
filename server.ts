@@ -21,6 +21,18 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    if (!res.getHeader('X-Content-Type-Options')) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    }
+    if (!res.getHeader('Referrer-Policy')) {
+      res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    }
+    if (!res.getHeader('Permissions-Policy')) {
+      res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    }
+    next();
+  });
 
   const runtime = await createCmsValdevraServerRuntime();
   const { mountedCount } = runtime.mountRoutesOnExpress(app);
