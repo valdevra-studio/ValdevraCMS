@@ -45,6 +45,7 @@ import { valdevraDashGovernanceAuditPlugin } from '@/src/catalog/dashboard-plugi
 import { valdevraDashRuntimeConsolePlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-runtime-console';
 import { valdevraDashLayoutStudioPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-layout-studio';
 import { valdevraDashSnapshotStudioPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-snapshot-studio';
+import { valdevraAiPlatformPlugin } from '@/src/plugins/valdevra-ai-agent-development-platform';
 
 export {
   coreProPlugin,
@@ -88,6 +89,7 @@ export {
   valdevraDashRuntimeConsolePlugin,
   valdevraDashLayoutStudioPlugin,
   valdevraDashSnapshotStudioPlugin,
+  valdevraAiPlatformPlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -371,6 +373,13 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['dashboard', 'print-screen', 'screenshots', 'featured-image', 'catalog'],
     settingsConfig: valdevraDashSnapshotStudioPlugin.settingsConfig,
     plugin: valdevraDashSnapshotStudioPlugin,
+  },
+  {
+    id: valdevraAiPlatformPlugin.manifest.id,
+    category: 'AI Development',
+    tags: ['master-plugin', 'ai', 'agents', 'multi-agent', 'workflows', 'rag', 'mcp', 'a2a', 'sdk', 'developer-tools'],
+    settingsConfig: valdevraAiPlatformPlugin.settingsConfig,
+    plugin: valdevraAiPlatformPlugin,
   },
 ];
 

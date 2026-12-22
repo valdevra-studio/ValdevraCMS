@@ -32,6 +32,7 @@ export type SystemSettingsSectionId = (typeof SYSTEM_SETTINGS_SECTIONS)[number];
 
 export const CATALOG_TABS = [
   'plugins',
+  'master-plugins',
   'themes',
   'dashboard-themes',
   'dashboard-plugins',
@@ -70,6 +71,7 @@ export type RouteOriginKey =
   | 'catalog-website-widgets'
   | 'catalog-dashboard-widgets'
   | 'catalog-plugins'
+  | 'catalog-master-plugins'
   | 'catalog-core'
   | 'core'
   | 'settings'
@@ -105,6 +107,7 @@ const ORIGIN_BACK_MAP: Record<RouteOriginKey, RouteBackTarget> = {
     href: '/admin/catalog/dashboard-widgets',
   },
   'catalog-plugins': { label: 'Plugin Catalog', href: '/admin/catalog/plugins' },
+  'catalog-master-plugins': { label: 'Master Plugins', href: '/admin/catalog/master-plugins' },
   'catalog-core': { label: 'Core Catalog', href: '/admin/catalog/core' },
   core: { label: 'Core Pro', href: '/admin/core' },
   settings: { label: 'Settings', href: '/admin/settings' },
@@ -491,6 +494,9 @@ export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
   if (first === 'catalog') {
     if (!second) return { kind: 'catalog', tab: 'plugins' };
     if (second === 'core' && segments.length === 2) return { kind: 'catalog', tab: 'core' };
+    if (second === 'master-plugins' && segments.length === 2) {
+      return { kind: 'catalog', tab: 'master-plugins' };
+    }
     if (second === 'dashboard-plugins' && segments.length === 2) {
       return { kind: 'catalog', tab: 'dashboard-plugins' };
     }

@@ -1,5 +1,6 @@
 import { v } from '@valdevra/core';
 import { mountEndpoints, type ValdevraRequest } from '@valdevra/server';
+import { renderCmsNativePageDocument, streamCmsPageView } from '@valdevra-cms/api';
 import { buildRobotsTxt, buildSitemapXml } from '@valdevra-cms/seo';
 import type { CmsValdevraRuntime } from './runtime.js';
 
@@ -24,6 +25,8 @@ export interface ExpressResponseLike {
   json: (body: unknown) => unknown;
   type: (contentType: string) => ExpressResponseLike;
   send: (body: unknown) => unknown;
+  write?: (chunk: string) => unknown;
+  flushHeaders?: () => void;
   end: () => unknown;
 }
 
@@ -152,6 +155,14 @@ export function mountCmsRoutesOnExpress(
     params: v.record(v.string()).optional(),
   });
 
+  const isSafeSsrPath = (rawPath: string): boolean => {
+    const hasControlChars = Array.from(rawPath).some((ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 32 || code === 127;
+    });
+    return rawPath.startsWith('/') && !rawPath.includes('..') && !rawPath.includes('\\') && !hasControlChars;
+  };
+
   app.post('/api/valdevra/ssr', async (req, res) => {
     const parsed = SsrRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -159,11 +170,7 @@ export function mountCmsRoutesOnExpress(
       return;
     }
     const rawPath = parsed.data.path;
-    const hasControlChars = Array.from(rawPath).some((ch) => {
-      const code = ch.charCodeAt(0);
-      return code < 32 || code === 127;
-    });
-    if (!rawPath.startsWith('/') || rawPath.includes('..') || rawPath.includes('\\') || hasControlChars) {
+    if (!isSafeSsrPath(rawPath)) {
       res.status(400).json({ error: 'Invalid SSR route path' });
       return;
     }
@@ -174,7 +181,92 @@ export function mountCmsRoutesOnExpress(
       ...(parsed.data.params ?? {}),
     };
     const rendered = await runtime.appCompiler.renderPage(rawPath, params);
+    res.setHeader('x-valdevra-renderer', 'valdevra-view');
     res.json(rendered);
+  });
+
+  app.get('/api/valdevra/ssr/native', async (req, res) => {
+    const targetPath = typeof req.query.path === 'string' && req.query.path.trim() ? req.query.path.trim() : '/';
+    if (!isSafeSsrPath(targetPath)) {
+      res.status(400).json({ error: 'Invalid SSR route path' });
+      return;
+    }
+    const queryObj: Record<string, string> = {};
+    for (const [k, val] of Object.entries(req.query)) {
+      if (k !== 'path' && typeof val === 'string') {
+        queryObj[k] = val;
+      }
+    }
+    const rendered = await renderCmsNativePageDocument(
+      targetPath,
+      { appName: runtime.appName, vwfApp: runtime.vwfApp, getKernel: runtime.getKernel },
+      queryObj
+    );
+    res.setHeader('x-valdevra-renderer', 'native-view');
+    res
+      .status(rendered.status)
+      .type('text/html; charset=utf-8')
+      .send(rendered.html);
+  });
+
+  app.get('/api/valdevra/ssr/stream', async (req, res) => {
+    const targetPath = typeof req.query.path === 'string' && req.query.path.trim() ? req.query.path.trim() : '/';
+    if (!isSafeSsrPath(targetPath)) {
+      res.status(400).json({ error: 'Invalid SSR route path' });
+      return;
+    }
+    const queryObj: Record<string, string> = {};
+    for (const [k, val] of Object.entries(req.query)) {
+      if (k !== 'path' && typeof val === 'string') {
+        queryObj[k] = val;
+      }
+    }
+    const { stream, status } = await streamCmsPageView(
+      targetPath,
+      { appName: runtime.appName, vwfApp: runtime.vwfApp, getKernel: runtime.getKernel },
+      queryObj,
+      { hydrationMarkers: true }
+    );
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    const canStream = typeof res.write === 'function';
+    if (canStream) {
+      res.setHeader('x-valdevra-renderer', 'native-view-stream');
+      res.status(status).type('text/html; charset=utf-8');
+      res.flushHeaders?.();
+    }
+    const chunks: string[] = [];
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        if (canStream && res.write) {
+          res.write(text);
+        } else {
+          chunks.push(text);
+        }
+      }
+      const tail = decoder.decode();
+      if (tail) {
+        if (canStream && res.write) {
+          res.write(tail);
+        } else {
+          chunks.push(tail);
+        }
+      }
+      if (canStream) {
+        res.end();
+      } else {
+        res.setHeader('x-valdevra-renderer', 'native-view-stream');
+        res
+          .status(status)
+          .type('text/html; charset=utf-8')
+          .send(chunks.join(''));
+      }
+    } finally {
+      reader.releaseLock();
+    }
   });
 
   app.get('/robots.txt', (req, res) => {

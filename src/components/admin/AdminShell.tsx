@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   Box,
+  Boxes,
   Check,
   ChevronDown,
   ChevronRight,
@@ -35,6 +36,7 @@ import {
 import { API_VERSION, ValdevraErrorBoundary, ValdevraLink, ValdevraSlot } from '@cmsvaldevra/sdk';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/widgetsCatalog';
+import { MASTER_PLUGIN_CATALOG } from '@/src/catalog/masterPluginsCatalog';
 import { getAccessibleForeground } from '@/src/core/colorContrast';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
@@ -467,6 +469,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             badge: String(snapshot.pluginCatalogIds.length),
           },
           {
+            id: 'catalog-master-plugins',
+            label: 'Master Plugins',
+            path: cmsRoutes.catalog('master-plugins'),
+            icon: Boxes,
+            badge: String(MASTER_PLUGIN_CATALOG.length),
+          },
+          {
             id: 'catalog-themes',
             label: 'Website Themes',
             path: cmsRoutes.catalog('themes'),
@@ -541,6 +550,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   const isSubItemActive = (itemPath: string): boolean => {
     if (itemPath === '/admin/catalog/plugins') {
       return pathname === '/admin/catalog/plugins' || pathname.startsWith('/admin/catalog/plugins/');
+    }
+    if (itemPath === '/admin/catalog/master-plugins') {
+      return pathname === '/admin/catalog/master-plugins';
     }
     if (itemPath === '/admin/catalog/themes') {
       return pathname === '/admin/catalog/themes' || pathname.startsWith('/admin/catalog/themes/');

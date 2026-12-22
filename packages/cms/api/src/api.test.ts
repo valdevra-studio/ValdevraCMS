@@ -76,20 +76,70 @@ test('createCmsPages + createCmsManifest compile SSR routes, OpenAPI spec, and T
   assert.equal(aboutRendered.status, 200);
   assert.ok(aboutRendered.html.includes('Valdevra'));
 
-  const { renderSsrBlocksToHtml, sanitizeSsrUrl } = await import('./index.js');
+  const {
+    renderCmsNativePageDocument,
+    renderSsrBlocksToHtml,
+    renderSsrBlocksToStream,
+    renderSsrBlockView,
+    sanitizeSsrUrl,
+    streamCmsPageView,
+  } = await import('./index.js');
   assert.equal(sanitizeSsrUrl('javascript:alert(1)'), '');
   assert.equal(sanitizeSsrUrl('/assets/images/demo.jpg'), '/assets/images/demo.jpg');
-  const richHtml = renderSsrBlocksToHtml([
+  const richBlocks = [
     { id: 'b1', type: 'callout', data: { variant: 'spoiler', title: 'Ending', text: 'Revealed <script>' } },
     { id: 'b2', type: 'table', data: { caption: 'Bench', headers: ['Metric', 'Score'], rows: [['FPS', '120']] } },
-  ]);
+  ];
+  const richHtml = renderSsrBlocksToHtml(richBlocks);
   assert.ok(richHtml.includes('data-callout-variant="spoiler"'));
   assert.ok(richHtml.includes('&lt;script&gt;'));
   assert.ok(richHtml.includes('<table><caption>Bench</caption>'));
 
+  const viewNode = renderSsrBlockView(richBlocks[0]);
+  assert.ok(viewNode && typeof viewNode === 'object');
+
+  const decoder = new TextDecoder();
+  const blockStream = renderSsrBlocksToStream(richBlocks);
+  const blockReader = blockStream.getReader();
+  const blockChunks: string[] = [];
+  while (true) {
+    const { done, value } = await blockReader.read();
+    if (done) break;
+    blockChunks.push(decoder.decode(value, { stream: true }));
+  }
+  blockChunks.push(decoder.decode());
+  const streamedBlockHtml = blockChunks.join('');
+  assert.ok(streamedBlockHtml.includes('data-callout-variant="spoiler"'));
+  assert.ok(streamedBlockHtml.includes('&lt;script&gt;'));
+
+  const nativeDoc = await renderCmsNativePageDocument('/posts/swiss-grid-systems', {
+    getKernel: () => kernel,
+  });
+  assert.equal(nativeDoc.status, 200);
+  assert.ok(nativeDoc.html.includes('data-vwf-ssr="native"'));
+  assert.ok(nativeDoc.html.includes('data-vwf-renderer="valdevra-view"'));
+  assert.ok(nativeDoc.html.includes('Swiss Grid Systems'));
+
+  const streamedPage = await streamCmsPageView('/posts/swiss-grid-systems', {
+    getKernel: () => kernel,
+  });
+  assert.equal(streamedPage.status, 200);
+  const pageReader = streamedPage.stream.getReader();
+  const pageChunks: string[] = [];
+  while (true) {
+    const { done, value } = await pageReader.read();
+    if (done) break;
+    pageChunks.push(decoder.decode(value, { stream: true }));
+  }
+  pageChunks.push(decoder.decode());
+  const streamedPageHtml = pageChunks.join('');
+  assert.ok(streamedPageHtml.includes('data-vwf-renderer="valdevra-view"'));
+  assert.ok(streamedPageHtml.includes('Swiss Grid Systems'));
+
   const blogRendered = await manifest.renderPage('/blog/swiss-grid-systems');
   assert.equal(blogRendered.status, 200);
   assert.ok(blogRendered.html.includes('Swiss Grid Systems'));
+  assert.ok(blogRendered.html.includes('data-vwf-renderer="valdevra-view"'));
 
   const getByIdEp = endpoints.find((e) => e.id === 'getCmsContentById')!;
   const malformedRes = (await getByIdEp.handler!({

@@ -1,11 +1,20 @@
 import { VALDEVRA_RELEASE } from '@valdevra/core';
 import { createFetchHandler, type FetchHandlerOptions } from '@valdevra/server';
+import { renderCmsNativePageDocument, streamCmsPageView } from '@valdevra-cms/api';
 import { buildRobotsTxt, buildSitemapXml } from '@valdevra-cms/seo';
 import type { CmsValdevraRuntime } from './runtime.js';
 
 export interface CreateCmsFetchHandlerOptions
   extends Omit<FetchHandlerOptions, 'pages' | 'endpoints'> {
   baseUrl?: string;
+}
+
+function isSafeSsrPath(rawPath: string): boolean {
+  const hasControlChars = Array.from(rawPath).some((ch) => {
+    const code = ch.charCodeAt(0);
+    return code < 32 || code === 127;
+  });
+  return rawPath.startsWith('/') && !rawPath.includes('..') && !rawPath.includes('\\') && !hasControlChars;
 }
 
 export function createCmsFetchHandler(
@@ -40,6 +49,53 @@ export function createCmsFetchHandler(
         return new Response(runtime.manifest.buildTypeScriptSdk(origin), {
           status: 200,
           headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
+      }
+
+      if (url.pathname === '/api/valdevra/ssr/native') {
+        const targetPath = url.searchParams.get('path') ?? '/';
+        if (!isSafeSsrPath(targetPath)) {
+          return Response.json({ error: 'Invalid SSR route path' }, { status: 400 });
+        }
+        const queryObj: Record<string, string> = {};
+        url.searchParams.forEach((val, key) => {
+          if (key !== 'path') queryObj[key] = val;
+        });
+        const rendered = await renderCmsNativePageDocument(
+          targetPath,
+          { appName: runtime.appName, vwfApp: runtime.vwfApp, getKernel: runtime.getKernel },
+          queryObj
+        );
+        return new Response(rendered.html, {
+          status: rendered.status,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'x-valdevra-renderer': 'native-view',
+          },
+        });
+      }
+
+      if (url.pathname === '/api/valdevra/ssr/stream') {
+        const targetPath = url.searchParams.get('path') ?? '/';
+        if (!isSafeSsrPath(targetPath)) {
+          return Response.json({ error: 'Invalid SSR route path' }, { status: 400 });
+        }
+        const queryObj: Record<string, string> = {};
+        url.searchParams.forEach((val, key) => {
+          if (key !== 'path') queryObj[key] = val;
+        });
+        const { stream, status } = await streamCmsPageView(
+          targetPath,
+          { appName: runtime.appName, vwfApp: runtime.vwfApp, getKernel: runtime.getKernel },
+          queryObj,
+          { hydrationMarkers: true }
+        );
+        return new Response(stream, {
+          status,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'x-valdevra-renderer': 'native-view-stream',
+          },
         });
       }
 

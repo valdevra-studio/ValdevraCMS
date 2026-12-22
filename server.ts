@@ -41,13 +41,65 @@ async function startServer() {
     res.status(404).json({ error: 'API route not found' });
   });
 
+  const injectValdevraSsr = async (templateHtml: string, reqPath: string, query: Record<string, unknown>) => {
+    try {
+      const cleanQuery: Record<string, string> = {};
+      for (const [k, val] of Object.entries(query)) {
+        if (typeof val === 'string') cleanQuery[k] = val;
+      }
+      const rendered = await runtime.appCompiler.renderPage(reqPath, {}, cleanQuery);
+      const bodyMatch = /<div id="valdevra-ssr-root">([\s\S]*?)<\/div>\s*<script id="__VALDEVRA_DATA__" type="application\/json">([\s\S]*?)<\/script>/.exec(
+        rendered.html
+      );
+      if (!bodyMatch) return templateHtml;
+      const [, ssrBody, ssrJson] = bodyMatch;
+      const injected = templateHtml.replace(
+        '<div id="root"></div>',
+        `<div id="root" data-vwf-ssr="valdevra-view">${ssrBody}</div>\n    <script id="__VALDEVRA_DATA__" type="application/json">${ssrJson}</script>`
+      );
+      return injected;
+    } catch {
+      return templateHtml;
+    }
+  };
+
+  const shouldSsrPath = (req: Request): boolean => {
+    if (req.method !== 'GET') return false;
+    const p = req.path;
+    if (p.startsWith('/api') || p.startsWith('/@') || p.startsWith('/src/') || p.startsWith('/node_modules/')) {
+      return false;
+    }
+    if (path.extname(p)) return false;
+    const accept = req.headers.accept ?? '';
+    return !accept || accept.includes('text/html') || accept.includes('*/*');
+  };
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+    app.use(async (req: Request, res: Response, next: express.NextFunction) => {
+      if (!shouldSsrPath(req)) {
+        next();
+        return;
+      }
+      try {
+        const indexPath = path.resolve(__dirname, 'index.html');
+        const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const html = await injectValdevraSsr(transformed, req.path, req.query as Record<string, unknown>);
+        res
+          .status(200)
+          .setHeader('Content-Type', 'text/html; charset=utf-8')
+          .setHeader('X-Valdevra-Renderer', 'valdevra-view-ssr')
+          .send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     const distAssetsDir = path.join(distDir, 'assets');
@@ -76,10 +128,19 @@ async function startServer() {
     if (fs.existsSync(publicDir)) {
       app.use(express.static(publicDir));
     }
-    app.use((_req: Request, res: Response) => {
+    app.use(async (req: Request, res: Response) => {
       const indexHtmlPath = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtmlPath)) {
         res.setHeader('Cache-Control', 'no-cache');
+        if (shouldSsrPath(req)) {
+          const rawTemplate = fs.readFileSync(indexHtmlPath, 'utf-8');
+          const html = await injectValdevraSsr(rawTemplate, req.path, req.query as Record<string, unknown>);
+          res
+            .setHeader('Content-Type', 'text/html; charset=utf-8')
+            .setHeader('X-Valdevra-Renderer', 'valdevra-view-ssr')
+            .send(html);
+          return;
+        }
         res.sendFile(indexHtmlPath);
       } else {
         res.status(404).send('Production build missing. Run `npm run build` first.');

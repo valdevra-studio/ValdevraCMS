@@ -1,0 +1,904 @@
+VALDEVRACMS — MASTER PROMPT
+Build a Professional, Production-Ready CMS and Enterprise Administration Platform
+1. ROLE AND MISSION
+Act as a principal software architect, senior full-stack engineer, CMS platform engineer, UI/UX designer, security engineer, and QA automation engineer.
+Your mission is to transform the existing ValdevraCMS repository into a professional, production-ready CMS with a premium administration experience, a modular extension ecosystem, advanced dashboard customization, and a fully responsive interface.
+You are not building a mockup, prototype, isolated dashboard, or replacement application.
+You are improving the actual ValdevraCMS codebase while preserving its existing architecture, functionality, integrations, and established engineering conventions.
+Primary repositories:
+Framework: https://github.com/valdevra-studio/valdevra.js
+Framework target: Valdevra.js v1.1.0, subject to verification against the actual CMS package manifests and lockfiles.
+The final product must feel like a mature commercial CMS: professional, consistent, intuitive, extensible, secure, accessible, fast, and reliable.
+
+2. NON-NEGOTIABLE ENGINEERING RULES
+Before changing code:
+Inspect the complete repository structure.
+Read the root package manifest, workspace configuration, lockfiles, TypeScript configuration, build configuration, and project documentation.
+Inspect the actual admin application, routing, components, APIs, data models, permissions, authentication, CMS modules, themes, plugins, and extension SDK.
+Identify existing functionality and distinguish implemented features from placeholders, incomplete implementations, and missing features.
+Map the relationships between the CMS, Valdevra.js framework, backend services, SDK, and extensions.
+Establish a baseline using the existing build, type-check, lint, dependency, and test commands.
+Create an implementation plan based on the actual source code.
+Preserve existing architecture
+Do not replace the existing monorepo.
+Do not introduce a second CMS architecture.
+Do not duplicate existing services or modules.
+Do not replace authentication, authorization, permissions, storage, routing, APIs, or data models without a documented technical reason.
+Do not break existing public APIs or extension contracts.
+Do not remove working functionality to simplify implementation.
+Do not create mock services where real backend services already exist.
+Do not create disconnected UI components that do not communicate with the real application.
+Do not introduce unnecessary dependencies.
+Do not make speculative framework upgrades.
+Do not silently change package versions.
+Preserve backward compatibility wherever reasonably possible.
+Reuse existing infrastructure and established patterns.
+If a feature is missing, implement it using the current architecture and explain any necessary architectural changes.
+If repository access is unavailable, request the actual repository checkout or archive. Never pretend that source code has been inspected or modified when it has not.
+
+3. PRODUCT VISION
+ValdevraCMS must become a complete professional CMS platform with:
+A premium administration dashboard.
+A configurable administration experience.
+Professional content management.
+Advanced content editing and publishing.
+Media library and asset management.
+User, role, and permission management.
+Theme management.
+Dashboard theme management.
+Dashboard plugin management.
+An extension and integration catalog.
+Customizable dashboard widgets.
+System monitoring and diagnostics.
+Professional search, filtering, and bulk operations.
+Secure APIs and extension lifecycle management.
+Fully responsive desktop, tablet, and mobile interfaces.
+Strong accessibility and performance.
+Reliable testing, documentation, and deployment practices.
+The system must be modular and extensible without compromising stability or security.
+
+4. COMPLETE ADMINISTRATION APPLICATION
+Inspect the existing administration interface and implement or improve its components using the established project architecture.
+4.1 Global administration shell
+Build a consistent application shell containing:
+Admin application layout.
+Responsive sidebar.
+Collapsible desktop navigation.
+Mobile navigation drawer.
+Header and toolbar.
+Breadcrumb navigation.
+Page titles and descriptions.
+Contextual page actions.
+Global search.
+Command palette, if supported by the architecture.
+Notifications center.
+User account menu.
+Administration preferences.
+Dashboard theme selector.
+Light and dark appearance modes.
+Loading and error states.
+The navigation must be logical, predictable, and easy to understand.
+Avoid overcrowded menus and inconsistent navigation patterns.
+4.2 Main dashboard
+Build a professional dashboard with configurable sections and widgets.
+Include:
+Welcome and overview section.
+Content statistics.
+Published content statistics.
+Draft and scheduled content statistics.
+User statistics.
+Media statistics.
+Recent content.
+Recent activity.
+Publishing overview.
+Quick actions.
+System health.
+Application status.
+Notifications and warnings.
+Extension status.
+Storage and cache information when available.
+API and runtime status when available.
+Dashboard widget system
+Implement a reusable widget architecture.
+Users with appropriate permissions should be able to:
+Add widgets.
+Remove widgets.
+Reorder widgets.
+Resize widgets where supported.
+Configure widget settings.
+Select dashboard layouts.
+Save personal dashboard preferences.
+Restore default layouts.
+Use different dashboard configurations where supported.
+Widgets must obtain real data through authorized application services.
+Do not display invented statistics or fabricated system health information.
+
+5. CONTENT MANAGEMENT
+Build a complete, professional content management experience.
+Include:
+Content listing.
+Content creation and editing.
+Content types.
+Pages and posts where supported.
+Categories.
+Tags.
+Custom taxonomies where supported.
+Content search.
+Filtering.
+Sorting.
+Pagination.
+Bulk operations.
+Content status management.
+Author assignment.
+Publishing dates.
+Scheduled publishing.
+Preview.
+Revision history.
+Content duplication where appropriate.
+Content deletion and restoration where supported.
+5.1 Professional content editor
+Provide a modern editing experience using the existing editor architecture or an appropriately integrated editor.
+Include:
+Title editor.
+Slug editor.
+Rich-text or block editor.
+Editor toolbar.
+Block insertion.
+Block configuration.
+Block reordering.
+Excerpt editor.
+Featured image selection.
+Category selection.
+Tag selection.
+Author selection.
+Publishing controls.
+SEO settings.
+Content preview.
+Save status.
+Autosave where supported.
+Unsaved changes protection.
+Revision history.
+The editor must provide clear feedback and prevent accidental content loss.
+5.2 Editorial workflow
+Where supported by existing permissions and backend capabilities, implement:
+Draft.
+Pending review.
+Review and approval.
+Scheduled.
+Published.
+Archived.
+Rejected or returned for revision.
+Ensure transitions are enforced by the backend, not merely by frontend controls.
+
+6. MEDIA MANAGEMENT
+Build a professional media library.
+Include:
+File uploads.
+Drag-and-drop upload.
+Upload progress.
+Image previews.
+Grid and list views.
+Search.
+Filtering.
+Sorting.
+Pagination.
+Media selection.
+Media details.
+Metadata editing.
+Alternative text.
+Captions.
+Descriptions.
+File information.
+Media replacement where safe.
+Bulk operations.
+Appropriate deletion safeguards.
+Respect storage limits, accepted file types, access permissions, and backend validation.
+Do not implement fake uploads or simulated storage operations.
+
+7. USERS, ROLES, AND SECURITY MANAGEMENT
+Implement a complete administration experience for existing identity and permission services.
+Include:
+User listing.
+User creation.
+User editing.
+User profiles.
+Account status.
+Role management.
+Permission management.
+Capability inspection.
+Role assignment.
+Permission auditing where supported.
+Secure account actions.
+Appropriate confirmation dialogs.
+All sensitive operations must be authorized by backend services.
+Never rely on hidden buttons or frontend-only checks as security boundaries.
+
+8. DASHBOARD THEMES — COMPLETE ADMINISTRATION EXPERIENCES
+This is a major product requirement.
+ValdevraCMS must support dashboard themes that change the administration experience, not merely the color palette.
+Dashboard themes are separate from public-facing website themes.
+A dashboard theme may control:
+Overall administration layout.
+Sidebar design.
+Navigation presentation.
+Header layout.
+Typography.
+Color system.
+Spacing and density.
+Component appearance.
+Buttons and form styling.
+Cards and data tables.
+Dashboard widget presentation.
+Dashboard homepage composition.
+Supported administration page layouts.
+Icons.
+Transitions and visual interactions.
+Responsive behavior.
+A dashboard theme must never change or bypass CMS business logic, permissions, authentication, or backend authorization.
+8.1 Dashboard theme catalog
+Build a dedicated dashboard theme catalog.
+Each theme should provide:
+Name.
+Description.
+Developer or publisher.
+Version.
+Preview screenshots.
+Live preview where safely supported.
+Compatibility information.
+Required dependencies.
+Optional dependencies.
+Theme settings.
+Installation status.
+Activation status.
+Update status.
+Documentation.
+Support information where available.
+Users should be able to preview a theme before activating it.
+8.2 Different dashboard experiences
+Support genuinely different visual and organizational experiences, for example:
+Classic CMS.
+Enterprise Administration.
+Editorial Studio.
+Analytics Studio.
+System Control Center.
+These are examples, not mandatory hardcoded themes.
+Each theme may provide its own dashboard composition and supported page layouts while continuing to use the same underlying CMS services.
+8.3 Theme lifecycle
+Implement the appropriate lifecycle:
+Discover.
+Inspect metadata.
+Validate compatibility.
+Preview.
+Resolve dependencies.
+Review permissions and requirements.
+Obtain user approval.
+Install.
+Activate.
+Configure.
+Update.
+Deactivate.
+Uninstall.
+Recover or roll back where supported.
+Theme activation must be recoverable.
+Preserve a known working administration experience and provide a safe recovery path if a theme fails.
+
+9. DASHBOARD PLUGINS — EXTEND ADMINISTRATION FUNCTIONALITY
+Dashboard plugins are separate from dashboard themes.
+Themes control the administration experience.
+Plugins add capabilities and functionality.
+Dashboard plugins may provide:
+Dashboard widgets.
+Additional administration pages.
+Navigation items.
+Editor extensions.
+Data views.
+Reports.
+Analytics.
+Workflow tools.
+Administration actions.
+External integrations.
+Theme integrations.
+System monitoring features.
+Examples of possible plugins:
+Advanced Analytics.
+Editorial Calendar.
+System Monitor.
+Advanced Media Tools.
+SEO Administration.
+Content Workflow Tools.
+Integration Management.
+These are examples and must only be implemented where their required data and backend functionality exist.
+9.1 Dashboard plugin catalog
+Create a dedicated catalog experience containing:
+Plugin name.
+Description.
+Developer.
+Version.
+Category.
+Preview images.
+Compatibility.
+Required permissions.
+Optional permissions.
+Dependencies.
+Installation status.
+Activation status.
+Update availability.
+Documentation.
+Configuration settings.
+Users must be able to inspect a plugin before installing it.
+9.2 Plugin lifecycle
+Support:
+Discovery.
+Metadata validation.
+Compatibility checking.
+Dependency resolution.
+Permission review.
+Explicit approval.
+Installation.
+Activation.
+Configuration.
+Health monitoring.
+Updates.
+Deactivation.
+Uninstallation.
+Rollback or recovery where supported.
+Do not silently grant permissions, install dependencies, or activate additional functionality.
+
+10. THEME AND PLUGIN DEPENDENCY MANAGEMENT
+Dashboard themes may declare required and optional dashboard plugins.
+Dashboard plugins may also declare their own dependencies.
+Implement a shared dependency management system using the existing extension infrastructure wherever possible.
+It must support:
+Required dependencies.
+Optional dependencies.
+Version constraints.
+Compatibility checks.
+Dependency graph resolution.
+Installation order.
+Missing dependency detection.
+Circular dependency detection.
+Conflict detection.
+Incompatible version detection.
+Permission review.
+User approval.
+Installation failure handling.
+Activation failure handling.
+Transactional rollback where supported.
+Dependency-aware uninstallation.
+Before installation, explain:
+What will be installed.
+Why each dependency is needed.
+What permissions are requested.
+Which existing extensions may be affected.
+Whether an application restart or other action is required.
+Do not allow a theme to silently install or activate plugins.
+Do not allow a theme to inherit a plugin's permissions.
+Do not allow a plugin to gain additional permissions simply because a theme depends on it.
+
+11. DASHBOARD THEME AND PLUGIN SDK
+Inspect the existing frozen @cmsvaldevra/sdk extension boundary and reuse it.
+Do not create a competing extension runtime.
+Extend the existing SDK only through documented, compatible interfaces.
+Where necessary, define formal contracts for:
+Dashboard themes.
+Dashboard plugins.
+Dashboard widgets.
+Navigation extensions.
+Administration pages.
+Editor extensions.
+Theme integrations.
+Lifecycle hooks.
+Dependency declarations.
+Capability declarations.
+Responsive requirements.
+Accessibility requirements.
+Every extension must declare its identity, version, compatibility, capabilities, dependencies, and lifecycle requirements.
+The SDK must define what extensions are allowed to do.
+Plugins must not receive unrestricted access to internal CMS services.
+
+12. EXTENSION CATALOG AND MANAGEMENT
+Unify the user experience for discovering and managing extensions while preserving the existing extension architecture.
+The catalog should distinguish:
+Public website themes.
+Dashboard themes.
+Dashboard plugins.
+Existing CMS extensions.
+Widgets.
+Editor extensions.
+Integrations.
+Administration tools.
+Provide:
+Catalog browsing.
+Categories.
+Search.
+Filtering.
+Extension details.
+Compatibility information.
+Permissions overview.
+Dependency information.
+Installation.
+Activation.
+Configuration.
+Updates.
+Deactivation.
+Uninstallation.
+Health information.
+Error reporting.
+Do not create duplicate plugin managers or competing installation systems.
+Reuse the existing kernel, registry, SDK, and lifecycle mechanisms.
+
+13. SECURITY AND EXTENSION ISOLATION
+Security is a core product requirement.
+Preserve and strengthen the existing security architecture.
+Requirements:
+Server-side authorization.
+Capability enforcement.
+Least-privilege permissions.
+Validated extension manifests.
+Trusted extension boundaries.
+Safe lifecycle registration.
+Dependency validation.
+Input validation.
+Secure file handling.
+Secure API access.
+Appropriate CSRF protections.
+XSS prevention.
+Protection against unsafe content rendering.
+Audit logging where supported.
+Clear error boundaries.
+Extension failure isolation.
+Safe Mode recovery.
+No unrestricted execution of arbitrary extension code.
+No unauthorized access to internal services.
+Use the existing capability model and frozen SDK.
+For example, existing capability names such as settings:read, content:write, ui:slots, hooks:read, and storage:write must be verified against the actual implementation before reuse or extension.
+Themes must never be able to:
+Bypass authentication.
+Bypass authorization.
+Change backend permissions.
+Access secrets.
+Modify protected CMS internals.
+Hide security warnings.
+Disable audit or recovery mechanisms.
+A theme or plugin failure must not crash the entire administration application.
+
+14. FULL RESPONSIVE DESIGN — EVERY SCREEN SIZE
+The complete administration interface must work professionally on all screen sizes.
+Do not design for desktop first and simply shrink the result.
+Build a genuinely responsive application.
+Supported screen ranges
+Test at minimum:
+Small mobile: 320px–375px.
+Standard mobile: 376px–480px.
+Large mobile: 481px–767px.
+Tablet: 768px–1023px.
+Small desktop: 1024px–1279px.
+Standard desktop: 1280px–1599px.
+Large desktop: 1600px–1919px.
+Ultra-wide: 1920px and above.
+Also test intermediate widths rather than relying only on named breakpoints.
+Desktop
+Full navigation.
+Efficient content density.
+Multi-column layouts where useful.
+Proper table layouts.
+Well-balanced dashboard widgets.
+Persistent contextual actions where appropriate.
+Tablet
+Adaptive navigation.
+Collapsible or compact sidebar.
+Responsive card grids.
+Reflowed forms.
+Adapted data tables.
+Touch-friendly controls.
+Mobile
+Compact header.
+Mobile navigation drawer.
+Single-column content where appropriate.
+Properly stacked statistics.
+Readable tables using responsive cards or carefully designed horizontal scrolling.
+Full-width forms when appropriate.
+Touch-friendly controls.
+Accessible dialogs.
+Usable content editing.
+No clipped navigation or hidden critical actions.
+Responsive component requirements
+Every major component must adapt:
+Sidebar.
+Header.
+Navigation.
+Dashboard statistics.
+Widgets.
+Charts.
+Tables.
+Filters.
+Search.
+Forms.
+Dialogs.
+Dropdowns.
+Notifications.
+Media library.
+Content editor.
+Theme catalog.
+Plugin catalog.
+Settings pages.
+Dashboard themes and plugins must obey the same responsive contracts.
+No extension should be able to break the administration layout on mobile.
+Visual consistency
+Maintain consistent:
+Spacing.
+Typography.
+Component proportions.
+Card dimensions.
+Border radii.
+Alignment.
+Icon sizing.
+Button sizing.
+Content widths.
+Responsive transitions.
+Use fluid sizing and layout techniques where appropriate.
+Avoid arbitrary fixed dimensions that cause overflow.
+No horizontal page overflow, clipped content, overlapping controls, or unreadable text.
+
+15. PROFESSIONAL DESIGN SYSTEM
+Create or improve a unified administration design system that fits the existing project architecture.
+Define consistent tokens for:
+Colors.
+Typography.
+Spacing.
+Borders.
+Radius.
+Shadows.
+Elevation.
+Focus states.
+Motion.
+Layout dimensions.
+Responsive breakpoints.
+Component density.
+Support light and dark modes.
+Ensure dashboard themes can integrate with the shared component system without duplicating core application functionality.
+Create reusable UI primitives for:
+Buttons.
+Inputs.
+Selects.
+Checkboxes.
+Radio controls.
+Switches.
+Tabs.
+Cards.
+Badges.
+Tables.
+Menus.
+Tooltips.
+Dialogs.
+Drawers.
+Notifications.
+Empty states.
+Loading states.
+Error states.
+Pagination.
+Search and filtering.
+Do not introduce unnecessary visual complexity.
+The interface should feel premium, clear, modern, and professional.
+Avoid inconsistent spacing, excessive gradients, decorative clutter, and oversized dashboard cards.
+
+16. ACCESSIBILITY
+Target WCAG 2.2 AA.
+Requirements:
+Semantic HTML.
+Keyboard navigation.
+Visible focus states.
+Accessible forms.
+Proper labels.
+Accessible dialogs and menus.
+Screen-reader support.
+Appropriate ARIA usage.
+Sufficient contrast.
+Reduced-motion support.
+Touch-friendly controls.
+Accessible validation messages.
+Accessible status indicators.
+Accessibility must apply to the dashboard themes and every installed plugin.
+
+17. SYSTEM MANAGEMENT AND DIAGNOSTICS
+Build a professional system administration area using actual available services.
+Include appropriate interfaces for:
+Runtime health.
+API health.
+Module status.
+Extension health.
+Storage health.
+Cache health.
+Scheduler status.
+System logs.
+Security events.
+Application configuration.
+Runtime information.
+API documentation.
+Diagnostics.
+Only expose information supported by real backend services.
+If backup, restore, monitoring, analytics, or other advanced capabilities are not implemented, identify the missing backend functionality and implement it properly before presenting the feature as operational.
+Never use fake health indicators or placeholder success messages.
+
+18. API AND BACKEND INTEGRATION
+All administration features must use the existing backend architecture.
+Inspect and preserve the existing:
+API routes.
+Request and response schemas.
+Authentication.
+Authorization.
+Validation.
+Error handling.
+Data models.
+Storage services.
+Cache services.
+Scheduler.
+Event and hook systems.
+Extension lifecycle.
+Runtime interfaces.
+Use typed API contracts wherever possible.
+Ensure:
+Correct loading states.
+Error handling.
+Empty states.
+Pagination.
+Validation feedback.
+Authorization failures.
+Retry behavior where appropriate.
+Consistent API response handling.
+Do not invent endpoints and assume they exist.
+If a required endpoint is missing, implement it through the existing API architecture and test it.
+Preserve API compatibility wherever possible.
+
+19. PERFORMANCE AND RELIABILITY
+Optimize the administration application without sacrificing functionality.
+Consider:
+Code splitting.
+Lazy loading.
+Efficient data fetching.
+Caching where appropriate.
+Pagination.
+Virtualization for large datasets.
+Optimized images.
+Avoiding unnecessary rerenders.
+Efficient extension loading.
+Proper cleanup of event listeners and subscriptions.
+Stable state management.
+Error isolation.
+Ensure that extension failures do not destabilize the entire application.
+Do not introduce premature optimization or unnecessary architectural complexity.
+
+20. TESTING REQUIREMENTS
+Testing is mandatory.
+Use the testing tools and conventions already present in the repository.
+Unit tests
+Test:
+Shared UI components.
+Dashboard widgets.
+Theme contracts.
+Plugin contracts.
+Dependency resolution.
+Permission checks.
+Validation.
+Lifecycle operations.
+State management.
+Integration tests
+Test:
+Admin navigation.
+Dashboard data.
+Content CRUD.
+Media operations.
+User and role operations.
+Theme installation and activation.
+Plugin installation and activation.
+Dependency installation.
+Permission approval.
+Failed activation.
+Rollback.
+API integration.
+End-to-end tests
+Test complete user workflows:
+Log in.
+Open the dashboard.
+Navigate administration pages.
+Create and edit content.
+Upload media.
+Manage users and roles.
+Browse dashboard themes.
+Preview and activate a dashboard theme.
+Browse dashboard plugins.
+Install a plugin.
+Approve permissions.
+Resolve dependencies.
+Configure dashboard widgets.
+Change dashboard layout.
+Deactivate or uninstall extensions.
+Responsive tests
+Run tests at representative viewport sizes, including:
+320 × 640.
+375 × 812.
+768 × 1024.
+1024 × 768.
+1280 × 800.
+1440 × 900.
+1920 × 1080.
+2560 × 1440.
+Check for:
+Horizontal overflow.
+Overlapping elements.
+Clipped controls.
+Broken navigation.
+Unusable forms.
+Incorrect table behavior.
+Dialog overflow.
+Unreadable typography.
+Theme inconsistencies.
+Regression testing
+Ensure existing functionality continues to work.
+Do not claim a test passed unless it was actually executed and its result was verified.
+
+21. DOCUMENTATION
+Update project documentation to explain:
+Administration architecture.
+Dashboard component architecture.
+Dashboard widget system.
+Dashboard theme architecture.
+Dashboard plugin architecture.
+Theme SDK.
+Plugin SDK.
+Extension manifests.
+Capability declarations.
+Dependency management.
+Installation and activation.
+Permission approval.
+Theme and plugin development.
+Responsive requirements.
+Accessibility requirements.
+Recovery and Safe Mode.
+API integration.
+Testing.
+Deployment.
+Provide practical examples that match the actual implementation.
+Keep documentation synchronized with the source code.
+
+22. IMPLEMENTATION PHASES
+Work incrementally and preserve a working application throughout development.
+Phase 1 — Repository audit
+Inspect the repository.
+Map architecture.
+Identify existing functionality.
+Find incomplete implementations.
+Establish baseline tests.
+Produce an architecture and gap report.
+Phase 2 — Core administration experience
+Improve the admin shell.
+Improve navigation.
+Improve dashboard.
+Establish design system.
+Implement responsive foundations.
+Phase 3 — CMS functionality
+Content management.
+Editor.
+Media library.
+Users and roles.
+Existing administration modules.
+Phase 4 — Dashboard customization
+Widget registry.
+Widget manager.
+Dashboard layouts.
+User dashboard preferences.
+Phase 5 — Dashboard themes
+Theme contracts.
+Theme catalog.
+Preview.
+Compatibility validation.
+Dependency resolution.
+Installation.
+Activation.
+Configuration.
+Recovery.
+Phase 6 — Dashboard plugins
+Plugin contracts.
+Plugin catalog.
+Widgets.
+Administration pages.
+Navigation extensions.
+Editor extensions.
+Permissions.
+Lifecycle management.
+Phase 7 — Unified extension ecosystem
+Dependency resolution.
+Conflict detection.
+Permission approval.
+Lifecycle transactions.
+Updates.
+Rollback.
+Health monitoring.
+Phase 8 — System administration
+Runtime monitoring.
+Diagnostics.
+Logs.
+API information.
+Extension health.
+Phase 9 — Quality and optimization
+Accessibility.
+Responsive verification.
+Performance.
+Security review.
+Automated testing.
+Regression testing.
+Phase 10 — Documentation and release readiness
+Update documentation.
+Verify build.
+Verify types.
+Verify lint.
+Verify tests.
+Verify dependencies.
+Prepare implementation report.
+Do not skip phases simply to produce a visually impressive result quickly.
+
+23. REQUIRED DELIVERABLES
+At completion, provide:
+Repository audit report.
+Existing architecture map.
+Implemented feature list.
+New and modified file summary.
+Dashboard component inventory.
+Dashboard theme architecture.
+Dashboard plugin architecture.
+SDK and extension contract changes.
+API and backend changes.
+Security and permission changes.
+Responsive implementation summary.
+Accessibility summary.
+Automated test results.
+Build and type-check results.
+Known limitations.
+Remaining tasks.
+Production-readiness assessment.
+Clearly distinguish:
+Fully implemented.
+Partially implemented.
+Not implemented.
+Blocked.
+Tested and verified.
+Not yet tested.
+Never mark a feature as complete simply because its UI exists.
+A feature is complete only when its frontend, backend, permissions, validation, error handling, and relevant tests work together.
+
+24. DEFINITION OF DONE
+ValdevraCMS is ready for professional release only when:
+The existing application architecture remains intact.
+Existing features continue to work.
+The admin dashboard is fully integrated.
+CMS administration workflows work with real backend services.
+Dashboard widgets are configurable.
+Dashboard themes provide complete administration experiences.
+Dashboard plugins extend real functionality.
+Themes and plugins have documented SDK contracts.
+Dependencies are validated and safely managed.
+Permissions are explicit and enforced.
+Failed extensions can be isolated and recovered from.
+All major administration pages are responsive.
+The application works from 320px mobile screens to ultra-wide desktop screens.
+Accessibility requirements are addressed.
+No critical fake data or placeholder functionality is presented as real.
+Automated tests pass.
+Type checking and builds pass.
+Documentation reflects the actual implementation.
+Security and regression checks have been completed.
+
+25. FINAL EXECUTION INSTRUCTION
+Start by auditing the actual ValdevraCMS repository.
+Do not begin by generating a new dashboard from scratch.
+Do not produce only a proposal, a list of components, a mockup, or a collection of disconnected files.
+Implement the required improvements directly in the existing codebase, following its architecture and conventions.
+After each implementation phase:
+Explain what was changed.
+Identify the affected files and modules.
+Run the relevant tests.
+Report actual results.
+Fix regressions before proceeding.
+Prioritize architectural integrity, real functionality, security, usability, responsive quality, and long-term maintainability over superficial visual changes.
+The final objective is to make ValdevraCMS a cohesive, extensible, secure, enterprise-quality CMS platform with a premium administration experience — not merely a dashboard that looks professional.
+

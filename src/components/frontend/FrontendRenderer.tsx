@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { readValdevraSsrData } from '@valdevra/react';
 import {
   ValdevraErrorBoundary,
   getLocalizedContent,
@@ -139,12 +140,30 @@ export function FrontendRenderer() {
   }, [kernel, locale, matchedEntry, pathname, snapshot]);
 
   if (!kernel || !snapshot || !snapshot.booted) {
+    const ssrData = readValdevraSsrData<{
+      siteTitle?: string;
+      entry?: { title?: string; fields?: { excerpt?: string } };
+      homeEntry?: { title?: string };
+    }>();
+    const ssrHeading = ssrData?.entry?.title ?? ssrData?.homeEntry?.title ?? ssrData?.siteTitle;
+    const ssrExcerpt =
+      typeof ssrData?.entry?.fields?.excerpt === 'string' ? ssrData.entry.fields.excerpt : null;
+
     return (
       <div
         data-valdevra-surface="frontend"
-        className="min-h-screen bg-stone-50 flex items-center justify-center text-sm text-stone-600"
+        data-vwf-renderer="valdevra-ssr-hydrate"
+        className="min-h-screen bg-stone-50 flex items-center justify-center px-6 text-center text-stone-700"
       >
-        Loading Valdevra Site...
+        <div className="max-w-lg space-y-2">
+          {ssrHeading ? (
+            <h1 className="text-xl font-semibold text-stone-900">{ssrHeading}</h1>
+          ) : null}
+          {ssrExcerpt ? <p className="text-sm text-stone-600">{ssrExcerpt}</p> : null}
+          <p className="text-xs text-stone-500">
+            {ssrHeading ? 'Hydrating Valdevra.js runtime...' : 'Loading Valdevra Site...'}
+          </p>
+        </div>
       </div>
     );
   }
@@ -291,7 +310,7 @@ export function FrontendRenderer() {
   const FallbackShell = fallbackTheme.templates.Shell;
 
   return (
-    <div data-valdevra-surface="frontend" dir={frontendDir} style={tokenStyles}>
+    <div data-valdevra-surface="frontend" data-vwf-renderer="valdevra-react" dir={frontendDir} style={tokenStyles}>
       <ValdevraErrorBoundary
         key={`${activeTheme.manifest.id}:${pathname}`}
         sourceLabel={`Theme "${activeTheme.manifest.id}"`}

@@ -109,9 +109,28 @@ test('ValdevraCMS Pro Valdevra.js server runtime serves health, runtime, manifes
       body: JSON.stringify({ path: '/admin' }),
     });
     assert.equal(ssrRes.status, 200);
+    assert.equal(ssrRes.headers.get('x-valdevra-renderer'), 'valdevra-view');
     const ssrJson = (await ssrRes.json()) as { html: string; status: number };
     assert.equal(ssrJson.status, 200);
     assert.ok(ssrJson.html.includes('Admin Studio'));
+    assert.ok(ssrJson.html.includes('data-vwf-renderer="valdevra-view"'));
+
+    const nativeSsrRes = await fetch(`${baseUrl}/api/valdevra/ssr/native?path=/about`);
+    assert.equal(nativeSsrRes.status, 200);
+    assert.equal(nativeSsrRes.headers.get('x-valdevra-renderer'), 'native-view');
+    const nativeSsrHtml = await nativeSsrRes.text();
+    assert.ok(nativeSsrHtml.includes('data-vwf-ssr="native"'));
+    assert.ok(nativeSsrHtml.includes('About ValdevraCMS Pro'));
+
+    const streamSsrRes = await fetch(`${baseUrl}/api/valdevra/ssr/stream?path=/archive/post`);
+    assert.equal(streamSsrRes.status, 200);
+    assert.equal(streamSsrRes.headers.get('x-valdevra-renderer'), 'native-view-stream');
+    const streamSsrHtml = await streamSsrRes.text();
+    assert.ok(streamSsrHtml.includes('data-vwf-renderer="valdevra-view"'));
+    assert.ok(streamSsrHtml.includes('Archive: post'));
+
+    const badNativeSsrRes = await fetch(`${baseUrl}/api/valdevra/ssr/native?path=../secret`);
+    assert.equal(badNativeSsrRes.status, 400);
 
     const ssrWildcardRes = await fetch(`${baseUrl}/api/valdevra/ssr`, {
       method: 'POST',

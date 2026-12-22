@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useEffect, useRef } from 'react';
-import { VwfErrorBoundary } from '@valdevra/react';
+import React, { lazy, useEffect, useRef } from 'react';
+import { VwfErrorBoundary, VwfSuspenseBoundary } from '@valdevra/react';
 import { ValdevraRuntimeProvider } from './components/ValdevraRuntimeProvider';
 import { FrontendRenderer } from './components/frontend/FrontendRenderer';
 import { navigateWithValdevra, useValdevraPathname } from './core/navigation';
@@ -27,9 +27,9 @@ function ValdevraAppRouter() {
   const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
   if (isAdmin) {
     return (
-      <Suspense fallback={<AdminLoadingFallback />}>
+      <VwfSuspenseBoundary fallback={<AdminLoadingFallback />}>
         <AdminRouter />
-      </Suspense>
+      </VwfSuspenseBoundary>
     );
   }
   return <FrontendRenderer />;

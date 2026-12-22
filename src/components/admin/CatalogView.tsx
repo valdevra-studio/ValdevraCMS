@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Box,
+  Boxes,
   CheckCircle2,
   Cpu,
   Eye,
@@ -58,11 +59,15 @@ import {
 import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
 import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
 import { CatalogWidgetsTab } from './widgets/CatalogWidgetsTab';
+import { MasterPluginsCatalogTab } from './MasterPluginsCatalogTab';
+import { getMasterPluginCategories } from '@/src/catalog/masterPluginsCatalog';
+import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
 import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 import { CatalogSnapshotBar } from './snapshots/CatalogSnapshotBar';
 
 type CatalogTab =
   | 'plugins'
+  | 'master-plugins'
   | 'themes'
   | 'dashboard-themes'
   | 'dashboard-plugins'
@@ -107,6 +112,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
   const filteredPlugins = pluginCatalog.filter((entry) => {
     if (entry.isCoreSdkPlugin || entry.plugin.manifest.isCoreSdkPlugin) return false;
+    if (entry.id === AI_PLATFORM_PLUGIN_ID) return false;
     if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -181,6 +187,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   });
 
   const isWidgetTab = activeTab === 'website-widgets' || activeTab === 'dashboard-widgets';
+  const isMasterTab = activeTab === 'master-plugins';
 
   const totalCount =
     activeTab === 'plugins'
@@ -191,7 +198,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           ? filteredDashboardThemes.length
           : activeTab === 'dashboard-plugins'
             ? filteredDashboardPlugins.length
-            : isWidgetTab
+            : isWidgetTab || isMasterTab
               ? 0
               : filteredCorePlugins.length;
   const hasMore = visibleCount < totalCount;
@@ -254,27 +261,38 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
   const categories =
     activeTab === 'plugins'
-      ? ['All', ...Array.from(new Set(pluginCatalog.map((c) => c.category)))]
-      : activeTab === 'themes'
-        ? ['All', ...Array.from(new Set(themeCatalog.map((c) => c.category)))]
-        : activeTab === 'dashboard-themes'
-          ? ['All', ...Array.from(new Set(dashboardThemeCatalog.map((c) => c.category)))]
-          : activeTab === 'dashboard-plugins'
-            ? [
-                'All',
-                ...Array.from(
-                  new Set(
-                    pluginCatalog
-                      .filter((c) => isDashboardPluginId(c.id))
-                      .map((c) => getDashboardPluginMeta(c.id)?.category ?? c.category)
-                  )
-                ),
-              ]
-            : activeTab === 'website-widgets'
-              ? ['All', ...Array.from(new Set(WEBSITE_WIDGET_CATALOG.map((w) => w.category)))]
-              : activeTab === 'dashboard-widgets'
-                ? ['All', ...Array.from(new Set(DASHBOARD_WIDGET_CATALOG.map((w) => w.category)))]
-                : ['All', ...Array.from(new Set(coreCatalog.map((c) => c.category)))];
+      ? [
+          'All',
+          ...Array.from(
+            new Set(
+              pluginCatalog
+                .filter((c) => c.id !== AI_PLATFORM_PLUGIN_ID)
+                .map((c) => c.category)
+            )
+          ),
+        ]
+      : activeTab === 'master-plugins'
+        ? Array.from(new Set([...getMasterPluginCategories(), 'AI Development']))
+        : activeTab === 'themes'
+          ? ['All', ...Array.from(new Set(themeCatalog.map((c) => c.category)))]
+          : activeTab === 'dashboard-themes'
+            ? ['All', ...Array.from(new Set(dashboardThemeCatalog.map((c) => c.category)))]
+            : activeTab === 'dashboard-plugins'
+              ? [
+                  'All',
+                  ...Array.from(
+                    new Set(
+                      pluginCatalog
+                        .filter((c) => isDashboardPluginId(c.id))
+                        .map((c) => getDashboardPluginMeta(c.id)?.category ?? c.category)
+                    )
+                  ),
+                ]
+              : activeTab === 'website-widgets'
+                ? ['All', ...Array.from(new Set(WEBSITE_WIDGET_CATALOG.map((w) => w.category)))]
+                : activeTab === 'dashboard-widgets'
+                  ? ['All', ...Array.from(new Set(DASHBOARD_WIDGET_CATALOG.map((w) => w.category)))]
+                  : ['All', ...Array.from(new Set(coreCatalog.map((c) => c.category)))];
 
   const visiblePlugins = filteredPlugins.slice(0, visibleCount);
   const visibleThemes = filteredThemes.slice(0, visibleCount);
@@ -448,6 +466,21 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           >
             <Puzzle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Plugins</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'master-plugins'}
+            onClick={() => switchTab('master-plugins')}
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'master-plugins'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Boxes className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Master Plugins</span>
           </button>
 
           <button
@@ -632,6 +665,16 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             items={filteredPlugins.map((e) => buildPluginInput(e, 'plugin'))}
             snapshots={snapshots}
           />
+          {categoryFilter === 'All' ? (
+            <MasterPluginsCatalogTab
+              search={search}
+              categoryFilter="All"
+              kernel={kernel}
+              snapshot={snapshot}
+              canManage={canManage}
+              embedded
+            />
+          ) : null}
           {visiblePlugins.length === 0 ? (
           <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
             No plugins match your search or category filter.
@@ -1575,6 +1618,17 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         </div>
       ) : null}
 
+      {/* Tab: Master Plugins */}
+      {activeTab === 'master-plugins' ? (
+        <MasterPluginsCatalogTab
+          search={search}
+          categoryFilter={categoryFilter}
+          kernel={kernel}
+          snapshot={snapshot}
+          canManage={canManage}
+        />
+      ) : null}
+
       {/* Tabs: Website & Dashboard Widgets */}
       {activeTab === 'website-widgets' || activeTab === 'dashboard-widgets' ? (
         <CatalogWidgetsTab
@@ -1588,7 +1642,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       ) : null}
 
       {/* Infinite Scroll Sentinel & Batch Status */}
-      {!isWidgetTab && totalCount > 0 ? (
+      {!isWidgetTab && !isMasterTab && totalCount > 0 ? (
         <div
           ref={sentinelRef}
           data-testid="catalog-infinite-sentinel"

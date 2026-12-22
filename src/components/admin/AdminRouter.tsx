@@ -282,19 +282,21 @@ export function AdminRouter() {
       }
       case 'catalog':
         breadcrumb =
-          route.tab === 'themes'
-            ? 'Catalog / Website Themes'
-            : route.tab === 'dashboard-themes'
-              ? 'Catalog / Dashboard Themes'
-              : route.tab === 'dashboard-plugins'
-                ? 'Catalog / Dashboard Plugins'
-                : route.tab === 'website-widgets'
-                  ? 'Catalog / Website Widgets'
-                  : route.tab === 'dashboard-widgets'
-                    ? 'Catalog / Dashboard Widgets'
-                    : route.tab === 'core'
-                      ? 'Catalog / Core Catalog'
-                      : 'Catalog / Plugin Catalog';
+          route.tab === 'master-plugins'
+            ? 'Catalog / Master Plugins'
+            : route.tab === 'themes'
+              ? 'Catalog / Website Themes'
+              : route.tab === 'dashboard-themes'
+                ? 'Catalog / Dashboard Themes'
+                : route.tab === 'dashboard-plugins'
+                  ? 'Catalog / Dashboard Plugins'
+                  : route.tab === 'website-widgets'
+                    ? 'Catalog / Website Widgets'
+                    : route.tab === 'dashboard-widgets'
+                      ? 'Catalog / Dashboard Widgets'
+                      : route.tab === 'core'
+                        ? 'Catalog / Core Catalog'
+                        : 'Catalog / Plugin Catalog';
         content = <CatalogView initialTab={route.tab} />;
         break;
       case 'catalog-dashboard-theme': {
