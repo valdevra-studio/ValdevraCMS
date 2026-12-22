@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   AlertTriangle,
+  Boxes,
   CheckCircle2,
   Code2,
   Cpu,
@@ -22,6 +23,10 @@ import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
 import { isDashboardPluginId } from '@/src/catalog/dashboardPluginsCatalog';
+import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
+import { AI_PLATFORM_MODULES } from '@/src/plugins/valdevra-ai-agent-development-platform/modules/catalog';
+import type { AiPlatformController } from '@/src/plugins/valdevra-ai-agent-development-platform/core/platformController';
+import type { AiModuleStateRecord } from '@/src/plugins/valdevra-ai-agent-development-platform/core/contracts';
 import {
   buildSnapshotKey,
   getSnapshotStudioSettings,
@@ -34,6 +39,17 @@ import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 
 type VisibilityFilter = 'visible' | 'all' | 'hidden';
 type StatusFilter = 'all' | 'active' | 'inactive';
+
+const EMPTY_AI_MODULE_STATES: Record<string, AiModuleStateRecord> = {};
+
+function useAiActiveModuleCount(controller: AiPlatformController | undefined): number {
+  const states = useSyncExternalStore(
+    (onStoreChange) => (controller ? controller.subscribe(onStoreChange) : () => {}),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_AI_MODULE_STATES),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_AI_MODULE_STATES)
+  );
+  return AI_PLATFORM_MODULES.filter((m) => states[m.manifest.id]?.state === 'active').length;
+}
 
 export function PluginsManagerView() {
   const { kernel, snapshot } = useValdevraStore();
@@ -63,6 +79,11 @@ export function PluginsManagerView() {
 
   const catalogEntries = useMemo(() => (kernel ? kernel.getPluginCatalog() : []), [kernel]);
   const snapshots = useComponentSnapshots();
+  const aiController =
+    kernel && snapshot?.enabledPlugins.includes(AI_PLATFORM_PLUGIN_ID)
+      ? kernel.getRegisteredService<AiPlatformController>('ai-platform:core')
+      : undefined;
+  const aiActiveModuleCount = useAiActiveModuleCount(aiController);
 
   if (!kernel || !snapshot) return null;
 
@@ -356,6 +377,12 @@ export function PluginsManagerView() {
                       >
                         · {isCore ? 'Core Module' : enabled ? 'Active' : 'Inactive'}
                       </span>
+                      {id === AI_PLATFORM_PLUGIN_ID ? (
+                        <span className="inline-flex items-center gap-1 rounded border border-slate-900/20 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-800">
+                          <Boxes className="h-3 w-3" aria-hidden="true" />
+                          Master Plugin · {enabled ? `${aiActiveModuleCount}/${AI_PLATFORM_MODULES.length}` : `${AI_PLATFORM_MODULES.length}`} modules
+                        </span>
+                      ) : null}
                       {isExternal ? (
                         <span className="text-xs font-mono font-semibold text-sky-700">· External</span>
                       ) : null}
@@ -382,6 +409,16 @@ export function PluginsManagerView() {
                         Open Core Pro
                       </button>
                     ) : null}
+                    {id === AI_PLATFORM_PLUGIN_ID && enabled ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateView('/admin/ai-platform')}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+                      >
+                        <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open AI Platform
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       aria-label={`Settings for ${plugin.manifest.name}`}
@@ -390,7 +427,9 @@ export function PluginsManagerView() {
                         navigateView(
                           id === CORE_PRO_PLUGIN_ID
                             ? cmsRoutes.core(undefined, { from: 'plugins' })
-                            : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
+                            : id === AI_PLATFORM_PLUGIN_ID && enabled
+                              ? '/admin/ai-platform?view=settings'
+                              : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
                         )
                       }
                       className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"

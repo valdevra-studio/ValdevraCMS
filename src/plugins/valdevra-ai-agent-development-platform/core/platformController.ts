@@ -33,6 +33,7 @@ import type {
 } from './contracts';
 import { createInitialAiPlatformState } from './defaults';
 import { AiEventBus } from './eventBus';
+import { parseSafeJson } from './ioValidation';
 import { AiModuleRegistry, type ModuleOperationResult } from './moduleRegistry';
 import {
   chunkDocumentText,
@@ -45,6 +46,8 @@ import {
   type NativeToolRuntimeDeps,
 } from './runtimeEngine';
 import { AiServiceContainer } from './serviceContainer';
+
+const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024;
 
 const STORAGE_KEY = 'ai_platform_state_v1';
 
@@ -1133,6 +1136,14 @@ export class AiPlatformController {
             ...p,
             envSecretRef: looksLikeRawSecret(p.envSecretRef) ? '' : p.envSecretRef,
           })),
+          mcpServers: this.state.mcpServers.map((s) => ({
+            ...s,
+            authEnvRef: s.authEnvRef && looksLikeRawSecret(s.authEnvRef) ? '' : s.authEnvRef,
+          })),
+          a2aPeers: this.state.a2aPeers.map((peer) => ({
+            ...peer,
+            authEnvRef: peer.authEnvRef && looksLikeRawSecret(peer.authEnvRef) ? '' : peer.authEnvRef,
+          })),
         },
       },
       null,
@@ -1141,8 +1152,15 @@ export class AiPlatformController {
   }
 
   importWorkspaceSnapshot(rawJson: string): { ok: boolean; error?: string } {
+    if (rawJson.length > MAX_SNAPSHOT_BYTES) {
+      return { ok: false, error: 'Snapshot JSON exceeds the 5 MB size limit.' };
+    }
     try {
-      const parsed = JSON.parse(rawJson) as { state?: Partial<AiPlatformState> };
+      const safeParsed = parseSafeJson(rawJson);
+      if (!safeParsed.ok) {
+        return { ok: false, error: `Import blocked: ${safeParsed.error}` };
+      }
+      const parsed = safeParsed.value as { state?: Partial<AiPlatformState> };
       const incoming = parsed?.state ?? (parsed as Partial<AiPlatformState>);
       if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
         return { ok: false, error: 'Snapshot JSON must contain a valid state object.' };

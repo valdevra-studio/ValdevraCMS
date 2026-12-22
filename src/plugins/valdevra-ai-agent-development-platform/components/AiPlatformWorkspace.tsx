@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   Activity,
   Bot,
@@ -183,17 +183,55 @@ export function AiPlatformWorkspace({ controller }: { controller: AiPlatformCont
     requiredModuleId && state.moduleStates[requiredModuleId]?.state !== 'active'
   );
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromLocation = () => {
+      setActiveView(readInitialViewFromUrl());
+      setSettingsModuleId(readInitialModuleFromUrl());
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('valdevra:navigate', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('valdevra:navigate', syncFromLocation);
+    };
+  }, []);
+
+  const syncUrlQuery = (view: AiPlatformViewId, moduleId?: string) => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (view === 'dashboard') {
+      params.delete('view');
+    } else {
+      params.set('view', view);
+    }
+    if (view === 'settings' && moduleId) {
+      params.set('module', moduleId);
+    } else {
+      params.delete('module');
+    }
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  };
+
   const selectView = (view: AiPlatformViewId) => {
     setActiveView(view);
+    const nextModule = view === 'settings' ? settingsModuleId : undefined;
     if (view !== 'settings') {
       setSettingsModuleId(undefined);
     }
+    syncUrlQuery(view, nextModule);
     setMobileNavOpen(false);
   };
 
   const openModuleSettings = (moduleId: string) => {
     setSettingsModuleId(moduleId);
     setActiveView('settings');
+    syncUrlQuery('settings', moduleId);
     setMobileNavOpen(false);
   };
 

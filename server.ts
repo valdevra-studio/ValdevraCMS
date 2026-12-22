@@ -6,6 +6,7 @@ import express, { type Request, type Response } from 'express';
 import { defineEnv, v } from './packages/core/src/index.ts';
 import { attachGracefulShutdown } from './packages/server/src/index.ts';
 import { createCmsValdevraServerRuntime } from './src/server/valdevraServer.ts';
+import { mountServerAiRoutes } from './src/server/aiRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,6 +37,34 @@ async function startServer() {
 
   const runtime = await createCmsValdevraServerRuntime();
   const { mountedCount } = runtime.mountRoutesOnExpress(app);
+  let httpRequestsServed = 0;
+  app.use((_req, _res, next) => {
+    httpRequestsServed += 1;
+    next();
+  });
+  const aiRoutes = mountServerAiRoutes(app, {
+    release: '1.1.0',
+    getProjects: () => {
+      const k = runtime.getKernel();
+      const booted = Boolean(k?.getSnapshot().booted);
+      return [
+        {
+          id: 'prj_valdevracms_runtime',
+          name: booted ? 'valdevracms-live-kernel' : 'valdevracms-runtime',
+          target: IS_PROD ? 'production' : 'development',
+          region: 'local',
+          createdAt: new Date(runtime.startedAtMs).toISOString(),
+        },
+      ];
+    },
+    getHealthSummary: () => ({
+      ok: true,
+      status: 'healthy',
+      uptimeSec: Math.max(0, Math.floor((Date.now() - runtime.startedAtMs) / 1000)),
+      requestsServed: httpRequestsServed,
+      wsClients: 0,
+    }),
+  });
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API route not found' });
@@ -198,7 +227,8 @@ async function startServer() {
       {
         port: PORT,
         mode: IS_PROD ? 'production' : 'development',
-        mountedEndpoints: mountedCount,
+        mountedEndpoints: mountedCount + aiRoutes.routes.length,
+        aiRoutes: aiRoutes.routes.length,
       }
     );
   });

@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bot,
   Code2,
   Copy,
+  Download,
   GitBranch,
   Play,
   Plus,
   Save,
+  Server,
   Trash2,
+  Upload,
   Users,
 } from 'lucide-react';
 import type {
@@ -19,8 +22,23 @@ import type {
   WorkflowNode,
   WorkflowNodeType,
 } from '../core/contracts';
+import {
+  MAX_IMPORT_BYTES,
+  parseAndValidateAgentImport,
+  parseAndValidateWorkflowImport,
+  workflowHasCycle,
+} from '../core/ioValidation';
 import type { AiPlatformController } from '../core/platformController';
 import { generateAgentTypeScriptCode } from '../core/runtimeEngine';
+import {
+  fetchServerAiStatus,
+  resolveServerAiApproval,
+  runServerAiTurn,
+  type ServerAiStatusPayload,
+  type ServerAiTurnPayload,
+  type ServerProviderAvailability,
+  type ServerProviderKind,
+} from '../core/serverApi';
 
 interface ViewProps {
   controller: AiPlatformController;
@@ -31,12 +49,27 @@ interface ViewProps {
 }
 
 export function AiDashboardView({ controller, state, onNavigateView }: ViewProps) {
+  const [serverStatus, setServerStatus] = useState<ServerAiStatusPayload | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchServerAiStatus().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setServerStatus(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const defs = controller.moduleRegistry.listDefinitions();
   const activeModules = defs.filter((d) => state.moduleStates[d.manifest.id]?.state === 'active').length;
   const completedRuns = state.executions.filter((e) => e.state === 'completed').length;
   const successRate =
     state.executions.length > 0 ? Math.round((completedRuns / state.executions.length) * 100) : null;
-  const configuredProviders = state.providers.filter((p) => p.status === 'env-ref-set').length;
+  const configuredProviders = serverStatus
+    ? serverStatus.providers.filter((p) => p.configured).length
+    : state.providers.filter((p) => p.status === 'env-ref-set').length;
 
   return (
     <div className="space-y-5">
@@ -94,6 +127,27 @@ export function AiDashboardView({ controller, state, onNavigateView }: ViewProps
           </p>
         </div>
       </div>
+
+      {serverStatus ? (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-slate-800">
+            <Server className="h-4 w-4 text-slate-700 shrink-0" />
+            <span>
+              <strong>Server AI Runtime Connected:</strong>{' '}
+              <span className="font-mono text-[11px]">{serverStatus.runtimeMode}</span> ·{' '}
+              {serverStatus.mcpTools.length} MCP tools · {serverStatus.memoryEntries} memory entries ·{' '}
+              {serverStatus.auditCount} audit event(s)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateView('observability')}
+            className="text-xs font-semibold text-slate-900 hover:underline cursor-pointer"
+          >
+            Inspect Telemetry
+          </button>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
@@ -195,11 +249,29 @@ export function AgentStudioView({
   const [draftInputSchema, setDraftInputSchema] = useState(selected?.inputSchema ?? '{}');
   const [draftOutputSchema, setDraftOutputSchema] = useState(selected?.outputSchema ?? '{}');
   const [playInput, setPlayInput] = useState('master plugin');
+  const [playMode, setPlayMode] = useState<'local' | 'server'>('local');
+  const [serverProvider, setServerProvider] = useState<'local' | ServerProviderKind>('local');
+  const [serverProviders, setServerProviders] = useState<ServerProviderAvailability[]>([]);
   const [lastRun, setLastRun] = useState<ExecutionRecord | null>(null);
+  const [serverTurn, setServerTurn] = useState<ServerAiTurnPayload | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void fetchServerAiStatus().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setServerProviders(res.data.providers);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [agentImportNotice, setAgentImportNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; message: string } | null>(null);
+  const agentImportInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadAgent = (agent: AgentDefinition) => {
     setSelectedId(agent.id);
@@ -299,12 +371,91 @@ export function AgentStudioView({
     loadAgent(created);
   };
 
+  const handleImportAgentFile = async (file: File | null) => {
+    if (!file || !canManage) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      setAgentImportNotice({ tone: 'error', message: 'Agent file exceeds the 512 KB size limit.' });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const result = parseAndValidateAgentImport(text, {
+        validProviderIds: new Set(['native-runtime', ...state.providers.map((p) => p.id)]),
+        validToolIds: new Set(state.tools.map((t) => t.id)),
+        validKbIds: new Set(state.knowledgeBases.map((kb) => kb.id)),
+      });
+      if (!result.ok) {
+        setAgentImportNotice({ tone: 'error', message: result.error });
+        return;
+      }
+      const created = controller.saveAgent({
+        ...result.data,
+        versionNote: 'Imported from JSON',
+      });
+      loadAgent(created);
+      if (result.warnings.length > 0) {
+        setAgentImportNotice({
+          tone: 'warn',
+          message: `Imported "${created.name}". ${result.warnings.join(' ')}`,
+        });
+      } else {
+        setAgentImportNotice({
+          tone: 'ok',
+          message: `Imported agent "${created.name}".`,
+        });
+      }
+    } catch {
+      setAgentImportNotice({ tone: 'error', message: 'Could not read the selected agent file.' });
+    }
+  };
+
   const handleRunPlayground = async () => {
+    if (playMode === 'server') {
+      if (!playInput.trim()) return;
+      setRunning(true);
+      setServerError(null);
+      try {
+        const res = await runServerAiTurn({
+          message: playInput.trim(),
+          sessionId: serverTurn?.sessionId,
+          provider: serverProvider,
+          systemInstruction: draftInstructions.trim() || undefined,
+        });
+        if (res.ok && res.data) {
+          setServerTurn(res.data);
+        } else {
+          setServerError(res.error ?? 'Server coordinator request failed.');
+        }
+      } finally {
+        setRunning(false);
+      }
+      return;
+    }
     if (!selected) return;
     setRunning(true);
     try {
       const result = await controller.executeAgent(selected.id, playInput);
       setLastRun(result);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleServerApproval = async (ticketId: string, approved: boolean) => {
+    if (!serverTurn?.sessionId) return;
+    setRunning(true);
+    setServerError(null);
+    try {
+      const res = await resolveServerAiApproval({
+        sessionId: serverTurn.sessionId,
+        ticketId,
+        approved,
+      });
+      if (res.ok && res.data) {
+        setServerTurn(res.data);
+      } else {
+        setServerError(res.error ?? 'Approval resolution failed.');
+      }
     } finally {
       setRunning(false);
     }
@@ -336,6 +487,25 @@ export function AgentStudioView({
               <Code2 className="h-3.5 w-3.5" /> SDK Code
             </button>
           </div>
+          <input
+            ref={agentImportInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              e.target.value = '';
+              void handleImportAgentFile(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={!canManage}
+            onClick={() => agentImportInputRef.current?.click()}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+          >
+            <Upload className="h-3.5 w-3.5" /> Import JSON
+          </button>
           <button
             type="button"
             disabled={!canManage}
@@ -346,6 +516,19 @@ export function AgentStudioView({
           </button>
         </div>
       </div>
+      {agentImportNotice ? (
+        <p
+          className={`rounded border px-2.5 py-1.5 text-xs ${
+            agentImportNotice.tone === 'ok'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : agentImportNotice.tone === 'warn'
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
+          {agentImportNotice.message}
+        </p>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="lg:col-span-3 space-y-2">
@@ -609,6 +792,25 @@ export function AgentStudioView({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-emerald-700">{saveNotice}</span>
+                  {selected ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const blob = new Blob([JSON.stringify(selected, null, 2)], {
+                          type: 'application/json;charset=utf-8',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${selected.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent'}.agent.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Download className="h-3 w-3" /> Export JSON
+                    </button>
+                  ) : null}
                   {selected && canManage ? (
                     <>
                       <button
@@ -676,27 +878,124 @@ export function AgentStudioView({
         </div>
 
         <div className="lg:col-span-4 rounded-lg border border-slate-200 bg-white p-4 space-y-3 flex flex-col">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">Live Playground</h3>
-            <p className="text-[11px] text-slate-500">Executes real attached tools and local RAG retrieval.</p>
+          <div className="space-y-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Live Playground</h3>
+              <p className="text-[11px] text-slate-500">
+                {playMode === 'local'
+                  ? 'Executes attached native tools and local RAG retrieval.'
+                  : 'Deterministic server coordinator (/api/ai/turn) with guardrails & HITL approval.'}
+              </p>
+            </div>
+            <div className="flex rounded-md bg-slate-200/70 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setPlayMode('local')}
+                className={`flex-1 rounded px-2 py-1 font-semibold cursor-pointer ${
+                  playMode === 'local' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                Local Native Tools
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlayMode('server')}
+                className={`flex-1 rounded px-2 py-1 font-semibold cursor-pointer ${
+                  playMode === 'server' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                Server Coordinator
+              </button>
+            </div>
           </div>
+          {playMode === 'server' ? (
+            <label className="block space-y-1 text-[11px]">
+              <span className="font-medium text-slate-700">Server Execution Target</span>
+              <select
+                value={serverProvider}
+                onChange={(e) => setServerProvider(e.target.value as 'local' | ServerProviderKind)}
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="local">Local Coordinator (guardrails + MCP + HITL)</option>
+                {serverProviders.map((sp) => (
+                  <option key={sp.type} value={sp.type} disabled={!sp.configured}>
+                    {sp.name} ({sp.defaultModel ?? sp.type}) — {sp.configured ? 'env configured' : 'unconfigured'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <textarea
             rows={3}
             value={playInput}
             onChange={(e) => setPlayInput(e.target.value)}
-            placeholder="Enter query, text, or math expression..."
+            placeholder={
+              playMode === 'local'
+                ? 'Enter query, text, or math expression...'
+                : 'Try: "Check cluster health" or "Approve edge rollout"'
+            }
             className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs"
           />
           <button
             type="button"
-            disabled={!selected || running}
+            disabled={(playMode === 'local' && !selected) || (playMode === 'server' && !playInput.trim()) || running}
             onClick={handleRunPlayground}
             className="inline-flex items-center justify-center gap-1.5 rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-40 cursor-pointer"
           >
-            <Play className="h-3.5 w-3.5" /> {running ? 'Executing...' : 'Run Agent'}
+            <Play className="h-3.5 w-3.5" /> {running ? 'Executing...' : playMode === 'local' ? 'Run Agent' : 'Run Server Turn'}
           </button>
 
-          {lastRun ? (
+          {playMode === 'server' ? (
+            <div className="space-y-2 border-t border-slate-100 pt-3 text-xs flex-1 overflow-auto">
+              {serverError ? (
+                <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-900">
+                  {serverError}
+                </div>
+              ) : null}
+              {serverTurn ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                    <span className="font-mono text-slate-600 truncate">
+                      {serverTurn.provider ?? 'local'} · {serverTurn.model ?? serverTurn.runtimeMode}
+                    </span>
+                    <span className="font-mono text-slate-500">{serverTurn.usage.totalTokens} tok</span>
+                  </div>
+                  <p className="font-mono text-[10px] text-slate-400 truncate">Session: {serverTurn.sessionId}</p>
+                  {serverTurn.pendingApprovals.length > 0 ? (
+                    <div className="space-y-2 rounded border border-amber-200 bg-amber-50 p-2.5">
+                      <p className="font-semibold text-amber-900">Human Approval Required</p>
+                      {serverTurn.pendingApprovals.map((apr) => (
+                        <div key={apr.ticketId} className="space-y-1.5 text-[11px]">
+                          <p className="font-mono text-amber-950">{apr.toolName} ({apr.ticketId})</p>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={!canManage || running}
+                              onClick={() => void handleServerApproval(apr.ticketId, true)}
+                              className="rounded bg-emerald-700 px-2.5 py-1 font-semibold text-white disabled:opacity-40 cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canManage || running}
+                              onClick={() => void handleServerApproval(apr.ticketId, false)}
+                              className="rounded border border-rose-300 bg-white px-2.5 py-1 font-semibold text-rose-800 disabled:opacity-40 cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <pre className="whitespace-pre-wrap break-words rounded bg-slate-950 p-2.5 text-[11px] text-slate-100 font-mono max-h-60 overflow-auto">
+                    {serverTurn.finalText || 'Awaiting approval before emitting final output.'}
+                  </pre>
+                </>
+              ) : null}
+            </div>
+          ) : lastRun ? (
             <div className="space-y-2 border-t border-slate-100 pt-3 text-xs flex-1 overflow-auto">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-800">State: {lastRun.state}</span>
@@ -730,11 +1029,22 @@ export function AgentManagerView({
 }: ViewProps) {
   const [filter, setFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AgentDefinition['status']>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const agents = state.agents.filter((a) => {
     if (statusFilter !== 'all' && a.status !== statusFilter) return false;
     const q = filter.trim().toLowerCase();
     return !q || a.name.toLowerCase().includes(q) || a.role.toLowerCase().includes(q);
   });
+
+  const exportAgentJson = (agent: AgentDefinition) => {
+    const blob = new Blob([JSON.stringify(agent, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${agent.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent'}.agent.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-4">
@@ -763,65 +1073,101 @@ export function AgentManagerView({
           />
         </div>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {agents.map((a) => (
-          <div key={a.id} className="rounded-lg border border-slate-200 bg-white p-4 space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Bot className="h-4 w-4 text-slate-700" />
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">{a.name}</h3>
-                  <p className="text-[11px] text-slate-500">{a.role} · v{a.version} · {a.status}</p>
+      {agents.length === 0 ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+          No agents match your current filter.
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {agents.map((a) => (
+            <div key={a.id} className="rounded-lg border border-slate-200 bg-white p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Bot className="h-4 w-4 text-slate-700" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">{a.name}</h3>
+                    <p className="text-[11px] text-slate-500">{a.role} · v{a.version} · {a.status}</p>
+                  </div>
                 </div>
+                <span className="font-mono text-[10px] text-slate-400">{a.toolIds.length} tools</span>
               </div>
-              <span className="font-mono text-[10px] text-slate-400">{a.toolIds.length} tools</span>
+              <p className="text-xs text-slate-600">{a.goal}</p>
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onOpenAgentInStudio) onOpenAgentInStudio(a.id);
+                    else onNavigateView('agent-studio');
+                  }}
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Open in Studio
+                </button>
+                <button
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() =>
+                    controller.saveAgent({
+                      ...a,
+                      status: a.status === 'published' ? 'draft' : 'published',
+                      versionNote: a.status === 'published' ? 'Moved to draft' : 'Published from Agent Manager',
+                    })
+                  }
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  {a.status === 'published' ? 'Unpublish' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() => controller.cloneAgent(a.id)}
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Clone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportAgentJson(a)}
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Download className="h-3 w-3" /> Export
+                </button>
+                {confirmDeleteId === a.id ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!canManage}
+                      onClick={() => {
+                        controller.deleteAgent(a.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="rounded bg-rose-700 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Confirm Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!canManage}
+                    onClick={() => setConfirmDeleteId(a.id)}
+                    className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-800 hover:bg-rose-100 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete
+                  </button>
+                )}
+              </div>
             </div>
-            <p className="text-xs text-slate-600">{a.goal}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenAgentInStudio) onOpenAgentInStudio(a.id);
-                  else onNavigateView('agent-studio');
-                }}
-                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Open in Studio
-              </button>
-              <button
-                type="button"
-                disabled={!canManage}
-                onClick={() =>
-                  controller.saveAgent({
-                    ...a,
-                    status: a.status === 'published' ? 'draft' : 'published',
-                    versionNote: a.status === 'published' ? 'Moved to draft' : 'Published from Agent Manager',
-                  })
-                }
-                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                {a.status === 'published' ? 'Unpublish' : 'Publish'}
-              </button>
-              <button
-                type="button"
-                disabled={!canManage}
-                onClick={() => controller.cloneAgent(a.id)}
-                className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Clone
-              </button>
-              <button
-                type="button"
-                disabled={!canManage}
-                onClick={() => controller.deleteAgent(a.id)}
-                className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-800 hover:bg-rose-100 cursor-pointer"
-              >
-                <Trash2 className="h-3 w-3" /> Delete
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -832,6 +1178,7 @@ export function AgentTeamsView({ controller, state, canManage }: Omit<ViewProps,
   const [name, setName] = useState('');
   const [strategy, setStrategy] = useState<'sequential' | 'parallel' | 'supervisor'>('sequential');
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [confirmDeleteTeamId, setConfirmDeleteTeamId] = useState<string | null>(null);
 
   const handleCreate = () => {
     if (!canManage || !name.trim() || state.agents.length === 0) return;
@@ -905,14 +1252,38 @@ export function AgentTeamsView({ controller, state, canManage }: Omit<ViewProps,
                   >
                     {isEditing ? 'Done' : 'Edit'}
                   </button>
-                  <button
-                    type="button"
-                    disabled={!canManage}
-                    onClick={() => controller.deleteTeam(team.id)}
-                    className="text-xs text-rose-700 hover:underline cursor-pointer"
-                  >
-                    Remove
-                  </button>
+                  {confirmDeleteTeamId === team.id ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!canManage}
+                        onClick={() => {
+                          controller.deleteTeam(team.id);
+                          setConfirmDeleteTeamId(null);
+                          if (editingTeamId === team.id) setEditingTeamId(null);
+                        }}
+                        className="rounded bg-rose-700 px-2 py-0.5 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteTeamId(null)}
+                        className="text-xs text-slate-600 hover:underline cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canManage}
+                      onClick={() => setConfirmDeleteTeamId(team.id)}
+                      className="text-xs text-rose-700 hover:underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1031,33 +1402,6 @@ export function AgentTeamsView({ controller, state, canManage }: Omit<ViewProps,
   );
 }
 
-function workflowHasCycle(nodes: WorkflowNode[], edges: Array<{ from: string; to: string }>): boolean {
-  const inDeg = new Map<string, number>();
-  const out = new Map<string, string[]>();
-  for (const n of nodes) {
-    inDeg.set(n.id, 0);
-    out.set(n.id, []);
-  }
-  for (const e of edges) {
-    if (inDeg.has(e.to) && out.has(e.from)) {
-      inDeg.set(e.to, (inDeg.get(e.to) ?? 0) + 1);
-      out.get(e.from)!.push(e.to);
-    }
-  }
-  const q = Array.from(inDeg.entries()).filter(([, d]) => d === 0).map(([id]) => id);
-  let visited = 0;
-  while (q.length > 0) {
-    const id = q.shift()!;
-    visited += 1;
-    for (const next of out.get(id) ?? []) {
-      const nd = (inDeg.get(next) ?? 1) - 1;
-      inDeg.set(next, nd);
-      if (nd === 0) q.push(next);
-    }
-  }
-  return visited < nodes.length;
-}
-
 export function WorkflowStudioView({ controller, state, canManage }: Omit<ViewProps, 'onNavigateView'>) {
   const [selectedId, setSelectedId] = useState(state.workflows[0]?.id ?? '');
   const wf = state.workflows.find((w) => w.id === selectedId) ?? state.workflows[0];
@@ -1067,9 +1411,43 @@ export function WorkflowStudioView({ controller, state, canManage }: Omit<ViewPr
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [edgeFrom, setEdgeFrom] = useState('');
   const [edgeTo, setEdgeTo] = useState('');
+  const [importNotice, setImportNotice] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
+  const [confirmDeleteWorkflowId, setConfirmDeleteWorkflowId] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const selectedNode = wf?.nodes.find((n) => n.id === selectedNodeId);
   const hasCycle = wf ? workflowHasCycle(wf.nodes, wf.edges) : false;
+
+  const handleImportFile = async (file: File | null) => {
+    if (!file || !canManage) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      setImportNotice({ tone: 'error', message: 'Workflow file exceeds the 512 KB size limit.' });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const result = parseAndValidateWorkflowImport(text);
+      if (!result.ok) {
+        setImportNotice({ tone: 'error', message: result.error });
+        return;
+      }
+      const created = controller.saveWorkflow({
+        name: result.data.name,
+        description: result.data.description,
+        status: result.data.status,
+        nodes: result.data.nodes,
+        edges: result.data.edges,
+      });
+      setSelectedId(created.id);
+      setSelectedNodeId(null);
+      setImportNotice({
+        tone: 'ok',
+        message: `Imported "${created.name}" (${created.nodes.length} nodes, ${created.edges.length} edges).`,
+      });
+    } catch {
+      setImportNotice({ tone: 'error', message: 'Could not read the selected workflow file.' });
+    }
+  };
 
   const handleAddNode = () => {
     if (!wf || !canManage) return;
@@ -1204,7 +1582,7 @@ export function WorkflowStudioView({ controller, state, canManage }: Omit<ViewPr
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={!canManage}
@@ -1226,15 +1604,85 @@ export function WorkflowStudioView({ controller, state, canManage }: Omit<ViewPr
             >
               New Workflow
             </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                e.target.value = '';
+                void handleImportFile(file);
+              }}
+            />
             <button
               type="button"
-              disabled={!wf || !canManage}
-              onClick={() => wf && controller.deleteWorkflow(wf.id)}
-              className="rounded border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 cursor-pointer"
+              disabled={!canManage}
+              onClick={() => importInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 cursor-pointer disabled:opacity-50"
             >
-              Delete
+              <Upload className="h-3.5 w-3.5" /> Import JSON
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!wf) return;
+                const blob = new Blob([JSON.stringify(wf, null, 2)], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${wf.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workflow'}.workflow.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" /> Export JSON
+            </button>
+            {wf && confirmDeleteWorkflowId === wf.id ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() => {
+                    controller.deleteWorkflow(wf.id);
+                    setConfirmDeleteWorkflowId(null);
+                    setSelectedNodeId(null);
+                  }}
+                  className="rounded bg-rose-700 px-2.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Confirm Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteWorkflowId(null)}
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={!wf || !canManage}
+                onClick={() => wf && setConfirmDeleteWorkflowId(wf.id)}
+                className="rounded border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 cursor-pointer"
+              >
+                Delete
+              </button>
+            )}
           </div>
+          {importNotice ? (
+            <p
+              className={`rounded border px-2.5 py-1.5 text-xs ${
+                importNotice.tone === 'ok'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-rose-200 bg-rose-50 text-rose-800'
+              }`}
+            >
+              {importNotice.message}
+            </p>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 p-4 overflow-x-auto">
             {wf.nodes.map((node, idx) => (

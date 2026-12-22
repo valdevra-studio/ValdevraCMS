@@ -26,6 +26,8 @@ import {
 } from '@/src/core/componentSnapshots';
 import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
+import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
+import { AI_PLATFORM_MODULES } from '@/src/plugins/valdevra-ai-agent-development-platform/modules/catalog';
 import { PluginSettingsStudio } from './ExtensionSettingsStudio';
 
 interface PluginSettingsPageProps {
@@ -124,6 +126,66 @@ export function PluginSettingsPage({
           >
             Open Core Pro Studio
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  // AI Platform master plugin has its own dedicated multi-module workspace & settings console
+  if (plugin.manifest.id === AI_PLATFORM_PLUGIN_ID) {
+    const aiActive = snapshot.enabledPlugins.includes(AI_PLATFORM_PLUGIN_ID);
+    const canToggleAi = kernel.can('settings:write');
+    return (
+      <div className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 space-y-4">
+        <button
+          type="button"
+          onClick={() => navigateWithValdevra(backTarget.href)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Back to {backTarget.label}</span>
+        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Cpu className="h-5 w-5 text-slate-700" aria-hidden="true" />
+              <h1 className="text-xl font-bold text-slate-900">{plugin.manifest.name}</h1>
+            </div>
+            <p className="text-sm text-slate-600">
+              Manage platform governance and all {AI_PLATFORM_MODULES.length} internal modules inside the dedicated AI Agent Platform console.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {aiActive ? (
+              <button
+                type="button"
+                onClick={() => navigateWithValdevra('/admin/ai-platform?view=settings')}
+                className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+              >
+                Open AI Platform Settings
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!canToggleAi}
+                onClick={() => {
+                  void kernel.activatePlugin(AI_PLATFORM_PLUGIN_ID).then((ok) => {
+                    if (ok) navigateWithValdevra('/admin/ai-platform?view=settings');
+                  });
+                }}
+                className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+              >
+                Activate &amp; Open Settings
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigateWithValdevra(cmsRoutes.catalog('master-plugins'))}
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+            >
+              View in Master Plugins
+            </button>
+          </div>
         </div>
       </div>
     );

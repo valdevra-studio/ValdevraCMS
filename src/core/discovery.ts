@@ -87,10 +87,12 @@ function findIsolationViolations(
 ): { core: string[]; sibling: string[] } {
   const core: string[] = [];
   const sibling: string[] = [];
+  const extensionRoot = path.join(rootDir, 'src', kind === 'plugin' ? 'plugins' : 'themes', folderName);
   for (const file of files) {
     const src = fs.readFileSync(file, 'utf8');
     const rel = path.relative(rootDir, file).replace(/\\/g, '/');
-    if (hasCoreBoundaryViolation(src)) {
+    const extRel = path.relative(extensionRoot, file).replace(/\\/g, '/');
+    if (hasCoreBoundaryViolation(src, extRel)) {
       core.push(rel);
     }
     if (hasSiblingExtensionImport(src, kind, folderName)) {

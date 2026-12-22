@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -676,6 +676,7 @@ export function PermissionsApprovalsView({ controller, state, canManage }: Exten
 export function CoreStorageView({ controller, state, canManage }: ExtendedViewProps) {
   const [importText, setImportText] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const counts = [
     ['Agents', state.agents.length],
@@ -701,7 +702,7 @@ export function CoreStorageView({ controller, state, canManage }: ExtendedViewPr
     a.download = `valdevra-ai-platform-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setFeedback({ ok: true, text: 'Exported workspace snapshot (provider secrets excluded).' });
+    setFeedback({ ok: true, text: 'Exported workspace snapshot (provider, MCP, and A2A secrets excluded).' });
   };
 
   const handleImport = () => {
@@ -712,6 +713,26 @@ export function CoreStorageView({ controller, state, canManage }: ExtendedViewPr
       text: res.ok ? 'Imported workspace snapshot successfully.' : res.error ?? 'Import failed.',
     });
     if (res.ok) setImportText('');
+  };
+
+  const handleLoadBackupFile = async (file: File | null) => {
+    if (!file || !canManage) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setFeedback({ ok: false, text: 'Backup file exceeds the 5 MB size limit.' });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const res = controller.importWorkspaceSnapshot(text);
+      setFeedback({
+        ok: res.ok,
+        text: res.ok
+          ? `Restored workspace snapshot from "${file.name}".`
+          : res.error ?? 'Snapshot restore failed.',
+      });
+    } catch {
+      setFeedback({ ok: false, text: 'Could not read the selected backup file.' });
+    }
   };
 
   return (
@@ -768,14 +789,35 @@ export function CoreStorageView({ controller, state, canManage }: ExtendedViewPr
           placeholder='{"schemaVersion": 1, "state": { ... }}'
           className="w-full rounded border border-slate-300 p-2 font-mono text-[11px]"
         />
-        <button
-          type="button"
-          disabled={!canManage || !importText.trim()}
-          onClick={handleImport}
-          className="inline-flex items-center gap-1.5 rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
-        >
-          <Upload className="h-3.5 w-3.5" /> Validate & Import Snapshot
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              e.target.value = '';
+              void handleLoadBackupFile(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={!canManage}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" /> Restore from JSON File
+          </button>
+          <button
+            type="button"
+            disabled={!canManage || !importText.trim()}
+            onClick={handleImport}
+            className="inline-flex items-center gap-1.5 rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" /> Validate & Import Snapshot
+          </button>
+        </div>
       </div>
     </div>
   );

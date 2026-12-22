@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -23,6 +23,8 @@ import {
 } from '@/src/catalog/masterPluginsCatalog';
 import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
 import { AI_PLATFORM_MODULES } from '@/src/plugins/valdevra-ai-agent-development-platform/modules/catalog';
+import type { AiPlatformController } from '@/src/plugins/valdevra-ai-agent-development-platform/core/platformController';
+import type { AiModuleStateRecord } from '@/src/plugins/valdevra-ai-agent-development-platform/core/contracts';
 import { AiPlatformMasterCard } from './AiPlatformMasterCard';
 import type { KernelSnapshot, ValdevraKernel } from '@/src/core/kernel';
 import { navigateWithValdevra } from '@/src/core/navigation';
@@ -42,6 +44,20 @@ interface MasterActionFeedback {
   type: 'success' | 'error';
   message: string;
   details?: string[];
+}
+
+const EMPTY_AI_STATES: Record<string, AiModuleStateRecord> = {};
+
+function useAiActiveModuleCount(controller: AiPlatformController | undefined): number {
+  const states = useSyncExternalStore(
+    (onStoreChange) => (controller ? controller.subscribe(onStoreChange) : () => {}),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_AI_STATES),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_AI_STATES)
+  );
+  return useMemo(
+    () => AI_PLATFORM_MODULES.filter((m) => states[m.manifest.id]?.state === 'active').length,
+    [states]
+  );
 }
 
 export function MasterPluginsCatalogTab({
@@ -74,6 +90,10 @@ export function MasterPluginsCatalogTab({
     () => new Set(snapshot.enabledPlugins),
     [snapshot.enabledPlugins]
   );
+  const aiController = enabledPluginSet.has(AI_PLATFORM_PLUGIN_ID)
+    ? kernel.getRegisteredService<AiPlatformController>('ai-platform:core')
+    : undefined;
+  const aiActiveModuleCount = useAiActiveModuleCount(aiController);
 
   const filteredMasters = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -121,10 +141,10 @@ export function MasterPluginsCatalogTab({
       totalSuites: filteredMasters.length + (includeAi ? 1 : 0),
       activeSuites: activeSuites + (includeAi && aiActive ? 1 : 0),
       partialSuites,
-      activeUniquePlugins: uniqueActiveMembers.size + (includeAi && aiActive ? AI_PLATFORM_MODULES.length : 0),
+      activeUniquePlugins: uniqueActiveMembers.size + (includeAi && aiActive ? aiActiveModuleCount : 0),
       totalUniquePlugins: uniqueAllMembers.size + (includeAi ? AI_PLATFORM_MODULES.length : 0),
     };
-  }, [filteredMasters, enabledPluginSet, embedded, catalogById, categoryFilter]);
+  }, [filteredMasters, enabledPluginSet, embedded, catalogById, categoryFilter, aiActiveModuleCount]);
 
   const toggleExpanded = (masterId: string) => {
     setExpandedIds((prev) => {

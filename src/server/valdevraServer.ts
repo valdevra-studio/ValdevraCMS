@@ -35,6 +35,8 @@ export async function createCmsValdevraServerRuntime() {
     pages: runtime.pages,
     appCompiler: runtime.appCompiler,
     pipeline: runtime.pipeline,
+    startedAtMs: runtime.startedAtMs,
+    getKernel: runtime.getKernel,
     mountRoutesOnExpress,
   };
 }

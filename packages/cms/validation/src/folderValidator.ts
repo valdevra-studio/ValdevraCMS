@@ -125,10 +125,58 @@ function extractManifestMeta(source: string, fallbackId: string) {
   };
 }
 
-export function hasCoreBoundaryViolation(source: string): boolean {
-  return /from\s+['"][^'"]*src\/(?:core|modules|server)|from\s+['"]\.\.\/core|from\s+['"]@\/src\/(?:core|modules|server)|from\s+['"]@\/app\/|from\s+['"]@valdevra\/(?:core|types|react|server)(?:\/[^'"]*)?['"]/.test(
-    source
-  );
+function normalizePosixRelative(fromFile: string, spec: string): string {
+  const dirParts = fromFile.replace(/\\/g, '/').split('/').slice(0, -1).filter(Boolean);
+  const specParts = spec.replace(/\\/g, '/').split('/');
+  for (const part of specParts) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      dirParts.push('..');
+    } else {
+      dirParts.push(part);
+    }
+  }
+  const resolved: string[] = [];
+  for (const part of dirParts) {
+    if (part === '..') {
+      if (resolved.length > 0 && resolved[resolved.length - 1] !== '..') {
+        resolved.pop();
+      } else {
+        resolved.push('..');
+      }
+    } else {
+      resolved.push(part);
+    }
+  }
+  return resolved.join('/');
+}
+
+export function hasCoreBoundaryViolation(source: string, extensionRelativeFile?: string): boolean {
+  if (
+    /from\s+['"][^'"]*src\/(?:core|modules|server)|from\s+['"]@\/src\/(?:core|modules|server)|from\s+['"]@\/app\/|from\s+['"]@valdevra\/(?:core|types|react|server)(?:\/[^'"]*)?['"]/.test(
+      source
+    )
+  ) {
+    return true;
+  }
+
+  const relativeImportRe = /from\s+['"](\.\.[^'"]*)['"]/g;
+  let match: RegExpExecArray | null;
+  while ((match = relativeImportRe.exec(source)) !== null) {
+    const spec = match[1] ?? '';
+    if (!extensionRelativeFile) {
+      if (/^\.\.\/core(?:\/|$)/.test(spec)) {
+        return true;
+      }
+      continue;
+    }
+    const resolved = normalizePosixRelative(extensionRelativeFile, spec);
+    if (resolved.startsWith('..') && /(?:^|\/)(?:core|modules|server)(?:\/|$)/.test(resolved)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 export function hasSiblingExtensionImport(

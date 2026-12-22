@@ -14,6 +14,11 @@ import {
   safeEvaluateMath,
   searchKnowledgeBases,
 } from '@/src/plugins/valdevra-ai-agent-development-platform/core/runtimeEngine';
+import {
+  parseAndValidateAgentImport,
+  parseAndValidateWorkflowImport,
+  workflowHasCycle,
+} from '@/src/plugins/valdevra-ai-agent-development-platform/core/ioValidation';
 import { AiEventBus } from '@/src/plugins/valdevra-ai-agent-development-platform/core/eventBus';
 import { AiModuleRegistry } from '@/src/plugins/valdevra-ai-agent-development-platform/core/moduleRegistry';
 import { AiServiceContainer } from '@/src/plugins/valdevra-ai-agent-development-platform/core/serviceContainer';
@@ -53,6 +58,25 @@ describe('Valdevra AI Agent Development Platform master plugin', () => {
 
     const contract = validateExternalPlugin(valdevraAiPlatformPlugin);
     expect(contract.valid, contract.errors.join(', ')).toBe(true);
+  });
+
+  it('ships installed and enabled by default in seed state and boots active with catalog registration', async () => {
+    const seed = createSeedState();
+    expect(seed.enabledPlugins).toContain(AI_PLATFORM_PLUGIN_ID);
+    expect(seed.installedPlugins).toContain(AI_PLATFORM_PLUGIN_ID);
+    expect(seed.userPluginLibrary?.['user-superadmin']).toContain(AI_PLATFORM_PLUGIN_ID);
+
+    const kernel = new ValdevraKernel({ adapter: new MemoryDataAdapter(seed) });
+    for (const entry of PLUGIN_CATALOG_DATABASE) {
+      kernel.registerCatalogPlugin(entry);
+    }
+    await kernel.boot({ safeMode: false });
+
+    const snap = kernel.getSnapshot();
+    expect(snap.enabledPlugins).toContain(AI_PLATFORM_PLUGIN_ID);
+    expect(snap.adminMenuItems.some((m) => m.path === '/admin/ai-platform')).toBe(true);
+    expect(snap.adminRoutes.some((r) => r.path === '/admin/ai-platform')).toBe(true);
+    expect(kernel.getRegisteredService<AiPlatformController>('ai-platform:core')).toBeDefined();
   });
 
   it('activates cleanly inside ValdevraKernel and exposes its core service', async () => {
@@ -268,6 +292,12 @@ describe('Valdevra AI Agent Development Platform master plugin', () => {
       },
     });
     expect(controller.importWorkspaceSnapshot(poisoned).ok).toBe(false);
+    expect(
+      controller.importWorkspaceSnapshot('{"schemaVersion":1,"__proto__":{"admin":true},"state":{}}').ok
+    ).toBe(false);
+    expect(
+      controller.importWorkspaceSnapshot('{"schemaVersion":1,"state":{"agents":[{"constructor":{"prototype":{}}}]}}').ok
+    ).toBe(false);
 
     // Project file CRUD
     const proj = controller.createProject('Test Bundle', 'Bundle desc');
@@ -600,5 +630,129 @@ describe('Valdevra AI Agent Development Platform master plugin', () => {
 
     const mcpSelect = controller.updateModuleConfig('mcp', { defaultTransport: 'sse' });
     expect(mcpSelect?.config.defaultTransport).toBe('sse');
+  });
+
+  it('strictly validates workflow and agent JSON imports and blocks unsafe payloads', () => {
+    // Valid workflow import
+    const validWf = parseAndValidateWorkflowImport(
+      JSON.stringify({
+        name: 'Editorial QA Pipeline',
+        description: 'Checks draft copy',
+        status: 'active',
+        nodes: [
+          { id: 'in', type: 'input', label: 'Start', config: {}, x: 0, y: 0 },
+          { id: 'tx', type: 'transform', label: 'Trim', config: { mode: 'trim', retries: 2, strict: true }, x: 160, y: 0 },
+          { id: 'out', type: 'output', label: 'Done', config: {}, x: 320, y: 0 },
+        ],
+        edges: [
+          { id: 'e1', from: 'in', to: 'tx' },
+          { id: 'e2', from: 'tx', to: 'out', condition: 'true' },
+        ],
+      })
+    );
+    expect(validWf.ok).toBe(true);
+    if (validWf.ok) {
+      expect(validWf.data.nodes).toHaveLength(3);
+      expect(validWf.data.edges).toHaveLength(2);
+      expect(workflowHasCycle(validWf.data.nodes, validWf.data.edges)).toBe(false);
+    }
+
+    // Reject prototype pollution, cycle, self-loop, unknown node, invalid type, embedded secret in config
+    expect(parseAndValidateWorkflowImport('{"name":"X","__proto__":{"polluted":true},"nodes":[],"edges":[]}').ok).toBe(false);
+    expect(
+      parseAndValidateWorkflowImport(
+        JSON.stringify({
+          name: 'Cyclic',
+          nodes: [
+            { id: 'a', type: 'input', label: 'A' },
+            { id: 'b', type: 'output', label: 'B' },
+          ],
+          edges: [
+            { from: 'a', to: 'b' },
+            { from: 'b', to: 'a' },
+          ],
+        })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseAndValidateWorkflowImport(
+        JSON.stringify({
+          name: 'SelfLoop',
+          nodes: [{ id: 'a', type: 'input', label: 'A' }],
+          edges: [{ from: 'a', to: 'a' }],
+        })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseAndValidateWorkflowImport(
+        JSON.stringify({
+          name: 'BadType',
+          nodes: [{ id: 'a', type: 'shell-exec', label: 'Bad' }],
+          edges: [],
+        })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseAndValidateWorkflowImport(
+        JSON.stringify({
+          name: 'SecretCfg',
+          nodes: [{ id: 'a', type: 'tool', label: 'T', config: { token: 'sk-proj1234567890abcdef' } }],
+          edges: [],
+        })
+      ).ok
+    ).toBe(false);
+
+    // Valid agent import with unknown provider/tool/KB warnings
+    const validAgent = parseAndValidateAgentImport(
+      JSON.stringify({
+        name: 'Release Reviewer',
+        role: 'QA',
+        goal: 'Review release notes accurately.',
+        instructions: 'Check changelog formatting and clarity.',
+        constraints: ['Never fabricate metrics.'],
+        model: { providerId: 'unknown-provider', modelId: 'gpt-4.1-mini', temperature: 0.3, maxTokens: 2048 },
+        toolIds: ['cms.content.stats', 'missing.tool'],
+        knowledgeBaseIds: ['kb_missing'],
+        memoryScope: 'session',
+        status: 'draft',
+        requireApproval: true,
+        timeoutMs: 15000,
+        maxSteps: 6,
+        tags: ['release', 'qa'],
+      }),
+      {
+        validProviderIds: new Set(['native-runtime', 'prov_openai']),
+        validToolIds: new Set(['cms.content.stats']),
+        validKbIds: new Set(['kb_docs']),
+      }
+    );
+    expect(validAgent.ok).toBe(true);
+    if (validAgent.ok) {
+      expect(validAgent.data.slug).toBe('release-reviewer');
+      expect(validAgent.data.model.providerId).toBe('native-runtime');
+      expect(validAgent.data.toolIds).toEqual(['cms.content.stats']);
+      expect(validAgent.data.knowledgeBaseIds).toEqual([]);
+      expect(validAgent.warnings).toHaveLength(3);
+    }
+
+    // Reject raw secret in agent instructions, prototype key, bad modelId, out-of-range temperature
+    expect(
+      parseAndValidateAgentImport(
+        JSON.stringify({ name: 'Leak', instructions: 'Use key sk-live1234567890abcdef' })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseAndValidateAgentImport('{"name":"Bad","constructor":{"prototype":{}}}').ok
+    ).toBe(false);
+    expect(
+      parseAndValidateAgentImport(
+        JSON.stringify({ name: 'BadModel', model: { modelId: 'bad model;rm -rf' } })
+      ).ok
+    ).toBe(false);
+    expect(
+      parseAndValidateAgentImport(
+        JSON.stringify({ name: 'Hot', model: { temperature: 5 } })
+      ).ok
+    ).toBe(false);
   });
 });
