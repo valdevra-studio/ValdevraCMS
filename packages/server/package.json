@@ -53,7 +53,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../tools/build/build-packages.mjs --filter=server",
+    "build": "node ../../tools/scripts/build-packages.mjs --filter=server",
     "prepack": "npm run build",
     "test": "tsx --test src/server.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ../../tsconfig.packages.json --noEmit"

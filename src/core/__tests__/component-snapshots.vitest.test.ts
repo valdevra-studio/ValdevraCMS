@@ -99,7 +99,7 @@ describe('Component Snapshot & Featured Image Engine', () => {
     unsub();
   });
 
-  it('extracts real settings field previews from Zod schemas', () => {
+  it('extracts real settings field previews from Valdevra Zod-compat schemas', () => {
     const schema = z.object({
       enableBanner: z.boolean().default(true),
       accentColor: z.string().default('#2563eb'),

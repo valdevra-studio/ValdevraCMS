@@ -302,7 +302,7 @@ export function UiStudioView({ getSettings }: { getSettings: () => UiStudioSetti
                 {copied ? 'Copied' : 'Copy'}
               </button>
             </div>
-            <pre className="overflow-x-auto rounded-md bg-slate-950 p-3 text-xs font-mono text-slate-100 leading-relaxed">
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-md bg-slate-950 p-3 text-xs font-mono text-slate-100 leading-relaxed">
               <code>{codeSnippet}</code>
             </pre>
             {settings.showResolvedClasses && (

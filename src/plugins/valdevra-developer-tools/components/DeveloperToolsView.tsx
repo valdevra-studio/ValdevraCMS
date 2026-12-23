@@ -10,15 +10,15 @@ import { Valdevra } from '@/src/valdevra/native';
 import type { DeveloperToolsSettings } from '../settings';
 
 const MIGRATION_MATRIX = [
-  { original: 'react', native: 'Valdevra.Runtime', consumers: '170 in src/ (173 total)', status: 'Coexists (Native Ready)', notes: 'view.ts + signals.ts + hooks.ts' },
-  { original: 'react-dom', native: 'Valdevra.DOM', consumers: '1 in src/ (2 total)', status: 'Coexists (Native Ready)', notes: 'dom.ts + view.ts mount/hydrate' },
-  { original: 'zod', native: 'Valdevra.Schema', consumers: '0 files (native active)', status: 'Native Switched', notes: 'validator.ts + zodCompat.ts + @valdevra/core/zod-compat' },
-  { original: 'lucide-react', native: 'Valdevra.Icons', consumers: '0 files (native active)', status: 'Native Switched', notes: 'icons.ts + iconsReact.tsx across all 114 UI files & npmRegistry' },
-  { original: 'clsx', native: 'Valdevra.Classes', consumers: '0 files (native active)', status: 'Native Switched', notes: 'classes.ts cx/cxUnique via npmRegistry' },
-  { original: 'tailwind-merge', native: 'Valdevra.Styles', consumers: '0 files (native active)', status: 'Native Switched', notes: 'twStyles.ts + styles.ts via npmRegistry' },
-  { original: 'class-variance-authority', native: 'Valdevra.Variants', consumers: '0 files (native active)', status: 'Native Switched', notes: 'variants.ts createVariants/cva via npmRegistry' },
-  { original: 'zustand', native: 'Valdevra.Store', consumers: '0 files (native active)', status: 'Native Switched', notes: 'storeCompat.ts + store.ts via npmRegistry' },
-  { original: 'motion/react', native: 'Valdevra.Motion', consumers: '0 files (native active)', status: 'Native Switched', notes: 'motionReact.tsx + motion.ts across all UI & npmRegistry' },
+  { original: 'react', native: 'Valdevra.Runtime', consumers: '171 in src/ (174 total)', status: 'Coexists (Native Ready)', notes: 'view.ts + signals.ts + hooks.ts (react ^19.2.1 installed)' },
+  { original: 'react-dom', native: 'Valdevra.DOM', consumers: '4 in src/ (7 total)', status: 'Coexists (Native Ready)', notes: 'dom.ts + view.ts mount/hydrate (react-dom ^19.2.1 installed)' },
+  { original: 'zod', native: 'Valdevra.Schema', consumers: '0 runtime (1 template)', status: 'Native Switched', notes: 'validator.ts + zodCompat.ts + @valdevra/core/zod-compat (uninstalled)' },
+  { original: 'lucide-react', native: 'Valdevra.Icons', consumers: '0 files (native active)', status: 'Native Switched', notes: 'icons.ts + iconsReact.tsx across 124 src/ UI files & npmRegistry (uninstalled)' },
+  { original: 'clsx', native: 'Valdevra.Classes', consumers: '0 files (native active)', status: 'Native Switched', notes: 'classes.ts cx/cxUnique via npmRegistry (uninstalled)' },
+  { original: 'tailwind-merge', native: 'Valdevra.Styles', consumers: '0 files (native active)', status: 'Native Switched', notes: 'twStyles.ts + styles.ts via npmRegistry (uninstalled)' },
+  { original: 'class-variance-authority', native: 'Valdevra.Variants', consumers: '0 files (native active)', status: 'Native Switched', notes: 'variants.ts createVariants/cva via npmRegistry (uninstalled)' },
+  { original: 'zustand', native: 'Valdevra.Store', consumers: '0 files (native active)', status: 'Native Switched', notes: 'storeCompat.ts + store.ts via npmRegistry (uninstalled)' },
+  { original: 'motion/react', native: 'Valdevra.Motion', consumers: '0 files (native active)', status: 'Native Switched', notes: 'motionReact.tsx + motion.ts across all UI & npmRegistry (uninstalled)' },
 ];
 
 export function DeveloperToolsView({
@@ -100,7 +100,7 @@ export function DeveloperToolsView({
           <div className="border-b border-slate-200 px-4 py-3">
             <h2 className="text-sm font-semibold text-slate-900">Native Framework Replacement Matrix</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Original dependencies remain installed during phased migration per zero-regression policy.
+              7 replaced dependencies have been removed from package.json; react and react-dom remain installed for active React rendering.
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -119,11 +119,11 @@ export function DeveloperToolsView({
                   <tr key={row.original}>
                     <td className="px-4 py-2.5 font-mono text-slate-800">{row.original}</td>
                     <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">{row.native}</td>
-                    <td className="px-4 py-2.5 font-mono text-slate-600">{row.consumers}</td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">{row.consumers}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
                       <span
                         className={cx(
-                          'inline-block rounded px-2 py-0.5 text-[11px] font-medium border',
+                          'inline-block rounded px-2 py-0.5 text-[11px] font-medium border whitespace-nowrap',
                           row.status === 'Ready for Switch'
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             : row.status === 'Migrating'

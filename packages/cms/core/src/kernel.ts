@@ -32,7 +32,6 @@ import {
   type ValdevraComponentRef,
   type ValdevraContentEntry,
   type ValdevraContentQueryFilter,
-  type ValdevraContentRevision,
   type ValdevraContentTypeSchema,
   type ValdevraDiagnosticLog,
   type ValdevraExternalApiConfig,

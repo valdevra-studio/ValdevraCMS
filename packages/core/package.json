@@ -168,7 +168,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../tools/build/build-packages.mjs --filter=core",
+    "build": "node ../../tools/scripts/build-packages.mjs --filter=core",
     "prepack": "npm run build",
     "test": "tsx --test src/core.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ../../tsconfig.packages.json --noEmit"

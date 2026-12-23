@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo } from 'react';
+import { ValdevraLoadingPage } from '@/src/plugins/valdevra-loading-page/components/LoadingSpinner';
 import { ValdevraErrorBoundary, ValdevraLink } from '@cmsvaldevra/sdk';
 import {
   navigateWithValdevra,
@@ -75,11 +76,7 @@ const CoreProView = lazy(() =>
 );
 
 function AdminViewFallback() {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white p-8 text-sm text-slate-600">
-      Loading workspace view...
-    </div>
-  );
+  return <ValdevraLoadingPage scope="workspace" className="py-12" />;
 }
 
 const API_TAB_LABELS: Record<string, string> = {

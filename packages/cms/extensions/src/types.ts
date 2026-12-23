@@ -38,7 +38,6 @@ import type {
   ValdevraThemeTokens,
   ValdevraToast,
   ValdevraTranslatorFn,
-  ValdevraTypedHookToken,
   ValdevraTypedServiceToken,
   ValdevraTypedStorageKey,
   ValdevraUser,

@@ -53,6 +53,7 @@ import { valdevraDesignSystemStudioPlugin } from '@/src/plugins/valdevra-design-
 import { valdevraStateInspectorPlugin } from '@/src/plugins/valdevra-state-inspector';
 import { valdevraMotionStudioPlugin } from '@/src/plugins/valdevra-motion-studio';
 import { valdevraDeveloperToolsPlugin } from '@/src/plugins/valdevra-developer-tools';
+import { valdevraLoadingPagePlugin } from '@/src/plugins/valdevra-loading-page';
 
 export {
   coreProPlugin,
@@ -98,6 +99,7 @@ export {
   valdevraDashSnapshotStudioPlugin,
   valdevraAiPlatformPlugin,
   valdevraUiStudioPlugin,
+  valdevraLoadingPagePlugin,
   valdevraFormBuilderPlugin,
   valdevraIconStudioPlugin,
   valdevraDesignSystemStudioPlugin,
@@ -443,6 +445,13 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['devtools', 'diagnostics', 'runtime', 'migration', 'native'],
     settingsConfig: valdevraDeveloperToolsPlugin.settingsConfig,
     plugin: valdevraDeveloperToolsPlugin,
+  },
+  {
+    id: valdevraLoadingPagePlugin.manifest.id,
+    category: 'Utilities',
+    tags: ['loading', 'spinner', 'preloader', 'boot', 'native'],
+    settingsConfig: valdevraLoadingPagePlugin.settingsConfig,
+    plugin: valdevraLoadingPagePlugin,
   },
 ];
 

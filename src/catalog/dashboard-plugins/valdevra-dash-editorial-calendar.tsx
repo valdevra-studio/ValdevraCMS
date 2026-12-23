@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ValdevraLoadingPage } from '@/src/plugins/valdevra-loading-page/components/LoadingSpinner';
 import { CalendarClock, FileEdit, ArrowRight } from '@/src/valdevra/iconsReact';
 import { z } from '@/src/valdevra/zodCompat';
 import {
@@ -95,7 +96,7 @@ function createEditorialQueueWidget(api: ValdevraPluginAPI) {
         </div>
 
         {loading ? (
-          <p className="text-xs text-slate-500">Loading queue from content store...</p>
+          <ValdevraLoadingPage scope="inline" label="Loading queue from content store..." className="py-4" />
         ) : filtered.length === 0 ? (
           <p className="text-xs text-slate-500">No entries match the current queue status filters.</p>
         ) : (
@@ -191,7 +192,7 @@ function createEditorialQueuePage(api: ValdevraPluginAPI) {
 
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
           {loading ? (
-            <p className="p-6 text-sm text-slate-500">Loading content entries...</p>
+            <ValdevraLoadingPage scope="inline" label="Loading content entries..." className="py-6" />
           ) : visible.length === 0 ? (
             <p className="p-6 text-sm text-slate-500">No entries found for this status.</p>
           ) : (

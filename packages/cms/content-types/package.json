@@ -1,7 +1,7 @@
 {
   "name": "@valdevra-cms/content-types",
   "version": "1.0.0",
-  "description": "Content type schema registry, built-in post/page definitions, and Zod field schema validation for ValdevraCMS.",
+  "description": "Content type schema registry, built-in post/page definitions, and native Valdevra field schema validation (Zod-compatible) for ValdevraCMS.",
   "license": "MIT",
   "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
   "homepage": "https://github.com/valdevra/ValdevraCMS#readme",

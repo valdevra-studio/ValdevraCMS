@@ -17,7 +17,7 @@ import {
   type Schema,
   type StringSchema,
   type ValidationIssue,
-} from './validator';
+} from './validator.ts';
 
 export interface ZodCompatIssue {
   path: Array<string | number>;
@@ -463,17 +463,17 @@ export const z = {
 // eslint-disable-next-line @typescript-eslint/no-namespace
 export namespace z {
   export type infer<T extends ZodTypeAny> = T['_output'];
-  export type ZodType<TOutput = unknown> = import('./zodCompat').ZodType<TOutput>;
-  export type ZodTypeAny = import('./zodCompat').ZodTypeAny;
-  export type ZodObject<S extends ZodRawShape = ZodRawShape> = import('./zodCompat').ZodObject<S>;
-  export type ZodOptional<T extends ZodTypeAny> = import('./zodCompat').ZodOptional<T>;
-  export type ZodDefault<T extends ZodTypeAny> = import('./zodCompat').ZodDefault<T>;
-  export type ZodNullable<T extends ZodTypeAny> = import('./zodCompat').ZodNullable<T>;
-  export type ZodBoolean = import('./zodCompat').ZodBoolean;
-  export type ZodNumber = import('./zodCompat').ZodNumber;
-  export type ZodString = import('./zodCompat').ZodString;
-  export type ZodEnum<T extends readonly [string, ...string[]]> = import('./zodCompat').ZodEnum<T>;
-  export type ZodArray<T extends ZodTypeAny> = import('./zodCompat').ZodArray<T>;
+  export type ZodType<TOutput = unknown> = import('./zodCompat.ts').ZodType<TOutput>;
+  export type ZodTypeAny = import('./zodCompat.ts').ZodTypeAny;
+  export type ZodObject<S extends ZodRawShape = ZodRawShape> = import('./zodCompat.ts').ZodObject<S>;
+  export type ZodOptional<T extends ZodTypeAny> = import('./zodCompat.ts').ZodOptional<T>;
+  export type ZodDefault<T extends ZodTypeAny> = import('./zodCompat.ts').ZodDefault<T>;
+  export type ZodNullable<T extends ZodTypeAny> = import('./zodCompat.ts').ZodNullable<T>;
+  export type ZodBoolean = import('./zodCompat.ts').ZodBoolean;
+  export type ZodNumber = import('./zodCompat.ts').ZodNumber;
+  export type ZodString = import('./zodCompat.ts').ZodString;
+  export type ZodEnum<T extends readonly [string, ...string[]]> = import('./zodCompat.ts').ZodEnum<T>;
+  export type ZodArray<T extends ZodTypeAny> = import('./zodCompat.ts').ZodArray<T>;
 }
 
 export default z;

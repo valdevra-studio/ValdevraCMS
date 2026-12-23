@@ -42,10 +42,6 @@ export default defineConfig(({ command }) => {
         'react-dom/client',
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
-        'lucide-react',
-        'motion/react',
-        'zod',
-        'zustand',
       ],
     },
     build: {
@@ -58,21 +54,6 @@ export default defineConfig(({ command }) => {
                 name: 'react-vendor',
                 test: /node_modules[/\\](?:react|react-dom|scheduler)[/\\]/,
                 priority: 40,
-              },
-              {
-                name: 'icons-vendor',
-                test: /node_modules[/\\]lucide-react[/\\]/,
-                priority: 38,
-              },
-              {
-                name: 'zod-vendor',
-                test: /node_modules[/\\]zod[/\\]/,
-                priority: 36,
-              },
-              {
-                name: 'ui-vendor',
-                test: /node_modules[/\\](?:motion|zustand|clsx|tailwind-merge|class-variance-authority)[/\\]/,
-                priority: 34,
               },
               {
                 name: 'valdevra-framework',

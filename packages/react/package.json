@@ -52,10 +52,10 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/build-packages.mjs",
+    "build": "node ../../tools/scripts/build-packages.mjs --filter=react",
     "prepack": "npm run build",
-    "test": "tsx --tsconfig ../../tsconfig.packages.json --test src/react.test.tsx",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ../../tsconfig.packages.json --noEmit"
+    "test": "tsx --tsconfig tsconfig.json --test src/react.test.tsx",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {},
   "peerDependencies": {

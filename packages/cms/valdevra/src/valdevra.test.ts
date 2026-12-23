@@ -99,15 +99,20 @@ test('mountCmsRoutesOnExpress registers endpoints, OpenAPI, manifest, robots.txt
   assert.ok(robotsOut.includes('Disallow: /api'));
 
   let ssrBody: { status?: number; html?: string } | undefined;
+  const ssrHeaders: Record<string, string> = {};
   await postHandlers.get('/api/valdevra/ssr')?.(
     { body: { path: '/posts/swiss-grid-systems', paramId: 'swiss-grid-systems' } },
     {
+      setHeader: (name: string, value: string) => {
+        ssrHeaders[name.toLowerCase()] = value;
+      },
       status: () => ({ json: (b: { status?: number; html?: string }) => { ssrBody = b; } }),
       json: (b: { status?: number; html?: string }) => {
         ssrBody = b;
       },
     }
   );
+  assert.equal(ssrHeaders['x-valdevra-renderer'], 'valdevra-view');
   assert.equal(ssrBody?.status, 200);
   assert.ok(ssrBody?.html?.includes('Swiss Grid Systems'));
 

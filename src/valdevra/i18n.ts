@@ -56,7 +56,7 @@ export interface I18nCatalogDiagnostic {
   recentMissingLookups: MissingTranslationEvent[];
 }
 
-export interface I18nInstance<TCatalog extends TranslationCatalogs = TranslationCatalogs> {
+export interface I18nInstance<_TCatalog extends TranslationCatalogs = TranslationCatalogs> {
   readonly locale: Signal<string>;
   readonly direction: ComputedSignal<TextDirection>;
   readonly loadedLocales: ComputedSignal<string[]>;

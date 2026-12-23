@@ -25,8 +25,11 @@ import { valdevraCoreTheme } from '@/src/themes/valdevra-core-theme';
 import {
   PLUGIN_CATALOG_DATABASE,
   valdevraAnalyticsWidgetPlugin,
+  valdevraLoadingPagePlugin,
   valdevraSeoProPlugin,
 } from '@/src/catalog/pluginsCatalog';
+import { LOADING_PAGE_PLUGIN_ID } from '@/src/plugins/valdevra-loading-page/manifest';
+import { syncLoadingPageRuntime } from '@/src/plugins/valdevra-loading-page/runtime';
 import { CORE_PLUGIN_CATALOG_DATABASE } from '@/src/catalog/corePluginsCatalog';
 import {
   THEME_CATALOG_DATABASE,
@@ -88,6 +91,7 @@ function getOrCreateKernel(): ValdevraKernel {
     sharedKernel.registerPlugin(coreProPlugin);
     sharedKernel.registerPlugin(valdevraSeoProPlugin);
     sharedKernel.registerPlugin(valdevraAnalyticsWidgetPlugin);
+    sharedKernel.registerPlugin(valdevraLoadingPagePlugin);
 
     for (const pluginEntry of PLUGIN_CATALOG_DATABASE) {
       sharedKernel.registerCatalogPlugin(pluginEntry);
@@ -177,6 +181,17 @@ export function ValdevraRuntimeProvider({ children }: { children: React.ReactNod
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [refreshSnapshot, setKernel, toggleCommandPalette]);
+
+  // Keep native pre-React & runtime Loading Page state synced with plugin activation and settings
+  useEffect(() => {
+    if (!snapshot) return;
+    const isActive = snapshot.enabledPlugins.includes(LOADING_PAGE_PLUGIN_ID);
+    const savedSettings = snapshot.pluginSettings[LOADING_PAGE_PLUGIN_ID];
+    syncLoadingPageRuntime({
+      active: isActive,
+      settings: savedSettings,
+    });
+  }, [snapshot]);
 
   const bridge = useMemo<ValdevraSdkBridge>(() => {
     const k = kernel ?? getOrCreateKernel();

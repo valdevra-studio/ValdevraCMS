@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ValdevraLoadingPage } from '@/src/plugins/valdevra-loading-page/components/LoadingSpinner';
 import { readValdevraSsrData } from '@valdevra/react';
 import {
   ValdevraErrorBoundary,
@@ -150,20 +151,14 @@ export function FrontendRenderer() {
       typeof ssrData?.entry?.fields?.excerpt === 'string' ? ssrData.entry.fields.excerpt : null;
 
     return (
-      <div
-        data-valdevra-surface="frontend"
-        data-vwf-renderer="valdevra-ssr-hydrate"
-        className="min-h-screen bg-stone-50 flex items-center justify-center px-6 text-center text-stone-700"
-      >
-        <div className="max-w-lg space-y-2">
-          {ssrHeading ? (
-            <h1 className="text-xl font-semibold text-stone-900">{ssrHeading}</h1>
-          ) : null}
-          {ssrExcerpt ? <p className="text-sm text-stone-600">{ssrExcerpt}</p> : null}
-          <p className="text-xs text-stone-500">
-            {ssrHeading ? 'Hydrating Valdevra.js runtime...' : 'Loading Valdevra Site...'}
-          </p>
-        </div>
+      <div data-valdevra-surface="frontend" data-vwf-renderer="valdevra-ssr-hydrate">
+        <ValdevraLoadingPage
+          scope={ssrHeading ? 'hydration' : 'frontend'}
+          surface="frontend"
+          heading={ssrHeading}
+          excerpt={ssrExcerpt}
+          fullScreen
+        />
       </div>
     );
   }

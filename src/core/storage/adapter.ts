@@ -161,6 +161,7 @@ export function createSeedState(): ValdevraPersistedState {
       'valdevra-analytics-widget',
       'valdevra-dash-snapshot-studio',
       'valdevra-ai-agent-development-platform',
+      'valdevra-loading-page',
     ],
     enabledCorePlugins: [],
     coreLinkedModules: [],
@@ -170,6 +171,7 @@ export function createSeedState(): ValdevraPersistedState {
       'valdevra-analytics-widget',
       'valdevra-dash-snapshot-studio',
       'valdevra-ai-agent-development-platform',
+      'valdevra-loading-page',
     ],
     userPluginLibrary: {
       'user-superadmin': [
@@ -178,6 +180,7 @@ export function createSeedState(): ValdevraPersistedState {
         'valdevra-analytics-widget',
         'valdevra-dash-snapshot-studio',
         'valdevra-ai-agent-development-platform',
+        'valdevra-loading-page',
       ],
       'user-editor': [
         'valdevra-core-pro',
@@ -185,6 +188,7 @@ export function createSeedState(): ValdevraPersistedState {
         'valdevra-analytics-widget',
         'valdevra-dash-snapshot-studio',
         'valdevra-ai-agent-development-platform',
+        'valdevra-loading-page',
       ],
       'user-viewer': [
         'valdevra-core-pro',
@@ -192,6 +196,7 @@ export function createSeedState(): ValdevraPersistedState {
         'valdevra-analytics-widget',
         'valdevra-dash-snapshot-studio',
         'valdevra-ai-agent-development-platform',
+        'valdevra-loading-page',
       ],
     },
     userHiddenPlugins: {},

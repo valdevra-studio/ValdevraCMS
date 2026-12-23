@@ -437,7 +437,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Store className="h-5 w-5 text-slate-700" aria-hidden="true" />
@@ -451,7 +451,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         <div
           role="tablist"
           aria-label="Catalog sections"
-          className="valdevra-scroll-strip flex w-full sm:w-auto max-w-full shrink-0 flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
+          className="valdevra-scroll-strip flex w-full sm:w-fit max-w-full overflow-x-auto flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
         >
           <button
             type="button"

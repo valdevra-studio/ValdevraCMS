@@ -1,7 +1,7 @@
 {
   "name": "@valdevra-cms/validation",
   "version": "1.0.0",
-  "description": "Zod schemas, JSON Schemas, extension folder validation, static security auditing, HMAC signing, and safe ZIP archive handling for ValdevraCMS.",
+  "description": "Native Valdevra schemas (Zod-compatible), JSON Schemas, extension folder validation, static security auditing, HMAC signing, and safe ZIP archive handling for ValdevraCMS.",
   "license": "MIT",
   "author": "ValdevraCMS Contributors <vyeron.com@gmail.com>",
   "homepage": "https://github.com/valdevra/ValdevraCMS#readme",
@@ -11,7 +11,7 @@
     "url": "git+https://github.com/valdevra/ValdevraCMS.git",
     "directory": "packages/cms/validation"
   },
-  "keywords": ["valdevra", "valdevracms", "validation", "zod", "json-schema", "security", "hmac", "zip"],
+  "keywords": ["valdevra", "valdevracms", "validation", "schema", "zod-compat", "json-schema", "security", "hmac", "zip"],
   "publishConfig": { "access": "public" },
   "type": "module",
   "sideEffects": false,

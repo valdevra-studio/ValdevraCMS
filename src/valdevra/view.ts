@@ -579,7 +579,6 @@ function isSafeAttrName(name: string): boolean {
 
 function isSafeAttrUrl(attrName: string, value: string): boolean {
   if (!URL_BEARING_ATTRS.has(attrName.toLowerCase())) return true;
-  // eslint-disable-next-line no-control-regex
   const cleaned = value.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
   if (cleaned.startsWith('javascript:') || cleaned.startsWith('vbscript:')) {
     return false;
@@ -724,7 +723,7 @@ function renderIntrinsicAttrsToString(props: Record<string, unknown>): {
   return { attrs, trustedHtml };
 }
 
-function resolveForChildren<T>(forProps: ForProps<T>, depth: number): ViewChild {
+function resolveForChildren<T>(forProps: ForProps<T>, _depth: number): ViewChild {
   const list = typeof forProps.each === 'function' ? forProps.each() : forProps.each;
   if (!list || list.length === 0) {
     return forProps.fallback ?? null;

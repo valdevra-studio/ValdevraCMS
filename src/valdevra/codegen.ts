@@ -900,7 +900,6 @@ export interface WorkflowScaffoldSpec {
 
 export function generateWorkflowScaffold(spec: WorkflowScaffoldSpec): GeneratedScaffoldFile[] {
   const slug = toKebabCase(spec.workflowName);
-  const camel = toCamelCase(slug.replace(/-/g, '_'));
   const pascal = toPascalCase(slug.replace(/-/g, '_'));
   const mode = spec.mode ?? 'sequential';
   const aiAgentsImport = spec.aiAgentsImportPath ?? '@valdevra/ai-agents';

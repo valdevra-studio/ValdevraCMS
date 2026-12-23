@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ValdevraLoadingPage } from '@/src/plugins/valdevra-loading-page/components/LoadingSpinner';
 import {
   Activity,
   AlertTriangle,
@@ -205,14 +206,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   }, [mobileOpen, activeHeaderMenu]);
 
   if (!snapshot || !kernel) {
-    return (
-      <div
-        data-valdevra-surface="admin"
-        className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600"
-      >
-        Booting ValdevraCMS Pro Microkernel...
-      </div>
-    );
+    return <ValdevraLoadingPage scope="boot" surface="admin" fullScreen />;
   }
 
   const currentUser = kernel.getCurrentUser();

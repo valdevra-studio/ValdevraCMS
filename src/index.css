@@ -308,10 +308,59 @@ body {
   animation: valdevra-cta-sheen 0.75s cubic-bezier(0.16, 1, 0.3, 1) 1;
 }
 
+@keyframes valdevra-spin-cw {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes valdevra-spin-ccw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes valdevra-spin-pulse {
+  0%,
+  100% {
+    transform: scale(0.84);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+}
+
+@keyframes valdevra-loader-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.valdevra-spin-cw {
+  animation: valdevra-spin-cw 900ms linear infinite;
+}
+
+.valdevra-spin-ccw {
+  animation: valdevra-spin-ccw 1125ms linear infinite;
+}
+
+.valdevra-spin-pulse {
+  animation: valdevra-spin-pulse 1260ms ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-valdevra-surface="frontend"] .valdevra-shimmer-track::after,
   [data-valdevra-surface="frontend"] .valdevra-cta-sheen:hover::after {
     animation: none;
+  }
+
+  .valdevra-loader-motion {
+    animation-duration: 2.8s !important;
   }
 
   [data-valdevra-surface="admin"] *,

@@ -40,9 +40,9 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
-    "build:packages": "node tools/build/build-packages.mjs",
-    "typecheck:packages": "node tools/build/build-packages.mjs --typecheck-only",
-    "deps:check": "node tools/build/build-packages.mjs --check-cycles",
+    "build:packages": "node tools/scripts/build-packages.mjs",
+    "typecheck:packages": "node tools/scripts/build-packages.mjs --typecheck-only",
+    "deps:check": "node tools/scripts/build-packages.mjs --check-cycles",
     "test:packages": "node tools/testing/run-package-tests.mjs",
     "pack:verify": "node tools/testing/verify-external-install.mjs",
     "release:check": "node tools/release/check-readiness.mjs",
@@ -53,8 +53,8 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo packages/cms/*/dist packages/types/dist packages/core/dist packages/server/dist packages/react/dist packages/cli/dist examples/*/dist",
     "test": "vitest run",
     "valdevra": "tsx packages/cli/src/bin.ts",
-    "valdevra:check": "node tools/build/sync-valdevra.mjs check",
-    "valdevra:update": "node tools/build/sync-valdevra.mjs update"
+    "valdevra:check": "node tools/scripts/sync-valdevra.mjs check",
+    "valdevra:update": "node tools/scripts/sync-valdevra.mjs update"
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",

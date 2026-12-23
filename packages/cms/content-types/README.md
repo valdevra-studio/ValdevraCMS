@@ -1,6 +1,6 @@
 # @valdevra-cms/content-types
 
-Content type schema definitions (`post`, `page`, and custom schemas) and runtime Zod validation for **ValdevraCMS**.
+Content type schema definitions (`post`, `page`, and custom schemas) and runtime Valdevra schema validation (Zod-compatible) for **ValdevraCMS**.
 
 ## Installation
 

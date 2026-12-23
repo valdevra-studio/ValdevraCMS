@@ -29,6 +29,81 @@
   </head>
   <body class="antialiased">
     <div id="root"></div>
+    <script>
+      (function () {
+        var root = document.getElementById('root');
+        if (!root || root.childNodes.length > 0) return;
+        var active = true;
+        var s = {
+          enabled: true,
+          applyToInitialBoot: true,
+          sizePx: 24,
+          strokeWidth: 2.5,
+          color: '#475569',
+          trackMode: 'transparent',
+          trackOpacity: 0,
+          speedMs: 900,
+          backdropMode: 'transparent',
+          backdropColor: '#f8fafc',
+          backdropOpacity: 0
+        };
+        try {
+          var raw = window.localStorage.getItem('valdevra:loading-page:v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (typeof parsed.active === 'boolean') active = parsed.active;
+            if (parsed.settings && typeof parsed.settings === 'object') {
+              var p = parsed.settings;
+              if (typeof p.enabled === 'boolean') s.enabled = p.enabled;
+              if (typeof p.applyToInitialBoot === 'boolean') s.applyToInitialBoot = p.applyToInitialBoot;
+              if (typeof p.sizePx === 'number' && isFinite(p.sizePx)) s.sizePx = Math.max(14, Math.min(96, p.sizePx));
+              if (typeof p.strokeWidth === 'number' && isFinite(p.strokeWidth)) s.strokeWidth = Math.max(1.5, Math.min(8, p.strokeWidth));
+              if (typeof p.color === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(p.color.trim())) s.color = p.color.trim();
+              if (typeof p.trackMode === 'string') s.trackMode = p.trackMode;
+              if (typeof p.trackOpacity === 'number' && isFinite(p.trackOpacity)) s.trackOpacity = Math.max(0, Math.min(0.4, p.trackOpacity));
+              if (typeof p.speedMs === 'number' && isFinite(p.speedMs)) s.speedMs = Math.max(350, Math.min(2400, p.speedMs));
+              if (typeof p.backdropMode === 'string') s.backdropMode = p.backdropMode;
+            }
+          }
+        } catch (e) {}
+        if (!active || !s.enabled || !s.applyToInitialBoot) return;
+        var wrap = document.createElement('div');
+        wrap.setAttribute('data-valdevra-native-boot-loader', 'true');
+        wrap.setAttribute('role', 'status');
+        wrap.setAttribute('aria-label', 'Loading');
+        wrap.style.cssText = 'min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;background:transparent;';
+        var svgNS = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 32 32');
+        svg.setAttribute('width', String(s.sizePx));
+        svg.setAttribute('height', String(s.sizePx));
+        svg.setAttribute('fill', 'none');
+        var styleTag = document.createElement('style');
+        styleTag.textContent = '@keyframes vlp-boot-spin{to{transform:rotate(360deg)}}';
+        svg.style.animation = 'vlp-boot-spin ' + s.speedMs + 'ms linear infinite';
+        var r = Math.max(4, 16 - s.strokeWidth - 1.5);
+        var c = 2 * Math.PI * r;
+        var track = document.createElementNS(svgNS, 'circle');
+        track.setAttribute('cx', '16');
+        track.setAttribute('cy', '16');
+        track.setAttribute('r', String(r));
+        track.setAttribute('stroke', s.trackMode === 'transparent' || s.trackOpacity <= 0 ? 'transparent' : 'rgba(148,163,184,' + s.trackOpacity + ')');
+        track.setAttribute('stroke-width', String(s.strokeWidth));
+        var arc = document.createElementNS(svgNS, 'circle');
+        arc.setAttribute('cx', '16');
+        arc.setAttribute('cy', '16');
+        arc.setAttribute('r', String(r));
+        arc.setAttribute('stroke', s.color);
+        arc.setAttribute('stroke-width', String(s.strokeWidth));
+        arc.setAttribute('stroke-linecap', 'round');
+        arc.setAttribute('stroke-dasharray', (c * 0.28).toFixed(2) + ' ' + (c * 0.72).toFixed(2));
+        svg.appendChild(track);
+        svg.appendChild(arc);
+        wrap.appendChild(styleTag);
+        wrap.appendChild(svg);
+        root.appendChild(wrap);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

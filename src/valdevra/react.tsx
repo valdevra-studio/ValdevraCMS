@@ -1,4 +1,4 @@
-import {
+import React, {
   Component,
   createContext,
   Suspense,
@@ -653,15 +653,32 @@ export function useDataQuery<TInput = unknown, TOutput = unknown>(
     }
   }, [input]);
 
+  const inputRef = useRef(input);
+  const optionsRef = useRef(options);
+  inputRef.current = input;
+  optionsRef.current = options;
+
+  const optKey = options?.key;
+  const optTtlMs = options?.ttlMs;
+  const optSwrMs = options?.staleWhileRevalidateMs;
+  const optImmediate = options?.immediate;
+  const optForce = options?.force;
+
   const handle = useMemo<DataQueryHandle<TOutput>>(() => {
+    void serializedInput;
+    void optKey;
+    void optTtlMs;
+    void optSwrMs;
+    void optImmediate;
+    void optForce;
     if (isDataQueryHandle<TOutput>(handleOrClient)) {
       return handleOrClient;
     }
     if (!loader) {
       throw new Error('useDataQuery(client, loader, ...) requires a loader definition');
     }
-    return handleOrClient.query(loader, input, options);
-  }, [handleOrClient, loader, serializedInput, options?.key, options?.ttlMs, options?.staleWhileRevalidateMs, options?.immediate, options?.force]);
+    return handleOrClient.query(loader, inputRef.current, optionsRef.current);
+  }, [handleOrClient, loader, serializedInput, optKey, optTtlMs, optSwrMs, optImmediate, optForce]);
 
   useEffect(() => {
     if (!ownsHandle) return undefined;
@@ -690,7 +707,7 @@ export function useDataQuery<TInput = unknown, TOutput = unknown>(
     [handle]
   );
 
-  const getSnapshot = useCallback(() => snapRef.current!, [handle]);
+  const getSnapshot = useCallback(() => snapRef.current!, []);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return {
@@ -764,7 +781,7 @@ export function useServerAction<TInput = unknown, TOutput = unknown>(
     [runner]
   );
 
-  const getSnapshot = useCallback(() => snapRef.current!, [runner]);
+  const getSnapshot = useCallback(() => snapRef.current!, []);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return {
@@ -902,7 +919,7 @@ export function useForm<
     [form]
   );
 
-  const getSnapshot = useCallback(() => snapRef.current!, [form]);
+  const getSnapshot = useCallback(() => snapRef.current!, []);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return {
@@ -980,8 +997,11 @@ export function useFormField<
   name: string,
   options?: FormRegisterOptions<TValues, TField>
 ): UseFormFieldResult<TField> {
+  const fieldOptionsRef = useRef(options);
+  fieldOptionsRef.current = options;
+
   const field = useMemo(
-    () => form.register<TField>(name, options),
+    () => form.register<TField>(name, fieldOptionsRef.current),
     [form, name]
   );
 
@@ -1009,7 +1029,7 @@ export function useFormField<
     [form, field.name]
   );
 
-  const getSnapshot = useCallback(() => snapStateRef.current!, [form, field.name]);
+  const getSnapshot = useCallback(() => snapStateRef.current!, []);
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return {
@@ -1069,7 +1089,7 @@ export function useFieldArray<
     [arr]
   );
 
-  const getSnapshot = useCallback(() => fieldsRef.current!, [arr]);
+  const getSnapshot = useCallback(() => fieldsRef.current!, []);
   const fields = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return {

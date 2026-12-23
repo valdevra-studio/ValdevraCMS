@@ -154,14 +154,9 @@ console.log('External tarball consumer verification PASSED:', {
 `
     );
 
-    // Install zod from local node_modules + unpacked tarballs without network
+    // Install unpacked tarballs and @types/node without network
     const nmDir = path.join(consumerDir, 'node_modules');
     fs.mkdirSync(nmDir, { recursive: true });
-    // Copy zod & @types/node into isolated consumer so offline verification needs zero registry calls
-    const rootZod = path.join(rootDir, 'node_modules', 'zod');
-    if (fs.existsSync(rootZod)) {
-      fs.cpSync(rootZod, path.join(nmDir, 'zod'), { recursive: true, dereference: true });
-    }
     const rootNodeTypes = path.join(rootDir, 'node_modules', '@types', 'node');
     if (fs.existsSync(rootNodeTypes)) {
       fs.mkdirSync(path.join(nmDir, '@types'), { recursive: true });

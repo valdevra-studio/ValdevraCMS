@@ -47,7 +47,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/build-packages.mjs",
+    "build": "node ../../tools/scripts/build-packages.mjs --filter=cli",
     "prepack": "npm run build",
     "test": "tsx --test src/cli.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ../../tsconfig.packages.json --noEmit"

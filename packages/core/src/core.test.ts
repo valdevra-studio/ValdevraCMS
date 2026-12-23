@@ -142,7 +142,6 @@ import {
   Suspense,
   toRaw,
   tracingMiddleware,
-  untrack,
   useComponentContext,
   useId,
   useSlots,
@@ -185,7 +184,6 @@ import {
   isTestEnv,
   loadEnvHierarchy,
   mergeConfigLayers,
-  parseDotEnv,
   parseDotEnvDetailed,
   pickClientEnv,
   redactEnvValues,
@@ -195,7 +193,6 @@ import {
 } from './config.ts';
 import {
   bindBrowserRouter,
-  buildHref,
   createRemoteRouteClient,
   createRouteRequestHandler,
   createRouter,

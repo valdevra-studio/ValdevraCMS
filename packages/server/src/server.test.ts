@@ -149,7 +149,6 @@ import {
   createArtifactStorageAdapter,
   createArtifactBackendFromStorage,
   createStorageDisk,
-  checkStorageHealth,
   createStorageHealthProbe,
   createStorageRegistry,
   responseCache,

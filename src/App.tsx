@@ -3,6 +3,7 @@ import { VwfErrorBoundary, VwfSuspenseBoundary } from '@valdevra/react';
 import { ValdevraRuntimeProvider } from './components/ValdevraRuntimeProvider';
 import { FrontendRenderer } from './components/frontend/FrontendRenderer';
 import { navigateWithValdevra, useValdevraPathname } from './core/navigation';
+import { ValdevraLoadingPage } from './plugins/valdevra-loading-page/components/LoadingSpinner';
 
 const RECOVERY_RELOAD_KEY = 'valdevra_recovery_reload_at';
 const RECOVERY_RELOAD_COOLDOWN_MS = 15_000;
@@ -12,14 +13,7 @@ const AdminRouter = lazy(() =>
 );
 
 function AdminLoadingFallback() {
-  return (
-    <div
-      data-valdevra-surface="admin"
-      className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600"
-    >
-      Loading ValdevraCMS Admin Studio...
-    </div>
-  );
+  return <ValdevraLoadingPage scope="admin-studio" surface="admin" fullScreen />;
 }
 
 function ValdevraAppRouter() {

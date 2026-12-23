@@ -1,6 +1,6 @@
 # Package Dependency Graph & Topological Layering
 
-Every `@valdevra-cms/*` package follows a strict **directed acyclic graph (DAG)** verified automatically on every build via `npm run deps:check` (`node tools/build/build-packages.mjs --check-cycles`).
+Every `@valdevra-cms/*` package follows a strict **directed acyclic graph (DAG)** verified automatically on every build via `npm run deps:check` (`node tools/scripts/build-packages.mjs --check-cycles`).
 
 ```text
 Layer 0 (Zero Internal Deps)
@@ -12,7 +12,7 @@ Layer 1 (Shared Only)
   ├── @valdevra-cms/permissions  ──▶ shared
   ├── @valdevra-cms/scheduler    ──▶ shared
   ├── @valdevra-cms/seo          ──▶ shared
-  └── @valdevra-cms/validation   ──▶ shared (+ zod)
+  └── @valdevra-cms/validation   ──▶ shared (+ @valdevra/core)
 
 Layer 2 (Storage & Config)
   ├── @valdevra-cms/config        ──▶ shared, validation
