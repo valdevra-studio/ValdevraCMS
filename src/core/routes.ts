@@ -58,6 +58,19 @@ export const CORE_PRO_BUILTIN_SECTIONS = [
 ] as const;
 export type CoreProBuiltinSectionId = (typeof CORE_PRO_BUILTIN_SECTIONS)[number];
 
+export const PROJECT_OPS_SECTIONS = [
+  'domains',
+  'dns',
+  'deployments',
+  'environments',
+  'apis',
+  'backups',
+  'monitoring',
+  'users',
+  'settings',
+] as const;
+export type ProjectOpsSectionId = (typeof PROJECT_OPS_SECTIONS)[number];
+
 export type RouteOriginKey =
   | 'dashboard'
   | 'dashboard-theme'
@@ -122,6 +135,78 @@ export function resolveBackTarget(
     return ORIGIN_BACK_MAP[fromParam as RouteOriginKey];
   }
   return fallback;
+}
+
+/**
+ * Resolves a back-navigation target while keeping project context intact
+ * whenever the user is inside `/admin/projects/:projectId/*`.
+ */
+export function resolveProjectBackTarget(
+  fromParam: string | undefined,
+  projectId: string | null | undefined,
+  fallback: RouteBackTarget
+): RouteBackTarget {
+  if (!projectId) {
+    return resolveBackTarget(fromParam, fallback);
+  }
+  if (fromParam === 'themes') {
+    return { label: 'Project Themes', href: cmsRoutes.projectThemes(projectId) };
+  }
+  if (fromParam === 'plugins') {
+    return { label: 'Project Plugins', href: cmsRoutes.projectPlugins(projectId) };
+  }
+  if (fromParam === 'content') {
+    return { label: 'Project Content', href: cmsRoutes.projectContent(projectId) };
+  }
+  if (fromParam === 'catalog-themes') {
+    return { label: 'Theme Catalog', href: cmsRoutes.projectCatalog(projectId, 'themes') };
+  }
+  if (fromParam === 'catalog-plugins') {
+    return { label: 'Plugin Catalog', href: cmsRoutes.projectCatalog(projectId, 'plugins') };
+  }
+  if (fromParam === 'catalog-dashboard-themes') {
+    return {
+      label: 'Dashboard Theme Catalog',
+      href: cmsRoutes.projectCatalog(projectId, 'dashboard-themes'),
+    };
+  }
+  if (fromParam === 'catalog-core') {
+    return { label: 'Core Catalog', href: cmsRoutes.projectCatalog(projectId, 'core') };
+  }
+  if (fromParam === 'dashboard') {
+    return { label: 'Project Overview', href: cmsRoutes.project(projectId) };
+  }
+  return resolveBackTarget(fromParam, fallback);
+}
+
+/**
+ * Builds an in-app preview URL that targets the specified project directly,
+ * even when the project uses a custom domain or subdomain not bound in local dev.
+ */
+export function resolveProjectPreviewHref(
+  project: { id: string; slug: string; isRootProject?: boolean; domainStrategy?: string } | undefined | null,
+  options?: { previewTheme?: string; from?: RouteOriginKey; fromProjectId?: string }
+): string {
+  if (!project || project.isRootProject) {
+    return appendQuery('/', {
+      previewTheme: options?.previewTheme,
+      from: options?.from,
+      fromProjectId: options?.fromProjectId,
+    });
+  }
+  if (project.domainStrategy === 'path') {
+    return appendQuery(`/${encodeSeg(project.slug)}`, {
+      previewTheme: options?.previewTheme,
+      from: options?.from,
+      fromProjectId: options?.fromProjectId,
+    });
+  }
+  return appendQuery('/', {
+    previewProject: project.id,
+    previewTheme: options?.previewTheme,
+    from: options?.from,
+    fromProjectId: options?.fromProjectId,
+  });
 }
 
 function encodeSeg(value: string): string {
@@ -264,6 +349,40 @@ export const cmsRoutes = {
     !tab || tab === 'plugins' ? '/admin/extensions' : `/admin/extensions/${tab}`,
   compliance: () => '/admin/compliance',
   health: () => '/admin/health',
+  domains: () => '/admin/domains',
+  projects: () => '/admin/projects',
+  projectNew: () => '/admin/projects/new',
+  project: (projectId: string) => `/admin/projects/${encodeSeg(projectId)}`,
+  projectContent: (projectId: string, filters?: { type?: string; status?: string; q?: string }) =>
+    appendQuery(`/admin/projects/${encodeSeg(projectId)}/content`, {
+      type: filters?.type && filters.type !== 'all' ? filters.type : undefined,
+      status: filters?.status && filters.status !== 'all' ? filters.status : undefined,
+      q: filters?.q?.trim() || undefined,
+    }),
+  projectContentNewType: (projectId: string) =>
+    `/admin/projects/${encodeSeg(projectId)}/content/new-type`,
+  projectContentEntry: (projectId: string, entryId: string, options?: { from?: RouteOriginKey }) =>
+    appendQuery(`/admin/projects/${encodeSeg(projectId)}/content/${encodeSeg(entryId)}`, {
+      from: options?.from,
+    }),
+  projectMedia: (projectId: string) => `/admin/projects/${encodeSeg(projectId)}/media`,
+  projectMenus: (projectId: string) => `/admin/projects/${encodeSeg(projectId)}/menus`,
+  projectThemes: (projectId: string) => `/admin/projects/${encodeSeg(projectId)}/themes`,
+  projectThemeSettings: (projectId: string, themeId: string, sectionId?: string) => {
+    const base = `/admin/projects/${encodeSeg(projectId)}/themes/${encodeSeg(themeId)}`;
+    return sectionId ? `${base}/${encodeSeg(sectionId)}` : base;
+  },
+  projectPlugins: (projectId: string) => `/admin/projects/${encodeSeg(projectId)}/plugins`,
+  projectPluginSettings: (projectId: string, pluginId: string, sectionId?: string) => {
+    const base = `/admin/projects/${encodeSeg(projectId)}/plugins/${encodeSeg(pluginId)}`;
+    return sectionId ? `${base}/${encodeSeg(sectionId)}` : base;
+  },
+  projectCatalog: (projectId: string, tab: CatalogTabId = 'plugins') =>
+    `/admin/projects/${encodeSeg(projectId)}/catalog/${tab}`,
+  projectDatabases: (projectId: string) =>
+    `/admin/projects/${encodeSeg(projectId)}/databases`,
+  projectSection: (projectId: string, section: ProjectOpsSectionId) =>
+    `/admin/projects/${encodeSeg(projectId)}/${section}`,
 } as const;
 
 export function isValidDeveloperApiTab(value: string | undefined): value is DeveloperApiTabId {
@@ -424,6 +543,22 @@ export type ParsedAdminRoute =
   | { kind: 'extensions'; tab: ExtensionsTabId }
   | { kind: 'compliance' }
   | { kind: 'health' }
+  | { kind: 'domains' }
+  | { kind: 'projects' }
+  | { kind: 'project-new' }
+  | { kind: 'project-overview'; projectId: string }
+  | { kind: 'project-content'; projectId: string }
+  | { kind: 'project-content-new-type'; projectId: string }
+  | { kind: 'project-content-entry'; projectId: string; entryId: string }
+  | { kind: 'project-media'; projectId: string }
+  | { kind: 'project-menus'; projectId: string }
+  | { kind: 'project-themes'; projectId: string }
+  | { kind: 'project-theme-settings'; projectId: string; themeId: string; sectionId?: string }
+  | { kind: 'project-plugins'; projectId: string }
+  | { kind: 'project-plugin-settings'; projectId: string; pluginId: string; sectionId?: string }
+  | { kind: 'project-catalog'; projectId: string; tab: CatalogTabId }
+  | { kind: 'project-databases'; projectId: string }
+  | { kind: 'project-section'; projectId: string; section: ProjectOpsSectionId }
   | { kind: 'not-found' };
 
 export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
@@ -453,6 +588,63 @@ export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
   if (first === 'users' && segments.length === 1) return { kind: 'users' };
   if (first === 'compliance' && segments.length === 1) return { kind: 'compliance' };
   if (first === 'health' && segments.length === 1) return { kind: 'health' };
+  if (first === 'domains' && segments.length === 1) return { kind: 'domains' };
+
+  if (first === 'projects') {
+    if (!second) return { kind: 'projects' };
+    if (second === 'new' && segments.length === 2) return { kind: 'project-new' };
+    const projectId = second;
+    if (segments.length === 2) return { kind: 'project-overview', projectId };
+    if (third === 'content') {
+      if (segments.length === 3) return { kind: 'project-content', projectId };
+      if (segments[3] === 'new-type' && segments.length === 4) {
+        return { kind: 'project-content-new-type', projectId };
+      }
+      if (segments[3]) {
+        return { kind: 'project-content-entry', projectId, entryId: segments[3] };
+      }
+    }
+    if (third === 'media' && segments.length === 3) return { kind: 'project-media', projectId };
+    if (third === 'menus' && segments.length === 3) return { kind: 'project-menus', projectId };
+    if (third === 'themes') {
+      if (segments.length === 3) return { kind: 'project-themes', projectId };
+      if (segments[3]) {
+        return {
+          kind: 'project-theme-settings',
+          projectId,
+          themeId: segments[3],
+          sectionId: segments[4] || undefined,
+        };
+      }
+    }
+    if (third === 'plugins') {
+      if (segments.length === 3) return { kind: 'project-plugins', projectId };
+      if (segments[3]) {
+        return {
+          kind: 'project-plugin-settings',
+          projectId,
+          pluginId: segments[3],
+          sectionId: segments[4] || undefined,
+        };
+      }
+    }
+    if (third === 'catalog') {
+      const rawTab = segments[3];
+      const tab: CatalogTabId = isValidCatalogTab(rawTab) ? rawTab : 'plugins';
+      return { kind: 'project-catalog', projectId, tab };
+    }
+    if (third === 'databases' && segments.length === 3) {
+      return { kind: 'project-databases', projectId };
+    }
+    if (third && (PROJECT_OPS_SECTIONS as readonly string[]).includes(third)) {
+      return {
+        kind: 'project-section',
+        projectId,
+        section: third as ProjectOpsSectionId,
+      };
+    }
+    return { kind: 'not-found' };
+  }
 
   if (first === 'themes') {
     if (!second) return { kind: 'themes' };

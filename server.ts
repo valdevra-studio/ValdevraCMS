@@ -7,6 +7,8 @@ import { defineEnv, v } from './packages/core/src/index.ts';
 import { attachGracefulShutdown } from './packages/server/src/index.ts';
 import { createCmsValdevraServerRuntime } from './src/server/valdevraServer.ts';
 import { mountServerAiRoutes } from './src/server/aiRoutes.ts';
+import { mountStudioProjectRoutes } from './src/server/projectRoutes.ts';
+import { mountMultiDatabaseRoutes } from './src/server/multiDatabaseRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,21 +44,24 @@ async function startServer() {
     httpRequestsServed += 1;
     next();
   });
+  const studioRoutes = mountStudioProjectRoutes(app, {
+    getKernel: runtime.getKernel,
+    logger: runtime.logger,
+  });
+  mountMultiDatabaseRoutes(app, {
+    getProjects: () => studioRoutes.getProjects(),
+    logger: runtime.logger,
+  });
   const aiRoutes = mountServerAiRoutes(app, {
     release: '1.1.0',
-    getProjects: () => {
-      const k = runtime.getKernel();
-      const booted = Boolean(k?.getSnapshot().booted);
-      return [
-        {
-          id: 'prj_valdevracms_runtime',
-          name: booted ? 'valdevracms-live-kernel' : 'valdevracms-runtime',
-          target: IS_PROD ? 'production' : 'development',
-          region: 'local',
-          createdAt: new Date(runtime.startedAtMs).toISOString(),
-        },
-      ];
-    },
+    getProjects: () =>
+      studioRoutes.getProjects().map((proj) => ({
+        id: proj.id,
+        name: proj.slug,
+        target: IS_PROD ? 'production' : 'development',
+        region: proj.hostingProvider,
+        createdAt: proj.createdAt,
+      })),
     getHealthSummary: () => ({
       ok: true,
       status: 'healthy',

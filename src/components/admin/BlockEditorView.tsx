@@ -90,7 +90,8 @@ interface BlockEditorViewProps {
 
 export function BlockEditorView({ entryId }: BlockEditorViewProps) {
   const router = useValdevraRouter();
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
+  const projectId = activeProjectId ?? snapshot?.rootProjectId ?? null;
   const sourceEntry = snapshot?.entries.find((e) => e.id === entryId);
   const [trackedSource, setTrackedSource] = useState<ValdevraContentEntry | undefined>(sourceEntry);
   const [trackedEntryId, setTrackedEntryId] = useState<string>(entryId);
@@ -112,10 +113,15 @@ export function BlockEditorView({ entryId }: BlockEditorViewProps) {
 
   const isDirty = Boolean(draft) && serializeEditableEntry(draft) !== baselineSignature;
 
-  const backTarget = resolveBackTarget(parseQueryString(useValdevraSearch()).from, {
+  const fromParam = parseQueryString(useValdevraSearch()).from;
+  const resolvedBack = resolveBackTarget(fromParam, {
     label: 'Content Engine',
-    href: cmsRoutes.content(),
+    href: projectId ? cmsRoutes.projectContent(projectId) : cmsRoutes.content(),
   });
+  const backTarget =
+    projectId && resolvedBack.href === '/admin/content'
+      ? { ...resolvedBack, href: cmsRoutes.projectContent(projectId) }
+      : resolvedBack;
 
   if (entryId !== trackedEntryId) {
     setTrackedEntryId(entryId);

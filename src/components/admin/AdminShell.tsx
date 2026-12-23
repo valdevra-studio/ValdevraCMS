@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Code2,
   Cpu,
+  Database,
   ExternalLink,
   Files,
   FolderOpen,
@@ -26,7 +27,6 @@ import {
   PanelLeftOpen,
   Puzzle,
   Search,
-  SearchCheck,
   Settings,
   ShieldCheck,
   Sliders,
@@ -40,12 +40,24 @@ import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/
 import { MASTER_PLUGIN_CATALOG } from '@/src/catalog/masterPluginsCatalog';
 import { getAccessibleForeground } from '@/src/core/colorContrast';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
-import { cmsRoutes } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { Globe, Server } from '@/src/valdevra/iconsReact';
+import { ProjectSwitcher } from './projects/ProjectSwitcher';
 import { SnapshotRenderStage } from './snapshots/SnapshotRenderStage';
 import { SnapshotStudioAutoRunner } from './snapshots/SnapshotStudioAutoRunner';
 
-type PrimaryMenuId = 'dashboard' | 'content' | 'themes' | 'plugins' | 'catalog' | 'docs' | 'system';
+type PrimaryMenuId =
+  | 'dashboard'
+  | 'projects'
+  | 'domains'
+  | 'content'
+  | 'themes'
+  | 'plugins'
+  | 'catalog'
+  | 'deploy'
+  | 'docs'
+  | 'system';
 
 interface SubMenuItem {
   id: string;
@@ -55,49 +67,76 @@ interface SubMenuItem {
   badge?: string;
 }
 
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  LayoutDashboard,
-  Files,
-  Image: ImageIcon,
-  Navigation,
-  Puzzle,
-  ShieldCheck,
-  Settings,
-  SearchCheck,
-  Palette,
-  Activity,
-  Sliders,
-  Store,
-  Layers,
-  FolderOpen,
-  BookOpen,
-  Code2,
-  Cpu,
-};
+function extractProjectIdFromPath(pathname: string): string | null {
+  if (!pathname.startsWith('/admin/projects/')) return null;
+  const rest = pathname.slice('/admin/projects/'.length);
+  const seg = rest.split('/')[0];
+  if (!seg || seg === 'new') return null;
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
 
-const PRIMARY_ITEMS: {
+const STUDIO_PRIMARY_ITEMS: {
   id: PrimaryMenuId;
   label: string;
   defaultPath: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'dashboard', label: 'Dashboard', defaultPath: cmsRoutes.admin(), icon: LayoutDashboard },
-  { id: 'content', label: 'Content', defaultPath: cmsRoutes.content(), icon: Files },
-  { id: 'themes', label: 'Themes', defaultPath: cmsRoutes.themes(), icon: Palette },
-  { id: 'plugins', label: 'Plugins', defaultPath: cmsRoutes.plugins(), icon: Puzzle },
+  { id: 'projects', label: 'Projects', defaultPath: cmsRoutes.projects(), icon: Layers },
+  { id: 'domains', label: 'Domains', defaultPath: cmsRoutes.domains(), icon: Globe },
   { id: 'catalog', label: 'Catalog', defaultPath: cmsRoutes.catalog('plugins'), icon: Store },
   { id: 'docs', label: 'Docs', defaultPath: cmsRoutes.docs(), icon: BookOpen },
   { id: 'system', label: 'System', defaultPath: cmsRoutes.settings(), icon: Settings },
 ];
 
+function buildProjectPrimaryItems(projectId: string): {
+  id: PrimaryMenuId;
+  label: string;
+  defaultPath: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] {
+  return [
+    { id: 'dashboard', label: 'Overview', defaultPath: cmsRoutes.project(projectId), icon: LayoutDashboard },
+    { id: 'content', label: 'Content', defaultPath: cmsRoutes.projectContent(projectId), icon: Files },
+    { id: 'themes', label: 'Themes', defaultPath: cmsRoutes.projectThemes(projectId), icon: Palette },
+    { id: 'plugins', label: 'Plugins', defaultPath: cmsRoutes.projectPlugins(projectId), icon: Puzzle },
+    { id: 'catalog', label: 'Catalog', defaultPath: cmsRoutes.projectCatalog(projectId, 'plugins'), icon: Store },
+    { id: 'deploy', label: 'Deploy', defaultPath: cmsRoutes.projectSection(projectId, 'deployments'), icon: Server },
+    { id: 'system', label: 'Settings', defaultPath: cmsRoutes.projectSection(projectId, 'settings'), icon: Settings },
+  ];
+}
+
 function inferPrimaryMenu(pathname: string, extensionPaths: string[]): PrimaryMenuId {
+  const projectId = extractProjectIdFromPath(pathname);
+  if (projectId) {
+    const rest = pathname.slice(`/admin/projects/${encodeURIComponent(projectId)}`.length);
+    const tail = rest.startsWith('/') ? rest.slice(1) : rest;
+    const altRest = pathname.slice(`/admin/projects/${projectId}`.length);
+    const section = (tail || (altRest.startsWith('/') ? altRest.slice(1) : altRest)).split('/')[0] ?? '';
+    if (!section) return 'dashboard';
+    if (section === 'content' || section === 'media' || section === 'menus') return 'content';
+    if (section === 'themes') return 'themes';
+    if (section === 'plugins') return 'plugins';
+    if (section === 'catalog') return 'catalog';
+    if (['domains', 'dns', 'deployments', 'environments', 'apis', 'backups', 'monitoring'].includes(section)) {
+      return 'deploy';
+    }
+    if (section === 'users' || section === 'settings') return 'system';
+    return 'dashboard';
+  }
   if (pathname === '/admin' || pathname === '/admin/') return 'dashboard';
+  if (pathname === '/admin/projects' || pathname.startsWith('/admin/projects/')) return 'projects';
+  if (pathname === '/admin/domains' || pathname.startsWith('/admin/domains/')) return 'domains';
   if (
     pathname.startsWith('/admin/content') ||
     pathname.startsWith('/admin/editor') ||
     pathname.startsWith('/admin/media')
   ) {
-    return 'content';
+    return 'projects';
   }
   if (
     pathname.startsWith('/admin/catalog') ||
@@ -112,14 +151,14 @@ function inferPrimaryMenu(pathname: string, extensionPaths: string[]): PrimaryMe
     pathname.startsWith('/admin/dashboard-theme') ||
     pathname.startsWith('/admin/menus')
   ) {
-    return 'themes';
+    return 'system';
   }
   if (
     pathname.startsWith('/admin/plugins') ||
     pathname.startsWith('/admin/api') ||
     extensionPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`))
   ) {
-    return 'plugins';
+    return 'catalog';
   }
   if (pathname.startsWith('/admin/docs')) {
     return 'docs';
@@ -163,6 +202,12 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         .filter((m) => m.group === 'Extensions' && m.id !== 'plugins')
         .map((m) => m.path),
     [visibleMenuItems]
+  );
+
+  const routeProjectId = useMemo(() => extractProjectIdFromPath(pathname), [pathname]);
+  const PRIMARY_ITEMS = useMemo(
+    () => (routeProjectId ? buildProjectPrimaryItems(routeProjectId) : STUDIO_PRIMARY_ITEMS),
+    [routeProjectId]
   );
 
   const inferredPrimary = useMemo(
@@ -211,7 +256,6 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
 
   const currentUser = kernel.getCurrentUser();
   const canManageSettings = kernel.can('settings:write');
-  const userPluginCount = kernel.getUserPluginIds().length;
   const userThemeCount = kernel.getUserThemeIds().length;
   const userDashboardThemeCount = kernel.getUserDashboardThemeIds().length;
   const allDashboardThemes = kernel.getAllDashboardThemes();
@@ -333,121 +377,130 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   };
 
   const getSubmenuForPrimary = (primary: PrimaryMenuId): { title: string; items: SubMenuItem[] } => {
+    const activeProject = routeProjectId
+      ? (snapshot.projects ?? []).find((p) => p.id === routeProjectId)
+      : undefined;
+    const rootProject =
+      (snapshot.projects ?? []).find((p) => p.id === snapshot.rootProjectId) ??
+      (snapshot.projects ?? []).find((p) => p.isRootProject);
+
+    // Project Context submenus (all website content/media/menus/themes/plugins live inside project)
+    if (routeProjectId) {
+      const bucket = snapshot.projectData?.[routeProjectId];
+      if (primary === 'dashboard') {
+        return {
+          title: activeProject?.name ?? 'Project',
+          items: [
+            { id: 'proj-overview', label: 'Project Overview', path: cmsRoutes.project(routeProjectId), icon: LayoutDashboard },
+            { id: 'proj-content', label: 'Content Studio', path: cmsRoutes.projectContent(routeProjectId), icon: Files, badge: String(bucket?.entries.length ?? 0) },
+            { id: 'proj-back-studio', label: 'Back to Studio', path: cmsRoutes.projects(), icon: Layers },
+          ],
+        };
+      }
+      if (primary === 'content') {
+        return {
+          title: 'Content',
+          items: [
+            { id: 'proj-content-all', label: 'All Content', path: cmsRoutes.projectContent(routeProjectId), icon: Files, badge: String(bucket?.entries.length ?? 0) },
+            { id: 'proj-content-types', label: 'Content Types', path: cmsRoutes.projectContentNewType(routeProjectId), icon: Layers },
+            { id: 'proj-media', label: 'Media Library', path: cmsRoutes.projectMedia(routeProjectId), icon: ImageIcon, badge: String(bucket?.media.length ?? 0) },
+            { id: 'proj-menus', label: 'Navigation Menus', path: cmsRoutes.projectMenus(routeProjectId), icon: Navigation, badge: String(bucket?.menus.length ?? 0) },
+          ],
+        };
+      }
+      if (primary === 'themes') {
+        return {
+          title: 'Themes',
+          items: [
+            { id: 'proj-themes-list', label: 'Project Themes', path: cmsRoutes.projectThemes(routeProjectId), icon: Palette, badge: String(userThemeCount) },
+            { id: 'proj-themes-catalog', label: 'Theme Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'themes'), icon: Store },
+          ],
+        };
+      }
+      if (primary === 'plugins') {
+        return {
+          title: 'Plugins',
+          items: [
+            { id: 'proj-plugins-list', label: 'Project Plugins', path: cmsRoutes.projectPlugins(routeProjectId), icon: Puzzle, badge: String(bucket?.enabledPlugins.length ?? 0) },
+            { id: 'proj-plugins-catalog', label: 'Plugin Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'plugins'), icon: Store },
+          ],
+        };
+      }
+      if (primary === 'catalog') {
+        return {
+          title: 'Catalog',
+          items: [
+            { id: 'proj-cat-plugins', label: 'Plugin Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'plugins'), icon: Puzzle },
+            { id: 'proj-cat-themes', label: 'Theme Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'themes'), icon: Palette },
+            { id: 'proj-cat-master', label: 'Master Plugins', path: cmsRoutes.projectCatalog(routeProjectId, 'master-plugins'), icon: Boxes },
+          ],
+        };
+      }
+      if (primary === 'deploy') {
+        return {
+          title: 'Deploy & Infra',
+          items: [
+            { id: 'proj-domains', label: 'Domains', path: cmsRoutes.projectSection(routeProjectId, 'domains'), icon: Globe },
+            { id: 'proj-dns', label: 'DNS Records', path: cmsRoutes.projectSection(routeProjectId, 'dns'), icon: Globe },
+            { id: 'proj-deployments', label: 'Deployments', path: cmsRoutes.projectSection(routeProjectId, 'deployments'), icon: Server },
+            { id: 'proj-environments', label: 'Environments', path: cmsRoutes.projectSection(routeProjectId, 'environments'), icon: Activity },
+            { id: 'proj-apis', label: 'API Keys', path: cmsRoutes.projectSection(routeProjectId, 'apis'), icon: Code2 },
+            { id: 'proj-databases', label: 'MULTI-DATABASE', path: cmsRoutes.projectDatabases(routeProjectId), icon: Database },
+            { id: 'proj-backups', label: 'Backups', path: cmsRoutes.projectSection(routeProjectId, 'backups'), icon: FolderOpen },
+            { id: 'proj-monitoring', label: 'Monitoring', path: cmsRoutes.projectSection(routeProjectId, 'monitoring'), icon: Activity },
+          ],
+        };
+      }
+      return {
+        title: 'Project Settings',
+        items: [
+          { id: 'proj-users', label: 'Project Members', path: cmsRoutes.projectSection(routeProjectId, 'users'), icon: ShieldCheck },
+          { id: 'proj-settings', label: 'General & Root', path: cmsRoutes.projectSection(routeProjectId, 'settings'), icon: Settings },
+          { id: 'proj-all-projects', label: 'All Projects', path: cmsRoutes.projects(), icon: Layers },
+        ],
+      };
+    }
+
+    // Platform Studio Context submenus (no root-level website content editing)
     if (primary === 'dashboard') {
       return {
-        title: 'Dashboard',
+        title: 'Studio',
         items: [
-          { id: 'dash-overview', label: 'Overview', path: '/admin', icon: LayoutDashboard },
-          { id: 'dash-content', label: 'Content Engine', path: '/admin/content', icon: Files },
-          {
-            id: 'dash-themes',
-            label: 'My Themes',
-            path: '/admin/themes',
-            icon: Palette,
-            badge: String(userThemeCount),
-          },
-          {
-            id: 'dash-plugins',
-            label: 'My Plugins',
-            path: '/admin/plugins',
-            icon: Puzzle,
-            badge: String(userPluginCount),
-          },
+          { id: 'dash-overview', label: 'Studio Overview', path: cmsRoutes.admin(), icon: LayoutDashboard },
+          { id: 'dash-projects', label: 'All Projects', path: cmsRoutes.projects(), icon: Layers, badge: String((snapshot.projects ?? []).length) },
+          { id: 'dash-new-project', label: 'Create Project', path: cmsRoutes.projectNew(), icon: FolderOpen },
+          ...(rootProject
+            ? [{ id: 'dash-root-project', label: rootProject.name, path: cmsRoutes.project(rootProject.id), icon: Globe, badge: 'ROOT' }]
+            : []),
         ],
       };
     }
 
-    if (primary === 'content') {
-      const contentTypeItems: SubMenuItem[] = snapshot.contentTypes.map((ct) => ({
-        id: `ct-${ct.id}`,
-        label: ct.name,
-        path: `/admin/content?type=${ct.id}`,
-        icon: Layers,
-        badge: String(snapshot.entries.filter((e) => e.typeId === ct.id).length),
-      }));
+    if (primary === 'projects') {
       return {
-        title: 'Content',
+        title: 'Projects',
         items: [
-          {
-            id: 'content-all',
-            label: 'All Content',
-            path: '/admin/content',
-            icon: Files,
-            badge: String(snapshot.entries.length),
-          },
-          ...contentTypeItems,
-          {
-            id: 'content-media',
-            label: 'Media Library',
-            path: '/admin/media',
-            icon: ImageIcon,
-            badge: String(snapshot.media.length),
-          },
+          { id: 'projects-all', label: 'All Projects', path: cmsRoutes.projects(), icon: Layers, badge: String((snapshot.projects ?? []).length) },
+          { id: 'projects-new', label: 'Create Project', path: cmsRoutes.projectNew(), icon: FolderOpen },
+          ...(rootProject
+            ? [
+                { id: 'projects-root', label: `Root: ${rootProject.name}`, path: cmsRoutes.project(rootProject.id), icon: Globe, badge: 'ROOT' },
+                { id: 'projects-root-content', label: 'Root Content Studio', path: cmsRoutes.projectContent(rootProject.id), icon: Files },
+              ]
+            : []),
         ],
       };
     }
 
-    if (primary === 'themes') {
+    if (primary === 'domains') {
       return {
-        title: 'Themes',
+        title: 'Domains & Routing',
         items: [
-          {
-            id: 'themes-library',
-            label: 'My Themes',
-            path: cmsRoutes.themes(),
-            icon: Palette,
-            badge: String(userThemeCount),
-          },
-          {
-            id: 'themes-dashboard-library',
-            label: 'Dashboard Themes',
-            path: cmsRoutes.dashboardThemes(),
-            icon: LayoutDashboard,
-            badge: String(userDashboardThemeCount),
-          },
-          {
-            id: 'themes-menus',
-            label: 'Navigation Menus',
-            path: cmsRoutes.menus(),
-            icon: Navigation,
-          },
-          {
-            id: 'themes-api',
-            label: 'Theme API',
-            path: cmsRoutes.api('theme-api'),
-            icon: Code2,
-          },
-        ],
-      };
-    }
-
-    if (primary === 'plugins') {
-      const pluginRoutes = visibleMenuItems
-        .filter((item) => item.group === 'Extensions' && item.id !== 'plugins' && item.id !== 'plugins-api')
-        .map((item) => ({
-          id: `ext-${item.id}`,
-          label: item.label,
-          path: item.path,
-          icon: (item.icon && ICON_MAP[item.icon]) || Puzzle,
-        }));
-
-      return {
-        title: 'Plugins',
-        items: [
-          {
-            id: 'plugins-library',
-            label: 'My Plugins',
-            path: cmsRoutes.plugins(),
-            icon: Puzzle,
-            badge: String(userPluginCount),
-          },
-          {
-            id: 'plugins-api',
-            label: 'Developer API',
-            path: cmsRoutes.api('builder'),
-            icon: Code2,
-          },
-          ...pluginRoutes,
+          { id: 'domains-overview', label: 'Root & Domain Map', path: cmsRoutes.domains(), icon: Globe },
+          ...(rootProject
+            ? [{ id: 'domains-root-manage', label: 'Manage Root DNS', path: cmsRoutes.projectSection(rootProject.id, 'dns'), icon: Server }]
+            : []),
+          { id: 'domains-projects', label: 'All Projects', path: cmsRoutes.projects(), icon: Layers },
         ],
       };
     }
@@ -531,7 +584,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
       title: 'System',
       items: [
         { id: 'sys-core-pro', label: 'Core Pro', path: cmsRoutes.core(), icon: Cpu, badge: 'PRO' },
-        { id: 'sys-settings', label: 'Settings & Backup', path: cmsRoutes.settings(), icon: Settings },
+        { id: 'sys-dash-themes', label: 'Dashboard Themes', path: cmsRoutes.dashboardThemes(), icon: LayoutDashboard, badge: String(userDashboardThemeCount) },
+        { id: 'sys-settings', label: 'Platform Settings', path: cmsRoutes.settings(), icon: Settings },
         { id: 'sys-users', label: 'Users & RBAC', path: cmsRoutes.users(), icon: ShieldCheck },
         { id: 'sys-compliance', label: 'SDK Compliance', path: cmsRoutes.compliance(), icon: BookOpen },
         { id: 'sys-health', label: 'System Health', path: cmsRoutes.health(), icon: Activity },
@@ -602,6 +656,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     }
     if (itemPath === '/admin/api/theme-api') {
       return pathname === '/admin/api/theme-api';
+    }
+    if (routeProjectId && itemPath === cmsRoutes.project(routeProjectId)) {
+      return pathname === itemPath;
     }
     return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
   };
@@ -1248,19 +1305,15 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
+            <ProjectSwitcher currentProjectId={routeProjectId} />
             {dashConfig.showBreadcrumbs ? (
-              <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-500 min-w-0">
-                <span className="hidden sm:inline font-medium text-slate-900 shrink-0">Admin</span>
-                <span className="hidden sm:inline shrink-0" aria-hidden="true">/</span>
-                <span className="truncate font-semibold text-slate-900 sm:font-normal sm:text-slate-600">
+              <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                <span className="shrink-0" aria-hidden="true">/</span>
+                <span className="truncate font-medium text-slate-700">
                   {breadcrumb}
                 </span>
               </div>
-            ) : (
-              <span className="truncate text-xs sm:text-sm font-semibold text-slate-900">
-                {snapshot.siteSettings.siteTitle}
-              </span>
-            )}
+            ) : null}
           </div>
 
           <div ref={headerMenusRef} className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -1472,7 +1525,12 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             </button>
 
             <ValdevraLink
-              href="/"
+              href={(() => {
+                const target = routeProjectId
+                  ? (snapshot.projects ?? []).find((p) => p.id === routeProjectId)
+                  : (snapshot.projects ?? []).find((p) => p.id === snapshot.rootProjectId);
+                return resolveProjectPreviewHref(target);
+              })()}
               aria-label="View live site"
               className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md bg-slate-900 px-2.5 sm:px-3.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
@@ -1513,13 +1571,19 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           aria-label="Quick admin navigation"
           className="fixed bottom-0 inset-x-0 z-30 flex lg:hidden items-stretch justify-around border-t border-slate-200 bg-white/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
         >
-          {(
-            [
-              { id: 'dashboard', label: 'Home', path: cmsRoutes.admin(), icon: LayoutDashboard },
-              { id: 'content', label: 'Content', path: cmsRoutes.content(), icon: Files },
-              { id: 'themes', label: 'Themes', path: cmsRoutes.themes(), icon: Palette },
-              { id: 'plugins', label: 'Plugins', path: cmsRoutes.plugins(), icon: Puzzle },
-            ] as const
+          {(routeProjectId
+            ? [
+                { id: 'dashboard', label: 'Overview', path: cmsRoutes.project(routeProjectId), icon: LayoutDashboard },
+                { id: 'content', label: 'Content', path: cmsRoutes.projectContent(routeProjectId), icon: Files },
+                { id: 'themes', label: 'Themes', path: cmsRoutes.projectThemes(routeProjectId), icon: Palette },
+                { id: 'plugins', label: 'Plugins', path: cmsRoutes.projectPlugins(routeProjectId), icon: Puzzle },
+              ]
+            : [
+                { id: 'dashboard', label: 'Studio', path: cmsRoutes.admin(), icon: LayoutDashboard },
+                { id: 'projects', label: 'Projects', path: cmsRoutes.projects(), icon: Layers },
+                { id: 'domains', label: 'Domains', path: cmsRoutes.domains(), icon: Globe },
+                { id: 'catalog', label: 'Catalog', path: cmsRoutes.catalog('plugins'), icon: Store },
+              ]
           ).map((item) => {
             const Icon = item.icon;
             const active = selectedPrimary === item.id;

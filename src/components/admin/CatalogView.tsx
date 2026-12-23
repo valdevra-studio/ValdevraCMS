@@ -42,7 +42,7 @@ import {
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
-import { cmsRoutes } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
 import {
@@ -82,7 +82,7 @@ interface CatalogViewProps {
 }
 
 export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
-  const { kernel, snapshot, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
   const navSearch = useValdevraSearch();
   const query = useMemo(() => parseQueryString(navSearch), [navSearch]);
   const activeTab: CatalogTab = initialTab;
@@ -204,13 +204,16 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const hasMore = visibleCount < totalCount;
 
   const updateCatalogQuery = (next: { category?: string; q?: string }) => {
-    navigateWithValdevra(
-      cmsRoutes.catalog(activeTab, {
-        category: next.category !== undefined ? next.category : categoryFilter,
-        q: next.q !== undefined ? next.q : search,
-      }),
-      { replace: true }
-    );
+    const base = activeProjectId
+      ? cmsRoutes.projectCatalog(activeProjectId, activeTab)
+      : cmsRoutes.catalog(activeTab);
+    const sp = new URLSearchParams();
+    const cat = next.category !== undefined ? next.category : categoryFilter;
+    const q = (next.q !== undefined ? next.q : search).trim();
+    if (cat && cat !== 'All') sp.set('category', cat);
+    if (q) sp.set('q', q);
+    const qs = sp.toString();
+    navigateWithValdevra(qs ? `${base}?${qs}` : base, { replace: true });
   };
 
   const loadMore = () => {
@@ -306,11 +309,15 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
   const switchTab = (tab: CatalogTab) => {
     setVisibleCount(PAGE_SIZE);
-    navigateAdmin(cmsRoutes.catalog(tab));
+    navigateAdmin(activeProjectId ? cmsRoutes.projectCatalog(activeProjectId, tab) : cmsRoutes.catalog(tab));
   };
 
   const openThemeDrawer = (themeId: string, sectionId?: string) => {
-    navigateAdmin(cmsRoutes.catalogTheme(themeId, sectionId, { from: 'catalog-themes' }));
+    navigateAdmin(
+      activeProjectId
+        ? cmsRoutes.projectThemeSettings(activeProjectId, themeId, sectionId)
+        : cmsRoutes.catalogTheme(themeId, sectionId, { from: 'catalog-themes' })
+    );
   };
 
   const openPluginInspector = (
@@ -321,7 +328,11 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       navigateAdmin(cmsRoutes.core(undefined, { from: origin }));
       return;
     }
-    navigateAdmin(cmsRoutes.catalogPlugin(pluginId, undefined, { from: origin }));
+    navigateAdmin(
+      activeProjectId
+        ? cmsRoutes.projectPluginSettings(activeProjectId, pluginId)
+        : cmsRoutes.catalogPlugin(pluginId, undefined, { from: origin })
+    );
   };
 
   const handleActivateTheme = async (themeId: string) => {
@@ -1010,11 +1021,20 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         <button
                           type="button"
                           aria-label={`Preview ${theme.manifest.name} live`}
-                          onClick={() =>
+                          onClick={() => {
+                            const proj = activeProjectId
+                              ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+                              : undefined;
                             navigateAdmin(
-                              cmsRoutes.previewTheme(entry.id, { from: 'catalog-themes' })
-                            )
-                          }
+                              activeProjectId
+                                ? resolveProjectPreviewHref(proj, {
+                                    previewTheme: entry.id,
+                                    from: 'catalog-themes',
+                                    fromProjectId: activeProjectId,
+                                  })
+                                : cmsRoutes.previewTheme(entry.id, { from: 'catalog-themes' })
+                            );
+                          }}
                           className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                         >
                           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1027,11 +1047,20 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           type="button"
                           aria-label={`Preview ${theme.manifest.name}`}
                           title={`Preview ${theme.manifest.name} live`}
-                          onClick={() =>
+                          onClick={() => {
+                            const proj = activeProjectId
+                              ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+                              : undefined;
                             navigateAdmin(
-                              cmsRoutes.previewTheme(entry.id, { from: 'catalog-themes' })
-                            )
-                          }
+                              activeProjectId
+                                ? resolveProjectPreviewHref(proj, {
+                                    previewTheme: entry.id,
+                                    from: 'catalog-themes',
+                                    fromProjectId: activeProjectId,
+                                  })
+                                : cmsRoutes.previewTheme(entry.id, { from: 'catalog-themes' })
+                            );
+                          }}
                           className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                         >
                           <Eye className="h-4 w-4" aria-hidden="true" />

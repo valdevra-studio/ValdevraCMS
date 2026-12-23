@@ -54,6 +54,9 @@ import { valdevraStateInspectorPlugin } from '@/src/plugins/valdevra-state-inspe
 import { valdevraMotionStudioPlugin } from '@/src/plugins/valdevra-motion-studio';
 import { valdevraDeveloperToolsPlugin } from '@/src/plugins/valdevra-developer-tools';
 import { valdevraLoadingPagePlugin } from '@/src/plugins/valdevra-loading-page';
+import { valdevraMultiDatabasePlugin } from '@/src/plugins/valdevra-multi-database';
+import { valdevraDbPostgresPlugin } from '@/src/plugins/valdevra-db-postgres';
+import { valdevraDbFirestorePlugin } from '@/src/plugins/valdevra-db-firestore';
 
 export {
   coreProPlugin,
@@ -106,6 +109,9 @@ export {
   valdevraStateInspectorPlugin,
   valdevraMotionStudioPlugin,
   valdevraDeveloperToolsPlugin,
+  valdevraMultiDatabasePlugin,
+  valdevraDbPostgresPlugin,
+  valdevraDbFirestorePlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -452,6 +458,25 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['loading', 'spinner', 'preloader', 'boot', 'native'],
     settingsConfig: valdevraLoadingPagePlugin.settingsConfig,
     plugin: valdevraLoadingPagePlugin,
+  },
+  {
+    id: valdevraMultiDatabasePlugin.manifest.id,
+    category: 'Infrastructure',
+    tags: ['master-plugin', 'database', 'multi-database', 'project-only', 'routing', 'migrations', 'backups'],
+    settingsConfig: valdevraMultiDatabasePlugin.settingsConfig,
+    plugin: valdevraMultiDatabasePlugin,
+  },
+  {
+    id: valdevraDbPostgresPlugin.manifest.id,
+    category: 'Infrastructure',
+    tags: ['database-provider', 'postgresql', 'sql', 'project-only', 'server-only'],
+    plugin: valdevraDbPostgresPlugin,
+  },
+  {
+    id: valdevraDbFirestorePlugin.manifest.id,
+    category: 'Infrastructure',
+    tags: ['database-provider', 'firestore', 'document', 'gcp', 'project-only', 'server-only'],
+    plugin: valdevraDbFirestorePlugin,
   },
 ];
 

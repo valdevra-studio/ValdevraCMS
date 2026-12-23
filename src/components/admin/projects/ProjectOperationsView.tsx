@@ -1,0 +1,842 @@
+import React, { useState } from 'react';
+import {
+  Activity,
+  Archive,
+  CheckCircle2,
+  Database,
+  Globe,
+  KeyRound,
+  Lock,
+  Plus,
+  RotateCcw,
+  Server,
+  Settings,
+  Trash2,
+  Users,
+} from '@/src/valdevra/iconsReact';
+import {
+  DNS_ADAPTER_REGISTRY,
+  HOSTING_ADAPTER_REGISTRY,
+  type DnsProviderId,
+  type DnsRecordType,
+  type HostingProviderId,
+  type ProjectEnvironmentName,
+  type ProjectIsolationStrategy,
+  type ProjectRoleId,
+} from '@valdevra-cms/projects';
+import { useValdevraRouter } from '@/src/core/navigation';
+import { cmsRoutes, type ProjectOpsSectionId } from '@/src/core/routes';
+import { useValdevraStore } from '@/src/core/store';
+
+interface ProjectOperationsViewProps {
+  projectId: string;
+  section: ProjectOpsSectionId;
+}
+
+const SECTION_TABS: { id: ProjectOpsSectionId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'domains', label: 'Domains', icon: Globe },
+  { id: 'dns', label: 'DNS', icon: Globe },
+  { id: 'deployments', label: 'Deployments', icon: Server },
+  { id: 'environments', label: 'Environments', icon: Activity },
+  { id: 'apis', label: 'API Keys', icon: KeyRound },
+  { id: 'backups', label: 'Backups', icon: Database },
+  { id: 'monitoring', label: 'Monitoring', icon: Activity },
+  { id: 'users', label: 'Users', icon: Users },
+  { id: 'settings', label: 'Settings', icon: Settings },
+];
+
+export function ProjectOperationsView({ projectId, section }: ProjectOperationsViewProps) {
+  const router = useValdevraRouter();
+  const { kernel, snapshot } = useValdevraStore();
+  const [newDomainHost, setNewDomainHost] = useState('');
+  const [newDomainStrategy, setNewDomainStrategy] = useState<'custom' | 'subdomain' | 'path'>('custom');
+  const [dnsType, setDnsType] = useState<DnsRecordType>('A');
+  const [dnsName, setDnsName] = useState('@');
+  const [dnsValue, setDnsValue] = useState('');
+  const [deployEnv, setDeployEnv] = useState<ProjectEnvironmentName>('production');
+  const [apiKeyName, setApiKeyName] = useState('');
+  const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [backupLabel, setBackupLabel] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [selectedRoleId, setSelectedRoleId] = useState<ProjectRoleId>('editor');
+  const project = (snapshot?.projects ?? []).find((p) => p.id === projectId);
+  const [editName, setEditName] = useState<string | null>(null);
+  const [editDesc, setEditDesc] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteConfirmSlug, setDeleteConfirmSlug] = useState('');
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  if (!kernel || !snapshot) return null;
+
+  const effectiveName = editName ?? project?.name ?? '';
+  const effectiveDesc = editDesc ?? project?.description ?? '';
+
+  if (!project) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm">
+        Project not found.
+      </div>
+    );
+  }
+
+  const dnsRecords = snapshot.projectDnsRecords?.[project.id] ?? [];
+  const deployments = snapshot.projectDeployments?.[project.id] ?? [];
+  const apiKeys = snapshot.projectApiKeys?.[project.id] ?? [];
+  const backups = snapshot.projectBackups?.[project.id] ?? [];
+  const members = (snapshot.projectMembers ?? []).filter((m) => m.projectId === project.id);
+  const auditEvents = (snapshot.projectAuditLog ?? []).filter(
+    (e) => e.projectId === project.id || e.targetProjectId === project.id
+  );
+  const canManageRoot = kernel.can('settings:write') || kernel.can('auth:manage');
+
+  const notifyLocal = (kind: 'ok' | 'err', text: string) => {
+    setFeedback({ kind, text });
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-widest opacity-60">
+          {project.name} · Operations
+        </p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight capitalize">{section}</h1>
+      </div>
+
+      {/* Section Tabs */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {SECTION_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = tab.id === section;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setFeedback(null);
+                router.push(cmsRoutes.projectSection(project.id, tab.id));
+              }}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                active ? 'border-slate-900 bg-slate-900 text-white' : 'hover:opacity-90'
+              }`}
+              style={
+                !active
+                  ? {
+                      borderColor: 'var(--dash-border, #e2e8f0)',
+                      backgroundColor: 'var(--dash-surface-bg, #ffffff)',
+                    }
+                  : undefined
+              }
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {feedback ? (
+        <div
+          className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+            feedback.kind === 'ok'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      ) : null}
+
+      <section
+        className="rounded-2xl border p-5 space-y-5"
+        style={{
+          borderColor: 'var(--dash-border, #e2e8f0)',
+          backgroundColor: 'var(--dash-surface-bg, #ffffff)',
+        }}
+      >
+        {section === 'domains' ? (
+          <div className="space-y-4">
+            <h2 className="text-base font-bold">Domain Mappings</h2>
+            <div className="space-y-2">
+              {project.domains.map((dom) => (
+                <div
+                  key={dom.id}
+                  className="flex flex-col gap-2 rounded-xl border p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                  style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold">{dom.hostname}{dom.pathPrefix ?? ''}</span>
+                      {dom.isRootMapping ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-800">
+                          <Lock className="h-2.5 w-2.5" />
+                          Root Mapping
+                        </span>
+                      ) : null}
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] uppercase">
+                        {dom.strategy}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                          dom.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {dom.verified ? 'Verified' : 'Pending'}
+                      </span>
+                    </div>
+                    <p className="font-mono text-[10px] opacity-60">
+                      TXT verify: {dom.verificationToken} · SSL: {dom.sslStatus}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {!dom.verified ? (
+                      <button
+                        type="button"
+                        onClick={() => void kernel.verifyProjectDomain(project.id, dom.id)}
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        Verify DNS
+                      </button>
+                    ) : null}
+                    {!dom.isRootMapping ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await kernel.removeProjectDomain(project.id, dom.id);
+                          notifyLocal(res.ok ? 'ok' : 'err', res.ok ? 'Domain removed.' : res.error ?? 'Blocked.');
+                        }}
+                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2 border-t pt-4" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              <label className="text-xs space-y-1">
+                <span className="font-semibold">Strategy</span>
+                <select
+                  value={newDomainStrategy}
+                  onChange={(e) => setNewDomainStrategy(e.target.value as 'custom' | 'subdomain' | 'path')}
+                  className="block rounded-lg border px-2.5 py-2 text-xs"
+                  style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                >
+                  <option value="custom">Custom Domain</option>
+                  <option value="subdomain">Subdomain</option>
+                  <option value="path">Path Prefix</option>
+                </select>
+              </label>
+              <label className="flex-1 min-w-[200px] text-xs space-y-1">
+                <span className="font-semibold">Hostname</span>
+                <input
+                  type="text"
+                  value={newDomainHost}
+                  onChange={(e) => setNewDomainHost(e.target.value)}
+                  placeholder="app.example.com"
+                  className="w-full rounded-lg border px-3 py-2 font-mono text-xs"
+                  style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await kernel.addProjectDomain(project.id, {
+                    hostname: newDomainHost,
+                    strategy: newDomainStrategy,
+                  });
+                  if (res.ok) {
+                    setNewDomainHost('');
+                    notifyLocal('ok', 'Domain mapping added.');
+                  } else {
+                    notifyLocal('err', res.error ?? 'Could not add domain.');
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Domain
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {section === 'dns' ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold">DNS Management</h2>
+              <select
+                value={project.dnsProvider}
+                onChange={async (e) => {
+                  const nextProvider = e.target.value as DnsProviderId;
+                  const res = await kernel.updateProject(project.id, { dnsProvider: nextProvider });
+                  notifyLocal(res.ok ? 'ok' : 'err', res.ok ? `DNS provider set to ${nextProvider}.` : res.error ?? 'Update failed.');
+                }}
+                className="rounded-lg border px-2.5 py-1.5 text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              >
+                {DNS_ADAPTER_REGISTRY.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <select
+                value={dnsType}
+                onChange={(e) => setDnsType(e.target.value as DnsRecordType)}
+                className="rounded-lg border px-2.5 py-2 text-xs font-mono"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              >
+                {(['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'NS', 'CAA', 'SRV'] as const).map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={dnsName}
+                onChange={(e) => setDnsName(e.target.value)}
+                placeholder="@ or www"
+                className="w-32 rounded-lg border px-3 py-2 font-mono text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              />
+              <input
+                type="text"
+                value={dnsValue}
+                onChange={(e) => setDnsValue(e.target.value)}
+                placeholder="Value / Target"
+                className="flex-1 min-w-[180px] rounded-lg border px-3 py-2 font-mono text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              />
+              <button
+                type="button"
+                disabled={!dnsValue.trim()}
+                onClick={async () => {
+                  const primaryDomId = project.domains[0]?.id ?? 'default';
+                  await kernel.addProjectDnsRecord(project.id, {
+                    domainId: primaryDomId,
+                    type: dnsType,
+                    name: dnsName,
+                    value: dnsValue,
+                  });
+                  setDnsValue('');
+                  notifyLocal('ok', 'DNS record saved.');
+                }}
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
+              >
+                Add Record
+              </button>
+            </div>
+            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              {dnsRecords.length === 0 ? (
+                <p className="py-4 text-xs opacity-65">No custom DNS records configured yet.</p>
+              ) : (
+                dnsRecords.map((rec) => (
+                  <div key={rec.id} className="flex items-center justify-between py-2.5 text-xs">
+                    <div className="font-mono">
+                      <span className="font-bold mr-2">{rec.type}</span>
+                      <span>{rec.name}</span>
+                      <span className="mx-2 opacity-40">→</span>
+                      <span className="opacity-80">{rec.value}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void kernel.removeProjectDnsRecord(project.id, rec.id)}
+                      className="text-rose-600 p-1 hover:bg-rose-50 rounded cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {section === 'deployments' ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold">Deployments</h2>
+                <p className="text-xs opacity-65">Deploy isolated releases for this project.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={project.hostingProvider}
+                  onChange={async (e) => {
+                    const nextHosting = e.target.value as HostingProviderId;
+                    const res = await kernel.updateProject(project.id, { hostingProvider: nextHosting });
+                    notifyLocal(res.ok ? 'ok' : 'err', res.ok ? `Hosting provider set to ${nextHosting}.` : res.error ?? 'Update failed.');
+                  }}
+                  className="rounded-lg border px-2.5 py-1.5 text-xs"
+                  style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                >
+                  {HOSTING_ADAPTER_REGISTRY.map((h) => (
+                    <option key={h.id} value={h.id}>{h.name}</option>
+                  ))}
+                </select>
+                <select
+                  value={deployEnv}
+                  onChange={(e) => setDeployEnv(e.target.value as ProjectEnvironmentName)}
+                  className="rounded-lg border px-2.5 py-1.5 text-xs capitalize"
+                  style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                >
+                  <option value="development">development</option>
+                  <option value="staging">staging</option>
+                  <option value="production">production</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await kernel.triggerProjectDeployment(project.id, deployEnv);
+                    notifyLocal('ok', `Deployment to ${deployEnv} succeeded.`);
+                  }}
+                  className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  Deploy Now
+                </button>
+              </div>
+            </div>
+            <div className="space-y-3">
+              {deployments.map((dep) => (
+                <div
+                  key={dep.id}
+                  className="rounded-xl border p-3.5 space-y-2 text-xs"
+                  style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold">
+                      v{dep.version} · <span className="capitalize">{dep.environment}</span>
+                    </div>
+                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                      {dep.status} · {dep.durationMs}ms
+                    </span>
+                  </div>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    {dep.steps.map((s) => (
+                      <div key={s.label} className="flex items-center gap-1.5 opacity-80">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span>{s.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {section === 'environments' ? (
+          <div className="space-y-4">
+            <h2 className="text-base font-bold">Isolated Environments</h2>
+            <p className="text-xs opacity-70">
+              Secret values are never sent to or stored in client state. Only secret key names are displayed here.
+            </p>
+            <div className="grid gap-3 md:grid-cols-3">
+              {project.environments.map((env) => (
+                <div
+                  key={env.name}
+                  className="rounded-xl border p-4 space-y-2 text-xs"
+                  style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold capitalize">{env.name}</span>
+                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                      {env.status}
+                    </span>
+                  </div>
+                  <p className="font-mono text-[10px] opacity-70">{env.domain}</p>
+                  <p className="text-[11px] opacity-75">DB Target: <span className="font-mono">{env.databaseTarget}</span></p>
+                  <p className="text-[11px] opacity-75">Storage: <span className="font-mono">{env.storageBucket}</span></p>
+                  <div className="pt-1">
+                    <p className="font-semibold text-[10px] uppercase opacity-60">Secret Keys</p>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {env.secretKeys.map((k) => (
+                        <span key={k} className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px]">
+                          {k}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {section === 'apis' ? (
+          <div className="space-y-4">
+            <h2 className="text-base font-bold">Project API Keys</h2>
+            <p className="text-xs opacity-70">Keys are scoped strictly to this project. Full tokens are revealed only once upon creation.</p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={apiKeyName}
+                onChange={(e) => setApiKeyName(e.target.value)}
+                placeholder="e.g. Frontend Read Token"
+                className="flex-1 min-w-[200px] rounded-lg border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await kernel.createProjectApiKey(project.id, apiKeyName);
+                  setApiKeyName('');
+                  setRevealedToken(res.plainToken);
+                }}
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Create Key
+              </button>
+            </div>
+            {revealedToken ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                <p className="font-bold">Copy this key now — it will not be shown again:</p>
+                <code className="mt-1 block break-all font-mono">{revealedToken}</code>
+              </div>
+            ) : null}
+            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              {apiKeys.length === 0 ? (
+                <p className="py-4 text-xs opacity-65">No API keys created for this project.</p>
+              ) : (
+                apiKeys.map((k) => (
+                  <div key={k.id} className="flex items-center justify-between py-2.5 text-xs">
+                    <div>
+                      <p className="font-semibold">{k.name}</p>
+                      <p className="font-mono text-[10px] opacity-65">{k.prefix}</p>
+                    </div>
+                    {k.revokedAt ? (
+                      <span className="text-[10px] font-bold uppercase text-rose-600">Revoked</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void kernel.revokeProjectApiKey(project.id, k.id)}
+                        className="rounded border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                      >
+                        Revoke
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {section === 'backups' ? (
+          <div className="space-y-4">
+            <h2 className="text-base font-bold">Isolated Project Backups</h2>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={backupLabel}
+                onChange={(e) => setBackupLabel(e.target.value)}
+                placeholder="Backup label (optional)"
+                className="flex-1 min-w-[200px] rounded-lg border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const bk = await kernel.createProjectBackup(project.id, backupLabel);
+                  setBackupLabel('');
+                  if (bk) notifyLocal('ok', `Created backup "${bk.label}".`);
+                }}
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Create Backup
+              </button>
+            </div>
+            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              {backups.length === 0 ? (
+                <p className="py-4 text-xs opacity-65">No backups created yet.</p>
+              ) : (
+                backups.map((b) => (
+                  <div key={b.id} className="flex items-center justify-between py-2.5 text-xs">
+                    <div>
+                      <p className="font-semibold">{b.label}</p>
+                      <p className="font-mono text-[10px] opacity-60">
+                        {b.entryCount} entries · {b.mediaCount} media · {Math.max(1, Math.round(b.sizeBytes / 1024))} KB
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await kernel.restoreProjectBackup(project.id, b.id);
+                        notifyLocal(ok ? 'ok' : 'err', ok ? `Restored "${b.label}".` : 'Restore failed.');
+                      }}
+                      className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                      style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Restore
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {section === 'monitoring' ? (
+          <div className="space-y-4">
+            <h2 className="text-base font-bold">Monitoring & Project Audit Log</h2>
+            <div className="grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+                <span className="opacity-60">Health Status</span>
+                <p className="mt-1 font-bold uppercase text-emerald-700">{project.health}</p>
+              </div>
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+                <span className="opacity-60">Isolation Strategy</span>
+                <p className="mt-1 font-semibold">{project.isolationStrategy}</p>
+              </div>
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+                <span className="opacity-60">Audit Events</span>
+                <p className="mt-1 font-bold">{auditEvents.length}</p>
+              </div>
+            </div>
+            <ul className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              {auditEvents.map((ev) => (
+                <li key={ev.id} className="py-2.5 text-xs">
+                  <p className="font-medium">{ev.summary}</p>
+                  <p className="font-mono text-[10px] opacity-55">{ev.action} · {new Date(ev.timestamp).toLocaleString()}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {section === 'users' ? (
+          <div className="space-y-4">
+            <h2 className="text-base font-bold">Project Members & Roles</h2>
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={selectedUserId}
+                onChange={(e) => setSelectedUserId(e.target.value)}
+                className="flex-1 min-w-[180px] rounded-lg border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              >
+                <option value="">Select user...</option>
+                {snapshot.users.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+                ))}
+              </select>
+              <select
+                value={selectedRoleId}
+                onChange={(e) => setSelectedRoleId(e.target.value as ProjectRoleId)}
+                className="rounded-lg border px-3 py-2 text-xs capitalize"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              >
+                {(['owner', 'admin', 'developer', 'editor', 'contributor', 'viewer'] as const).map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!selectedUserId}
+                onClick={async () => {
+                  await kernel.addProjectMember(project.id, selectedUserId, selectedRoleId);
+                  setSelectedUserId('');
+                  notifyLocal('ok', 'Project member updated.');
+                }}
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
+              >
+                Assign Role
+              </button>
+            </div>
+            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              {members.map((m) => {
+                const user = snapshot.users.find((u) => u.id === m.userId);
+                return (
+                  <div key={m.id} className="flex items-center justify-between py-2.5 text-xs">
+                    <div>
+                      <p className="font-semibold">{user?.name ?? m.userId}</p>
+                      <p className="opacity-60">{user?.email ?? ''}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase">
+                        {m.roleId}
+                      </span>
+                      {m.roleId !== 'owner' ? (
+                        <button
+                          type="button"
+                          onClick={() => void kernel.removeProjectMember(project.id, m.userId)}
+                          className="text-rose-600 p-1 hover:bg-rose-50 rounded cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {section === 'settings' ? (
+          <div className="space-y-5">
+            <h2 className="text-base font-bold">Project Settings</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs space-y-1">
+                <span className="font-semibold">Project Name</span>
+                <input
+                  type="text"
+                  value={effectiveName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full rounded-lg border px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                />
+              </label>
+              <label className="text-xs space-y-1">
+                <span className="font-semibold">Isolation Strategy</span>
+                <select
+                  value={project.isolationStrategy}
+                  onChange={async (e) => {
+                    const nextIsolation = e.target.value as ProjectIsolationStrategy;
+                    const res = await kernel.updateProject(project.id, { isolationStrategy: nextIsolation });
+                    notifyLocal(res.ok ? 'ok' : 'err', res.ok ? `Isolation strategy set to ${nextIsolation}.` : res.error ?? 'Update failed.');
+                  }}
+                  className="w-full rounded-lg border px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                >
+                  <option value="shared-db-tenant">Shared DB (Tenant Isolated)</option>
+                  <option value="separate-schema">Separate Schema</option>
+                  <option value="dedicated-db">Dedicated Database</option>
+                  <option value="dedicated-infra">Dedicated Infrastructure</option>
+                </select>
+              </label>
+            </div>
+            <label className="block text-xs space-y-1">
+              <span className="font-semibold">Description</span>
+              <textarea
+                rows={2}
+                value={effectiveDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                className="w-full rounded-lg border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={async () => {
+                const trimmedName = effectiveName.trim();
+                if (trimmedName.length < 2) {
+                  notifyLocal('err', 'Project name must be at least 2 characters.');
+                  return;
+                }
+                const res = await kernel.updateProject(project.id, {
+                  name: trimmedName,
+                  description: effectiveDesc.trim(),
+                });
+                if (res.ok) {
+                  setEditName(null);
+                  setEditDesc(null);
+                }
+                notifyLocal(res.ok ? 'ok' : 'err', res.ok ? 'Settings saved.' : res.error ?? 'Failed.');
+              }}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+            >
+              Save Changes
+            </button>
+
+            <div className="border-t pt-5 space-y-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              <h3 className="text-sm font-bold">Root Domain Assignment & Lifecycle</h3>
+              {project.isRootProject ? (
+                <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-950">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                  <p>
+                    This project is the <strong>active protected Root Project</strong> serving{' '}
+                    <code className="font-mono">{snapshot.primaryRootDomain}/</code>. It cannot be archived or deleted
+                    until you assign another active project as Root Project from the Projects directory.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {canManageRoot && project.status === 'active' ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await kernel.setRootProject(project.id);
+                        notifyLocal(res.ok ? 'ok' : 'err', res.ok ? 'Assigned as Root Project.' : res.error ?? 'Failed.');
+                      }}
+                      className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Set as Root Project
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await kernel.archiveProject(project.id);
+                      notifyLocal(res.ok ? 'ok' : 'err', res.ok ? 'Project status updated.' : res.error ?? 'Blocked.');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border px-3.5 py-2 text-xs font-semibold cursor-pointer"
+                    style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                    {project.status === 'archived' ? 'Restore' : 'Archive'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteConfirmSlug('');
+                      setDeleteConfirmOpen((prev) => !prev);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Project
+                  </button>
+                  {deleteConfirmOpen ? (
+                    <div className="mt-2 w-full rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 space-y-2.5 text-xs">
+                      <p className="text-rose-900">
+                        This permanently deletes <strong>{project.name}</strong> and its isolated content, media,
+                        menus, deployments, and backups. Type{' '}
+                        <code className="font-mono font-bold">{project.slug}</code> to confirm.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={deleteConfirmSlug}
+                          onChange={(e) => setDeleteConfirmSlug(e.target.value)}
+                          placeholder={project.slug}
+                          className="min-w-[180px] flex-1 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-mono text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteConfirmOpen(false);
+                            setDeleteConfirmSlug('');
+                          }}
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deleteConfirmSlug.trim() !== project.slug}
+                          onClick={async () => {
+                            const res = await kernel.deleteProject(project.id);
+                            if (res.ok) {
+                              router.push(cmsRoutes.projects());
+                            } else {
+                              notifyLocal('err', res.error ?? 'Deletion blocked.');
+                            }
+                          }}
+                          className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-45 cursor-pointer"
+                        >
+                          Confirm Delete
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </section>
+    </div>
+  );
+}

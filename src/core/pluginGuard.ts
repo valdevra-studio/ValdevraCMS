@@ -152,6 +152,9 @@ export const CORE_PROTECTED_ADMIN_PATHS: ReadonlySet<string> = new Set([
   '/admin/users',
   '/admin/core',
   '/admin/settings',
+  '/admin/projects',
+  '/admin/projects/new',
+  '/admin/domains',
 ]);
 
 const CORE_PROTECTED_ADMIN_PREFIXES: readonly string[] = [
@@ -166,6 +169,7 @@ const CORE_PROTECTED_ADMIN_PREFIXES: readonly string[] = [
   '/admin/docs/',
   '/admin/settings/',
   '/admin/extensions/',
+  '/admin/projects/',
 ];
 
 export function normalizeRoutePath(raw: string): string {

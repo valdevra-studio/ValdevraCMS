@@ -14,10 +14,11 @@ import {
   useValdevraSearch,
 } from '@/src/core/navigation';
 import { matchPluginRoute, parseQueryString } from '@/src/core/routing';
-import { cmsRoutes, resolveBackTarget, resolveLegacyRedirect } from '@/src/core/routes';
+import { cmsRoutes, resolveLegacyRedirect, resolveProjectBackTarget } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { sanitizeHtml, sanitizeMetaText, sanitizeUrl } from '@/src/core/security/sanitizer';
 import { activateThemeWithDependencies } from '@/src/core/themeActivation';
+import { resolveProjectRequest } from '@valdevra-cms/projects';
 import { valdevraCoreTheme } from '@/src/themes/valdevra-core-theme';
 
 export function FrontendRenderer() {
@@ -35,6 +36,44 @@ export function FrontendRenderer() {
   );
 
   const requestedPreviewThemeId = queryParams.previewTheme?.trim() || '';
+  const requestedPreviewProjectId = queryParams.previewProject?.trim() || '';
+  const previewProjectObj = useMemo(() => {
+    if (!requestedPreviewProjectId) return undefined;
+    return (snapshot?.projects ?? []).find(
+      (p) =>
+        p.status !== 'archived' &&
+        (p.id === requestedPreviewProjectId || p.slug === requestedPreviewProjectId)
+    );
+  }, [requestedPreviewProjectId, snapshot?.projects]);
+
+  const routeResolution = useMemo(() => {
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
+    return resolveProjectRequest({
+      pathname,
+      hostname,
+      primaryRootDomain: snapshot?.primaryRootDomain,
+      projects: snapshot?.projects ?? [],
+      rootProjectId: snapshot?.rootProjectId,
+    });
+  }, [pathname, snapshot?.primaryRootDomain, snapshot?.projects, snapshot?.rootProjectId]);
+
+  const resolvedProjectId =
+    previewProjectObj?.id ?? routeResolution.projectId ?? snapshot?.rootProjectId ?? 'project-default';
+  const resolvedProjectPath =
+    previewProjectObj
+      ? pathname
+      : routeResolution.kind === 'path-project'
+        ? routeResolution.projectPath
+        : pathname;
+  const projectBucket = snapshot?.projectData?.[resolvedProjectId];
+
+  const scopedSiteSettings = projectBucket?.siteSettings ?? snapshot?.siteSettings;
+  const scopedEntries = projectBucket?.entries ?? snapshot?.entries ?? [];
+  const scopedMedia = projectBucket?.media ?? snapshot?.media ?? [];
+  const scopedMenus = projectBucket?.menus ?? snapshot?.menus ?? [];
+  const scopedContentTypes = projectBucket?.contentTypes ?? snapshot?.contentTypes ?? [];
+  const scopedThemeId = projectBucket?.activeThemeId ?? snapshot?.activeThemeId ?? 'valdevra-core-theme';
+  const scopedThemeCustomizers = projectBucket?.themeCustomizers ?? snapshot?.themeCustomizers ?? {};
 
   useEffect(() => {
     const redirect = resolveLegacyRedirect(pathname, search);
@@ -43,7 +82,7 @@ export function FrontendRenderer() {
     }
   }, [pathname, search]);
 
-  const rawLocale: ValdevraLocale = userLocale ?? snapshot?.siteSettings.defaultLocale ?? 'en';
+  const rawLocale: ValdevraLocale = userLocale ?? scopedSiteSettings?.defaultLocale ?? 'en';
   let locale: ValdevraLocale = rawLocale;
   let frontendDir: 'ltr' | 'rtl' = 'ltr';
   try {
@@ -69,30 +108,31 @@ export function FrontendRenderer() {
     const referrer =
       previousPathname ?? (typeof document !== 'undefined' ? document.referrer : '');
     void kernel.hooks.doAction('frontend:routeChanged', {
-      pathname,
+      pathname: resolvedProjectPath,
+      projectId: resolvedProjectId,
       referrer,
       previousPathname: previousPathname ?? undefined,
     });
-  }, [kernel, pathname, snapshot?.booted]);
+  }, [kernel, pathname, resolvedProjectId, resolvedProjectPath, snapshot?.booted]);
 
-  const matchedEntry = snapshot?.entries.find(
-    (e) => e.slug === pathname && e.status === 'published'
+  const matchedEntry = scopedEntries.find(
+    (e) => e.slug === resolvedProjectPath && e.status === 'published'
   );
 
   useEffect(() => {
-    if (!kernel || !snapshot) return;
+    if (!kernel || !snapshot || !scopedSiteSettings) return;
     const localizedEntry = matchedEntry ? getLocalizedContent(matchedEntry, locale) : null;
     const baseMeta = {
-      title: localizedEntry?.title ?? snapshot.siteSettings.siteTitle,
+      title: localizedEntry?.title ?? scopedSiteSettings.siteTitle,
       description:
         (localizedEntry && typeof localizedEntry.fields.excerpt === 'string'
           ? localizedEntry.fields.excerpt
-          : snapshot.siteSettings.tagline) ?? '',
+          : scopedSiteSettings.tagline) ?? '',
       tags: [] as { name: string; content: string }[],
     };
     const filtered = kernel.hooks.applyFilters('frontend:renderMeta', baseMeta, {
       entry: matchedEntry,
-      pathname,
+      pathname: resolvedProjectPath,
       locale,
     });
     if (typeof document !== 'undefined') {
@@ -138,7 +178,7 @@ export function FrontendRenderer() {
         setMetaTag(tag.name, tag.content, true);
       }
     }
-  }, [kernel, locale, matchedEntry, pathname, snapshot]);
+  }, [kernel, locale, matchedEntry, resolvedProjectPath, scopedSiteSettings, snapshot]);
 
   if (!kernel || !snapshot || !snapshot.booted) {
     const ssrData = readValdevraSsrData<{
@@ -168,17 +208,20 @@ export function FrontendRenderer() {
       kernel.getCatalogThemeEntry(requestedPreviewThemeId)?.theme
     : undefined;
   const isPreviewMode = Boolean(previewThemeObj);
-  const activeTheme = previewThemeObj ?? kernel.getActiveTheme() ?? valdevraCoreTheme;
+  const projectThemeObj = kernel.getThemeById(scopedThemeId);
+  const activeTheme = previewThemeObj ?? projectThemeObj ?? kernel.getActiveTheme() ?? valdevraCoreTheme;
   const fallbackTheme = kernel.getThemeById('valdevra-core-theme') ?? valdevraCoreTheme;
   const tokenStyles = kernel.getFrontendTokenStyles(activeTheme.manifest.id);
-  const customizer = snapshot.themeCustomizers[activeTheme.manifest.id] ?? {};
-  const isPreviewThemeActive = snapshot.activeThemeId === activeTheme.manifest.id;
-  const previewBackTarget = resolveBackTarget(queryParams.from, {
-    label: 'My Themes',
-    href: cmsRoutes.themes(),
+  const customizer = scopedThemeCustomizers[activeTheme.manifest.id] ?? {};
+  const isPreviewThemeActive = scopedThemeId === activeTheme.manifest.id;
+  const previewBackProjectId = queryParams.fromProjectId?.trim() || resolvedProjectId;
+  const previewBackTarget = resolveProjectBackTarget(queryParams.from, previewBackProjectId, {
+    label: 'Project Themes',
+    href: cmsRoutes.projectThemes(resolvedProjectId),
   });
+  const effectiveSiteSettings = scopedSiteSettings ?? snapshot.siteSettings;
 
-  if (snapshot.siteSettings.maintenanceMode) {
+  if (effectiveSiteSettings.maintenanceMode) {
     return (
       <div
         data-valdevra-surface="frontend"
@@ -202,10 +245,10 @@ export function FrontendRenderer() {
             Scheduled Maintenance
           </p>
           <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
-            {snapshot.siteSettings.siteTitle}
+            {effectiveSiteSettings.siteTitle}
           </h1>
           <p className="text-sm leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
-            {snapshot.siteSettings.tagline} — Our editorial workspace is currently undergoing scheduled updates and will return shortly.
+            {effectiveSiteSettings.tagline} — Our editorial workspace is currently undergoing scheduled updates and will return shortly.
           </p>
           <div className="pt-2">
             <button
@@ -226,22 +269,53 @@ export function FrontendRenderer() {
     );
   }
 
-  const matchedPublicPlugin = matchPluginRoute(snapshot.publicRoutes, pathname);
+  const matchedPublicPlugin = matchPluginRoute(snapshot.publicRoutes, resolvedProjectPath);
+  const pathPrefix =
+    routeResolution.kind === 'path-project' && routeResolution.projectSlug
+      ? `/${routeResolution.projectSlug}`
+      : '';
 
   const templateProps: ValdevraThemeTemplateProps = {
     theme: activeTheme,
     customizer,
-    siteSettings: snapshot.siteSettings,
-    menus: snapshot.menus,
-    entries: snapshot.entries,
+    siteSettings: effectiveSiteSettings,
+    menus: scopedMenus,
+    entries: scopedEntries,
     entry: matchedEntry,
-    contentTypes: snapshot.contentTypes,
-    media: snapshot.media,
+    contentTypes: scopedContentTypes,
+    media: scopedMedia,
     blocks: snapshot.blocks,
-    pathname,
+    pathname: resolvedProjectPath,
     locale,
     searchQuery: queryParams.q,
     onNavigate: (href) => {
+      if (
+        previewProjectObj &&
+        href.startsWith('/') &&
+        !href.startsWith('//') &&
+        !href.startsWith('/admin')
+      ) {
+        const hasQuery = href.includes('?');
+        const hasPreviewParam = /[?&]previewProject=/.test(href);
+        if (!hasPreviewParam) {
+          router.push(
+            `${href}${hasQuery ? '&' : '?'}previewProject=${encodeURIComponent(previewProjectObj.id)}`
+          );
+          return;
+        }
+      }
+      if (
+        pathPrefix &&
+        !previewProjectObj &&
+        href.startsWith('/') &&
+        !href.startsWith('//') &&
+        !href.startsWith('/admin') &&
+        href !== pathPrefix &&
+        !href.startsWith(`${pathPrefix}/`)
+      ) {
+        router.push(`${pathPrefix}${href === '/' ? '' : href}`);
+        return;
+      }
       router.push(href);
     },
     onChangeLocale: setUserLocale,
@@ -286,15 +360,15 @@ export function FrontendRenderer() {
             }
           }}
         >
-          <PluginRouteComp pathname={pathname} params={params} query={queryParams} />
+          <PluginRouteComp pathname={resolvedProjectPath} params={params} query={queryParams} />
         </ValdevraErrorBoundary>
       );
     }
-  } else if (pathname === '/') {
+  } else if (resolvedProjectPath === '/') {
     pageNode = <Home {...templateProps} />;
-  } else if (pathname === '/search') {
+  } else if (resolvedProjectPath === '/search') {
     pageNode = <SearchView key={queryParams.q ?? ''} {...templateProps} />;
-  } else if (pathname.startsWith('/archive')) {
+  } else if (resolvedProjectPath.startsWith('/archive')) {
     pageNode = <Archive {...templateProps} />;
   } else if (matchedEntry) {
     pageNode = matchedEntry.typeId === 'page' ? <Page {...templateProps} /> : <Single {...templateProps} />;
@@ -307,7 +381,7 @@ export function FrontendRenderer() {
   return (
     <div data-valdevra-surface="frontend" data-vwf-renderer="valdevra-react" dir={frontendDir} style={tokenStyles}>
       <ValdevraErrorBoundary
-        key={`${activeTheme.manifest.id}:${pathname}`}
+        key={`${activeTheme.manifest.id}:${resolvedProjectId}:${resolvedProjectPath}`}
         sourceLabel={`Theme "${activeTheme.manifest.id}"`}
         onError={(err) => {
           kernel.metrics.increment('cms.ui.errors');
@@ -318,8 +392,8 @@ export function FrontendRenderer() {
             sourceLabel="Core Fallback Theme"
             fallback={
               <main className="mx-auto max-w-2xl px-6 py-16 text-center space-y-3">
-                <h1 className="text-2xl font-bold">{snapshot.siteSettings.siteTitle}</h1>
-                <p className="text-sm text-slate-600">{snapshot.siteSettings.tagline}</p>
+                <h1 className="text-2xl font-bold">{effectiveSiteSettings.siteTitle}</h1>
+                <p className="text-sm text-slate-600">{effectiveSiteSettings.tagline}</p>
                 <button
                   type="button"
                   onClick={() => router.push('/admin')}
@@ -360,7 +434,11 @@ export function FrontendRenderer() {
                 onClick={async () => {
                   setActivatingPreview(true);
                   try {
-                    await activateThemeWithDependencies(kernel, activeTheme.manifest.id);
+                    if (resolvedProjectId && resolvedProjectId !== snapshot.rootProjectId) {
+                      await kernel.updateProjectTheme(resolvedProjectId, activeTheme.manifest.id);
+                    } else {
+                      await activateThemeWithDependencies(kernel, activeTheme.manifest.id);
+                    }
                   } finally {
                     setActivatingPreview(false);
                   }
@@ -379,7 +457,16 @@ export function FrontendRenderer() {
             </button>
             <button
               type="button"
-              onClick={() => navigateWithValdevra(cmsRoutes.home(), { replace: true })}
+              onClick={() => {
+                if (previewProjectObj) {
+                  navigateWithValdevra(
+                    `/?previewProject=${encodeURIComponent(previewProjectObj.id)}`,
+                    { replace: true }
+                  );
+                  return;
+                }
+                navigateWithValdevra(pathPrefix || cmsRoutes.home(), { replace: true });
+              }}
               className="rounded-md px-2 py-1 text-xs font-medium text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
             >
               Close

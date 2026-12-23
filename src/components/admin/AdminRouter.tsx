@@ -17,8 +17,25 @@ import {
 import { useValdevraStore } from '@/src/core/store';
 import { AdminShell } from './AdminShell';
 
-const DashboardView = lazy(() =>
-  import('./DashboardView').then((mod) => ({ default: mod.DashboardView }))
+const StudioDashboardView = lazy(() =>
+  import('./projects/StudioDashboardView').then((mod) => ({ default: mod.StudioDashboardView }))
+);
+const ProjectsStudioView = lazy(() =>
+  import('./projects/ProjectsStudioView').then((mod) => ({ default: mod.ProjectsStudioView }))
+);
+const CreateProjectWizard = lazy(() =>
+  import('./projects/CreateProjectWizard').then((mod) => ({ default: mod.CreateProjectWizard }))
+);
+const ProjectOverviewView = lazy(() =>
+  import('./projects/ProjectOverviewView').then((mod) => ({ default: mod.ProjectOverviewView }))
+);
+const ProjectOperationsView = lazy(() =>
+  import('./projects/ProjectOperationsView').then((mod) => ({ default: mod.ProjectOperationsView }))
+);
+const MultiDatabaseWorkspace = lazy(() =>
+  import('@/src/plugins/valdevra-multi-database/components/MultiDatabaseWorkspace').then((mod) => ({
+    default: mod.MultiDatabaseWorkspace,
+  }))
 );
 const ContentManagerView = lazy(() =>
   import('./ContentManagerView').then((mod) => ({ default: mod.ContentManagerView }))
@@ -109,9 +126,59 @@ const SETTINGS_SECTION_LABELS: Record<string, string> = {
 export function AdminRouter() {
   const pathname = useValdevraPathname() || '/admin';
   const search = useValdevraSearch();
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, setActiveProjectId } = useValdevraStore();
 
   const queryParams = useMemo(() => parseQueryString(search), [search]);
+  const parsedRoute = useMemo(() => parseAdminRoute(pathname), [pathname]);
+  const rootProjectId = snapshot?.rootProjectId ?? 'project-default';
+
+  const activeRouteProjectId = useMemo(() => {
+    switch (parsedRoute.kind) {
+      case 'project-overview':
+      case 'project-content':
+      case 'project-content-new-type':
+      case 'project-content-entry':
+      case 'project-media':
+      case 'project-menus':
+      case 'project-themes':
+      case 'project-theme-settings':
+      case 'project-plugins':
+      case 'project-plugin-settings':
+      case 'project-catalog':
+      case 'project-databases':
+      case 'project-section':
+        return parsedRoute.projectId;
+      default:
+        return null;
+    }
+  }, [parsedRoute]);
+
+  // Synchronize isolated kernel working context with the active project route
+  useEffect(() => {
+    if (!kernel || !snapshot?.booted) return;
+    setActiveProjectId(activeRouteProjectId);
+    const currentKernelCtx = snapshot.activeProjectContextId ?? null;
+    if (activeRouteProjectId && currentKernelCtx !== activeRouteProjectId) {
+      void kernel.switchProjectContext(activeRouteProjectId);
+    } else if (!activeRouteProjectId && currentKernelCtx !== null) {
+      void kernel.switchProjectContext(null);
+    }
+  }, [activeRouteProjectId, kernel, setActiveProjectId, snapshot?.activeProjectContextId, snapshot?.booted]);
+
+  // Redirect legacy root-level website content routes into the active Root Project context
+  useEffect(() => {
+    if (parsedRoute.kind === 'content') {
+      navigateWithValdevra(cmsRoutes.projectContent(rootProjectId, queryParams), { replace: true });
+    } else if (parsedRoute.kind === 'content-new-type') {
+      navigateWithValdevra(cmsRoutes.projectContentNewType(rootProjectId), { replace: true });
+    } else if (parsedRoute.kind === 'content-entry') {
+      navigateWithValdevra(cmsRoutes.projectContentEntry(rootProjectId, parsedRoute.entryId), { replace: true });
+    } else if (parsedRoute.kind === 'media') {
+      navigateWithValdevra(cmsRoutes.projectMedia(rootProjectId), { replace: true });
+    } else if (parsedRoute.kind === 'menus') {
+      navigateWithValdevra(cmsRoutes.projectMenus(rootProjectId), { replace: true });
+    }
+  }, [parsedRoute, queryParams, rootProjectId]);
 
   // Automatic legacy alias & trailing-slash normalization (replaceState so Back button stays clean)
   const legacyRedirect = useMemo(
@@ -128,8 +195,8 @@ export function AdminRouter() {
     }
   }, [legacyRedirect]);
 
-  let breadcrumb = 'Dashboard';
-  let content: React.ReactNode = <DashboardView />;
+  let breadcrumb = 'Studio Overview';
+  let content: React.ReactNode = <StudioDashboardView />;
   let boundaryKey = pathname;
 
   // Check plugin-registered admin routes first (supports exact, :param, and * patterns)
@@ -170,12 +237,133 @@ export function AdminRouter() {
       );
     }
   } else {
-    const route = parseAdminRoute(pathname);
+    const route = parsedRoute;
     switch (route.kind) {
       case 'dashboard':
-        breadcrumb = 'Dashboard';
-        content = <DashboardView />;
+        breadcrumb = 'Studio Overview';
+        content = <StudioDashboardView />;
         break;
+      case 'projects':
+        breadcrumb = 'Projects';
+        content = <ProjectsStudioView mode="projects" />;
+        break;
+      case 'domains':
+        breadcrumb = 'Domains & Routing';
+        content = <ProjectsStudioView mode="domains" />;
+        break;
+      case 'project-new':
+        breadcrumb = 'Projects / Create Project';
+        content = <CreateProjectWizard />;
+        break;
+      case 'project-overview': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `Projects / ${proj?.name ?? route.projectId}`;
+        boundaryKey = `/admin/projects/${route.projectId}`;
+        content = <ProjectOverviewView projectId={route.projectId} />;
+        break;
+      }
+      case 'project-content': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Content`;
+        boundaryKey = `/admin/projects/${route.projectId}/content`;
+        content = <ContentManagerView />;
+        break;
+      }
+      case 'project-content-new-type': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / New Content Type`;
+        boundaryKey = `/admin/projects/${route.projectId}/content/new-type`;
+        content = <ContentTypeBuilderPage />;
+        break;
+      }
+      case 'project-content-entry': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Block Editor`;
+        boundaryKey = `/admin/projects/${route.projectId}/content/${route.entryId}`;
+        content = <BlockEditorView entryId={route.entryId} />;
+        break;
+      }
+      case 'project-media': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Media Library`;
+        boundaryKey = `/admin/projects/${route.projectId}/media`;
+        content = <MediaLibraryView />;
+        break;
+      }
+      case 'project-menus': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Navigation Menus`;
+        boundaryKey = `/admin/projects/${route.projectId}/menus`;
+        content = <MenuBuilderView />;
+        break;
+      }
+      case 'project-themes': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Themes`;
+        boundaryKey = `/admin/projects/${route.projectId}/themes`;
+        content = <ThemesManagerView initialTab="website" />;
+        break;
+      }
+      case 'project-theme-settings': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        const t =
+          kernel?.getThemeById(route.themeId) ??
+          kernel?.getCatalogThemeEntry(route.themeId)?.theme;
+        breadcrumb = `${proj?.name ?? route.projectId} / Themes / ${t?.manifest.name ?? route.themeId}`;
+        boundaryKey = `/admin/projects/${route.projectId}/themes/${route.themeId}`;
+        content = (
+          <ThemeSettingsPage
+            themeId={route.themeId}
+            sectionId={route.sectionId}
+            source="library"
+          />
+        );
+        break;
+      }
+      case 'project-plugins': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Plugins`;
+        boundaryKey = `/admin/projects/${route.projectId}/plugins`;
+        content = <PluginsManagerView />;
+        break;
+      }
+      case 'project-plugin-settings': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        const p =
+          kernel?.getPluginById(route.pluginId) ??
+          kernel?.getCatalogPluginEntry(route.pluginId)?.plugin;
+        breadcrumb = `${proj?.name ?? route.projectId} / Plugins / ${p?.manifest.name ?? route.pluginId}`;
+        boundaryKey = `/admin/projects/${route.projectId}/plugins/${route.pluginId}`;
+        content = (
+          <PluginSettingsPage
+            pluginId={route.pluginId}
+            sectionId={route.sectionId}
+            source="library"
+          />
+        );
+        break;
+      }
+      case 'project-catalog': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Catalog / ${route.tab}`;
+        boundaryKey = `/admin/projects/${route.projectId}/catalog`;
+        content = <CatalogView initialTab={route.tab} />;
+        break;
+      }
+      case 'project-databases': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / MULTI-DATABASE`;
+        boundaryKey = `/admin/projects/${route.projectId}/databases`;
+        content = <MultiDatabaseWorkspace key={route.projectId} projectId={route.projectId} />;
+        break;
+      }
+      case 'project-section': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / ${route.section}`;
+        boundaryKey = `/admin/projects/${route.projectId}/ops`;
+        content = <ProjectOperationsView key={route.projectId} projectId={route.projectId} section={route.section} />;
+        break;
+      }
       case 'dashboard-theme':
         breadcrumb = route.sectionId
           ? `Appearance / Dashboard Theme / ${route.sectionId}`

@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowLeft } from '@/src/valdevra/iconsReact';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
-import { cmsRoutes, resolveBackTarget } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectBackTarget } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { InstallExternalModal } from './InstallExternalModal';
 
@@ -15,11 +15,16 @@ export function InstallExternalPage({ expectedKind }: InstallExternalPageProps) 
   const navSearch = useValdevraSearch();
   const query = parseQueryString(navSearch);
 
-  const fallbackBack =
-    expectedKind === 'theme'
+  const fromProjectId = query.fromProjectId?.trim() || null;
+
+  const fallbackBack = fromProjectId
+    ? expectedKind === 'theme'
+      ? { label: 'Project Themes', href: cmsRoutes.projectThemes(fromProjectId) }
+      : { label: 'Project Plugins', href: cmsRoutes.projectPlugins(fromProjectId) }
+    : expectedKind === 'theme'
       ? { label: 'My Themes', href: cmsRoutes.themes() }
       : { label: 'My Plugins', href: cmsRoutes.plugins() };
-  const backTarget = resolveBackTarget(query.from, fallbackBack);
+  const backTarget = resolveProjectBackTarget(query.from, fromProjectId, fallbackBack);
 
   return (
     <div className="space-y-5 min-w-0 max-w-4xl">
@@ -47,9 +52,13 @@ export function InstallExternalPage({ expectedKind }: InstallExternalPageProps) 
             variant: 'success',
           });
           navigateWithValdevra(
-            res.kind === 'theme'
-              ? cmsRoutes.themeSettings(res.id, undefined, { from: 'themes' })
-              : cmsRoutes.pluginSettings(res.id, undefined, { from: 'plugins' })
+            fromProjectId
+              ? res.kind === 'theme'
+                ? cmsRoutes.projectThemeSettings(fromProjectId, res.id)
+                : cmsRoutes.projectPluginSettings(fromProjectId, res.id)
+              : res.kind === 'theme'
+                ? cmsRoutes.themeSettings(res.id, undefined, { from: 'themes' })
+                : cmsRoutes.pluginSettings(res.id, undefined, { from: 'plugins' })
           );
         }}
       />

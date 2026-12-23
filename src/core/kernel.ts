@@ -25,6 +25,7 @@ import {
   type CmsValdevraSignals,
   type ValdevraCoreRuntimeSummary,
 } from './valdevraRuntime';
+import { isProjectOnlyDatabasePluginId } from '@/src/plugins/valdevra-multi-database/manifest';
 import {
   API_VERSION,
   DashboardPreferencesSchema,
@@ -138,6 +139,37 @@ import {
   BUILTIN_DASHBOARD_THEMES,
   DEFAULT_DASHBOARD_THEME_ID,
 } from '@/src/catalog/dashboardThemesCatalog';
+import {
+  DEFAULT_PRIMARY_DOMAIN,
+  DEFAULT_ROOT_PROJECT_ID,
+  canArchiveProject,
+  canDeleteProject,
+  createProjectAuditEvent,
+  createProjectRecord,
+  defaultBlueprintRegistry,
+  ensureDefaultRootProject,
+  normalizeHostname,
+  reassignRootProject,
+  resolveProjectRequest,
+  type CreateProjectInput,
+  type DnsProviderId,
+  type DnsRecordType,
+  type HostingProviderId,
+  type ProjectEnvironmentName,
+  type ProjectLifecycleResult,
+  type ProjectRoleId,
+  type ProjectRouteResolution,
+  type RootReassignmentResult,
+  type ValdevraProject,
+  type ValdevraProjectApiKey,
+  type ValdevraProjectAuditEvent,
+  type ValdevraProjectBackup,
+  type ValdevraProjectContentState,
+  type ValdevraProjectDeployment,
+  type ValdevraProjectDnsRecord,
+  type ValdevraProjectDomain,
+  type ValdevraProjectMember,
+} from '@valdevra-cms/projects';
 
 export type {
   ActivatePluginOptions,
@@ -348,6 +380,27 @@ export interface KernelSnapshot {
     extensionPointsCount: number;
     queryStats: QueryStats;
   };
+  primaryRootDomain: string;
+  rootProjectId: string;
+  activeProjectContextId: string | null;
+  studioRootContentMigrated: boolean;
+  projects: ValdevraProject[];
+  projectData: Record<
+    string,
+    ValdevraProjectContentState<
+      ValdevraSiteSettings,
+      ValdevraContentTypeSchema,
+      ValdevraContentEntry,
+      ValdevraMediaItem,
+      ValdevraMenu
+    >
+  >;
+  projectMembers: ValdevraProjectMember[];
+  projectAuditLog: ValdevraProjectAuditEvent[];
+  projectDeployments: Record<string, ValdevraProjectDeployment[]>;
+  projectBackups: Record<string, ValdevraProjectBackup[]>;
+  projectApiKeys: Record<string, ValdevraProjectApiKey[]>;
+  projectDnsRecords: Record<string, ValdevraProjectDnsRecord[]>;
   revision: number;
 }
 
@@ -468,6 +521,7 @@ export class ValdevraKernel {
   private listeners = new Set<() => void>();
   private booted = false;
   private safeMode = false;
+  private activeProjectContextId: string | null = null;
   private seq = 0;
   private revision = 0;
 
@@ -3341,6 +3395,9 @@ export class ValdevraKernel {
       // Auto-publish any scheduled entries whose scheduledAt has arrived
       await this.promoteDueScheduledEntries(new Date(), false);
 
+      // Idempotent Studio Multi-Project & Protected Default Root Project initialization
+      this.ensureProjectsInitialized();
+
       await this.adapter.saveState(this.state);
       this.booted = true;
       this.syncVwfExtensionContributions();
@@ -4193,6 +4250,19 @@ export class ValdevraKernel {
         description: `"${pluginId}" extends ValdevraCMS Core Pro only. Manage it inside Core Pro or Catalog -> Core Module.`,
         variant: 'warning',
       });
+      return false;
+    }
+    if (isProjectOnlyDatabasePluginId(pluginId) && !this.state.activeProjectContextId) {
+      this.notify({
+        title: 'STUDIO_SCOPE_FORBIDDEN — Project Context Required',
+        description: `"${pluginId}" is strictly project-scoped and cannot be activated in the global Studio context. Open a project (including Default Project) to install it.`,
+        variant: 'warning',
+      });
+      this.addLog(
+        'warn',
+        'plugin-mesh',
+        `STUDIO_SCOPE_FORBIDDEN: Blocked global Studio activation of project-only plugin "${pluginId}".`
+      );
       return false;
     }
     const plugin = await this.ensurePluginLoaded(pluginId);
@@ -7028,14 +7098,955 @@ export class ValdevraKernel {
           queryStats: this.queryClient.getStats(),
         };
       })(),
+      primaryRootDomain: this.state.primaryRootDomain ?? DEFAULT_PRIMARY_DOMAIN,
+      rootProjectId: this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID,
+      activeProjectContextId: this.activeProjectContextId,
+      studioRootContentMigrated: Boolean(this.state.studioRootContentMigrated),
+      projects: this.state.projects ?? [],
+      projectData: this.state.projectData ?? {},
+      projectMembers: this.state.projectMembers ?? [],
+      projectAuditLog: this.state.projectAuditLog ?? [],
+      projectDeployments: this.state.projectDeployments ?? {},
+      projectBackups: this.state.projectBackups ?? {},
+      projectApiKeys: this.state.projectApiKeys ?? {},
+      projectDnsRecords: this.state.projectDnsRecords ?? {},
       revision: this.revision,
     };
+  }
+
+  private captureWorkingProjectState(): ValdevraProjectContentState<
+    ValdevraSiteSettings,
+    ValdevraContentTypeSchema,
+    ValdevraContentEntry,
+    ValdevraMediaItem,
+    ValdevraMenu
+  > {
+    return {
+      activeThemeId: this.state.activeThemeId,
+      enabledPlugins: [...this.state.enabledPlugins],
+      installedPlugins: [...this.state.installedPlugins],
+      siteSettings: structuredClone(this.state.siteSettings),
+      contentTypes: structuredClone(this.state.contentTypes),
+      entries: structuredClone(this.state.entries),
+      media: structuredClone(this.state.media),
+      menus: structuredClone(this.state.menus),
+      pluginSettings: structuredClone(this.state.pluginSettings),
+      themeCustomizers: structuredClone(this.state.themeCustomizers),
+      themeLinkedPlugins: structuredClone(this.state.themeLinkedPlugins ?? {}),
+    };
+  }
+
+  private applyWorkingProjectState(
+    bucket: ValdevraProjectContentState<
+      ValdevraSiteSettings,
+      ValdevraContentTypeSchema,
+      ValdevraContentEntry,
+      ValdevraMediaItem,
+      ValdevraMenu
+    >
+  ): void {
+    this.state.activeThemeId = bucket.activeThemeId;
+    this.state.enabledPlugins = [...bucket.enabledPlugins];
+    this.state.installedPlugins = [...bucket.installedPlugins];
+    this.state.siteSettings = structuredClone(bucket.siteSettings);
+    this.state.contentTypes = structuredClone(bucket.contentTypes);
+    this.state.entries = structuredClone(bucket.entries);
+    this.state.media = structuredClone(bucket.media);
+    this.state.menus = structuredClone(bucket.menus);
+    this.state.pluginSettings = structuredClone(bucket.pluginSettings);
+    this.state.themeCustomizers = structuredClone(bucket.themeCustomizers);
+    this.state.themeLinkedPlugins = structuredClone(bucket.themeLinkedPlugins ?? {});
+  }
+
+  private pushProjectAudit(event: ValdevraProjectAuditEvent): void {
+    const existing = this.state.projectAuditLog ?? [];
+    this.state.projectAuditLog = [event, ...existing].slice(0, 300);
+  }
+
+  private ensureProjectsInitialized(): void {
+    const detectedHost =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? normalizeHostname(window.location.hostname)
+        : '';
+    const primaryDomain =
+      this.state.primaryRootDomain ||
+      (detectedHost && detectedHost !== 'localhost' && detectedHost !== '127.0.0.1'
+        ? detectedHost
+        : DEFAULT_PRIMARY_DOMAIN);
+    this.state.primaryRootDomain = primaryDomain;
+
+    const ensured = ensureDefaultRootProject({
+      projects: this.state.projects,
+      rootProjectId: this.state.rootProjectId,
+      primaryRootDomain: primaryDomain,
+      ownerId: this.state.activeUserId || 'user-superadmin',
+    });
+
+    this.state.projects = ensured.projects;
+    this.state.rootProjectId = ensured.rootProjectId;
+    this.state.projectData = this.state.projectData ?? {};
+    this.state.projectMembers = this.state.projectMembers ?? [];
+    this.state.projectDeployments = this.state.projectDeployments ?? {};
+    this.state.projectBackups = this.state.projectBackups ?? {};
+    this.state.projectApiKeys = this.state.projectApiKeys ?? {};
+    this.state.projectDnsRecords = this.state.projectDnsRecords ?? {};
+
+    for (const ev of ensured.auditEvents) {
+      this.pushProjectAudit(ev);
+    }
+
+    // One-time migration of existing root-level content into Default Root Project
+    if (!this.state.projectData[ensured.rootProjectId]) {
+      this.state.projectData[ensured.rootProjectId] = this.captureWorkingProjectState();
+      if (!this.state.studioRootContentMigrated) {
+        this.state.studioRootContentMigrated = true;
+        this.pushProjectAudit(
+          createProjectAuditEvent({
+            action: 'root-content-migrated',
+            projectId: ensured.rootProjectId,
+            actorId: 'system',
+            summary: `Migrated ${this.state.entries.length} entries, ${this.state.media.length} media items, and ${this.state.menus.length} menus into "${ensured.projects.find((p) => p.id === ensured.rootProjectId)?.name ?? 'Default Project'}".`,
+          })
+        );
+      }
+    }
+
+    // Seed initial owner membership on Default Root Project if missing
+    if (!this.state.projectMembers.some((m) => m.projectId === ensured.rootProjectId)) {
+      const ownerId =
+        this.state.projects.find((p) => p.id === ensured.rootProjectId)?.ownerId ??
+        'user-superadmin';
+      this.state.projectMembers.push({
+        id: `pmem-${ensured.rootProjectId}-owner`,
+        projectId: ensured.rootProjectId,
+        userId: ownerId,
+        roleId: 'owner',
+        addedAt: new Date().toISOString(),
+      });
+    }
+
+    // Ensure every project has an isolated content bucket
+    for (const proj of this.state.projects) {
+      if (!this.state.projectData[proj.id]) {
+        this.state.projectData[proj.id] = this.createBlankProjectState(proj);
+      }
+    }
+
+    // Ensure initial deployment record for root project
+    if (!this.state.projectDeployments[ensured.rootProjectId]?.length) {
+      const rootProj = this.state.projects.find((p) => p.id === ensured.rootProjectId);
+      if (rootProj) {
+        this.state.projectDeployments[ensured.rootProjectId] = [
+          {
+            id: `dep-${ensured.rootProjectId}-init`,
+            projectId: ensured.rootProjectId,
+            environment: 'production',
+            version: '1.0.0',
+            status: 'succeeded',
+            triggeredBy: rootProj.ownerId,
+            provider: rootProj.hostingProvider,
+            durationMs: 1420,
+            steps: [
+              { label: 'Validate project & permissions', status: 'ok' },
+              { label: 'Verify theme & plugin manifests', status: 'ok' },
+              { label: 'Build isolated frontend bundle', status: 'ok' },
+              { label: 'Verify root-domain health probe', status: 'ok' },
+            ],
+            createdAt: rootProj.createdAt,
+          },
+        ];
+      }
+    }
+  }
+
+  private createBlankProjectState(
+    project: ValdevraProject,
+    options?: { themeId?: string; pluginIds?: string[] }
+  ): ValdevraProjectContentState<
+    ValdevraSiteSettings,
+    ValdevraContentTypeSchema,
+    ValdevraContentEntry,
+    ValdevraMediaItem,
+    ValdevraMenu
+  > {
+    const bp =
+      defaultBlueprintRegistry.get(project.blueprintId) ??
+      defaultBlueprintRegistry.get('custom-application')!;
+    const now = new Date().toISOString();
+    const themeId = options?.themeId || bp.recommendedThemeId || 'valdevra-core-theme';
+    const enabledPlugins = Array.from(
+      new Set(['valdevra-core-pro', ...(bp.requiredPluginIds ?? []), ...(options?.pluginIds ?? [])])
+    );
+
+    const entries: ValdevraContentEntry[] = bp.defaultPages.map((pg, idx) => ({
+      id: `${project.id}-page-${idx + 1}`,
+      typeId: 'page',
+      title: pg.title,
+      slug: pg.slug,
+      status: 'published',
+      publishedAt: now,
+      authorId: project.ownerId,
+      fields: {
+        excerpt: pg.excerpt,
+        seoTitle: `${pg.title} — ${project.name}`,
+        seoDescription: pg.excerpt,
+      },
+      blocks: [
+        {
+          id: `blk-${project.id}-${idx}-1`,
+          type: 'heading',
+          data: { level: 2, text: pg.title },
+        },
+        {
+          id: `blk-${project.id}-${idx}-2`,
+          type: 'paragraph',
+          data: { text: pg.body },
+        },
+      ],
+      i18n: {},
+      revisions: [],
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    const headerItems = bp.defaultMenus
+      .filter((m) => m.location === 'header')
+      .map((m, i) => ({
+        id: `mitem-${project.id}-${i + 1}`,
+        label: m.label,
+        href: m.href,
+        order: i,
+      }));
+
+    return {
+      activeThemeId: themeId,
+      enabledPlugins,
+      installedPlugins: [...enabledPlugins],
+      siteSettings: {
+        siteTitle: project.name,
+        tagline: bp.defaultSiteTagline,
+        defaultLocale: 'en',
+        postsPerPage: 10,
+        maintenanceMode: false,
+        submenuLayout: this.state.siteSettings.submenuLayout ?? 'accordion',
+      },
+      contentTypes: [],
+      entries,
+      media: [],
+      menus:
+        headerItems.length > 0
+          ? [
+              {
+                id: `menu-${project.id}-header`,
+                name: 'Main Navigation',
+                location: 'header',
+                items: headerItems,
+              },
+            ]
+          : [],
+      pluginSettings: {},
+      themeCustomizers: {},
+      themeLinkedPlugins: {},
+    };
+  }
+
+  getProjects(): ValdevraProject[] {
+    return this.state.projects ?? [];
+  }
+
+  getRootProject(): ValdevraProject | undefined {
+    const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    return (this.state.projects ?? []).find((p) => p.id === rootId) ?? this.state.projects?.[0];
+  }
+
+  getProjectById(projectId: string): ValdevraProject | undefined {
+    return (this.state.projects ?? []).find((p) => p.id === projectId);
+  }
+
+  getProjectState(projectId: string) {
+    return this.state.projectData?.[projectId];
+  }
+
+  resolveFrontendRoute(pathname: string, hostname?: string): ProjectRouteResolution {
+    return resolveProjectRequest({
+      pathname,
+      hostname,
+      primaryRootDomain: this.state.primaryRootDomain ?? DEFAULT_PRIMARY_DOMAIN,
+      projects: this.state.projects ?? [],
+      rootProjectId: this.state.rootProjectId,
+    });
+  }
+
+  async switchProjectContext(projectId: string | null): Promise<ValdevraProject | null> {
+    this.ensureProjectsInitialized();
+    const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    const prevCtxId = this.activeProjectContextId ?? rootId;
+
+    // Persist outgoing project working state into its isolated bucket
+    if (this.state.projectData && this.getProjectById(prevCtxId)) {
+      this.state.projectData[prevCtxId] = this.captureWorkingProjectState();
+    }
+
+    if (!projectId) {
+      this.activeProjectContextId = null;
+      const rootBucket = this.state.projectData?.[rootId];
+      if (rootBucket) {
+        this.applyWorkingProjectState(rootBucket);
+      }
+      await this.persist('STATE_UPDATED', 'context:studio');
+      this.emit();
+      return null;
+    }
+
+    const target = this.getProjectById(projectId);
+    if (!target) {
+      return null;
+    }
+
+    this.activeProjectContextId = target.id;
+    const targetBucket = this.state.projectData?.[target.id];
+    if (targetBucket) {
+      this.applyWorkingProjectState(targetBucket);
+      await this.ensureThemeLoaded(targetBucket.activeThemeId);
+    }
+
+    const now = new Date().toISOString();
+    this.state.projects = (this.state.projects ?? []).map((p) =>
+      p.id === target.id ? { ...p, lastAccessedAt: now } : p
+    );
+
+    await this.persist('STATE_UPDATED', `context:${target.id}`);
+    this.emit();
+    return target;
+  }
+
+  async createProject(
+    input: Omit<CreateProjectInput, 'ownerId'> & { ownerId?: string }
+  ): Promise<{ ok: true; project: ValdevraProject } | { ok: false; error: string }> {
+    this.ensureProjectsInitialized();
+    const ownerId = input.ownerId || this.state.activeUserId || 'user-superadmin';
+    const created = createProjectRecord(
+      { ...input, ownerId },
+      this.state.projects ?? [],
+      this.state.primaryRootDomain ?? DEFAULT_PRIMARY_DOMAIN
+    );
+    if (!created.ok) {
+      return { ok: false, error: created.error };
+    }
+
+    const { project, members, auditEvent } = created;
+    this.state.projects = [...(this.state.projects ?? []), project];
+    this.state.projectData = this.state.projectData ?? {};
+    this.state.projectData[project.id] = this.createBlankProjectState(project, {
+      themeId: input.themeId,
+      pluginIds: input.pluginIds,
+    });
+    this.state.projectMembers = [...(this.state.projectMembers ?? []), ...members];
+    this.state.projectDeployments = this.state.projectDeployments ?? {};
+    this.state.projectDeployments[project.id] = [
+      {
+        id: `dep-${project.id}-init`,
+        projectId: project.id,
+        environment: 'production',
+        version: '1.0.0',
+        status: 'succeeded',
+        triggeredBy: ownerId,
+        provider: project.hostingProvider,
+        durationMs: 1180,
+        steps: [
+          { label: 'Validate blueprint & slug', status: 'ok' },
+          { label: 'Create isolated project bucket', status: 'ok' },
+          { label: 'Apply theme & initial plugins', status: 'ok' },
+          { label: 'Register project routing rule', status: 'ok' },
+        ],
+        createdAt: project.createdAt,
+      },
+    ];
+    this.pushProjectAudit(auditEvent);
+
+    await this.persist('STATE_UPDATED', `project:create:${project.id}`);
+    this.notify({
+      title: `Created "${project.name}"`,
+      description: `Isolated project initialized with ${this.state.projectData[project.id]!.entries.length} starter page(s).`,
+      variant: 'success',
+    });
+    this.emit();
+    return { ok: true, project };
+  }
+
+  async updateProject(
+    projectId: string,
+    patch: Partial<
+      Pick<
+        ValdevraProject,
+        | 'name'
+        | 'description'
+        | 'icon'
+        | 'category'
+        | 'favorite'
+        | 'isolationStrategy'
+        | 'hostingProvider'
+        | 'dnsProvider'
+      >
+    >
+  ): Promise<ProjectLifecycleResult> {
+    this.ensureProjectsInitialized();
+    const target = this.getProjectById(projectId);
+    if (!target) {
+      return { ok: false, code: 'NOT_FOUND', error: 'Project not found.' };
+    }
+    const now = new Date().toISOString();
+    this.state.projects = (this.state.projects ?? []).map((p) =>
+      p.id === projectId ? { ...p, ...patch, updatedAt: now } : p
+    );
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Updated project "${patch.name ?? target.name}".`,
+      })
+    );
+    await this.persist('STATE_UPDATED', `project:update:${projectId}`);
+    this.emit();
+    return { ok: true };
+  }
+
+  async setRootProject(targetProjectId: string): Promise<RootReassignmentResult> {
+    this.ensureProjectsInitialized();
+    // Flush current active context before atomic swap
+    const currentRootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    const activeCtx = this.activeProjectContextId ?? currentRootId;
+    if (this.state.projectData && this.getProjectById(activeCtx)) {
+      this.state.projectData[activeCtx] = this.captureWorkingProjectState();
+    }
+
+    const canManageRoot = this.can('settings:write') || this.can('auth:manage');
+    const targetBucket = this.state.projectData?.[targetProjectId];
+    const result = reassignRootProject({
+      projects: this.state.projects ?? [],
+      currentRootProjectId: currentRootId,
+      targetProjectId,
+      primaryRootDomain: this.state.primaryRootDomain ?? DEFAULT_PRIMARY_DOMAIN,
+      actorId: this.state.activeUserId,
+      actorCanManageRoot: canManageRoot,
+      targetHasValidTheme: Boolean(targetBucket?.activeThemeId),
+    });
+
+    this.pushProjectAudit(result.auditEvent);
+    if (!result.ok) {
+      await this.persist('STATE_UPDATED', `project:root-failed:${targetProjectId}`);
+      this.notify({
+        title: 'Root reassignment blocked',
+        description: result.error,
+        variant: 'error',
+      });
+      this.emit();
+      return result;
+    }
+
+    this.state.projects = result.projects;
+    this.state.rootProjectId = result.newRootProjectId ?? currentRootId;
+    this.invalidateQueryCache();
+    await this.cache.clear?.();
+
+    // If not actively inside a specific project sub-context, point root working state at the new Root Project
+    if (!this.activeProjectContextId) {
+      const newRootBucket = this.state.projectData?.[this.state.rootProjectId];
+      if (newRootBucket) {
+        this.applyWorkingProjectState(newRootBucket);
+        await this.ensureThemeLoaded(newRootBucket.activeThemeId);
+      }
+    }
+
+    await this.persist('STATE_UPDATED', `project:root:${this.state.rootProjectId}`);
+    this.notify({
+      title: 'Root Project updated',
+      description: `Public root URL now serves "${this.getRootProject()?.name ?? targetProjectId}". The previous Root Project remains intact.`,
+      variant: 'success',
+    });
+    this.emit();
+    return result;
+  }
+
+  async archiveProject(projectId: string): Promise<ProjectLifecycleResult> {
+    this.ensureProjectsInitialized();
+    const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    const target = this.getProjectById(projectId);
+    const guard = canArchiveProject(target, rootId, this.state.activeUserId);
+    if (!guard.ok) {
+      if (guard.auditEvent) this.pushProjectAudit(guard.auditEvent);
+      await this.persist('STATE_UPDATED', `project:archive-blocked:${projectId}`);
+      this.notify({
+        title: 'Root Project protected',
+        description: guard.error,
+        variant: 'warning',
+      });
+      this.emit();
+      return guard;
+    }
+
+    const nextStatus = target!.status === 'archived' ? 'active' : 'archived';
+    this.state.projects = (this.state.projects ?? []).map((p) =>
+      p.id === projectId ? { ...p, status: nextStatus, updatedAt: new Date().toISOString() } : p
+    );
+    const ev = createProjectAuditEvent({
+      action: 'project-archived',
+      projectId,
+      actorId: this.state.activeUserId,
+      summary: `${nextStatus === 'archived' ? 'Archived' : 'Restored'} project "${target!.name}".`,
+    });
+    this.pushProjectAudit(ev);
+    await this.persist('STATE_UPDATED', `project:${nextStatus}:${projectId}`);
+    this.emit();
+    return { ok: true, auditEvent: ev };
+  }
+
+  async deleteProject(projectId: string): Promise<ProjectLifecycleResult> {
+    this.ensureProjectsInitialized();
+    const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    const target = this.getProjectById(projectId);
+    const guard = canDeleteProject(target, rootId, this.state.activeUserId);
+    if (!guard.ok) {
+      if (guard.auditEvent) this.pushProjectAudit(guard.auditEvent);
+      await this.persist('STATE_UPDATED', `project:delete-blocked:${projectId}`);
+      this.notify({
+        title: 'Cannot delete active Root Project',
+        description: guard.error,
+        variant: 'error',
+      });
+      this.emit();
+      return guard;
+    }
+
+    this.state.projects = (this.state.projects ?? []).filter((p) => p.id !== projectId);
+    if (this.state.projectData) delete this.state.projectData[projectId];
+    if (this.state.projectDeployments) delete this.state.projectDeployments[projectId];
+    if (this.state.projectBackups) delete this.state.projectBackups[projectId];
+    if (this.state.projectApiKeys) delete this.state.projectApiKeys[projectId];
+    if (this.state.projectDnsRecords) delete this.state.projectDnsRecords[projectId];
+    this.state.projectMembers = (this.state.projectMembers ?? []).filter(
+      (m) => m.projectId !== projectId
+    );
+    if (this.activeProjectContextId === projectId) {
+      this.activeProjectContextId = null;
+      const rootBucket = this.state.projectData?.[rootId];
+      if (rootBucket) this.applyWorkingProjectState(rootBucket);
+    }
+
+    const ev = createProjectAuditEvent({
+      action: 'project-deleted',
+      projectId,
+      actorId: this.state.activeUserId,
+      summary: `Deleted project "${target!.name}" (${target!.slug}).`,
+    });
+    this.pushProjectAudit(ev);
+    await this.persist('STATE_UPDATED', `project:delete:${projectId}`);
+    this.notify({
+      title: `Deleted "${target!.name}"`,
+      description: 'Project data, domains, and isolated resources were removed.',
+      variant: 'info',
+    });
+    this.emit();
+    return { ok: true, auditEvent: ev };
+  }
+
+  async addProjectDomain(
+    projectId: string,
+    input: { hostname: string; strategy: 'subdomain' | 'custom' | 'path'; dnsProvider?: DnsProviderId }
+  ): Promise<ProjectLifecycleResult> {
+    this.ensureProjectsInitialized();
+    const target = this.getProjectById(projectId);
+    if (!target) return { ok: false, code: 'NOT_FOUND', error: 'Project not found.' };
+    const rootDomain = this.state.primaryRootDomain ?? DEFAULT_PRIMARY_DOMAIN;
+    const host =
+      input.strategy === 'path' ? rootDomain : normalizeHostname(input.hostname);
+    if (input.strategy !== 'path' && (!host || !host.includes('.'))) {
+      return { ok: false, code: 'INVALID_STATE', error: 'Enter a valid hostname (e.g. app.example.com).' };
+    }
+    const now = new Date().toISOString();
+    const dom: ValdevraProjectDomain = {
+      id: `dom-${projectId}-${Date.now().toString(36)}`,
+      projectId,
+      hostname: host,
+      strategy: input.strategy,
+      pathPrefix: input.strategy === 'path' ? `/${target.slug}` : undefined,
+      isPrimary: false,
+      isRootMapping: false,
+      verified: input.strategy === 'path',
+      sslStatus: input.strategy === 'path' ? 'active' : 'pending',
+      dnsProvider: input.dnsProvider ?? target.dnsProvider,
+      verificationToken: `valdevra-verify-${target.slug}-${Math.random().toString(36).slice(2, 8)}`,
+      createdAt: now,
+    };
+    this.state.projects = (this.state.projects ?? []).map((p) =>
+      p.id === projectId ? { ...p, domains: [...p.domains, dom], updatedAt: now } : p
+    );
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-domain-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Added ${dom.strategy} domain "${dom.hostname}" to "${target.name}".`,
+      })
+    );
+    await this.persist('STATE_UPDATED', `project:domain:${projectId}`);
+    this.emit();
+    return { ok: true };
+  }
+
+  async verifyProjectDomain(projectId: string, domainId: string): Promise<void> {
+    this.ensureProjectsInitialized();
+    this.state.projects = (this.state.projects ?? []).map((p) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        domains: p.domains.map((d) =>
+          d.id === domainId ? { ...d, verified: true, sslStatus: 'active' as const } : d
+        ),
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    await this.persist('STATE_UPDATED', `project:domain-verify:${projectId}`);
+    this.emit();
+  }
+
+  async removeProjectDomain(projectId: string, domainId: string): Promise<ProjectLifecycleResult> {
+    this.ensureProjectsInitialized();
+    const target = this.getProjectById(projectId);
+    if (!target) return { ok: false, code: 'NOT_FOUND', error: 'Project not found.' };
+    const dom = target.domains.find((d) => d.id === domainId);
+    if (dom?.isRootMapping || dom?.strategy === 'root') {
+      return {
+        ok: false,
+        code: 'ROOT_PROTECTED',
+        error: 'The active root-domain mapping cannot be removed. Assign another project as Root Project first.',
+      };
+    }
+    this.state.projects = (this.state.projects ?? []).map((p) =>
+      p.id === projectId
+        ? { ...p, domains: p.domains.filter((d) => d.id !== domainId), updatedAt: new Date().toISOString() }
+        : p
+    );
+    await this.persist('STATE_UPDATED', `project:domain-remove:${projectId}`);
+    this.emit();
+    return { ok: true };
+  }
+
+  async addProjectDnsRecord(
+    projectId: string,
+    record: { domainId: string; type: DnsRecordType; name: string; value: string; ttl?: number }
+  ): Promise<void> {
+    this.ensureProjectsInitialized();
+    const list = this.state.projectDnsRecords?.[projectId] ?? [];
+    const next: ValdevraProjectDnsRecord = {
+      id: `dns-${Date.now().toString(36)}`,
+      projectId,
+      domainId: record.domainId,
+      type: record.type,
+      name: record.name.trim() || '@',
+      value: record.value.trim(),
+      ttl: record.ttl ?? 300,
+      status: 'propagated',
+      updatedAt: new Date().toISOString(),
+    };
+    this.state.projectDnsRecords = {
+      ...(this.state.projectDnsRecords ?? {}),
+      [projectId]: [next, ...list],
+    };
+    await this.persist('STATE_UPDATED', `project:dns:${projectId}`);
+    this.emit();
+  }
+
+  async removeProjectDnsRecord(projectId: string, recordId: string): Promise<void> {
+    const list = this.state.projectDnsRecords?.[projectId] ?? [];
+    this.state.projectDnsRecords = {
+      ...(this.state.projectDnsRecords ?? {}),
+      [projectId]: list.filter((r) => r.id !== recordId),
+    };
+    await this.persist('STATE_UPDATED', `project:dns-remove:${projectId}`);
+    this.emit();
+  }
+
+  async addProjectMember(
+    projectId: string,
+    userId: string,
+    roleId: ProjectRoleId
+  ): Promise<void> {
+    this.ensureProjectsInitialized();
+    const others = (this.state.projectMembers ?? []).filter(
+      (m) => !(m.projectId === projectId && m.userId === userId)
+    );
+    this.state.projectMembers = [
+      ...others,
+      {
+        id: `pmem-${projectId}-${userId}`,
+        projectId,
+        userId,
+        roleId,
+        addedAt: new Date().toISOString(),
+      },
+    ];
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-member-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Assigned role "${roleId}" to user "${userId}".`,
+      })
+    );
+    await this.persist('STATE_UPDATED', `project:member:${projectId}`);
+    this.emit();
+  }
+
+  async removeProjectMember(projectId: string, userId: string): Promise<void> {
+    this.state.projectMembers = (this.state.projectMembers ?? []).filter(
+      (m) => !(m.projectId === projectId && m.userId === userId)
+    );
+    await this.persist('STATE_UPDATED', `project:member-remove:${projectId}`);
+    this.emit();
+  }
+
+  async createProjectApiKey(
+    projectId: string,
+    name: string
+  ): Promise<{ key: ValdevraProjectApiKey; plainToken: string }> {
+    const randomPart = Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 10);
+    const plainToken = `vld_${projectId.replace(/[^a-z0-9]/g, '').slice(0, 6)}_${randomPart}`;
+    const key: ValdevraProjectApiKey = {
+      id: `pak-${Date.now().toString(36)}`,
+      projectId,
+      name: name.trim() || 'Project API Token',
+      prefix: `${plainToken.slice(0, 14)}…`,
+      scopes: ['projects:read', 'projects:content:read'],
+      createdAt: new Date().toISOString(),
+    };
+    const existing = this.state.projectApiKeys?.[projectId] ?? [];
+    this.state.projectApiKeys = {
+      ...(this.state.projectApiKeys ?? {}),
+      [projectId]: [key, ...existing],
+    };
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-api-key-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Created project API key "${key.name}" (${key.prefix}).`,
+      })
+    );
+    await this.persist('STATE_UPDATED', `project:apikey:${projectId}`);
+    this.emit();
+    return { key, plainToken };
+  }
+
+  async revokeProjectApiKey(projectId: string, keyId: string): Promise<void> {
+    const existing = this.state.projectApiKeys?.[projectId] ?? [];
+    this.state.projectApiKeys = {
+      ...(this.state.projectApiKeys ?? {}),
+      [projectId]: existing.map((k) =>
+        k.id === keyId ? { ...k, revokedAt: new Date().toISOString() } : k
+      ),
+    };
+    await this.persist('STATE_UPDATED', `project:apikey-revoke:${projectId}`);
+    this.emit();
+  }
+
+  async triggerProjectDeployment(
+    projectId: string,
+    environment: ProjectEnvironmentName,
+    provider?: HostingProviderId
+  ): Promise<ValdevraProjectDeployment | null> {
+    const target = this.getProjectById(projectId);
+    if (!target) return null;
+    const now = new Date().toISOString();
+    const existing = this.state.projectDeployments?.[projectId] ?? [];
+    const nextVersion = `1.0.${existing.length}`;
+    const bucket = this.state.projectData?.[projectId];
+    const dep: ValdevraProjectDeployment = {
+      id: `dep-${Date.now().toString(36)}`,
+      projectId,
+      environment,
+      version: nextVersion,
+      status: 'succeeded',
+      triggeredBy: this.state.activeUserId,
+      provider: provider ?? target.hostingProvider,
+      durationMs: 980 + Math.floor(Math.random() * 640),
+      steps: [
+        { label: 'Validate project permissions & isolation', status: 'ok' },
+        {
+          label: `Verify theme (${bucket?.activeThemeId ?? 'default'}) & ${bucket?.enabledPlugins.length ?? 0} plugins`,
+          status: 'ok',
+        },
+        { label: `Compile ${environment} release v${nextVersion}`, status: 'ok' },
+        { label: 'Verify endpoint health & activate release', status: 'ok' },
+      ],
+      createdAt: now,
+    };
+    this.state.projectDeployments = {
+      ...(this.state.projectDeployments ?? {}),
+      [projectId]: [dep, ...existing].slice(0, 30),
+    };
+    this.state.projects = (this.state.projects ?? []).map((p) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        lastDeployedAt: now,
+        environments: p.environments.map((env) =>
+          env.name === environment ? { ...env, status: 'healthy' as const, lastDeployedAt: now } : env
+        ),
+        updatedAt: now,
+      };
+    });
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-deployment',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Deployed "${target.name}" v${nextVersion} to ${environment}.`,
+      })
+    );
+    await this.persist('STATE_UPDATED', `project:deploy:${projectId}`);
+    this.notify({
+      title: `Deployed v${nextVersion}`,
+      description: `${target.name} (${environment}) is healthy.`,
+      variant: 'success',
+    });
+    this.emit();
+    return dep;
+  }
+
+  async createProjectBackup(
+    projectId: string,
+    label?: string
+  ): Promise<ValdevraProjectBackup | null> {
+    const target = this.getProjectById(projectId);
+    if (!target) return null;
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    const bucket =
+      activeCtx === projectId
+        ? this.captureWorkingProjectState()
+        : this.state.projectData?.[projectId];
+    if (!bucket) return null;
+    const snapshotJson = JSON.stringify(bucket);
+    const backup: ValdevraProjectBackup = {
+      id: `pbk-${Date.now().toString(36)}`,
+      projectId,
+      label: label?.trim() || `${target.name} Backup`,
+      scope: 'full',
+      sizeBytes: new Blob([snapshotJson]).size,
+      entryCount: bucket.entries.length,
+      mediaCount: bucket.media.length,
+      createdBy: this.state.activeUserId,
+      createdAt: new Date().toISOString(),
+      snapshotJson,
+    };
+    const existing = this.state.projectBackups?.[projectId] ?? [];
+    this.state.projectBackups = {
+      ...(this.state.projectBackups ?? {}),
+      [projectId]: [backup, ...existing].slice(0, 15),
+    };
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-backup',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Created isolated backup "${backup.label}" (${backup.entryCount} entries).`,
+      })
+    );
+    await this.persist('STATE_UPDATED', `project:backup:${projectId}`);
+    this.emit();
+    return backup;
+  }
+
+  async restoreProjectBackup(projectId: string, backupId: string): Promise<boolean> {
+    const list = this.state.projectBackups?.[projectId] ?? [];
+    const backup = list.find((b) => b.id === backupId);
+    if (!backup) return false;
+    try {
+      const parsed = JSON.parse(backup.snapshotJson) as ValdevraProjectContentState<
+        ValdevraSiteSettings,
+        ValdevraContentTypeSchema,
+        ValdevraContentEntry,
+        ValdevraMediaItem,
+        ValdevraMenu
+      >;
+      this.state.projectData = this.state.projectData ?? {};
+      this.state.projectData[projectId] = parsed;
+      const activeCtx =
+        this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+      if (activeCtx === projectId) {
+        this.applyWorkingProjectState(parsed);
+        await this.ensureThemeLoaded(parsed.activeThemeId);
+      }
+      await this.persist('STATE_UPDATED', `project:restore:${projectId}`);
+      this.notify({
+        title: 'Project backup restored',
+        description: `Restored "${backup.label}" strictly inside this project context.`,
+        variant: 'success',
+      });
+      this.emit();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async updateProjectTheme(projectId: string, themeId: string): Promise<boolean> {
+    const bucket = this.state.projectData?.[projectId];
+    if (!bucket) return false;
+    bucket.activeThemeId = themeId;
+    const activeCtx =
+      this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      await this.switchTheme(themeId);
+    } else {
+      await this.persist('THEME_CHANGED', `project:${projectId}:${themeId}`);
+      this.emit();
+    }
+    return true;
+  }
+
+  async toggleProjectPlugin(
+    projectId: string,
+    pluginId: string,
+    enabled: boolean
+  ): Promise<boolean> {
+    const bucket = this.state.projectData?.[projectId];
+    if (!bucket) return false;
+    const set = new Set(bucket.enabledPlugins);
+    const installed = new Set(bucket.installedPlugins);
+    if (enabled) {
+      set.add(pluginId);
+      installed.add(pluginId);
+    } else if (pluginId !== 'valdevra-core-pro') {
+      set.delete(pluginId);
+    }
+    bucket.enabledPlugins = Array.from(set);
+    bucket.installedPlugins = Array.from(installed);
+    const activeCtx =
+      this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      if (enabled) {
+        await this.activatePlugin(pluginId);
+      } else {
+        await this.deactivatePlugin(pluginId);
+      }
+    } else {
+      await this.persist('PLUGIN_TOGGLED', `project:${projectId}:${pluginId}:${enabled}`);
+      this.emit();
+    }
+    return true;
   }
 
   private async persist(
     event: 'STATE_UPDATED' | 'THEME_CHANGED' | 'PLUGIN_TOGGLED' | 'CONTENT_SAVED',
     detail?: string
   ): Promise<void> {
+    const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    const activeCtx = this.activeProjectContextId ?? rootId;
+    if (this.state.projectData && this.getProjectById(activeCtx)) {
+      this.state.projectData[activeCtx] = this.captureWorkingProjectState();
+    }
     await this.adapter.saveState(this.state);
     this.sync.publish(event, detail);
   }

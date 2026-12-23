@@ -43,7 +43,8 @@ function buildNewEntryIds(prefix: string, blockType: string) {
 export function ContentManagerView() {
   const router = useValdevraRouter();
   const navSearch = useValdevraSearch();
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
+  const projectId = activeProjectId ?? snapshot?.rootProjectId ?? null;
   const query = parseQueryString(navSearch);
   const selectedTypeId = query.type || 'all';
   const statusFilter = (
@@ -70,12 +71,13 @@ export function ContentManagerView() {
   }) => {
     setPage(1);
     setSelectedIds([]);
+    const filters = {
+      type: next.type ?? selectedTypeId,
+      status: next.status ?? statusFilter,
+      q: next.q !== undefined ? next.q : search,
+    };
     router.replace(
-      cmsRoutes.content({
-        type: next.type ?? selectedTypeId,
-        status: next.status ?? statusFilter,
-        q: next.q !== undefined ? next.q : search,
-      })
+      projectId ? cmsRoutes.projectContent(projectId, filters) : cmsRoutes.content(filters)
     );
   };
 
@@ -190,7 +192,11 @@ export function ContentManagerView() {
         },
         'Initial entry created'
       );
-      router.push(cmsRoutes.contentEntry(created.id, { from: 'content' }));
+      router.push(
+        projectId
+          ? cmsRoutes.projectContentEntry(projectId, created.id, { from: 'content' })
+          : cmsRoutes.contentEntry(created.id, { from: 'content' })
+      );
     } catch (err) {
       kernel.notify({
         title: 'Unable to create entry',
@@ -214,7 +220,11 @@ export function ContentManagerView() {
       `Duplicated from "${entry.title}"`
     );
     kernel.notify({ title: `Duplicated "${entry.title}" as draft`, variant: 'success' });
-    router.push(cmsRoutes.contentEntry(duplicated.id, { from: 'content' }));
+    router.push(
+      projectId
+        ? cmsRoutes.projectContentEntry(projectId, duplicated.id, { from: 'content' })
+        : cmsRoutes.contentEntry(duplicated.id, { from: 'content' })
+    );
   };
 
   const handleBulkStatus = async (status: ValdevraContentStatus) => {
@@ -269,7 +279,11 @@ export function ContentManagerView() {
           {canSchema ? (
             <button
               type="button"
-              onClick={() => router.push(cmsRoutes.contentNewType())}
+              onClick={() =>
+                router.push(
+                  projectId ? cmsRoutes.projectContentNewType(projectId) : cmsRoutes.contentNewType()
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <Layers className="h-3.5 w-3.5" aria-hidden="true" />
@@ -515,7 +529,13 @@ export function ContentManagerView() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <button
                         type="button"
-                        onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                        onClick={() =>
+                          router.push(
+                            projectId
+                              ? cmsRoutes.projectContentEntry(projectId, entry.id, { from: 'content' })
+                              : cmsRoutes.contentEntry(entry.id, { from: 'content' })
+                          )
+                        }
                         className="block w-full text-left text-sm font-semibold text-slate-900 hover:underline break-words"
                       >
                         {entry.title}
@@ -534,7 +554,13 @@ export function ContentManagerView() {
                     <button
                       type="button"
                       aria-label={`Edit ${entry.title}`}
-                      onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                      onClick={() =>
+                        router.push(
+                          projectId
+                            ? cmsRoutes.projectContentEntry(projectId, entry.id, { from: 'content' })
+                            : cmsRoutes.contentEntry(entry.id, { from: 'content' })
+                        )
+                      }
                       className="flex-1 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
                     >
                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -619,7 +645,13 @@ export function ContentManagerView() {
                       <td className="px-4 py-3 font-medium text-slate-900">
                         <button
                           type="button"
-                          onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                          onClick={() =>
+                            router.push(
+                              projectId
+                                ? cmsRoutes.projectContentEntry(projectId, entry.id, { from: 'content' })
+                                : cmsRoutes.contentEntry(entry.id, { from: 'content' })
+                            )
+                          }
                           className="text-left hover:underline"
                         >
                           {entry.title}
@@ -636,7 +668,13 @@ export function ContentManagerView() {
                           <button
                             type="button"
                             aria-label={`Edit ${entry.title}`}
-                            onClick={() => router.push(cmsRoutes.contentEntry(entry.id, { from: 'content' }))}
+                            onClick={() =>
+                              router.push(
+                                projectId
+                                  ? cmsRoutes.projectContentEntry(projectId, entry.id, { from: 'content' })
+                                  : cmsRoutes.contentEntry(entry.id, { from: 'content' })
+                              )
+                            }
                             className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap"
                           >
                             <Edit3 className="h-3 w-3" aria-hidden="true" />

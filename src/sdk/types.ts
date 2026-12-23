@@ -1,5 +1,15 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { API_VERSION } from '@valdevra-cms/shared';
+import type {
+  ValdevraProject,
+  ValdevraProjectApiKey,
+  ValdevraProjectAuditEvent,
+  ValdevraProjectBackup,
+  ValdevraProjectContentState,
+  ValdevraProjectDeployment,
+  ValdevraProjectDnsRecord,
+  ValdevraProjectMember,
+} from '@valdevra-cms/projects';
 import type { ValdevraPluginLibrariesAPI } from './npmLibraries';
 import type { InferValdevraSettings, ValdevraSettingsSchema } from './schemaCompat';
 
@@ -1153,6 +1163,26 @@ export interface ValdevraPersistedState {
   externalPluginPackages?: ValdevraExternalPluginPackage[];
   externalThemePackages?: ValdevraExternalThemePackage[];
   externalApis?: ValdevraExternalApiConfig[];
+  primaryRootDomain?: string;
+  rootProjectId?: string;
+  studioRootContentMigrated?: boolean;
+  projects?: ValdevraProject[];
+  projectData?: Record<
+    string,
+    ValdevraProjectContentState<
+      ValdevraSiteSettings,
+      ValdevraContentTypeSchema,
+      ValdevraContentEntry,
+      ValdevraMediaItem,
+      ValdevraMenu
+    >
+  >;
+  projectMembers?: ValdevraProjectMember[];
+  projectAuditLog?: ValdevraProjectAuditEvent[];
+  projectDeployments?: Record<string, ValdevraProjectDeployment[]>;
+  projectBackups?: Record<string, ValdevraProjectBackup[]>;
+  projectApiKeys?: Record<string, ValdevraProjectApiKey[]>;
+  projectDnsRecords?: Record<string, ValdevraProjectDnsRecord[]>;
 }
 
 export interface IValdevraDataAdapter {

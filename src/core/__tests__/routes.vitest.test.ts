@@ -6,6 +6,8 @@ import {
   parseAdminRoute,
   resolveBackTarget,
   resolveLegacyRedirect,
+  resolveProjectBackTarget,
+  resolveProjectPreviewHref,
 } from '../routes';
 import { isProtectedCoreAdminRoute } from '../pluginGuard';
 
@@ -197,5 +199,41 @@ describe('canonical CMS routes', () => {
     expect(isProtectedCoreAdminRoute('/admin/api/validator')).toBe(true);
     expect(isProtectedCoreAdminRoute('/admin/settings/backup')).toBe(true);
     expect(isProtectedCoreAdminRoute('/admin/custom-plugin-tool')).toBe(false);
+  });
+
+  it('preserves project context in back targets and preview links', () => {
+    const fallback = { label: 'Project Themes', href: '/admin/projects/proj-blog/themes' };
+    expect(resolveProjectBackTarget('themes', 'proj-blog', fallback)).toEqual({
+      label: 'Project Themes',
+      href: '/admin/projects/proj-blog/themes',
+    });
+    expect(resolveProjectBackTarget('catalog-themes', 'proj-blog', fallback)).toEqual({
+      label: 'Theme Catalog',
+      href: '/admin/projects/proj-blog/catalog/themes',
+    });
+    expect(resolveProjectBackTarget('plugins', 'proj-blog', fallback)).toEqual({
+      label: 'Project Plugins',
+      href: '/admin/projects/proj-blog/plugins',
+    });
+    expect(resolveProjectBackTarget('themes', null, { label: 'My Themes', href: '/admin/themes' })).toEqual({
+      label: 'My Themes',
+      href: '/admin/themes',
+    });
+
+    expect(
+      resolveProjectPreviewHref({ id: 'project-default', slug: 'default-project', isRootProject: true })
+    ).toBe('/');
+    expect(
+      resolveProjectPreviewHref(
+        { id: 'proj-docs', slug: 'docs', isRootProject: false, domainStrategy: 'path' },
+        { previewTheme: 'valdevra-store-pro', from: 'themes', fromProjectId: 'proj-docs' }
+      )
+    ).toBe('/docs?previewTheme=valdevra-store-pro&from=themes&fromProjectId=proj-docs');
+    expect(
+      resolveProjectPreviewHref(
+        { id: 'proj-custom', slug: 'shop', isRootProject: false, domainStrategy: 'custom' },
+        { previewTheme: 'valdevra-store-pro', from: 'catalog-themes', fromProjectId: 'proj-custom' }
+      )
+    ).toBe('/?previewProject=proj-custom&previewTheme=valdevra-store-pro&from=catalog-themes&fromProjectId=proj-custom');
   });
 });

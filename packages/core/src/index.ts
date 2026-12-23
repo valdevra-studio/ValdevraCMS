@@ -17,3 +17,4 @@ export * from '../../../src/valdevra/seoA11y.ts';
 export * from '../../../src/valdevra/security.ts';
 export * from '../../../src/valdevra/router.ts';
 export * from '../../../src/valdevra/data.ts';
+export * from '../../../src/valdevra/database.ts';

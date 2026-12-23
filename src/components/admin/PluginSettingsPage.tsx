@@ -16,7 +16,7 @@ import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
 import {
   cmsRoutes,
-  resolveBackTarget,
+  resolveProjectBackTarget,
   type RouteOriginKey,
 } from '@/src/core/routes';
 import {
@@ -41,7 +41,7 @@ export function PluginSettingsPage({
   sectionId,
   source,
 }: PluginSettingsPageProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const navSearch = useValdevraSearch();
   const query = parseQueryString(navSearch);
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
@@ -53,11 +53,14 @@ export function PluginSettingsPage({
 
   if (!kernel || !snapshot) return null;
 
-  const fallbackBack =
-    source === 'catalog'
+  const fallbackBack = activeProjectId
+    ? source === 'catalog'
+      ? { label: 'Plugin Catalog', href: cmsRoutes.projectCatalog(activeProjectId, 'plugins') }
+      : { label: 'Project Plugins', href: cmsRoutes.projectPlugins(activeProjectId) }
+    : source === 'catalog'
       ? { label: 'Plugin Catalog', href: cmsRoutes.catalog('plugins') }
       : { label: 'My Plugins', href: cmsRoutes.plugins() };
-  const backTarget = resolveBackTarget(query.from, fallbackBack);
+  const backTarget = resolveProjectBackTarget(query.from, activeProjectId, fallbackBack);
   const originKey = query.from as RouteOriginKey | undefined;
 
   if (!plugin) {
@@ -80,14 +83,24 @@ export function PluginSettingsPage({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => navigateWithValdevra(cmsRoutes.plugins())}
+            onClick={() =>
+              navigateWithValdevra(
+                activeProjectId ? cmsRoutes.projectPlugins(activeProjectId) : cmsRoutes.plugins()
+              )
+            }
             className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
           >
             Open My Plugins
           </button>
           <button
             type="button"
-            onClick={() => navigateWithValdevra(cmsRoutes.catalog('plugins'))}
+            onClick={() =>
+              navigateWithValdevra(
+                activeProjectId
+                  ? cmsRoutes.projectCatalog(activeProjectId, 'plugins')
+                  : cmsRoutes.catalog('plugins')
+              )
+            }
             className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             Browse Plugin Catalog
@@ -201,8 +214,9 @@ export function PluginSettingsPage({
   const pluginValues = kernel.getPluginSettingsValues(plugin.manifest.id) ?? {};
 
   const handleSectionChange = (nextSectionId: string) => {
-    const nextUrl =
-      source === 'catalog'
+    const nextUrl = activeProjectId
+      ? cmsRoutes.projectPluginSettings(activeProjectId, plugin.manifest.id, nextSectionId)
+      : source === 'catalog'
         ? cmsRoutes.catalogPlugin(plugin.manifest.id, nextSectionId, { from: originKey })
         : cmsRoutes.pluginSettings(plugin.manifest.id, nextSectionId, { from: originKey });
     navigateWithValdevra(nextUrl, { replace: true });
@@ -228,7 +242,11 @@ export function PluginSettingsPage({
                 type="button"
                 onClick={() =>
                   navigateWithValdevra(
-                    cmsRoutes.pluginSettings(plugin.manifest.id, sectionId, { from: 'catalog-plugins' })
+                    activeProjectId
+                      ? cmsRoutes.projectPluginSettings(activeProjectId, plugin.manifest.id, sectionId)
+                      : cmsRoutes.pluginSettings(plugin.manifest.id, sectionId, {
+                          from: 'catalog-plugins',
+                        })
                   )
                 }
                 className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"

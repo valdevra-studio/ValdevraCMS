@@ -52,7 +52,7 @@ function useAiActiveModuleCount(controller: AiPlatformController | undefined): n
 }
 
 export function PluginsManagerView() {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const navSearch = useValdevraSearch();
   const query = parseQueryString(navSearch);
   const visibilityFilter: VisibilityFilter =
@@ -67,14 +67,16 @@ export function PluginsManagerView() {
     status?: StatusFilter;
     q?: string;
   }) => {
-    navigateWithValdevra(
-      cmsRoutes.plugins({
-        visibility: next.visibility ?? visibilityFilter,
-        status: next.status ?? statusFilter,
-        q: next.q !== undefined ? next.q : search,
-      }),
-      { replace: true }
-    );
+    const base = activeProjectId ? cmsRoutes.projectPlugins(activeProjectId) : cmsRoutes.plugins();
+    const sp = new URLSearchParams();
+    const vis = next.visibility ?? visibilityFilter;
+    const st = next.status ?? statusFilter;
+    const q = (next.q !== undefined ? next.q : search).trim();
+    if (vis && vis !== 'visible') sp.set('visibility', vis);
+    if (st && st !== 'all') sp.set('status', st);
+    if (q) sp.set('q', q);
+    const qs = sp.toString();
+    navigateWithValdevra(qs ? `${base}?${qs}` : base, { replace: true });
   };
 
   const catalogEntries = useMemo(() => (kernel ? kernel.getPluginCatalog() : []), [kernel]);
@@ -156,7 +158,14 @@ export function PluginsManagerView() {
           <button
             type="button"
             disabled={!canManage}
-            onClick={() => navigateView(cmsRoutes.pluginsInstall({ from: 'plugins' }))}
+            onClick={() => {
+              const base = cmsRoutes.pluginsInstall({ from: 'plugins' });
+              navigateView(
+                activeProjectId
+                  ? `${base}&fromProjectId=${encodeURIComponent(activeProjectId)}`
+                  : base
+              );
+            }}
             className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -172,7 +181,13 @@ export function PluginsManagerView() {
           </button>
           <button
             type="button"
-            onClick={() => navigateView(cmsRoutes.catalog('plugins'))}
+            onClick={() =>
+              navigateView(
+                activeProjectId
+                  ? cmsRoutes.projectCatalog(activeProjectId, 'plugins')
+                  : cmsRoutes.catalog('plugins')
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
           >
             <Store className="h-3.5 w-3.5" aria-hidden="true" />
@@ -313,7 +328,13 @@ export function PluginsManagerView() {
               ) : null}
               <button
                 type="button"
-                onClick={() => navigateView(cmsRoutes.catalog('plugins'))}
+                onClick={() =>
+                  navigateView(
+                    activeProjectId
+                      ? cmsRoutes.projectCatalog(activeProjectId, 'plugins')
+                      : cmsRoutes.catalog('plugins')
+                  )
+                }
                 className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
               >
                 Open Plugin Catalog
@@ -429,7 +450,9 @@ export function PluginsManagerView() {
                             ? cmsRoutes.core(undefined, { from: 'plugins' })
                             : id === AI_PLATFORM_PLUGIN_ID && enabled
                               ? '/admin/ai-platform?view=settings'
-                              : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
+                              : activeProjectId
+                                ? cmsRoutes.projectPluginSettings(activeProjectId, id)
+                                : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
                         )
                       }
                       className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"

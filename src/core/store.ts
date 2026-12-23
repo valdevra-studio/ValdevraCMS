@@ -7,6 +7,7 @@ export interface ValdevraRuntimeStoreState extends Record<string, unknown> {
   snapshot: KernelSnapshot | null;
   commandPaletteOpen: boolean;
   previewDashboardThemeId: string | null;
+  activeProjectId: string | null;
 }
 
 export const valdevraRuntimeStore = createStore({
@@ -16,6 +17,7 @@ export const valdevraRuntimeStore = createStore({
     snapshot: null as KernelSnapshot | null,
     commandPaletteOpen: false,
     previewDashboardThemeId: null as string | null,
+    activeProjectId: null as string | null,
   } satisfies ValdevraRuntimeStoreState,
   actions: {
     setKernel: (state: ValdevraRuntimeStoreState, kernel: ValdevraKernel) => ({
@@ -39,6 +41,10 @@ export const valdevraRuntimeStore = createStore({
       ...state,
       previewDashboardThemeId: themeId,
     }),
+    setActiveProjectId: (state: ValdevraRuntimeStoreState, projectId: string | null) => ({
+      ...state,
+      activeProjectId: projectId,
+    }),
   },
 });
 
@@ -48,6 +54,7 @@ export interface ValdevraRuntimeStoreHook extends ValdevraRuntimeStoreState {
   setCommandPaletteOpen: (open: boolean) => void;
   toggleCommandPalette: () => void;
   setPreviewDashboardThemeId: (themeId: string | null) => void;
+  setActiveProjectId: (projectId: string | null) => void;
 }
 
 export function useValdevraStore(): ValdevraRuntimeStoreHook {
@@ -59,5 +66,6 @@ export function useValdevraStore(): ValdevraRuntimeStoreHook {
     setCommandPaletteOpen: valdevraRuntimeStore.actions.setCommandPaletteOpen,
     toggleCommandPalette: valdevraRuntimeStore.actions.toggleCommandPalette,
     setPreviewDashboardThemeId: valdevraRuntimeStore.actions.setPreviewDashboardThemeId,
+    setActiveProjectId: valdevraRuntimeStore.actions.setActiveProjectId,
   };
 }

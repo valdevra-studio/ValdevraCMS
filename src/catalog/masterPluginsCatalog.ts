@@ -165,6 +165,21 @@ export const MASTER_PLUGIN_CATALOG: readonly ValdevraMasterPlugin[] = Object.fre
       { pluginId: 'valdevra-developer-tools', role: 'Diagnostics & migration matrix', defaultEnabled: true },
     ]),
   },
+  {
+    id: 'master-multi-database',
+    name: 'MULTI-DATABASE Orchestration Suite',
+    version: '1.0.0',
+    category: 'Infrastructure',
+    summary: 'Project-scoped database orchestration with independent PostgreSQL and Firestore provider plugins.',
+    description:
+      'Bundles the MULTI-DATABASE Master Plugin with official PostgreSQL and Google Cloud Firestore provider plugins. Strictly project-scoped — cannot be installed into the global Studio root. Planned roadmap providers (MySQL, MariaDB, SQLite, MongoDB, Redis) are documented inside each project workspace.',
+    tags: ['multi-database', 'postgresql', 'firestore', 'routing', 'migrations', 'backups', 'project-only'],
+    members: Object.freeze([
+      { pluginId: 'valdevra-multi-database', role: 'Master orchestration, routing & portability', defaultEnabled: true },
+      { pluginId: 'valdevra-db-postgres', role: 'PostgreSQL relational provider (server-only)', defaultEnabled: true },
+      { pluginId: 'valdevra-db-firestore', role: 'Google Cloud Firestore provider (server-only)', defaultEnabled: false },
+    ]),
+  },
 ]);
 
 export function getMasterPluginById(masterId: string): ValdevraMasterPlugin | undefined {

@@ -15,7 +15,8 @@ function toSingular(plural: string): string {
 }
 
 export function ContentTypeBuilderPage() {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
+  const projectId = activeProjectId ?? snapshot?.rootProjectId ?? null;
   const [newTypeName, setNewTypeName] = useState('');
   const [newTypeId, setNewTypeId] = useState('');
   const [newTypePrefix, setNewTypePrefix] = useState('/items/');
@@ -90,7 +91,11 @@ export function ContentTypeBuilderPage() {
     try {
       await kernel.saveCustomContentType(schema);
       kernel.notify({ title: `Content Type "${schema.name}" created`, variant: 'success' });
-      navigateWithValdevra(cmsRoutes.content({ type: schema.id }));
+      navigateWithValdevra(
+        projectId
+          ? cmsRoutes.projectContent(projectId, { type: schema.id })
+          : cmsRoutes.content({ type: schema.id })
+      );
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to save content type.');
     }
@@ -101,7 +106,11 @@ export function ContentTypeBuilderPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
-          onClick={() => navigateWithValdevra(cmsRoutes.content())}
+          onClick={() =>
+            navigateWithValdevra(
+              projectId ? cmsRoutes.projectContent(projectId) : cmsRoutes.content()
+            )
+          }
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -280,7 +289,11 @@ export function ContentTypeBuilderPage() {
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
             <button
               type="button"
-              onClick={() => navigateWithValdevra(cmsRoutes.content())}
+              onClick={() =>
+                navigateWithValdevra(
+                  projectId ? cmsRoutes.projectContent(projectId) : cmsRoutes.content()
+                )
+              }
               className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               Cancel

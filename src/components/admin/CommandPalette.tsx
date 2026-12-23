@@ -3,8 +3,11 @@ import {
   ArrowRight,
   Command,
   FileText,
+  Globe,
+  Layers,
   LayoutDashboard,
   Palette,
+  Plus,
   Puzzle,
   Search,
 } from '@/src/valdevra/iconsReact';
@@ -17,13 +20,13 @@ interface PaletteItem {
   section: string;
   label: string;
   hint: string;
-  icon: 'command' | 'entry' | 'dash-theme' | 'theme' | 'plugin';
+  icon: 'command' | 'project' | 'root-project' | 'create' | 'entry' | 'dash-theme' | 'theme' | 'plugin';
   run: () => void | Promise<void>;
 }
 
 export function CommandPalette() {
   const router = useValdevraRouter();
-  const { kernel, snapshot, commandPaletteOpen, setCommandPaletteOpen } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId, commandPaletteOpen, setCommandPaletteOpen } = useValdevraStore();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -37,6 +40,47 @@ export function CommandPalette() {
     if (!snapshot || !kernel) return [];
     const q = query.trim().toLowerCase();
     const list: PaletteItem[] = [];
+
+    const targetProjectId = activeProjectId ?? snapshot.rootProjectId ?? 'project-default';
+    const projects = snapshot.projects ?? [];
+
+    // Studio & Project quick navigation
+    const projectActions: PaletteItem[] = [
+      {
+        id: 'nav:projects',
+        section: 'Projects & Studio',
+        label: 'All Projects',
+        hint: `${projects.length} projects`,
+        icon: 'project',
+        run: () => router.push(cmsRoutes.projects()),
+      },
+      {
+        id: 'nav:project-new',
+        section: 'Projects & Studio',
+        label: 'Create New Project',
+        hint: '7-step wizard',
+        icon: 'create',
+        run: () => router.push(cmsRoutes.projectNew()),
+      },
+      ...projects.map<PaletteItem>((proj) => ({
+        id: `project:${proj.id}`,
+        section: 'Projects & Studio',
+        label: proj.name,
+        hint: proj.isRootProject ? 'Root Project · Open' : `${proj.domainStrategy} · Open`,
+        icon: proj.isRootProject ? 'root-project' : 'project',
+        run: () => router.push(cmsRoutes.project(proj.id)),
+      })),
+    ];
+    for (const item of projectActions) {
+      if (
+        !q ||
+        item.label.toLowerCase().includes(q) ||
+        item.hint.toLowerCase().includes(q) ||
+        item.section.toLowerCase().includes(q)
+      ) {
+        list.push(item);
+      }
+    }
 
     const commands = snapshot.commands.filter(
       (cmd) =>
@@ -72,7 +116,7 @@ export function CommandPalette() {
         label: entry.title,
         hint: `${entry.status} · Edit`,
         icon: 'entry',
-        run: () => router.push(cmsRoutes.contentEntry(entry.id)),
+        run: () => router.push(cmsRoutes.projectContentEntry(targetProjectId, entry.id)),
       });
     }
 
@@ -113,7 +157,12 @@ export function CommandPalette() {
           label: t.manifest.name,
           hint: `v${t.manifest.version} · Theme`,
           icon: 'theme',
-          run: () => router.push(cmsRoutes.themeSettings(t.manifest.id)),
+          run: () =>
+            router.push(
+              activeProjectId
+                ? cmsRoutes.projectThemeSettings(activeProjectId, t.manifest.id)
+                : cmsRoutes.themeSettings(t.manifest.id)
+            ),
         });
       }
 
@@ -132,13 +181,18 @@ export function CommandPalette() {
           label: p.manifest.name,
           hint: snapshot.enabledPlugins.includes(p.manifest.id) ? 'Active · Settings' : 'Inactive',
           icon: 'plugin',
-          run: () => router.push(cmsRoutes.pluginSettings(p.manifest.id)),
+          run: () =>
+            router.push(
+              activeProjectId
+                ? cmsRoutes.projectPluginSettings(activeProjectId, p.manifest.id)
+                : cmsRoutes.pluginSettings(p.manifest.id)
+            ),
         });
       }
     }
 
     return list;
-  }, [kernel, snapshot, query, router]);
+  }, [kernel, snapshot, activeProjectId, query, router]);
 
   if (!commandPaletteOpen || !snapshot || !kernel) {
     return null;
@@ -161,6 +215,12 @@ export function CommandPalette() {
 
   const renderIcon = (icon: PaletteItem['icon']) => {
     switch (icon) {
+      case 'root-project':
+        return <Globe className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />;
+      case 'project':
+        return <Layers className="h-3.5 w-3.5 shrink-0 text-indigo-500" aria-hidden="true" />;
+      case 'create':
+        return <Plus className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />;
       case 'entry':
         return <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />;
       case 'dash-theme':
@@ -225,13 +285,13 @@ export function CommandPalette() {
                 : undefined
             }
             autoFocus
-            aria-label="Search commands, content, themes, or plugins"
+            aria-label="Search projects, commands, content, themes, or plugins"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Search commands, content, themes, or plugins..."
+            placeholder="Search projects, commands, content, themes, or plugins..."
             className="w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
           <button

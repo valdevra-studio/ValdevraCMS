@@ -20,7 +20,8 @@ import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
 import {
   cmsRoutes,
-  resolveBackTarget,
+  resolveProjectBackTarget,
+  resolveProjectPreviewHref,
   type RouteOriginKey,
 } from '@/src/core/routes';
 import {
@@ -42,7 +43,7 @@ export function ThemeSettingsPage({
   sectionId,
   source,
 }: ThemeSettingsPageProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const navSearch = useValdevraSearch();
   const query = parseQueryString(navSearch);
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
@@ -56,12 +57,18 @@ export function ThemeSettingsPage({
 
   if (!kernel || !snapshot) return null;
 
-  const fallbackBack =
-    source === 'catalog'
+  const fallbackBack = activeProjectId
+    ? source === 'catalog'
+      ? { label: 'Theme Catalog', href: cmsRoutes.projectCatalog(activeProjectId, 'themes') }
+      : { label: 'Project Themes', href: cmsRoutes.projectThemes(activeProjectId) }
+    : source === 'catalog'
       ? { label: 'Theme Catalog', href: cmsRoutes.catalog('themes') }
       : { label: 'My Themes', href: cmsRoutes.themes() };
-  const backTarget = resolveBackTarget(query.from, fallbackBack);
+  const backTarget = resolveProjectBackTarget(query.from, activeProjectId, fallbackBack);
   const originKey = query.from as RouteOriginKey | undefined;
+  const activeProject = activeProjectId
+    ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+    : undefined;
 
   if (!theme) {
     return (
@@ -83,14 +90,24 @@ export function ThemeSettingsPage({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => navigateWithValdevra(cmsRoutes.themes())}
+            onClick={() =>
+              navigateWithValdevra(
+                activeProjectId ? cmsRoutes.projectThemes(activeProjectId) : cmsRoutes.themes()
+              )
+            }
             className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
           >
             Open My Themes
           </button>
           <button
             type="button"
-            onClick={() => navigateWithValdevra(cmsRoutes.catalog('themes'))}
+            onClick={() =>
+              navigateWithValdevra(
+                activeProjectId
+                  ? cmsRoutes.projectCatalog(activeProjectId, 'themes')
+                  : cmsRoutes.catalog('themes')
+              )
+            }
             className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             Browse Theme Catalog
@@ -112,8 +129,9 @@ export function ThemeSettingsPage({
   );
 
   const handleSectionChange = (nextSectionId: string) => {
-    const nextUrl =
-      source === 'catalog'
+    const nextUrl = activeProjectId
+      ? cmsRoutes.projectThemeSettings(activeProjectId, theme.manifest.id, nextSectionId)
+      : source === 'catalog'
         ? cmsRoutes.catalogTheme(theme.manifest.id, nextSectionId, { from: originKey })
         : cmsRoutes.themeSettings(theme.manifest.id, nextSectionId, { from: originKey });
     navigateWithValdevra(nextUrl, { replace: true });
@@ -179,7 +197,11 @@ export function ThemeSettingsPage({
                 type="button"
                 onClick={() =>
                   navigateWithValdevra(
-                    cmsRoutes.themeSettings(theme.manifest.id, sectionId, { from: 'catalog-themes' })
+                    activeProjectId
+                      ? cmsRoutes.projectThemeSettings(activeProjectId, theme.manifest.id, sectionId)
+                      : cmsRoutes.themeSettings(theme.manifest.id, sectionId, {
+                          from: 'catalog-themes',
+                        })
                   )
                 }
                 className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -229,9 +251,15 @@ export function ThemeSettingsPage({
               type="button"
               onClick={() =>
                 navigateWithValdevra(
-                  cmsRoutes.previewTheme(theme.manifest.id, {
-                    from: originKey ?? 'themes',
-                  })
+                  activeProjectId
+                    ? resolveProjectPreviewHref(activeProject, {
+                        previewTheme: theme.manifest.id,
+                        from: originKey ?? 'themes',
+                        fromProjectId: activeProjectId,
+                      })
+                    : cmsRoutes.previewTheme(theme.manifest.id, {
+                        from: originKey ?? 'themes',
+                      })
                 )
               }
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"

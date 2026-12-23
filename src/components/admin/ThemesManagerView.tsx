@@ -30,7 +30,7 @@ import {
 import { activateThemeWithDependencies } from '@/src/core/themeActivation';
 import { checkThemeCompliance } from '@/src/core/compliance';
 import { navigateWithValdevra } from '@/src/core/navigation';
-import { cmsRoutes } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { useValdevraStore } from '@/src/core/store';
 import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
@@ -51,7 +51,7 @@ interface ThemesManagerViewProps {
 }
 
 export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewProps) {
-  const { kernel, snapshot, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
   const [dashApprovalModal, setDashApprovalModal] = useState<{
     theme: ValdevraDashboardTheme;
@@ -100,7 +100,11 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
   };
 
   const openThemeSettings = (themeId: string, sectionId?: string) => {
-    navigateWithValdevra(cmsRoutes.themeSettings(themeId, sectionId, { from: 'themes' }));
+    navigateWithValdevra(
+      activeProjectId
+        ? cmsRoutes.projectThemeSettings(activeProjectId, themeId, sectionId)
+        : cmsRoutes.themeSettings(themeId, sectionId, { from: 'themes' })
+    );
   };
 
   const handleActivateTheme = async (themeId: string) => {
@@ -146,7 +150,14 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
               <button
                 type="button"
                 disabled={!canManage}
-                onClick={() => navigateView(cmsRoutes.themesInstall({ from: 'themes' }))}
+                onClick={() => {
+                  const base = cmsRoutes.themesInstall({ from: 'themes' });
+                  navigateView(
+                    activeProjectId
+                      ? `${base}&fromProjectId=${encodeURIComponent(activeProjectId)}`
+                      : base
+                  );
+                }}
                 className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -162,7 +173,13 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
               </button>
               <button
                 type="button"
-                onClick={() => navigateView(cmsRoutes.catalog('themes'))}
+                onClick={() =>
+                  navigateView(
+                    activeProjectId
+                      ? cmsRoutes.projectCatalog(activeProjectId, 'themes')
+                      : cmsRoutes.catalog('themes')
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
               >
                 <Store className="h-3.5 w-3.5" aria-hidden="true" />
@@ -183,7 +200,9 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
           type="button"
           role="tab"
           aria-selected={activeTab === 'website'}
-          onClick={() => navigateView(cmsRoutes.themes())}
+          onClick={() =>
+            navigateView(activeProjectId ? cmsRoutes.projectThemes(activeProjectId) : cmsRoutes.themes())
+          }
           className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
             activeTab === 'website'
               ? 'bg-white text-slate-900 shadow-sm'
@@ -568,11 +587,20 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                         <button
                           type="button"
                           aria-label={`Preview ${theme.manifest.name}`}
-                          onClick={() =>
+                          onClick={() => {
+                            const proj = activeProjectId
+                              ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+                              : undefined;
                             navigateView(
-                              cmsRoutes.previewTheme(theme.manifest.id, { from: 'themes' })
-                            )
-                          }
+                              activeProjectId
+                                ? resolveProjectPreviewHref(proj, {
+                                    previewTheme: theme.manifest.id,
+                                    from: 'themes',
+                                    fromProjectId: activeProjectId,
+                                  })
+                                : cmsRoutes.previewTheme(theme.manifest.id, { from: 'themes' })
+                            );
+                          }}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                         >
                           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -583,11 +611,20 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                       <button
                         type="button"
                         aria-label={`Preview ${theme.manifest.name} live`}
-                        onClick={() =>
+                        onClick={() => {
+                          const proj = activeProjectId
+                            ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+                            : undefined;
                           navigateView(
-                            cmsRoutes.previewTheme(theme.manifest.id, { from: 'themes' })
-                          )
-                        }
+                            activeProjectId
+                              ? resolveProjectPreviewHref(proj, {
+                                  previewTheme: theme.manifest.id,
+                                  from: 'themes',
+                                  fromProjectId: activeProjectId,
+                                })
+                              : cmsRoutes.previewTheme(theme.manifest.id, { from: 'themes' })
+                          );
+                        }}
                         className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                       >
                         Preview Live
