@@ -205,6 +205,7 @@ export function ValdevraRuntimeProvider({ children }: { children: React.ReactNod
         k.addLog('error', source, err.message, err.stack);
         k.recordPluginRuntimeError(source, err.message);
       },
+      getService: <T = unknown>(serviceId: string) => k.getRegisteredService<T>(serviceId),
       enforceSlotIsolation: coreSettings.enforceThemeSlotIsolation,
       enableCodeLineNumbers: coreSettings.enableCodeLineNumbers,
     };

@@ -5503,7 +5503,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
     'valdevra-accessibility-kit',
   ] as const;
 
-  assert.equal(PLUGIN_CATALOG_DATABASE.length, 51);
+  assert.equal(PLUGIN_CATALOG_DATABASE.length, 52);
   assert.equal(STORE_PRO_REQUIRED_PLUGINS.length, 6);
 
   const readSourceFiles = (baseDir: string) =>
@@ -5677,7 +5677,7 @@ test('58. Core Catalog & 16 Core SDK Pro plugins pass SDK contracts, folder/sour
 
   assert.equal(CORE_PLUGIN_CATALOG_DATABASE.length, 16);
   assert.equal(CORE_PLUGIN_BUNDLES.length, 4);
-  assert.equal(PLUGIN_CATALOG_DATABASE.length, 51);
+  assert.equal(PLUGIN_CATALOG_DATABASE.length, 52);
 
   const bundleIds = CORE_PLUGIN_BUNDLES.flatMap((b) => [...b.pluginIds]);
   assert.equal(new Set(bundleIds).size, 16);

@@ -26,6 +26,7 @@ import {
 import { useValdevraStore } from '@/src/core/store';
 import { SchemaFieldControl, inspectZodObject } from './SchemaForm';
 import { buildPluginSettingsSections, partitionAdvancedKeys } from './extensionSettingsSections';
+import { SocialMasterModuleTabsPanel } from './SocialMasterModuleTabsPanel';
 
 type HubStatusFilter = 'all' | 'linked' | 'available' | 'global';
 
@@ -526,6 +527,7 @@ interface LinkedPluginSettingsPanelProps {
   pluginId: string;
   canManage: boolean;
   onJumpToHub: () => void;
+  onJumpToSection?: (sectionId: string) => void;
 }
 
 export function LinkedPluginSettingsPanel({
@@ -533,6 +535,7 @@ export function LinkedPluginSettingsPanel({
   pluginId,
   canManage,
   onJumpToHub,
+  onJumpToSection,
 }: LinkedPluginSettingsPanelProps) {
   const { kernel, snapshot } = useValdevraStore();
   const [activeSubTab, setActiveSubTab] = useState<string>('');
@@ -683,15 +686,21 @@ export function LinkedPluginSettingsPanel({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            disabled={!canManage}
-            onClick={() => void handleUnlink(false)}
-            className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 cursor-pointer"
-          >
-            <Unlink className="h-3 w-3" aria-hidden="true" />
-            Unlink from Theme
-          </button>
+          {(snapshot.themeLinkedPlugins?.[theme.manifest.id] ?? []).includes(pluginId) ? (
+            <button
+              type="button"
+              disabled={!canManage}
+              onClick={() => void handleUnlink(false)}
+              className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 cursor-pointer"
+            >
+              <Unlink className="h-3 w-3" aria-hidden="true" />
+              Unlink from Theme
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium text-sky-900">
+              Active plugin loaded automatically in Theme Settings
+            </span>
+          )}
           <button
             type="button"
             disabled={!canManage}
@@ -876,6 +885,15 @@ export function LinkedPluginSettingsPanel({
           </div>
         </>
       )}
+
+      {pluginId === 'valdevra-social-master' ? (
+        <SocialMasterModuleTabsPanel
+          canManage={canManage}
+          onOpenModuleTab={
+            onJumpToSection ? (moduleId) => onJumpToSection(`social-module:${moduleId}`) : undefined
+          }
+        />
+      ) : null}
     </div>
   );
 }

@@ -27,6 +27,10 @@ import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-developme
 import { AI_PLATFORM_MODULES } from '@/src/plugins/valdevra-ai-agent-development-platform/modules/catalog';
 import type { AiPlatformController } from '@/src/plugins/valdevra-ai-agent-development-platform/core/platformController';
 import type { AiModuleStateRecord } from '@/src/plugins/valdevra-ai-agent-development-platform/core/contracts';
+import { SOCIAL_MASTER_PLUGIN_ID } from '@/src/plugins/valdevra-social-master/manifest';
+import { SOCIAL_MODULES_CATALOG } from '@/src/plugins/valdevra-social-master/modules/catalog';
+import type { SocialMasterController } from '@/src/plugins/valdevra-social-master/core/socialController';
+import type { SocialModuleStateRecord } from '@/src/plugins/valdevra-social-master/core/contracts';
 import {
   buildSnapshotKey,
   getSnapshotStudioSettings,
@@ -49,6 +53,17 @@ function useAiActiveModuleCount(controller: AiPlatformController | undefined): n
     () => (controller ? controller.getSnapshot().moduleStates : EMPTY_AI_MODULE_STATES)
   );
   return AI_PLATFORM_MODULES.filter((m) => states[m.manifest.id]?.state === 'active').length;
+}
+
+const EMPTY_SOCIAL_MODULE_STATES: Record<string, SocialModuleStateRecord> = {};
+
+function useSocialActiveModuleCount(controller: SocialMasterController | undefined): number {
+  const states = useSyncExternalStore(
+    (onStoreChange) => (controller ? controller.subscribe(onStoreChange) : () => {}),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_SOCIAL_MODULE_STATES),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_SOCIAL_MODULE_STATES)
+  );
+  return SOCIAL_MODULES_CATALOG.filter((m) => states[m.id]?.active).length;
 }
 
 export function PluginsManagerView() {
@@ -86,6 +101,11 @@ export function PluginsManagerView() {
       ? kernel.getRegisteredService<AiPlatformController>('ai-platform:core')
       : undefined;
   const aiActiveModuleCount = useAiActiveModuleCount(aiController);
+  const socialController =
+    kernel && snapshot?.enabledPlugins.includes(SOCIAL_MASTER_PLUGIN_ID)
+      ? kernel.getRegisteredService<SocialMasterController>('social-master:core')
+      : undefined;
+  const socialActiveModuleCount = useSocialActiveModuleCount(socialController);
 
   if (!kernel || !snapshot) return null;
 
@@ -404,6 +424,12 @@ export function PluginsManagerView() {
                           Master Plugin · {enabled ? `${aiActiveModuleCount}/${AI_PLATFORM_MODULES.length}` : `${AI_PLATFORM_MODULES.length}`} modules
                         </span>
                       ) : null}
+                      {id === SOCIAL_MASTER_PLUGIN_ID ? (
+                        <span className="inline-flex items-center gap-1 rounded border border-slate-900/20 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-800">
+                          <Boxes className="h-3 w-3" aria-hidden="true" />
+                          Master Plugin · {enabled ? `${socialActiveModuleCount}/${SOCIAL_MODULES_CATALOG.length}` : `${SOCIAL_MODULES_CATALOG.length}`} modules
+                        </span>
+                      ) : null}
                       {isExternal ? (
                         <span className="text-xs font-mono font-semibold text-sky-700">· External</span>
                       ) : null}
@@ -440,6 +466,16 @@ export function PluginsManagerView() {
                         Open AI Platform
                       </button>
                     ) : null}
+                    {id === SOCIAL_MASTER_PLUGIN_ID && enabled ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateView('/admin/social-master')}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+                      >
+                        <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open Social Network
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       aria-label={`Settings for ${plugin.manifest.name}`}
@@ -450,9 +486,11 @@ export function PluginsManagerView() {
                             ? cmsRoutes.core(undefined, { from: 'plugins' })
                             : id === AI_PLATFORM_PLUGIN_ID && enabled
                               ? '/admin/ai-platform?view=settings'
-                              : activeProjectId
-                                ? cmsRoutes.projectPluginSettings(activeProjectId, id)
-                                : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
+                              : id === SOCIAL_MASTER_PLUGIN_ID && enabled
+                                ? '/admin/social-master'
+                                : activeProjectId
+                                  ? cmsRoutes.projectPluginSettings(activeProjectId, id)
+                                  : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
                         )
                       }
                       className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"

@@ -11,6 +11,8 @@ import {
   resolvePresetPluginStatus,
   type ThemePreset,
 } from '@/src/catalog/themeRecipes';
+import { SOCIAL_LAYOUT_TEMPLATES } from '@/src/themes/valdevra-social-network/presets';
+import { SocialTemplateWireframe } from '@/src/themes/valdevra-social-network/components/SocialTemplateWireframe';
 import { useValdevraStore } from '@/src/core/store';
 
 interface ThemePresetsPanelProps {
@@ -121,22 +123,119 @@ export function ThemePresetsPanel({
     }
   };
 
+  const isSocialTheme = theme.manifest.id === 'valdevra-social-network';
+  const currentLayoutTemplate =
+    typeof values.layoutTemplate === 'string' ? values.layoutTemplate : 'classic-commons';
+  const displayPresets = isSocialTheme
+    ? presets.filter((p) => !p.id.startsWith('template-'))
+    : presets;
+
   return (
-    <div className="space-y-3.5" data-testid="theme-presets-panel">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-slate-700" aria-hidden="true" />
-            Theme Presets ({presets.length})
-          </h4>
-          <p className="mt-0.5 text-[11px] text-slate-500 leading-relaxed">
-            Switch layout, palette, and configuration in one click. Lighter presets require fewer plugins; full-stack presets activate companion plugins directly inside this theme.
-          </p>
+    <div className="space-y-6" data-testid="theme-presets-panel">
+      {isSocialTheme ? (
+        <section className="space-y-3" data-testid="social-layout-templates-panel">
+          <div>
+            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-slate-700" aria-hidden="true" />
+              Layout Templates ({SOCIAL_LAYOUT_TEMPLATES.length})
+            </h4>
+            <p className="mt-0.5 text-[11px] text-slate-500 leading-relaxed">
+              Switch the entire structural architecture of the social network — navigation chrome, grid columns, hero framing, and post cards — while keeping your palette and data intact.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            {SOCIAL_LAYOUT_TEMPLATES.map((tpl) => {
+              const selected = currentLayoutTemplate === tpl.id;
+              const isBusy = busyPresetId === `tpl:${tpl.id}`;
+              return (
+                <div
+                  key={tpl.id}
+                  className={`rounded-lg border p-3.5 transition-colors grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)_auto] gap-3.5 items-center ${
+                    selected
+                      ? 'border-slate-900 bg-slate-50/80'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <SocialTemplateWireframe
+                    templateId={tpl.id}
+                    accentHex={typeof values.accentColor === 'string' ? values.accentColor : '#0F52BA'}
+                    active={selected}
+                    className="text-slate-700"
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h5 className="text-xs font-bold text-slate-900">{tpl.name}</h5>
+                      {selected ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          Active Template
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-600">
+                      {tpl.structureLabel}
+                    </p>
+                    <p className="text-[11px] text-slate-500 leading-snug">{tpl.description}</p>
+                    <p className="text-[10px] text-slate-400">Best for: {tpl.bestFor}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canManage || busyPresetId !== null}
+                    onClick={async () => {
+                      if (!canManage) return;
+                      setBusyPresetId(`tpl:${tpl.id}`);
+                      try {
+                        await onApplyCustomizer(
+                          {
+                            ...defaultVals,
+                            ...values,
+                            layoutTemplate: tpl.id,
+                            containerMaxWidth: tpl.defaultContainerWidth,
+                            showRightRail: tpl.defaultShowRightRail,
+                            compactCards: tpl.defaultCompactCards,
+                            showStories: tpl.defaultShowStories,
+                          },
+                          {
+                            title: `Switched to "${tpl.name}" template`,
+                            description: tpl.structureLabel,
+                          }
+                        );
+                      } finally {
+                        setBusyPresetId(null);
+                      }
+                    }}
+                    className={`shrink-0 rounded-md px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:opacity-45 ${
+                      selected
+                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        : 'bg-slate-900 text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {isBusy ? 'Applying...' : selected ? 'Re-Apply' : 'Use Template'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <div className="space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-slate-700" aria-hidden="true" />
+              {isSocialTheme ? `Color Palettes (${displayPresets.length})` : `Theme Presets (${displayPresets.length})`}
+            </h4>
+            <p className="mt-0.5 text-[11px] text-slate-500 leading-relaxed">
+              {isSocialTheme
+                ? 'Combine any light or dark color palette with any layout template above.'
+                : 'Switch layout, palette, and configuration in one click. Lighter presets require fewer plugins; full-stack presets activate companion plugins directly inside this theme.'}
+            </p>
+          </div>
         </div>
-      </div>
 
       <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 min-w-0">
-        {presets.map((preset) => {
+        {displayPresets.map((preset) => {
           const status = resolvePresetPluginStatus(preset, enabledPlugins, linkedPlugins);
           const isMatched =
             activePresetId === preset.id || doesPresetMatchValues(preset, values);
@@ -288,6 +387,7 @@ export function ThemePresetsPanel({
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

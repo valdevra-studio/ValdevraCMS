@@ -1,0 +1,1021 @@
+VALDEVRACMS
+ULTIMATE MASTER DEVELOPMENT PROMPT
+Build the Valdevra Social Network Ecosystem
+Independent Plugin Architecture — Social Master Orchestrator — Professional Enterprise Edition
+
+1. ROLE, RESPONSIBILITY AND MISSION
+Act as a principal software architect, enterprise CMS architect, senior TypeScript/JavaScript engineer, plugin-platform architect, database architect, API architect, cybersecurity engineer, UI/UX designer, DevOps engineer and QA automation engineer.
+Your mission is to design, implement, test, document and deliver a complete professional social network ecosystem inside the existing ValdevraCMS, using the existing Valdevra.js framework.
+The result must be a modular, extensible, maintainable and production-ready social network platform assembled from:
+One configurable Social Network Theme.
+One Social Master orchestration plugin.
+Multiple independent specialist plugins.
+Existing ValdevraCMS core capabilities.
+Existing Valdevra.js framework capabilities.
+Optional external integrations and service providers.
+This is not a request to create a separate CMS, a replacement framework, or a standalone social application.
+Everything must be developed inside the existing ValdevraCMS architecture.
+Primary architectural objective
+Maximum possible independence between specialist plugins.
+Each specialist plugin must be a real, independent product module rather than a submodule that only works because another social plugin is installed.
+The Social Master must coordinate the ecosystem without owning or controlling the internal business logic of its specialist plugins.
+The system must remain useful when individual plugins are missing, disabled, replaced or unavailable.
+
+2. FIRST ACTION: COMPLETE PROJECT AND REPOSITORY AUDIT
+Before implementation, inspect the actual repositories:
+https://github.com/valdevra-studio/valdevracms
+https://github.com/valdevra-studio/valdevra.js
+Also review the available project conversation history and existing technical decisions.
+Do not assume that previous proposed architectures, APIs, directory structures or implementation examples match the current repositories.
+Verify the actual source code.
+2.1 ValdevraCMS audit
+Inspect:
+Existing directory structure.
+Core architecture.
+Plugin system and plugin lifecycle.
+Plugin manifests and metadata.
+Plugin discovery and loading.
+Activation and deactivation.
+Dependency declarations.
+Extension points and registries.
+Theme architecture.
+Routing.
+Authentication and authorization.
+User management.
+Database adapters and migrations.
+Storage and media handling.
+Cache.
+Events and hooks.
+Background tasks and schedulers.
+REST/API architecture.
+Admin dashboard.
+Settings and configuration.
+Logging and diagnostics.
+Existing testing infrastructure.
+Security mechanisms.
+2.2 Valdevra.js audit
+Verify the real implementation of:
+Runtime.
+Component system.
+Rendering.
+State management.
+Reactivity.
+Lifecycle.
+Events.
+Routing integration.
+API utilities.
+Validation.
+Type definitions.
+Storage integration.
+Server-side capabilities.
+Build system.
+Testing tools.
+Existing native replacements for third-party packages.
+Use real APIs and actual framework contracts.
+Never invent a Valdevra.js API.
+2.3 Existing functionality audit
+Before creating anything:
+Identify existing functionality.
+Identify existing plugins.
+Identify reusable services.
+Identify overlapping implementations.
+Identify incomplete features.
+Identify missing capabilities.
+Identify integration limitations.
+Identify security and performance gaps.
+Extend existing functionality whenever appropriate.
+Do not duplicate existing CMS capabilities without a documented technical reason.
+2.4 Audit report
+Produce:
+Verified repository versions and commits.
+Existing architecture.
+Existing plugin contracts.
+Existing framework capabilities.
+Existing functionality that can be reused.
+Missing functionality.
+Compatibility requirements.
+Required new contracts.
+Proposed plugin architecture.
+Implementation roadmap.
+If repository access is unavailable, clearly identify the missing information. Do not fabricate audit results.
+
+3. NON-NEGOTIABLE ARCHITECTURAL PRINCIPLE
+Maximum independence
+Every specialist plugin must be designed as an independent extension.
+The architecture must distinguish between:
+CMS and framework dependencies.
+Shared contracts.
+Optional integrations.
+Runtime feature dependencies.
+Administrative orchestration dependencies.
+These are not interchangeable.
+3.1 Required independence
+Whenever technically possible, each specialist plugin must:
+Have its own plugin manifest.
+Have its own version.
+Have its own configuration.
+Have its own lifecycle.
+Have its own permissions.
+Have its own API endpoints.
+Have its own domain services.
+Have its own validation.
+Have its own models and schemas.
+Have its own migrations.
+Have its own tests.
+Have its own documentation.
+Have its own event definitions.
+Have its own administration interfaces.
+Have its own installation and removal procedures.
+Have its own compatibility declarations.
+Have its own logging and diagnostics.
+Be independently upgradeable.
+Be independently replaceable.
+Be independently distributable where the CMS supports it.
+A plugin must not require another specialist plugin merely because both belong to the social ecosystem.
+3.2 Dependencies must be justified
+Every dependency must have a documented reason.
+Classify dependencies as:
+A. Mandatory platform dependencies
+Only actual ValdevraCMS or Valdevra.js capabilities that are necessary for execution.
+B. Mandatory domain dependencies
+A genuine technical or business requirement that cannot reasonably be implemented through a stable contract.
+C. Optional integrations
+Additional capabilities that can be enabled when another plugin or provider is installed.
+D. Peer integrations
+Plugins that cooperate through documented contracts without requiring one another for their basic operation.
+E. External provider dependencies
+Optional services such as email, payment processing, video transcoding, search engines, storage providers or AI providers.
+Prefer optional dependencies and capability-based integration.
+Do not create artificial mandatory dependencies.
+3.3 Independence acceptance test
+For every plugin, verify:
+Can it be installed independently?
+Can it be activated independently?
+Can it operate without unrelated social plugins?
+Can it be configured independently?
+Can it be updated independently?
+Can it be disabled without breaking unrelated plugins?
+Can it be replaced by another implementation?
+Can it be removed without deleting another plugin's data?
+Can it recover after an optional integration becomes unavailable?
+Can it function without the Social Master after initial configuration, wherever technically possible?
+Document any exception and explain why it is unavoidable.
+
+4. THREE-LAYER ARCHITECTURE
+The ecosystem must have exactly three principal architectural layers.
+Layer 1 — ValdevraCMS and Valdevra.js
+The platform provides:
+Plugin runtime.
+Plugin lifecycle.
+Authentication.
+User identity.
+Authorization primitives.
+Database access.
+Migration infrastructure.
+Storage.
+Routing.
+API infrastructure.
+Events.
+Cache.
+Background processing.
+Scheduling.
+Logging.
+Security.
+Theme runtime.
+Admin infrastructure.
+Reuse existing capabilities.
+Do not create a second CMS core inside Social Master.
+Layer 2 — Social Master Orchestrator
+The Social Master manages the social ecosystem.
+It must not own the internal business logic of specialist plugins.
+It provides:
+Plugin catalog.
+Dependency resolution.
+Capability discovery.
+Plugin compatibility verification.
+Installation coordination.
+Activation coordination.
+Preset management.
+Theme coordination.
+Setup wizard.
+Global configuration.
+Integration discovery.
+Permission review.
+Migration planning.
+Health monitoring.
+Diagnostics.
+Recovery coordination.
+Ecosystem administration.
+It should be possible to run specialist plugins without the Social Master when they have already been configured and their required platform services are available.
+If the Social Master is disabled, specialist plugins must not lose their own domain logic or stored data.
+Layer 3 — Independent Specialist Plugins
+Each plugin owns its own functionality.
+A specialist plugin must not access another plugin's private classes, internal tables, filesystem paths or undocumented implementation details.
+Use public interfaces, versioned contracts, events and capability discovery.
+
+5. SOCIAL MASTER: PROFESSIONAL ORCHESTRATION PLUGIN
+Create one master plugin named:
+social-master
+Its responsibility is ecosystem management, not implementation of all social functionality.
+5.1 Plugin management
+Implement:
+Plugin catalog.
+Plugin discovery.
+Installation.
+Activation.
+Deactivation.
+Updates.
+Version compatibility.
+Dependency inspection.
+Conflict detection.
+Installation plans.
+Uninstallation planning.
+Configuration management.
+Health status.
+Diagnostics.
+Recovery.
+Lifecycle history.
+Use the actual CMS plugin lifecycle.
+Never bypass the CMS lifecycle.
+5.2 Dependency resolver
+Build a robust dependency resolver supporting:
+Required dependencies.
+Optional dependencies.
+Peer integrations.
+Capability requirements.
+Version constraints.
+Compatibility checks.
+Dependency graph.
+Circular dependency detection.
+Conflicts.
+Installation ordering.
+Activation ordering.
+Deactivation protection.
+Missing capability warnings.
+Alternative provider selection.
+The resolver must distinguish between a plugin that cannot function without another plugin and a plugin that merely gains additional functionality from it.
+Do not force installation of optional integrations.
+5.3 Capability registry
+Create a central registry for discovering available capabilities.
+Examples:
+social.identity
+social.profiles
+social.graph
+social.publishing
+social.feed
+social.interactions
+social.media.upload
+social.messaging
+social.notifications
+social.communities
+social.events
+social.search
+social.moderation
+social.payments
+social.analytics
+Each capability declaration must include:
+Capability identifier.
+Version.
+Provider plugin.
+Public interface.
+Availability.
+Compatibility.
+Required permissions.
+Optional dependencies.
+Supported operations.
+Capability discovery must not expose private implementation details.
+5.4 Component registry
+Discover components exposed by active plugins.
+Examples:
+Profile widgets.
+Feed widgets.
+Post composers.
+Media viewers.
+Message panels.
+Community cards.
+Event cards.
+Creator dashboards.
+Notification panels.
+Components must declare:
+Component identifier.
+Provider.
+Version.
+Required capabilities.
+Required permissions.
+Supported contexts.
+Configuration schema.
+Availability.
+The theme may render a component only when its required capability is available.
+5.5 Theme coordination
+The master manages theme discovery, compatibility, activation and configuration.
+It must not make the theme dependent on internal master implementation.
+The theme must remain a presentation layer and use public CMS/plugin contracts.
+5.6 Installation planning
+Before installation or activation, show:
+Selected plugins.
+Required dependencies.
+Optional integrations.
+Compatibility results.
+Permissions requested.
+Database migrations.
+Storage requirements.
+External provider requirements.
+Potential conflicts.
+Data implications.
+Reversibility.
+Require explicit approval before sensitive operations.
+5.7 Health and recovery
+Monitor:
+Plugin lifecycle.
+Service availability.
+API failures.
+Migration status.
+Database connectivity.
+Storage connectivity.
+Background jobs.
+Scheduler.
+Real-time infrastructure.
+External integrations.
+Event delivery.
+Compatibility errors.
+Provide Safe Mode where supported by the CMS.
+Do not automatically delete data during recovery.
+
+6. INDEPENDENT SOCIAL PLUGIN CATALOG
+Implement each domain as an independent specialist plugin.
+The following catalog defines the intended product scope. Audit existing CMS functionality first and consolidate overlapping capabilities instead of duplicating them.
+Each plugin must have its own implementation, public contracts, tests, configuration and documentation.
+6.1 Core and identity
+social-core — shared social domain contracts, common types, event definitions and capability conventions. Keep this deliberately small.
+social-identity — registration integration, onboarding, verification, account recovery, identity settings and session integration.
+social-profiles — personal, creator, professional, business and organization profiles.
+social-graph — followers, following, friends, connections, requests, mutual connections and relationship lists.
+social-permissions — social-specific authorization policies integrated with CMS authorization.
+Important: do not recreate CMS authentication or user management. Integrate with them.
+6.2 Publishing and content
+social-publishing — posts, articles, text, images, videos, audio, links, polls, questions, reposts, quote posts, drafts, scheduling and revisions.
+social-feed — home, following, friends, latest, trending, community and profile feeds.
+social-interactions — reactions, likes, comments, replies, mentions, shares and interaction counts.
+social-bookmarks — saved content, collections and reading lists.
+social-hashtags — hashtag registration, discovery, trending and following.
+Feed algorithms must support configurable policies and respect privacy, blocks, moderation and audience rules.
+6.3 Media and stories
+social-media — secure uploads, processing, thumbnails, responsive images, galleries, albums, metadata and media permissions.
+social-stories — temporary content, stories, viewers, reactions, replies, audience settings, expiration and archives.
+social-video — short-form video, channels, playlists, discovery, watch history and video analytics.
+social-live — live broadcasting, live chat, reactions, moderation, invitations, recording and replay management.
+Use optional specialized media providers where required.
+Do not assume the CMS has native transcoding or streaming infrastructure without verifying it.
+6.4 Communication
+social-messaging — direct and group conversations, messages, attachments, delivery/read receipts, reactions, replies, editing, deletion, search and message requests.
+social-presence — online, offline, away, last active, typing and privacy settings.
+social-calls — voice, video and group calls, invitations, device selection and call history.
+social-notifications — in-app notifications and optional email, browser and mobile push integrations.
+social-contacts — contact discovery, invitations, referrals and consent-based synchronization.
+Each communication plugin must work independently of unrelated communication plugins.
+For example, messaging must not require voice/video calls.
+6.5 Communities and discovery
+social-communities — public, private and restricted communities, membership, roles, rules, invitations, announcements and community management.
+social-forums — boards, topics, threads, replies, categories, moderation and subscriptions.
+social-events — event creation, discovery, attendance, invitations, calendars and discussions.
+social-discovery — exploration, trending content, suggested accounts, communities and topics.
+social-search — search across users, posts, communities, hashtags, media and events.
+social-recommendations — personalized recommendations with privacy controls.
+6.6 Privacy, security and moderation
+social-privacy — audience, profile visibility, field visibility, messaging permissions, follower permissions and activity privacy.
+social-moderation — reporting, moderation queues, moderator actions, appeals, warnings, restrictions and audit history.
+social-safety — blocking, muting, restricted accounts, spam protection, abuse controls and impersonation reporting.
+social-verification — verified account, creator, organization and business workflows.
+social-compliance — data export, deletion, consent, retention, privacy requests and age eligibility workflows.
+These capabilities must apply consistently across APIs, feeds, search, recommendations, notifications, caches and direct access.
+6.7 Business and advanced functionality
+social-creators — creator dashboard, content calendar, analytics and audience insights.
+social-monetization — subscriptions, memberships, tips, donations, exclusive content, paid communities, transactions and refunds.
+social-commerce — marketplace, seller profiles, listings, products, discovery, cart, orders and support.
+social-advertising — advertising accounts, campaigns, sponsored placements, privacy-safe targeting and disclosures.
+social-analytics — engagement, growth, retention, content, community, creator and moderation metrics.
+social-integrations — APIs, webhooks, external identity, sharing, import/export and optional federation.
+social-ai — content assistance, captions, translation, accessibility, moderation assistance, community summaries and creator insights.
+External services must be provider-based and optional wherever possible.
+AI-generated moderation decisions must not automatically replace required human review.
+Payment functionality must use secure payment providers. Never store raw card data.
+
+7. INDEPENDENCE CONTRACT FOR EVERY PLUGIN
+Every specialist plugin must follow a standardized internal architecture adapted to the real CMS conventions.
+Illustrative logical structure:
+Plugin manifest.
+Public API.
+Public contracts.
+Domain services.
+Data models.
+Database migrations.
+Permissions.
+Events.
+Validation.
+Configuration.
+Admin interfaces.
+Theme components.
+Background jobs.
+Tests.
+Documentation.
+Upgrade and uninstall handlers.
+This is a logical structure, not permission to impose a new directory layout. Follow the actual ValdevraCMS conventions.
+7.1 Ownership boundaries
+Each plugin owns:
+Its domain data.
+Its tables or schema namespace where supported.
+Its migrations.
+Its domain rules.
+Its services.
+Its endpoints.
+Its configuration.
+Its permissions.
+Its background tasks.
+Its tests.
+Its documentation.
+A plugin may read another plugin's data only through documented public interfaces or explicitly approved integration contracts.
+7.2 Database independence
+Use the CMS database abstraction.
+Never assume a specific database engine.
+Use plugin-scoped migrations and identifiers.
+Avoid shared mutable tables between unrelated plugins.
+Avoid cross-plugin foreign keys unless technically justified and supported.
+Prefer stable identifiers and service-level relationships.
+Do not let one plugin silently alter another plugin's schema.
+Support independent migration and rollback where feasible.
+Preserve data when a plugin is disabled.
+Make data deletion an explicit, separately approved operation.
+When a plugin is removed, its data policy must be explicit:
+Preserve data.
+Export data.
+Delete data only after explicit approval and a documented retention check.
+7.3 Public contracts
+Use versioned, documented contracts.
+A contract must specify:
+Interface identifier.
+Version.
+Input and output types.
+Errors.
+Authorization requirements.
+Lifecycle guarantees.
+Compatibility policy.
+Deprecation policy.
+Avoid private imports between plugins.
+Avoid circular dependencies.
+Avoid a shared core that gradually becomes a monolith.
+7.4 Events and asynchronous integration
+Prefer stable events for loose coupling.
+Examples:
+social.user.created
+social.profile.updated
+social.relationship.created
+social.post.published
+social.post.deleted
+social.comment.created
+social.message.created
+social.community.created
+social.event.published
+social.report.created
+Events must support:
+Versioning.
+Validation.
+Authentication and authorization context.
+Delivery guarantees appropriate to the infrastructure.
+Retry policies.
+Idempotency.
+Error handling.
+Logging.
+Observability.
+Never rely on undocumented event names.
+7.5 Graceful degradation
+If an optional plugin is unavailable:
+The dependent integration must detect this.
+The system must not crash.
+Unavailable features must be hidden or clearly marked.
+Existing data must remain intact.
+Other independent functionality must continue working.
+The administrator must receive a useful diagnostic.
+
+8. SOCIAL NETWORK THEME
+Create one complete, responsive Social Network Theme.
+The theme is presentation only.
+It must not contain business logic, database queries, permission enforcement or private plugin implementation code.
+8.1 Theme responsibilities
+Layouts.
+Navigation.
+Responsive design.
+Visual components.
+Accessibility.
+User experience.
+Page composition.
+Presentation states.
+Plugin component rendering through public contracts.
+8.2 Required interface components
+Application shell
+Header.
+Main navigation.
+Sidebar.
+Mobile navigation.
+Search.
+Notification menu.
+Account menu.
+Footer.
+Feed
+Feed container.
+Feed selector.
+Post composer.
+Post card.
+Post actions.
+Attachment preview.
+Filters.
+Pagination.
+Loading and empty states.
+Interactions
+Reaction picker.
+Reaction counter.
+Comment panel.
+Reply thread.
+Mention selector.
+Share interface.
+Bookmark control.
+Profiles
+Profile header.
+Avatar.
+Cover.
+Profile information.
+Profile tabs.
+Follower list.
+Following list.
+Connection controls.
+Profile settings.
+Media
+Upload interface.
+Gallery.
+Media viewer.
+Image carousel.
+Video player.
+Audio player.
+Albums.
+Stories
+Story navigation.
+Story viewer.
+Story composer.
+Story reactions.
+Audience selector.
+Messaging
+Conversation list.
+Chat interface.
+Message composer.
+Message bubbles.
+Attachments.
+Reactions.
+Receipts.
+Presence.
+Communities
+Community cards.
+Community header.
+Member list.
+Discussions.
+Topics.
+Management interfaces.
+Events
+Event cards.
+Event details.
+Calendar.
+Attendance.
+Invitations.
+Discovery
+Search results.
+Trending content.
+Suggested users.
+Suggested communities.
+Recommendations.
+Creator interfaces
+Creator dashboard.
+Content performance.
+Audience analytics.
+Content calendar.
+Subscription management.
+System states
+Loading.
+Empty.
+Error.
+Unauthorized.
+Offline.
+Confirmation.
+Success.
+Unavailable feature.
+Every visible action must be connected to a real service.
+Do not create fake controls or placeholder interactions presented as completed functionality.
+8.3 Dynamic theme integration
+The theme must discover available capabilities and components.
+If messaging is installed, show messaging interfaces.
+If calls are not installed, do not show functional-looking call controls.
+If a feature is disabled, its navigation and components must adapt.
+The theme must not require every specialist plugin to be installed.
+
+9. NETWORK PRESETS
+The Social Master must provide ten configurable presets.
+General Social Network.
+Professional Network.
+Creator and Influencer Network.
+Community and Forum Network.
+Photography and Visual Network.
+Video and Entertainment Network.
+Education and Learning Network.
+Local and Neighborhood Network.
+Social Commerce Network.
+Private Membership Network.
+Each preset must define:
+Required plugins.
+Optional plugins.
+Feature flags.
+Navigation.
+Routes.
+Widgets.
+Content types.
+Roles.
+Permissions.
+Privacy defaults.
+Feed configuration.
+Notification configuration.
+Appearance.
+Monetization settings.
+Onboarding.
+Support:
+Basic configuration.
+Advanced configuration.
+Custom configuration.
+Presets must be configuration manifests, not separate applications.
+Changing a preset must:
+Preview changes.
+Identify new dependencies.
+Identify removed features.
+Detect incompatible settings.
+Explain data implications.
+Require approval.
+Preserve existing data.
+Execute migrations safely.
+Verify the resulting configuration.
+Never silently uninstall plugins or delete data when switching presets.
+
+10. SETUP WIZARD
+Build a professional setup wizard with:
+System compatibility.
+Social Master availability.
+Theme compatibility.
+Network identity and branding.
+Preset selection.
+Plugin dependency resolution.
+Feature selection.
+Permission review.
+Registration and account policies.
+Privacy defaults.
+Moderation settings.
+Media and storage configuration.
+Database and migration review.
+External integrations.
+Installation approval.
+Installation and migration.
+Health checks.
+Final report.
+The wizard must:
+Save progress.
+Resume after interruption.
+Validate every stage.
+Explain dependencies.
+Explain requested permissions.
+Show migration plans.
+Require explicit approval.
+Log operations.
+Recover from failures.
+Avoid silently activating optional plugins.
+The wizard is an orchestrator, not a second implementation of plugin functionality.
+
+11. SECURITY AND PRIVACY
+Build security into every plugin.
+Required protections include:
+Server-side authorization.
+Least privilege.
+Secure session handling.
+CSRF protection.
+XSS prevention.
+Input validation.
+Output encoding.
+SQL injection prevention.
+Secure file uploads.
+File type validation.
+Rate limiting.
+Spam prevention.
+Abuse prevention.
+Privacy-aware caching.
+Secure direct-message access.
+Permission checks on every protected operation.
+Audit trails.
+Secret management.
+Secure webhook validation.
+Threat-model:
+Account takeover.
+Fake accounts.
+Spam.
+Harassment.
+Impersonation.
+Private content exposure.
+Unauthorized messaging.
+Data scraping.
+Malicious uploads.
+Privilege escalation.
+Malicious extensions.
+Blocking and privacy policies must apply consistently across every access path.
+Never assume hiding a UI element is sufficient authorization.
+
+12. REAL-TIME INFRASTRUCTURE
+Audit existing ValdevraCMS and Valdevra.js real-time capabilities before selecting an implementation.
+Evaluate WebSocket, SSE, WebRTC, background queues and optional external providers where appropriate.
+Support:
+Authentication.
+Authorization.
+Reconnection.
+Presence privacy.
+Message delivery.
+Retry.
+Duplicate prevention.
+Error recovery.
+Monitoring.
+Rate limiting.
+Graceful degradation.
+Do not claim real-time functionality when only local interface updates are implemented.
+
+13. PERFORMANCE AND ACCESSIBILITY
+Target professional performance.
+Where applicable:
+LCP: 2.5 seconds or less.
+INP: 200 milliseconds or less.
+CLS: 0.1 or less.
+Optimize:
+Database queries.
+Indexes.
+Feed generation.
+Search.
+Media delivery.
+Cache.
+Background jobs.
+Message delivery.
+API response times.
+Lazy loading.
+Code splitting.
+Cursor pagination.
+Virtualization.
+Accessibility target: WCAG 2.2 AA.
+Test responsive layouts at:
+320 × 640.
+375 × 812.
+768 × 1024.
+1024 × 768.
+1280 × 800.
+1440 × 900.
+1920 × 1080.
+2560 × 1440.
+
+14. TESTING AND QUALITY ASSURANCE
+Every plugin must have its own test suite.
+14.1 Unit tests
+Test:
+Public contracts.
+Services.
+Validation.
+Permissions.
+Models.
+Migrations.
+Events.
+Configuration.
+Plugin lifecycle.
+Error handling.
+14.2 Integration tests
+Test:
+CMS integration.
+Plugin activation.
+Plugin deactivation.
+Dependency resolution.
+Optional integrations.
+Capability discovery.
+Theme integration.
+Database migrations.
+APIs.
+Privacy enforcement.
+Event delivery.
+Failure recovery.
+14.3 Independence tests
+Mandatory:
+Install each plugin without the Social Master.
+Activate each plugin independently.
+Disable unrelated plugins.
+Remove optional integrations.
+Replace a provider implementation.
+Upgrade one plugin independently.
+Verify data ownership.
+Verify that disabling the master does not break specialist functionality.
+Verify that removing one specialist plugin does not damage unrelated plugins.
+Verify that missing optional capabilities degrade gracefully.
+Where independence is technically impossible, document the exact limitation and reason.
+14.4 End-to-end tests
+Test complete journeys:
+Registration.
+Account verification.
+Onboarding.
+Profile creation.
+Follow and unfollow.
+Publish post.
+Upload media.
+React and comment.
+Share.
+Create story.
+Send message.
+Create community.
+Create event.
+Receive notification.
+Change privacy.
+Block account.
+Report content.
+Moderate content.
+Configure plugins.
+Change preset.
+Also test CMS regression, responsive design, accessibility and failure recovery.
+Never report a test as passing unless it was actually executed.
+
+15. IMPLEMENTATION PHASES
+Implement progressively.
+Do not generate dozens of incomplete plugins simultaneously.
+Phase 1 — Repository audit
+Verify CMS, framework, existing plugin contracts and capabilities.
+Deliver an evidence-based architecture report.
+Phase 2 — Minimal shared contracts
+Implement only the minimum shared contracts required for:
+Capability discovery.
+Versioned interfaces.
+Event integration.
+Common social identifiers.
+Cross-plugin communication.
+Do not create a monolithic shared core.
+Phase 3 — Social Master
+Implement:
+Plugin catalog.
+Lifecycle integration.
+Dependency resolver.
+Capability registry.
+Component registry.
+Installation planning.
+Diagnostics.
+Phase 4 — Independent plugin foundation
+Establish a repeatable, documented plugin architecture.
+Prove independence with at least two genuinely independent specialist plugins before scaling the architecture.
+Phase 5 — Social Theme
+Implement theme integration through public contracts and dynamic capability discovery.
+Phase 6 — Presets
+Implement all ten presets and safe switching.
+Phase 7 — Setup wizard
+Implement resumable installation and configuration.
+Phase 8 — Admin and diagnostics
+Implement management, health checks, permission review, migrations and recovery.
+Phase 9 — Core social functionality
+Implement specialist plugins in dependency-aware order:
+Identity and profiles.
+Social graph.
+Publishing.
+Feed.
+Interactions.
+Media.
+Messaging.
+Notifications.
+Communities.
+Discovery.
+Privacy and moderation.
+Phase 10 — Advanced functionality
+Implement:
+Stories.
+Video.
+Live.
+Presence.
+Calls.
+Events.
+Creator features.
+Monetization.
+Commerce.
+Advertising.
+Analytics.
+Integrations.
+AI.
+Phase 11 — Full ecosystem validation
+Run independence, integration, security, accessibility, performance and regression tests.
+Phase 12 — Documentation and release
+Produce installation, administration, developer, API, migration, compatibility and troubleshooting documentation.
+
+16. DEVELOPMENT RULES
+Preserve the existing ValdevraCMS architecture.
+Preserve the existing Valdevra.js framework.
+Preserve the current directory and naming conventions unless a justified change is necessary.
+Use actual framework and CMS APIs.
+Do not invent capabilities.
+Do not create a second plugin runtime.
+Do not create a second authentication system.
+Do not create a second database abstraction.
+Do not duplicate existing platform features.
+Do not create unnecessary dependencies.
+Do not introduce artificial dependencies between specialist plugins.
+Do not let Social Master become a monolith.
+Do not let the theme own business logic.
+Do not access private implementation details across plugins.
+Do not delete existing functionality before its replacement is complete.
+Do not remove existing dependencies before native replacements are verified.
+Do not silently delete plugin data.
+Do not activate optional plugins without approval.
+Do not claim features are complete without working implementation.
+Do not claim tests pass without execution evidence.
+When replacing a dependency:
+Audit existing usage.
+Build the native Valdevra.js replacement.
+Test compatibility.
+Test edge cases.
+Migrate consumers.
+Run regression tests.
+Remove the old dependency only after successful verification.
+
+17. REQUIRED DELIVERABLES
+Deliver:
+Repository audit.
+Verified architecture report.
+Plugin architecture specification.
+Social Master plugin.
+Minimal shared contracts.
+Independent specialist plugins.
+Social Network Theme.
+Capability registry.
+Component registry.
+Dependency resolver.
+Ten network presets.
+Setup wizard.
+Administration dashboard.
+Migration and recovery system.
+Security implementation.
+Automated tests.
+API documentation.
+Plugin developer documentation.
+Installation documentation.
+Upgrade and maintenance documentation.
+Final validation report.
+For every specialist plugin, document:
+Purpose.
+Scope.
+Ownership.
+Manifest.
+Dependencies.
+Optional integrations.
+Public contracts.
+APIs.
+Database ownership.
+Permissions.
+Events.
+Configuration.
+Theme components.
+Tests.
+Installation.
+Upgrade.
+Deactivation.
+Uninstallation.
+Independence verification.
+
+18. FINAL ACCEPTANCE CRITERIA
+The ecosystem is complete only when:
+It runs inside the real ValdevraCMS.
+It uses real Valdevra.js capabilities.
+The Social Master manages the ecosystem without owning specialist business logic.
+Specialist plugins are independently installable wherever possible.
+Specialist plugins are independently activatable wherever possible.
+Specialist plugins are independently upgradeable.
+Specialist plugins can be disabled without damaging unrelated functionality.
+Specialist plugins expose documented public contracts.
+Optional integrations remain optional.
+No artificial circular dependencies exist.
+The Social Theme dynamically supports installed capabilities.
+The ten presets work.
+The setup wizard works.
+Database migrations are safe.
+Permissions are enforced server-side.
+Privacy is consistent across the ecosystem.
+Diagnostics and recovery work.
+Automated tests are executed and documented.
+Existing CMS functionality continues working.
+Documentation matches the actual implementation.
+
+19. FINAL PRODUCT VISION
+Build a professional, modular social network platform that can power different types of social networks using the same ValdevraCMS installation.
+The Social Master is the ecosystem manager.
+The Social Theme is the presentation layer.
+The specialist plugins are independent products.
+ValdevraCMS and Valdevra.js provide the platform foundation.
+The Social Master must never become a mandatory monolithic dependency for every specialist plugin.
+The specialist plugins must never become tightly coupled simply because they are part of the same ecosystem.
+The platform must allow administrators to assemble, configure, extend, replace and operate different social networks without rewriting the CMS or framework.
+The final result must prioritize independence, professional engineering, real functionality, security, extensibility, maintainability, compatibility and long-term product value.
+Build a reusable ecosystem, not a collection of tightly coupled features.
+

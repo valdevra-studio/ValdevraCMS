@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   BarChart3,
   Bell,
@@ -50,7 +50,9 @@ import {
   LinkedPluginSettingsPanel,
   ThemePluginHubPanel,
 } from './ThemePluginHubPanel';
+import { SocialMasterModuleSinglePanel } from './SocialMasterModuleTabsPanel';
 import { ThemePresetsPanel } from './ThemePresetsPanel';
+import type { SocialMasterController } from '@/src/plugins/valdevra-social-master/core/socialController';
 import {
   buildPluginSettingsSections,
   buildThemeSettingsSections,
@@ -58,7 +60,11 @@ import {
   type ExtensionSectionIcon,
   type ExtensionSettingsSection,
   type ThemeLinkedPluginTabMeta,
+  type ThemeSocialModuleTabMeta,
 } from './extensionSettingsSections';
+
+const NOOP_SUBSCRIBE = () => () => {};
+const NOOP_SNAPSHOT = () => null;
 
 const ICON_MAP: Record<ExtensionSectionIcon, React.ComponentType<{ className?: string }>> = {
   sparkles: Sparkles,
@@ -226,10 +232,14 @@ export function VerticalSchemaWorkspace({
 
   const configureSections = sections.filter((s) => s.group === 'Configure');
   const pluginSections = sections.filter((s) => s.group === 'Plugins');
+  const socialPluginSections = sections.filter((s) => s.group === 'Social Plugins');
   const systemSections = sections.filter((s) => s.group === 'System');
   const groups = [
     ...(configureSections.length > 0 ? [{ name: 'Settings', items: configureSections }] : []),
     ...(pluginSections.length > 0 ? [{ name: 'Plugins', items: pluginSections }] : []),
+    ...(socialPluginSections.length > 0
+      ? [{ name: `Social Plugins (${socialPluginSections.length})`, items: socialPluginSections }]
+      : []),
     ...(systemSections.length > 0 ? [{ name: 'System', items: systemSections }] : []),
   ];
 
@@ -852,11 +862,23 @@ export function ThemeSettingsStudio({
     if (!kernel || !snapshot) return [];
     const enabledSet = new Set(snapshot.enabledPlugins);
     const linkedIds = snapshot.themeLinkedPlugins?.[theme.manifest.id] ?? [];
+    const candidateIds =
+      theme.manifest.id === 'valdevra-social-network'
+        ? Array.from(
+            new Set([
+              'valdevra-social-master',
+              ...linkedIds,
+              ...snapshot.enabledPlugins.filter((id) => id !== 'valdevra-core-pro'),
+            ])
+          )
+        : linkedIds;
     const out: ThemeLinkedPluginTabMeta[] = [];
-    for (const pid of linkedIds) {
+    for (const pid of candidateIds) {
       if (!enabledSet.has(pid)) continue;
       const pluginObj = kernel.getPluginById(pid) ?? kernel.getCatalogPluginEntry(pid)?.plugin;
       if (!pluginObj) continue;
+      const catEntry = kernel.getCatalogPluginEntry(pid);
+      if (theme.manifest.id === 'valdevra-social-network' && catEntry?.isCore) continue;
       const cfg = kernel.getPluginSettingsConfig(pid);
       const count = cfg ? inspectZodObject(cfg.schema).length : 0;
       out.push({
@@ -869,6 +891,30 @@ export function ThemeSettingsStudio({
     return out;
   }, [kernel, snapshot, theme.manifest.id]);
 
+  const socialController =
+    theme.manifest.id === 'valdevra-social-network'
+      ? kernel?.getRegisteredService<SocialMasterController>('social-master:core')
+      : undefined;
+
+  const socialSnapshot = useSyncExternalStore(
+    socialController ? socialController.subscribe : NOOP_SUBSCRIBE,
+    socialController ? socialController.getSnapshot : NOOP_SNAPSHOT,
+    socialController ? socialController.getSnapshot : NOOP_SNAPSHOT
+  );
+
+  const socialModulesMeta = useMemo<ThemeSocialModuleTabMeta[]>(() => {
+    if (!socialSnapshot) return [];
+    return (socialSnapshot.moduleConfigs ?? [])
+      .filter((m) => m.active)
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        category: m.category,
+        version: m.version,
+        fieldCount: m.configSchema.length,
+      }));
+  }, [socialSnapshot]);
+
   const sections = useMemo(
     () =>
       buildThemeSettingsSections(
@@ -878,9 +924,10 @@ export function ThemeSettingsStudio({
           includeTokensPanel: true,
           includePluginsHub: Boolean(kernel),
           linkedPlugins: linkedPluginsMeta,
+          socialModules: socialModulesMeta,
         }
       ),
-    [theme.manifest.id, fields, kernel, linkedPluginsMeta]
+    [theme.manifest.id, fields, kernel, linkedPluginsMeta, socialModulesMeta]
   );
 
   const applyImmediate = async (
@@ -917,6 +964,18 @@ export function ThemeSettingsStudio({
           pluginId={section.linkedPluginId}
           canManage={canManage}
           onJumpToHub={() => selectSection('theme-plugins-hub')}
+          onJumpToSection={selectSection}
+        />
+      );
+    }
+
+    if (section.specialPanel === 'social-module-settings' && section.socialModuleId) {
+      return (
+        <SocialMasterModuleSinglePanel
+          key={section.socialModuleId}
+          moduleId={section.socialModuleId}
+          canManage={canManage}
+          onJumpToMaster={() => selectSection('linked-plugin:valdevra-social-master')}
         />
       );
     }

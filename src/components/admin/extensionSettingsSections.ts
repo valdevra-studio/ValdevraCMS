@@ -34,7 +34,7 @@ export interface ExtensionSettingsSection {
   shortSubtitle: string;
   description: string;
   icon: ExtensionSectionIcon;
-  group: 'Configure' | 'Plugins' | 'System';
+  group: 'Configure' | 'Plugins' | 'Social Plugins' | 'System';
   /** Zod field keys rendered inside this section. Empty for custom/info panels. */
   fieldKeys: string[];
   /** Custom non-field panel identifier. */
@@ -44,16 +44,27 @@ export interface ExtensionSettingsSection {
     | 'store-demo'
     | 'theme-plugins-hub'
     | 'linked-plugin-settings'
+    | 'social-module-settings'
     | 'theme-tokens'
     | 'plugin-manifest';
   /** Present when this section hosts settings for a plugin activated from inside a theme. */
   linkedPluginId?: string;
   linkedPluginName?: string;
+  /** Present when this section hosts settings for an active specialist social module. */
+  socialModuleId?: string;
 }
 
 export interface ThemeLinkedPluginTabMeta {
   id: string;
   name: string;
+  version?: string;
+  fieldCount?: number;
+}
+
+export interface ThemeSocialModuleTabMeta {
+  id: string;
+  name: string;
+  category: string;
   version?: string;
   fieldCount?: number;
 }
@@ -68,6 +79,81 @@ interface CuratedSectionBlueprint {
 }
 
 const CURATED_THEME_BLUEPRINTS: Record<string, readonly CuratedSectionBlueprint[]> = {
+  'valdevra-social-network': [
+    {
+      id: 'identity',
+      label: 'Identity & Brand',
+      shortSubtitle: 'Name, tagline & header',
+      description: 'Configure your network wordmark, subtitle, header behavior, verification badges, and module status cue.',
+      icon: 'globe',
+      keys: [
+        'networkBrandName',
+        'networkTagline',
+        'showVerifiedBadges',
+        'showActiveModulesCount',
+        'stickyTopBar',
+      ],
+    },
+    {
+      id: 'palette',
+      label: 'Appearance & Palette',
+      shortSubtitle: 'Modes, accent & density',
+      description: 'Choose from 7 light and dark reading surfaces, accent color, card corner radius, text scale, and density.',
+      icon: 'palette',
+      keys: [
+        'colorMode',
+        'accentColor',
+        'cardRadius',
+        'fontScale',
+        'compactCards',
+      ],
+    },
+    {
+      id: 'feed',
+      label: 'Feed & Stories',
+      shortSubtitle: 'Timeline, filters & rings',
+      description: 'Set default feed tab, format filter, 24h stories visibility, ring styling, timestamps, and keyboard shortcuts.',
+      icon: 'layout',
+      keys: [
+        'defaultFeedTab',
+        'defaultContentFilter',
+        'showStories',
+        'storyRingStyle',
+        'showPostTimestamps',
+        'enableKeyboardShortcuts',
+      ],
+    },
+    {
+      id: 'rails',
+      label: 'Layout & Rails',
+      shortSubtitle: 'Templates, width & rails',
+      description: 'Choose structural layout template, shell width, right discovery sidebar cards, and mobile bottom navigation labels.',
+      icon: 'sliders',
+      keys: [
+        'layoutTemplate',
+        'showRightRail',
+        'containerMaxWidth',
+        'showTrendingPanel',
+        'showPeopleToFollow',
+        'showUpcomingEvents',
+        'mobileNavLabels',
+      ],
+    },
+    {
+      id: 'composer',
+      label: 'Composer & Reading',
+      shortSubtitle: 'Prompt, counter & polls',
+      description: 'Control composer placeholder copy, character counter, topic chips, media alt-text input, and inline polls.',
+      icon: 'type',
+      keys: [
+        'composerPlaceholder',
+        'showCharCounter',
+        'showTopicChips',
+        'showAltTextField',
+        'enablePollsInFeed',
+      ],
+    },
+  ],
   'valdevra-store-pro': [
     {
       id: 'layout',
@@ -1592,11 +1678,13 @@ export function buildThemeSettingsSections(
     includeTokensPanel?: boolean;
     includePluginsHub?: boolean;
     linkedPlugins?: readonly ThemeLinkedPluginTabMeta[];
+    socialModules?: readonly ThemeSocialModuleTabMeta[];
   }
 ): ExtensionSettingsSection[] {
   const includeTokens = options?.includeTokensPanel ?? true;
   const includePluginsHub = options?.includePluginsHub ?? false;
   const linkedPlugins = options?.linkedPlugins ?? [];
+  const socialModules = options?.socialModules ?? [];
   const sections: ExtensionSettingsSection[] = [];
 
   if (themeId === 'valdevra-cine-review') {
@@ -1670,6 +1758,22 @@ export function buildThemeSettingsSections(
         specialPanel: 'linked-plugin-settings',
         linkedPluginId: lp.id,
         linkedPluginName: lp.name,
+      });
+    }
+  }
+
+  if (socialModules.length > 0) {
+    for (const sm of socialModules) {
+      sections.push({
+        id: `social-module:${sm.id}`,
+        label: sm.name,
+        shortSubtitle: `${sm.category} · ${sm.fieldCount ?? 0} opts`,
+        description: `Specialist social plugin "${sm.name}" (${sm.id}${sm.version ? ` · v${sm.version}` : ''}). Changes sync live with the social network frontend.`,
+        icon: 'sliders',
+        group: 'Social Plugins',
+        fieldKeys: [],
+        specialPanel: 'social-module-settings',
+        socialModuleId: sm.id,
       });
     }
   }

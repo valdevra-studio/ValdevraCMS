@@ -57,6 +57,7 @@ import { valdevraLoadingPagePlugin } from '@/src/plugins/valdevra-loading-page';
 import { valdevraMultiDatabasePlugin } from '@/src/plugins/valdevra-multi-database';
 import { valdevraDbPostgresPlugin } from '@/src/plugins/valdevra-db-postgres';
 import { valdevraDbFirestorePlugin } from '@/src/plugins/valdevra-db-firestore';
+import { valdevraSocialMasterPlugin } from '@/src/plugins/valdevra-social-master';
 
 export {
   coreProPlugin,
@@ -112,6 +113,7 @@ export {
   valdevraMultiDatabasePlugin,
   valdevraDbPostgresPlugin,
   valdevraDbFirestorePlugin,
+  valdevraSocialMasterPlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -402,6 +404,13 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['master-plugin', 'ai', 'agents', 'multi-agent', 'workflows', 'rag', 'mcp', 'a2a', 'sdk', 'developer-tools'],
     settingsConfig: valdevraAiPlatformPlugin.settingsConfig,
     plugin: valdevraAiPlatformPlugin,
+  },
+  {
+    id: valdevraSocialMasterPlugin.manifest.id,
+    category: 'Social Ecosystem',
+    tags: ['master-plugin', 'social', 'network', 'community', 'messaging', 'stories', 'events', 'moderation'],
+    settingsConfig: valdevraSocialMasterPlugin.settingsConfig,
+    plugin: valdevraSocialMasterPlugin,
   },
   {
     id: valdevraUiStudioPlugin.manifest.id,

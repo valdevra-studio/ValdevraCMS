@@ -6,6 +6,7 @@ export interface ValdevraSdkBridge {
   disablePlugin: (pluginId: string) => Promise<void>;
   can: (permission: string) => boolean;
   reportError: (source: string, error: Error) => void;
+  getService?: <T = unknown>(serviceId: string) => T | undefined;
   enforceSlotIsolation?: boolean;
   enableCodeLineNumbers?: boolean;
 }

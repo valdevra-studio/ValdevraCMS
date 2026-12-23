@@ -62,6 +62,7 @@ import { CatalogWidgetsTab } from './widgets/CatalogWidgetsTab';
 import { MasterPluginsCatalogTab } from './MasterPluginsCatalogTab';
 import { getMasterPluginCategories } from '@/src/catalog/masterPluginsCatalog';
 import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
+import { SOCIAL_MASTER_PLUGIN_ID } from '@/src/plugins/valdevra-social-master/manifest';
 import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 import { CatalogSnapshotBar } from './snapshots/CatalogSnapshotBar';
 
@@ -112,7 +113,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
   const filteredPlugins = pluginCatalog.filter((entry) => {
     if (entry.isCoreSdkPlugin || entry.plugin.manifest.isCoreSdkPlugin) return false;
-    if (entry.id === AI_PLATFORM_PLUGIN_ID) return false;
+    if (entry.id === AI_PLATFORM_PLUGIN_ID || entry.id === SOCIAL_MASTER_PLUGIN_ID) return false;
     if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -269,13 +270,13 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           ...Array.from(
             new Set(
               pluginCatalog
-                .filter((c) => c.id !== AI_PLATFORM_PLUGIN_ID)
+                .filter((c) => c.id !== AI_PLATFORM_PLUGIN_ID && c.id !== SOCIAL_MASTER_PLUGIN_ID)
                 .map((c) => c.category)
             )
           ),
         ]
       : activeTab === 'master-plugins'
-        ? Array.from(new Set([...getMasterPluginCategories(), 'AI Development']))
+        ? Array.from(new Set([...getMasterPluginCategories(), 'AI Development', 'Social Ecosystem']))
         : activeTab === 'themes'
           ? ['All', ...Array.from(new Set(themeCatalog.map((c) => c.category)))]
           : activeTab === 'dashboard-themes'

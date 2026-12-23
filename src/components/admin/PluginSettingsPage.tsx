@@ -28,6 +28,8 @@ import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
 import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
 import { AI_PLATFORM_MODULES } from '@/src/plugins/valdevra-ai-agent-development-platform/modules/catalog';
+import { SOCIAL_MASTER_PLUGIN_ID } from '@/src/plugins/valdevra-social-master/manifest';
+import { SOCIAL_MODULES_CATALOG } from '@/src/plugins/valdevra-social-master/modules/catalog';
 import { PluginSettingsStudio } from './ExtensionSettingsStudio';
 
 interface PluginSettingsPageProps {
@@ -139,6 +141,63 @@ export function PluginSettingsPage({
           >
             Open Core Pro Studio
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Social Network Master plugin has its own dedicated orchestration console
+  if (plugin.manifest.id === SOCIAL_MASTER_PLUGIN_ID) {
+    const socialActive = snapshot.enabledPlugins.includes(SOCIAL_MASTER_PLUGIN_ID);
+    const canToggleSocial = kernel.can('settings:write');
+    return (
+      <div className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 space-y-4">
+        <button
+          type="button"
+          onClick={() => navigateWithValdevra(backTarget.href)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Back to {backTarget.label}</span>
+        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold text-slate-900">{plugin.manifest.name}</h1>
+            <p className="text-sm text-slate-600">
+              Manage network presets, the setup wizard, moderation queue, and all {SOCIAL_MODULES_CATALOG.length} independent specialist modules inside the Social Network Master console.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {socialActive ? (
+              <button
+                type="button"
+                onClick={() => navigateWithValdevra('/admin/social-master')}
+                className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+              >
+                Open Social Master Console
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!canToggleSocial}
+                onClick={() => {
+                  void kernel.activatePlugin(SOCIAL_MASTER_PLUGIN_ID).then((ok) => {
+                    if (ok) navigateWithValdevra('/admin/social-master');
+                  });
+                }}
+                className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+              >
+                Activate &amp; Open Console
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigateWithValdevra('/?previewTheme=valdevra-social-network')}
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+            >
+              Preview Social Theme
+            </button>
+          </div>
         </div>
       </div>
     );

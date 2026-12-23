@@ -10,6 +10,7 @@ import { valdevraNordicSlateTheme } from '@/src/themes/valdevra-nordic-slate';
 import { valdevraAtelierSerifTheme } from '@/src/themes/valdevra-atelier-serif';
 import { valdevraMidnightInkTheme } from '@/src/themes/valdevra-midnight-ink';
 import { valdevraVermilionPressTheme } from '@/src/themes/valdevra-vermilion-press';
+import { valdevraSocialNetworkTheme } from '@/src/themes/valdevra-social-network';
 
 export {
   valdevraCoreTheme,
@@ -23,6 +24,7 @@ export {
   valdevraAtelierSerifTheme,
   valdevraMidnightInkTheme,
   valdevraVermilionPressTheme,
+  valdevraSocialNetworkTheme,
 };
 
 const CURATED_THEME_CATALOG: ValdevraCatalogThemeEntry[] = [
@@ -50,6 +52,12 @@ const CURATED_THEME_CATALOG: ValdevraCatalogThemeEntry[] = [
     category: 'Editorial Pro',
     tags: ['flagship', 'editorial', 'paper', 'dark-mode', '6-slots'],
     theme: valdevraEditorialProTheme,
+  },
+  {
+    id: valdevraSocialNetworkTheme.manifest.id,
+    category: 'Social Network',
+    tags: ['flagship', 'social', 'community', 'feed', 'messaging', 'stories', 'dark-mode', '6-slots'],
+    theme: valdevraSocialNetworkTheme,
   },
   {
     id: valdevraMinimalTheme.manifest.id,

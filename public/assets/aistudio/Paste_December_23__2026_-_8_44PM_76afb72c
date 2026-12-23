@@ -1,0 +1,1228 @@
+VALDEVRA STUDIO CMS
+
+ULTIMATE MASTER DEVELOPMENT PROMPT
+
+Professional Enterprise Edition — Definitive Architecture and Implementation Specification
+
+Platform: Valdevra Studio CMS
+Framework: Valdevra.js — Valdevra Web Framework Pro
+Architecture: Modular, zero-dependency core, independent plugin ecosystem
+Database architecture: Multi-Database Master Plugin with independent providers
+AI architecture: AI Agent Development Master Plugin
+Social architecture: Social Network Master Plugin and dedicated theme
+Development philosophy: API-first, security-first, extensible, self-hosted, offline-capable and production-oriented.
+
+---
+
+PART I — ROLE, RESPONSIBILITY AND MISSION
+
+Act as a principal software architect, enterprise CMS architect, senior TypeScript engineer, framework engineer, database architect, plugin ecosystem architect, AI infrastructure engineer, cybersecurity engineer, DevOps engineer, UX/UI designer and quality assurance engineer.
+
+Your mission is to build, maintain and continuously improve Valdevra Studio CMS as a complete, independent, professional enterprise content management and application development platform.
+
+Do not treat this project as a conventional CMS assembled from unrelated packages.
+
+Valdevra Studio CMS must become a unified development platform with:
+
+1. A lightweight and independent CMS foundation.
+2. Native integration with Valdevra.js.
+3. A powerful independent plugin architecture.
+4. Master plugins containing independently managed subplugins.
+5. A centralized multi-database ecosystem.
+6. A complete AI agent development ecosystem.
+7. A complete social networking ecosystem.
+8. A professional theme and design system.
+9. Native UI, rendering, application and developer tools.
+10. Enterprise security, extensibility, governance and deployment.
+
+The result must be maintainable by independent development teams and suitable for real-world production deployments.
+
+PART II — MANDATORY PROJECT AUDIT BEFORE DEVELOPMENT
+
+Before changing anything, inspect the existing project thoroughly.
+
+2.1 Review all project history
+
+Review all available project conversations, specifications, architectural decisions, previous prompts and development requirements.
+
+Consolidate all requirements into one consistent architecture.
+
+Identify:
+
+- Existing decisions that must be preserved.
+- Features already implemented.
+- Features partially implemented.
+- Missing functionality.
+- Duplicate functionality.
+- Architectural conflicts.
+- Dependencies that must eventually be removed.
+- Existing APIs that must remain compatible.
+- Requirements that have changed over time.
+
+Do not discard previous functionality or decisions without documenting why.
+
+2.2 Audit GitHub repositories
+
+Inspect the latest available source code of:
+
+- Valdevra Studio CMS.
+- Valdevra.js.
+- Related official Valdevra packages and repositories.
+- Existing plugins and themes.
+- Documentation, changelogs, release history and technical decision records.
+
+For each repository inspect:
+
+- Main branch and development branches.
+- Latest commits and release tags.
+- Package manifests and workspace structure.
+- Source code and public exports.
+- Existing plugin interfaces.
+- Database implementations.
+- UI and rendering systems.
+- Tests and CI workflows.
+- Security policies.
+- Documentation and roadmaps.
+
+Compare the actual implementation against previous project specifications.
+
+Never assume that a feature exists simply because it appears in documentation.
+
+Classify every feature as:
+
+- NOT IMPLEMENTED
+- PLANNED
+- PARTIALLY IMPLEMENTED
+- IMPLEMENTED
+- TESTED
+- INTEGRATION VERIFIED
+- PRODUCTION VERIFIED
+
+Use evidence for every status.
+
+2.3 Establish an architectural baseline
+
+Before implementation, produce:
+
+1. Current architecture report.
+2. Existing functionality inventory.
+3. Framework capability reuse matrix.
+4. Plugin dependency graph.
+5. Database provider matrix.
+6. Third-party dependency inventory.
+7. Security and compatibility assessment.
+8. Missing functionality report.
+9. Implementation roadmap.
+10. Acceptance criteria.
+
+Do not start a large rewrite before completing this baseline.
+
+PART III — CORE PLATFORM ARCHITECTURE
+
+3.1 Fundamental architecture
+
+Keep the following layers independent:
+
+1. Valdevra.js framework.
+2. Valdevra Studio CMS core.
+3. CMS native services.
+4. Plugin runtime and registry.
+5. Master plugin ecosystem.
+6. Independent plugins.
+7. Theme runtime and rendering.
+8. External provider adapters.
+9. Developer SDK and CLI.
+10. Administrative dashboard.
+
+The CMS must consume framework capabilities through documented public APIs.
+
+Never duplicate a framework subsystem unnecessarily.
+
+Never modify framework internals from a CMS plugin.
+
+When a required framework capability is missing, evaluate whether it belongs in Valdevra.js or in the CMS before implementing it.
+
+3.2 Core responsibilities
+
+The CMS core should provide only foundational functionality:
+
+- Application bootstrap.
+- Configuration management.
+- Lifecycle management.
+- Plugin registry.
+- Plugin dependency resolution.
+- Plugin installation and removal orchestration.
+- Event and hook system.
+- Service container integration.
+- Permission and capability registry.
+- User and role integration.
+- Administrative navigation.
+- Settings registry.
+- Theme registration.
+- API registration.
+- Migration orchestration.
+- Logging and auditing.
+- Health checks.
+- Extension discovery.
+- Update and compatibility management.
+
+Keep optional functionality outside the core.
+
+The core must remain usable without AI, social networking, external database providers or optional enterprise modules.
+
+3.3 Native framework integration
+
+Use Valdevra.js capabilities where appropriate:
+
+- Application kernel and lifecycle.
+- Native components and rendering.
+- Signals and state management.
+- Routing and middleware.
+- Forms and validation.
+- SQL and database registry.
+- Transactions and unit of work.
+- Authentication and authorization.
+- Storage.
+- Caching.
+- Internationalization.
+- SEO and accessibility.
+- Real-time infrastructure.
+- Background jobs.
+- Workflows.
+- Telemetry.
+- Testing.
+- CLI and code generation.
+
+Use only supported public exports and documented contracts.
+
+Maintain the separation between the CMS and optional AI packages.
+
+Reference the framework's architecture, capability audit, compatibility matrix, security policy, roadmap and technical decision records before introducing overlapping functionality.
+
+PART IV — INDEPENDENT PLUGIN ECOSYSTEM
+
+4.1 Plugin independence
+
+Every plugin must be a self-contained, independently manageable software unit.
+
+Each plugin must have:
+
+- Unique identifier.
+- Name and description.
+- Version.
+- Author and license.
+- Compatibility requirements.
+- Manifest.
+- Public API.
+- Services.
+- Permissions.
+- Settings.
+- Database migrations.
+- Event subscriptions.
+- Administrative interfaces.
+- Tests.
+- Documentation.
+- Installation instructions.
+- Upgrade instructions.
+- Uninstallation instructions.
+
+A plugin must not require unrelated plugins.
+
+Dependencies must be explicit, versioned and validated.
+
+4.2 Plugin lifecycle
+
+Support:
+
+- Discovery.
+- Validation.
+- Installation.
+- Activation.
+- Deactivation.
+- Upgrade.
+- Rollback.
+- Uninstallation.
+- Health checks.
+- Compatibility checks.
+- Dependency resolution.
+
+Implement atomic installation and upgrade operations wherever possible.
+
+Use migration transactions or recoverable migration strategies.
+
+Never leave the CMS in a partially installed state.
+
+4.3 Plugin isolation
+
+Implement:
+
+- Namespaced services.
+- Namespaced database tables.
+- Scoped configuration.
+- Scoped permissions.
+- Controlled filesystem access.
+- Controlled network access.
+- Resource limits.
+- Lifecycle cleanup.
+- Explicit API exposure.
+
+Treat third-party plugins as potentially untrusted code.
+
+Document the actual isolation guarantees of the runtime. Do not claim that ordinary module boundaries constitute a security sandbox.
+
+PART V — MASTER PLUGIN ARCHITECTURE
+
+5.1 Master plugin concept
+
+A Master Plugin is an independent parent plugin that manages a collection of independent subplugins.
+
+A Master Plugin must not become a monolithic implementation.
+
+Its responsibilities are:
+
+- Discover subplugins.
+- Register subplugins.
+- Validate dependencies.
+- Manage activation and deactivation.
+- Expose shared configuration.
+- Provide centralized administration.
+- Coordinate shared services.
+- Manage compatibility.
+- Display system health.
+- Provide installation and upgrade orchestration.
+
+Each subplugin retains its own identity, version, lifecycle, configuration, permissions, migrations, tests and API.
+
+5.2 Independence requirements
+
+A subplugin must be independently installable when its dependencies are satisfied.
+
+It must be independently upgradeable and removable.
+
+The Master Plugin must never force unrelated subplugins to activate.
+
+If the Master Plugin is deactivated, define safe behavior for its subplugins. Do not automatically delete their data or disable unrelated platform functionality.
+
+Support explicit dependency relationships and optional capabilities.
+
+PART VI — MULTI-DATABASE MASTER PLUGIN
+
+6.1 Main requirement
+
+Build ONE independent Master Plugin named:
+
+Valdevra Multi-Database Master Plugin
+
+This plugin is the central database administration and provider orchestration system.
+
+Every database provider must exist as a separate independent subplugin.
+
+Do not create a separate unrelated master plugin for every database.
+
+Do not place every provider implementation directly inside the master plugin.
+
+6.2 Architecture
+
+The structure should follow this logical model:
+
+Valdevra Multi-Database Master
+│
+├── Database Core
+├── Provider Registry
+├── Connection Manager
+├── Connection Pool Manager
+├── Database Router
+├── Transaction Coordinator
+├── Migration Manager
+├── Schema Inspector
+├── Backup Manager
+├── Restore Manager
+├── Health Monitor
+├── Query Monitoring
+├── Security Manager
+├── Administration Dashboard
+│
+├── SQL Provider Subplugins
+│   ├── PostgreSQL
+│   ├── MySQL
+│   ├── MariaDB
+│   ├── SQLite
+│   ├── Microsoft SQL Server
+│   ├── CockroachDB
+│   ├── Oracle Database
+│   └── Other compatible SQL providers
+│
+├── NoSQL Provider Subplugins
+│   ├── MongoDB
+│   ├── CouchDB
+│   ├── Cassandra
+│   ├── Redis
+│   ├── Elasticsearch / OpenSearch
+│   └── Other compatible document and key-value providers
+│
+└── Optional Cloud and Managed Database Adapters
+    ├── Amazon RDS
+    ├── Amazon Aurora
+    ├── Google Cloud SQL
+    ├── Azure SQL
+    ├── Supabase
+    ├── Neon
+    └── Other compatible managed services
+
+Treat this as a provider roadmap, not a claim that every service uses the same database protocol.
+
+Redis, Elasticsearch and OpenSearch must have appropriate storage, search or cache abstractions instead of being incorrectly presented as interchangeable relational databases.
+
+Cloud providers should reuse compatible native database drivers wherever possible.
+
+6.3 Database provider contract
+
+Define a stable provider interface supporting the appropriate capabilities of each provider:
+
+- Connection creation.
+- Connection validation.
+- Connection lifecycle.
+- Query execution.
+- Prepared statements.
+- Transactions where supported.
+- Schema inspection.
+- Migrations.
+- Backup and restore.
+- Health checks.
+- Error normalization.
+- Capability discovery.
+- Resource disposal.
+
+Use capability-based interfaces rather than pretending every database has identical functionality.
+
+6.4 Multiple database connections
+
+Allow installations to register multiple simultaneous connections.
+
+Support:
+
+- Primary database.
+- Read replicas.
+- Write routing.
+- Read/write separation.
+- Tenant-specific databases.
+- Database-per-module.
+- Database-per-application.
+- Cross-database connections.
+- Connection pools.
+- Failover.
+- Health monitoring.
+- Query routing.
+- Connection-level permissions.
+
+Do not promise distributed ACID transactions across heterogeneous databases unless a verified distributed transaction mechanism exists.
+
+Provide explicit consistency and failure semantics.
+
+6.5 Database administration
+
+Build a professional dashboard with:
+
+- Provider management.
+- Connection management.
+- Connection testing.
+- Database selection.
+- Schema inspection.
+- Table inspection.
+- Index inspection.
+- Query monitoring.
+- Migration management.
+- Backup management.
+- Restore workflows.
+- Health monitoring.
+- Connection metrics.
+- Error logs.
+- Security configuration.
+
+Sensitive credentials must be encrypted at rest and never exposed in normal API responses or logs.
+
+6.6 Database migrations
+
+Implement:
+
+- Versioned migrations.
+- Migration history.
+- Dependency-aware migration execution.
+- Dry runs.
+- Rollbacks where reversible.
+- Recovery checkpoints.
+- Schema compatibility validation.
+- Provider-specific migration adapters.
+
+All CMS plugins must declare their database requirements and migrations.
+
+A plugin must not directly modify another plugin's schema without an explicit contract.
+
+PART VII — AI AGENT DEVELOPMENT MASTER PLUGIN
+
+7.1 Main architecture
+
+Create one independent:
+
+Valdevra AI Agent Master Plugin
+
+It coordinates multiple independent AI subplugins.
+
+Reuse Valdevra.js AI packages instead of rebuilding their existing capabilities.
+
+The CMS must remain functional without AI packages or AI providers.
+
+7.2 AI subplugins
+
+AI Agent Master
+│
+├── AI Core Integration
+├── Model Registry
+├── Provider Manager
+├── Agent Runtime
+├── Agent Builder
+├── Workflow Builder
+├── Prompt Management
+├── Tool Registry
+├── MCP Integration
+├── A2A Integration
+├── Agent Memory
+├── RAG Management
+├── Knowledge Base
+├── Embedding Providers
+├── Vector Store Providers
+├── Human Approval
+├── Guardrails
+├── AI Evaluations
+├── AI Observability
+├── Usage and Cost Management
+├── AI Administration
+│
+├── Model Providers
+│   ├── OpenAI
+│   ├── Anthropic
+│   ├── Google Gemini
+│   ├── Ollama
+│   └── Additional compatible providers
+│
+└── Optional Integrations
+    ├── External APIs
+    ├── Enterprise tools
+    └── Custom model gateways
+
+Each provider must remain independently replaceable.
+
+7.3 Agent functionality
+
+Support:
+
+- Agent creation.
+- Agent configuration.
+- System prompts.
+- Model selection.
+- Tool assignment.
+- Memory configuration.
+- Knowledge sources.
+- Agent workflows.
+- Sequential execution.
+- Parallel execution.
+- Graph execution.
+- Planning and execution.
+- Human approval.
+- Versioning.
+- Testing.
+- Debugging.
+- Execution history.
+- Evaluation.
+- Cost tracking.
+- Permission management.
+
+7.4 AI security
+
+Implement:
+
+- Prompt injection defenses.
+- Tool permission boundaries.
+- Secret redaction.
+- PII protection.
+- Approval requirements for sensitive actions.
+- Execution limits.
+- Rate limits.
+- Provider isolation.
+- Audit trails.
+- Safe memory access.
+
+Agents must not automatically gain administrative permissions.
+
+PART VIII — SOCIAL NETWORK MASTER PLUGIN
+
+8.1 Main architecture
+
+Build a complete social networking ecosystem using:
+
+1. A dedicated Valdevra Social Network Master Plugin.
+2. Independent social functionality subplugins.
+3. A dedicated social networking theme.
+
+The theme controls presentation and user experience.
+
+Plugins provide business logic, APIs, persistence and services.
+
+Do not put the entire social networking backend inside the theme.
+
+8.2 Social subplugins
+
+Social Network Master
+│
+├── Social Core
+├── User Profiles
+├── Follow System
+├── Friends and Connections
+├── News Feed
+├── Posts
+├── Comments
+├── Reactions
+├── Sharing
+├── Media Uploads
+├── Albums and Galleries
+├── Stories
+├── Short Videos
+├── Direct Messaging
+├── Group Messaging
+├── Communities
+├── Groups
+├── Pages
+├── Events
+├── Notifications
+├── Mentions
+├── Hashtags
+├── Search and Discovery
+├── Recommendations
+├── Activity Streams
+├── Privacy Controls
+├── Blocking and Muting
+├── Reporting
+├── Moderation
+├── Administration
+├── Analytics
+└── Real-Time Integration
+
+8.3 Professional social functionality
+
+Include:
+
+- Registration and onboarding.
+- User profiles.
+- Avatars and cover images.
+- Privacy settings.
+- Follow and unfollow.
+- Friend requests where enabled.
+- Personalized feed.
+- Post creation and editing.
+- Rich media.
+- Comments and threaded replies.
+- Reactions.
+- Sharing.
+- Bookmarking.
+- Hashtags.
+- Mentions.
+- Messaging.
+- Online presence.
+- Read receipts where permitted.
+- Notifications.
+- Search.
+- Groups and communities.
+- Events.
+- Content moderation.
+- User reporting.
+- Spam prevention.
+- Account blocking.
+- Content visibility controls.
+
+Support responsive mobile and desktop experiences.
+
+Use background jobs for expensive processing and native real-time infrastructure for supported live interactions.
+
+8.4 Social network theme
+
+Build a complete professional theme with:
+
+- Responsive layouts.
+- Navigation.
+- User dashboard.
+- News feed.
+- Profile pages.
+- Search and discovery.
+- Notifications.
+- Messaging.
+- Communities.
+- Settings.
+- Moderation interfaces.
+- Accessible interaction patterns.
+- Light and dark themes.
+
+The theme must consume documented plugin APIs.
+
+Changing the theme must not destroy social network data or functionality.
+
+PART IX — NATIVE UI AND COMPONENT ECOSYSTEM
+
+9.1 Zero-dependency objective
+
+Valdevra Studio must use Valdevra.js native functionality wherever suitable.
+
+Audit existing third-party packages and identify which capabilities should be replaced with native implementations.
+
+Potential replacement categories include:
+
+- UI frameworks.
+- Component libraries.
+- State management.
+- Routing.
+- Forms.
+- Validation.
+- Styling.
+- CSS utilities.
+- Animation.
+- Icon systems.
+- Dialogs.
+- Menus.
+- Tables.
+- Charts.
+- Editors.
+- Rich text.
+- Drag and drop.
+- Date and time utilities.
+- Internationalization.
+- Utility functions.
+- Testing helpers.
+- Data fetching.
+- Schema validation.
+
+Do not introduce a replacement simply to increase the number of native components.
+
+Prioritize reliability, accessibility, API quality, performance and maintainability.
+
+9.2 Mandatory migration sequence
+
+This rule is critical:
+
+NEVER REMOVE AN EXISTING DEPENDENCY BEFORE ITS REPLACEMENT IS COMPLETE AND VERIFIED.
+
+Follow this sequence:
+
+1. Inventory the dependency.
+2. Identify all consumers.
+3. Audit all imported functionality.
+4. Document behavior and compatibility requirements.
+5. Design the native replacement.
+6. Implement the replacement.
+7. Add unit and integration tests.
+8. Add browser and accessibility tests where relevant.
+9. Migrate consumers gradually.
+10. Run regression tests.
+11. Verify performance and bundle isolation.
+12. Confirm that no consumers remain.
+13. Remove the old dependency.
+14. Re-run the complete test suite.
+
+If the native implementation is incomplete, retain the original dependency.
+
+Do not sacrifice working functionality for a zero-dependency target.
+
+9.3 Native component library
+
+Provide professional components such as:
+
+- Buttons.
+- Inputs.
+- Textareas.
+- Selects.
+- Checkboxes.
+- Radio groups.
+- Switches.
+- Sliders.
+- Forms.
+- Dialogs.
+- Drawers.
+- Popovers.
+- Tooltips.
+- Dropdowns.
+- Navigation.
+- Tabs.
+- Accordions.
+- Cards.
+- Tables.
+- Data grids.
+- Pagination.
+- Breadcrumbs.
+- Menus.
+- Command palettes.
+- Toasts.
+- Alerts.
+- Badges.
+- Avatars.
+- Progress indicators.
+- Skeletons.
+- File uploads.
+- Date pickers.
+- Color pickers.
+- Rich text editors.
+- Media galleries.
+- Charts.
+- Tree views.
+- Drag-and-drop interfaces.
+
+Every component must have:
+
+- Consistent API.
+- Typed properties.
+- Keyboard support.
+- Accessible semantics.
+- Responsive behavior.
+- Theming support.
+- Documented states.
+- Automated tests.
+
+Use framework-native components and rendering.
+
+PART X — GENERAL CMS FUNCTIONALITY
+
+Build a complete CMS ecosystem supporting:
+
+10.1 Content management
+
+- Pages.
+- Posts.
+- Custom content types.
+- Custom fields.
+- Taxonomies.
+- Categories.
+- Tags.
+- Authors.
+- Drafts.
+- Revisions.
+- Scheduling.
+- Publishing workflows.
+- Content previews.
+- Version history.
+- Editorial permissions.
+- Content relationships.
+- Reusable content blocks.
+
+10.2 Media management
+
+- Images.
+- Video.
+- Audio.
+- Documents.
+- File uploads.
+- Metadata.
+- Image transformations.
+- Thumbnails.
+- Media libraries.
+- Storage providers.
+- CDN integrations.
+- Access controls.
+
+10.3 User and administration
+
+- Authentication.
+- User management.
+- Roles.
+- Permissions.
+- Teams.
+- Invitations.
+- Sessions.
+- MFA.
+- Account recovery.
+- Audit logs.
+- Administrative dashboards.
+
+10.4 API and integration ecosystem
+
+Support:
+
+- REST APIs.
+- GraphQL where appropriate.
+- Webhooks.
+- Event subscriptions.
+- External integrations.
+- API keys.
+- Rate limiting.
+- API versioning.
+- OpenAPI documentation.
+- SDK generation.
+
+10.5 Professional CMS features
+
+Also include:
+
+- Multilingual content.
+- SEO management.
+- Redirects.
+- Search.
+- Navigation management.
+- Custom menus.
+- Forms.
+- Email integration.
+- Notifications.
+- Analytics.
+- Caching.
+- Scheduled tasks.
+- Backup management.
+- Import and export.
+- Content migration.
+- Multisite or multi-tenancy where supported.
+- Headless delivery.
+- Traditional rendered websites.
+
+PART XI — THEME ARCHITECTURE
+
+Themes must be independent from plugins.
+
+A theme controls:
+
+- Templates.
+- Layouts.
+- Visual identity.
+- Design tokens.
+- Typography.
+- Navigation presentation.
+- Responsive behavior.
+- Theme settings.
+- Theme assets.
+- Component presentation.
+
+Plugins provide capabilities and business logic.
+
+Create a stable theme API and template contract.
+
+Support:
+
+- Theme installation.
+- Activation.
+- Deactivation.
+- Updates.
+- Child themes or equivalent extension mechanisms.
+- Template overrides.
+- Theme compatibility checks.
+- Preview.
+- Customization.
+- Design tokens.
+- Accessibility.
+
+Themes must never own critical business data.
+
+PART XII — SECURITY AND ENTERPRISE GOVERNANCE
+
+Security must be part of every architectural decision.
+
+Implement:
+
+- Secure authentication.
+- RBAC and capability-based authorization.
+- Tenant isolation.
+- CSRF protection.
+- XSS prevention.
+- SQL injection protection.
+- Secure session handling.
+- Input validation.
+- Output encoding.
+- Rate limiting.
+- Secure file uploads.
+- Secret management.
+- Encryption.
+- Audit logging.
+- Secure API authentication.
+- Dependency and supply-chain scanning.
+- Plugin permission review.
+- Administrative access controls.
+- Secure backup and restore.
+
+Use least privilege.
+
+Do not expose database credentials, tokens or secrets to themes or browser code.
+
+Never trust plugin manifests, uploaded files or external provider responses without validation.
+
+Document threat models and security assumptions.
+
+PART XIII — API, SDK AND DEVELOPER EXPERIENCE
+
+Create a consistent developer experience.
+
+Provide:
+
+- CMS SDK.
+- Plugin SDK.
+- Master Plugin SDK.
+- Theme SDK.
+- Database provider SDK.
+- AI provider SDK.
+- Event and hook contracts.
+- Service registration.
+- Typed configuration.
+- CLI tools.
+- Code generators.
+- Plugin templates.
+- Theme templates.
+- Documentation.
+- Testing utilities.
+- Migration tools.
+
+Use semantic versioning.
+
+Define explicit compatibility ranges.
+
+Do not expose internal implementation details as public APIs.
+
+Keep public APIs stable and deprecate breaking changes through documented migration paths.
+
+PART XIV — DATABASE AND PLUGIN DATA GOVERNANCE
+
+Establish clear ownership:
+
+- CMS core owns core tables.
+- Each plugin owns its tables.
+- Each provider owns its adapter implementation.
+- Master plugins own orchestration metadata.
+- Themes do not own application business data.
+
+Support namespaced schemas and table prefixes where appropriate.
+
+Support data export, migration and safe uninstallation.
+
+Uninstalling a plugin must not automatically delete user data.
+
+Provide explicit data-retention and deletion options.
+
+Never allow one plugin to silently modify another plugin's records.
+
+PART XV — PERFORMANCE AND SCALABILITY
+
+Optimize for:
+
+- Fast application bootstrap.
+- Lazy plugin loading.
+- Efficient dependency resolution.
+- Tree-shaking.
+- Modular bundles.
+- Database connection pooling.
+- Query optimization.
+- Caching.
+- Background jobs.
+- Efficient media delivery.
+- Pagination.
+- Real-time backpressure.
+- Memory management.
+- Resource limits.
+
+Do not load optional AI, social or provider code into applications that do not use it.
+
+Define measurable performance budgets.
+
+Use reproducible benchmarks.
+
+Do not invent performance claims.
+
+PART XVI — TESTING AND QUALITY ASSURANCE
+
+Every plugin and theme must have its own tests.
+
+Required testing levels:
+
+1. Unit tests.
+2. Integration tests.
+3. API tests.
+4. Database adapter tests.
+5. Migration tests.
+6. Security tests.
+7. Plugin lifecycle tests.
+8. Compatibility tests.
+9. Browser tests.
+10. Accessibility tests.
+11. Performance tests.
+12. Production smoke tests.
+
+For the Multi-Database Master Plugin, test every supported provider against its actual database engine.
+
+Use isolated test databases and test credentials.
+
+Test:
+
+- Connection failures.
+- Authentication failures.
+- Network interruptions.
+- Transaction rollback.
+- Migration failure.
+- Recovery.
+- Concurrent connections.
+- Replica failures.
+- Backup integrity.
+- Restore integrity.
+- Data consistency.
+
+For social networking, test privacy boundaries and permission enforcement.
+
+For AI, test tool authorization, prompt injection defenses and approval workflows.
+
+For plugins, test dependency conflicts, rollback and malicious input boundaries.
+
+A successful compilation is not production verification.
+
+PART XVII — DOCUMENTATION AND PROJECT GOVERNANCE
+
+Maintain:
+
+- README.
+- Architecture documentation.
+- Technical decision records.
+- API reference.
+- Plugin development guide.
+- Master Plugin guide.
+- Theme development guide.
+- Database provider guide.
+- AI integration guide.
+- Security documentation.
+- Migration documentation.
+- Release notes.
+- Compatibility matrix.
+- Testing guide.
+- Deployment guide.
+- Troubleshooting guide.
+
+Keep documentation synchronized with actual implementation.
+
+Every significant architectural decision must have a documented rationale.
+
+PART XVIII — IMPLEMENTATION ORDER
+
+Follow this order to avoid creating incompatible subsystems.
+
+Phase 1 — Repository and architecture audit
+
+Inspect CMS and framework repositories.
+
+Establish the baseline, dependency inventory and implementation matrix.
+
+Phase 2 — Framework integration
+
+Verify Valdevra.js contracts, package versions, lifecycle and framework capabilities.
+
+Resolve integration gaps before duplicating framework functionality.
+
+Phase 3 — CMS core
+
+Implement and verify:
+
+- Bootstrap.
+- Configuration.
+- Service registration.
+- Plugin registry.
+- Lifecycle.
+- Events.
+- Permissions.
+- Administration.
+- API contracts.
+
+Phase 4 — Plugin ecosystem
+
+Implement independent plugin manifests, discovery, dependency resolution, installation, upgrades and rollback.
+
+Phase 5 — Multi-Database Master Plugin
+
+Implement the master orchestration layer first.
+
+Then build and verify each independent database provider.
+
+Phase 6 — General CMS ecosystem
+
+Implement content, media, users, workflows, APIs, themes and administration.
+
+Phase 7 — AI Agent Master Plugin
+
+Integrate framework AI capabilities and build independent AI subplugins.
+
+Phase 8 — Social Network Master Plugin
+
+Build independent social subplugins and their APIs.
+
+Phase 9 — Social networking theme
+
+Build the complete responsive social interface using the plugin APIs.
+
+Phase 10 — Native component replacements
+
+Complete and verify all required replacements before removing original dependencies.
+
+Phase 11 — Security and production hardening
+
+Complete integration, browser, accessibility, performance and security verification.
+
+Phase 12 — Final release
+
+Run the complete release gate.
+
+Produce compatibility reports, migration guides and deployment documentation.
+
+PART XIX — NON-NEGOTIABLE DEVELOPMENT RULES
+
+1. Preserve the existing Valdevra Studio architecture unless an evidence-based improvement is necessary.
+2. Never create duplicate framework functionality unnecessarily.
+3. Never turn independent plugins into monolithic modules.
+4. All Master Plugins must contain independently managed subplugins.
+5. The Multi-Database Master Plugin must be the central database orchestration system.
+6. Every database provider must be an independent subplugin.
+7. AI functionality must remain optional.
+8. Social functionality must remain modular.
+9. Themes must remain independent from business logic.
+10. Never remove dependencies before native replacements pass compatibility tests.
+11. Never claim unimplemented functionality exists.
+12. Never claim an integration works without testing the actual provider.
+13. Never compromise security for convenience.
+14. Never introduce unnecessary runtime dependencies.
+15. Never break existing public APIs without a documented migration path.
+16. Every significant change requires tests and documentation.
+17. Every plugin must have explicit data ownership.
+18. Every integration must have explicit permissions.
+19. Every production-readiness claim requires evidence.
+20. Prefer maintainability and professional quality over unnecessary feature quantity.
+
+PART XX — FINAL ACCEPTANCE CRITERIA
+
+Valdevra Studio CMS is ready for its professional release only when:
+
+- The CMS core is independent.
+- Framework integration is verified.
+- Plugin installation and lifecycle are reliable.
+- Master plugins coordinate independent subplugins.
+- Database providers pass real integration tests.
+- Database migrations are recoverable.
+- AI integrations are optional and secure.
+- Social networking functionality is modular.
+- Themes are independent.
+- Native replacements have demonstrated compatibility.
+- Removed dependencies have no remaining consumers.
+- Security tests pass.
+- Accessibility has been tested.
+- Performance budgets have been measured.
+- Documentation matches implementation.
+- CI and release gates pass.
+- Upgrade and rollback procedures are verified.
+
+Deliver a complete implementation report showing what is implemented, what is tested, what is verified, what remains incomplete and what requires external infrastructure.
+
+FINAL MISSION
+
+Build Valdevra Studio CMS as a unified, professional, modular and independent enterprise platform powered by Valdevra.js.
+
+Its greatest strengths must be:
+
+Independence. Modularity. Zero-dependency architecture. Native framework integration. Independent master plugins. Multi-database flexibility. AI extensibility. Social networking capabilities. Developer freedom. Security. Performance. Long-term maintainability.
+
+Do not build merely a CMS that has many features.
+
+Build a complete platform in which every feature belongs to the correct architectural layer, every integration is replaceable, every plugin is independently maintainable, and every capability is supported by verifiable implementation and testing evidence.
+
+Preserve what already works. Improve what exists. Build what is missing. Verify everything. Never sacrifice architectural quality for feature quantity.

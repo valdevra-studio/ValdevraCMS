@@ -26,6 +26,11 @@ import { AI_PLATFORM_MODULES } from '@/src/plugins/valdevra-ai-agent-development
 import type { AiPlatformController } from '@/src/plugins/valdevra-ai-agent-development-platform/core/platformController';
 import type { AiModuleStateRecord } from '@/src/plugins/valdevra-ai-agent-development-platform/core/contracts';
 import { AiPlatformMasterCard } from './AiPlatformMasterCard';
+import { SocialMasterCatalogCard } from './SocialMasterCatalogCard';
+import { SOCIAL_MASTER_PLUGIN_ID } from '@/src/plugins/valdevra-social-master/manifest';
+import { SOCIAL_MODULES_CATALOG } from '@/src/plugins/valdevra-social-master/modules/catalog';
+import type { SocialMasterController } from '@/src/plugins/valdevra-social-master/core/socialController';
+import type { SocialModuleStateRecord } from '@/src/plugins/valdevra-social-master/core/contracts';
 import type { KernelSnapshot, ValdevraKernel } from '@/src/core/kernel';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
@@ -56,6 +61,20 @@ function useAiActiveModuleCount(controller: AiPlatformController | undefined): n
   );
   return useMemo(
     () => AI_PLATFORM_MODULES.filter((m) => states[m.manifest.id]?.state === 'active').length,
+    [states]
+  );
+}
+
+const EMPTY_SOCIAL_STATES: Record<string, SocialModuleStateRecord> = {};
+
+function useSocialActiveModuleCount(controller: SocialMasterController | undefined): number {
+  const states = useSyncExternalStore(
+    (onStoreChange) => (controller ? controller.subscribe(onStoreChange) : () => {}),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_SOCIAL_STATES),
+    () => (controller ? controller.getSnapshot().moduleStates : EMPTY_SOCIAL_STATES)
+  );
+  return useMemo(
+    () => SOCIAL_MODULES_CATALOG.filter((m) => states[m.id]?.active).length,
     [states]
   );
 }
@@ -94,6 +113,10 @@ export function MasterPluginsCatalogTab({
     ? kernel.getRegisteredService<AiPlatformController>('ai-platform:core')
     : undefined;
   const aiActiveModuleCount = useAiActiveModuleCount(aiController);
+  const socialController = enabledPluginSet.has(SOCIAL_MASTER_PLUGIN_ID)
+    ? kernel.getRegisteredService<SocialMasterController>('social-master:core')
+    : undefined;
+  const socialActiveModuleCount = useSocialActiveModuleCount(socialController);
 
   const filteredMasters = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -136,15 +159,23 @@ export function MasterPluginsCatalogTab({
 
     const includeAi = Boolean(!embedded && catalogById.get(AI_PLATFORM_PLUGIN_ID) && (categoryFilter === 'All' || categoryFilter === 'AI Development'));
     const aiActive = enabledPluginSet.has(AI_PLATFORM_PLUGIN_ID);
+    const includeSocial = Boolean(!embedded && catalogById.get(SOCIAL_MASTER_PLUGIN_ID) && (categoryFilter === 'All' || categoryFilter === 'Social Ecosystem'));
+    const socialActive = enabledPluginSet.has(SOCIAL_MASTER_PLUGIN_ID);
 
     return {
-      totalSuites: filteredMasters.length + (includeAi ? 1 : 0),
-      activeSuites: activeSuites + (includeAi && aiActive ? 1 : 0),
+      totalSuites: filteredMasters.length + (includeAi ? 1 : 0) + (includeSocial ? 1 : 0),
+      activeSuites: activeSuites + (includeAi && aiActive ? 1 : 0) + (includeSocial && socialActive ? 1 : 0),
       partialSuites,
-      activeUniquePlugins: uniqueActiveMembers.size + (includeAi && aiActive ? aiActiveModuleCount : 0),
-      totalUniquePlugins: uniqueAllMembers.size + (includeAi ? AI_PLATFORM_MODULES.length : 0),
+      activeUniquePlugins:
+        uniqueActiveMembers.size +
+        (includeAi && aiActive ? aiActiveModuleCount : 0) +
+        (includeSocial && socialActive ? socialActiveModuleCount : 0),
+      totalUniquePlugins:
+        uniqueAllMembers.size +
+        (includeAi ? AI_PLATFORM_MODULES.length : 0) +
+        (includeSocial ? SOCIAL_MODULES_CATALOG.length : 0),
     };
-  }, [filteredMasters, enabledPluginSet, embedded, catalogById, categoryFilter, aiActiveModuleCount]);
+  }, [filteredMasters, enabledPluginSet, embedded, catalogById, categoryFilter, aiActiveModuleCount, socialActiveModuleCount]);
 
   const toggleExpanded = (masterId: string) => {
     setExpandedIds((prev) => {
@@ -302,7 +333,22 @@ export function MasterPluginsCatalogTab({
     );
   }, [aiPlatformEntry, embedded, categoryFilter, search]);
 
-  if (filteredMasters.length === 0 && !showAiPlatformCard) {
+  const socialMasterEntry = catalogById.get(SOCIAL_MASTER_PLUGIN_ID);
+  const socialMasterActive = enabledPluginSet.has(SOCIAL_MASTER_PLUGIN_ID);
+  const showSocialMasterCard = useMemo(() => {
+    if (!socialMasterEntry || embedded) return false;
+    if (categoryFilter !== 'All' && categoryFilter !== socialMasterEntry.category) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      socialMasterEntry.plugin.manifest.name.toLowerCase().includes(q) ||
+      socialMasterEntry.plugin.manifest.description.toLowerCase().includes(q) ||
+      socialMasterEntry.tags.some((t) => t.toLowerCase().includes(q)) ||
+      SOCIAL_MODULES_CATALOG.some((m) => m.name.toLowerCase().includes(q))
+    );
+  }, [socialMasterEntry, embedded, categoryFilter, search]);
+
+  if (filteredMasters.length === 0 && !showAiPlatformCard && !showSocialMasterCard) {
     if (embedded) return null;
     return (
       <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
@@ -313,6 +359,15 @@ export function MasterPluginsCatalogTab({
 
   return (
     <div className="space-y-4">
+      {showSocialMasterCard && socialMasterEntry ? (
+        <SocialMasterCatalogCard
+          entry={socialMasterEntry}
+          kernel={kernel}
+          isActive={socialMasterActive}
+          canManage={canManage}
+          defaultExpanded={!embedded}
+        />
+      ) : null}
       {showAiPlatformCard && aiPlatformEntry ? (
         <AiPlatformMasterCard
           entry={aiPlatformEntry}
