@@ -17,4 +17,34 @@ export * from '../../../src/valdevra/seoA11y.ts';
 export * from '../../../src/valdevra/security.ts';
 export * from '../../../src/valdevra/router.ts';
 export * from '../../../src/valdevra/data.ts';
-export * from '../../../src/valdevra/database.ts';
+export {
+  DATABASE_CONTRACT_VERSION,
+  ValdevraDatabaseError,
+  defaultStatusForDbError,
+  defaultRetryableForDbError,
+  redactSensitiveText,
+  normalizeDatabaseError,
+  isContractVersionCompatible,
+  assertWritableConnection,
+  DatabaseCircuitBreaker,
+  withDatabaseRetry,
+  type DatabaseEngineKind,
+  type DatabaseConnectionRole,
+  type DatabaseEnvironmentName,
+  type DatabaseHealthStatus,
+  type DatabaseErrorCode,
+  type DatabaseCapabilities,
+  type DatabaseConfigField,
+  type DatabaseProviderManifest,
+  type DatabaseValidationResult,
+  type DatabaseConnectionConfig,
+  type DatabaseHealth,
+  type DatabaseConnectionHandle,
+  type DatabaseQueryResult as ProviderDatabaseQueryResult,
+  type DatabaseMigrationRecord,
+  type DatabaseMigrationStep,
+  type DatabaseBackupRecord,
+  type DatabaseExplorerSchema,
+  type DatabaseProvider,
+  type CircuitBreakerState,
+} from '../../../src/valdevra/database.ts';

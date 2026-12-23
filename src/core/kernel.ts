@@ -4252,7 +4252,7 @@ export class ValdevraKernel {
       });
       return false;
     }
-    if (isProjectOnlyDatabasePluginId(pluginId) && !this.state.activeProjectContextId) {
+    if (isProjectOnlyDatabasePluginId(pluginId) && !this.activeProjectContextId) {
       this.notify({
         title: 'STUDIO_SCOPE_FORBIDDEN — Project Context Required',
         description: `"${pluginId}" is strictly project-scoped and cannot be activated in the global Studio context. Open a project (including Default Project) to install it.`,
@@ -7341,6 +7341,7 @@ export class ValdevraKernel {
                 name: 'Main Navigation',
                 location: 'header',
                 items: headerItems,
+                updatedAt: new Date().toISOString(),
               },
             ]
           : [],
@@ -7645,7 +7646,7 @@ export class ValdevraKernel {
     this.notify({
       title: `Deleted "${target!.name}"`,
       description: 'Project data, domains, and isolated resources were removed.',
-      variant: 'info',
+      variant: 'default',
     });
     this.emit();
     return { ok: true, auditEvent: ev };

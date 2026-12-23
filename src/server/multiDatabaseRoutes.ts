@@ -38,6 +38,7 @@ import {
   DEFAULT_MODULE_ROUTING_RULES,
   analyzeDatabasePortability,
   createDefaultDataOwnership,
+  resolveModuleConnection,
 } from '../plugins/valdevra-multi-database/core/routingEngine.ts';
 import { postgresDatabaseProvider } from './dbProviders/postgresProvider.ts';
 import { firestoreDatabaseProvider } from './dbProviders/firestoreProvider.ts';
@@ -102,6 +103,46 @@ const VALID_ROLES: ReadonlySet<string> = new Set([
 ]);
 const ALLOWED_SECRET_REF_PATTERN = /^(VALDEVRA_|DATABASE_|POSTGRES_|PG|FIRESTORE_|GCP_)[A-Z0-9_]{1,120}$/;
 const SECRET_OPTION_KEYS = new Set(['password', 'passwd', 'secret', 'token', 'apikey', 'api_key', 'privatekey', 'private_key', 'connectionstring', 'connection_string']);
+const FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const VALID_MODULE_IDS = new Set<string>(DEFAULT_MODULE_ROUTING_RULES.map((r) => r.moduleId));
+const VALID_BACKUP_SCOPES: ReadonlySet<string> = new Set(['full', 'schema', 'content', 'collections']);
+
+function parseSafeJson(raw: string): unknown {
+  return JSON.parse(raw, (key, value) => {
+    if (FORBIDDEN_JSON_KEYS.has(key)) {
+      throw new ValdevraDatabaseError(
+        'DATA_VALIDATION_FAILURE',
+        `Forbidden JSON property "${key}" rejected.`
+      );
+    }
+    return value;
+  });
+}
+
+function hasForbiddenKeys(value: unknown, depth = 0): boolean {
+  if (!value || typeof value !== 'object' || depth > 20) return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasForbiddenKeys(item, depth + 1));
+  }
+  const obj = value as Record<string, unknown>;
+  for (const key of Object.getOwnPropertyNames(obj)) {
+    if (FORBIDDEN_JSON_KEYS.has(key)) return true;
+    if (hasForbiddenKeys(obj[key], depth + 1)) return true;
+  }
+  return false;
+}
+
+function parseBoundedInt(raw: unknown, fallback: number, min: number, max: number, label: string): number {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const num = Number(raw);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    throw new ValdevraDatabaseError(
+      'DATA_VALIDATION_FAILURE',
+      `${label} must be an integer between ${min} and ${max}.`
+    );
+  }
+  return num;
+}
 
 function sanitizeSecretRef(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -211,7 +252,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     if (!resolvedPersistencePath || !fs.existsSync(resolvedPersistencePath)) return;
     try {
       const raw = fs.readFileSync(resolvedPersistencePath, 'utf8');
-      const parsed = JSON.parse(raw) as {
+      const parsed = parseSafeJson(raw) as {
         projects?: Array<{
           projectId: string;
           installedProviders?: InstalledProviderState[];
@@ -430,31 +471,53 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
   // Ensure JSON parser for POST/PUT/PATCH routes in case mounted before global parser
   const parseJson = (req: Request, res: Response, next: NextFunction) => {
     if (req.body && typeof req.body === 'object') {
+      if (hasForbiddenKeys(req.body)) {
+        res.status(400).json({
+          code: 'DATA_VALIDATION_FAILURE',
+          error: 'Forbidden prototype key rejected in JSON body.',
+        });
+        return;
+      }
       next();
       return;
     }
     let body = '';
     let size = 0;
+    let responded = false;
+    const fail = (status: number, payload: Record<string, unknown>) => {
+      if (responded) return;
+      responded = true;
+      res.status(status).json(payload);
+    };
+    req.on('error', () => {
+      fail(400, { code: 'DATA_VALIDATION_FAILURE', error: 'Request stream error.' });
+    });
     req.on('data', (chunk: Buffer) => {
+      if (responded) return;
       size += chunk.length;
       if (size > 256_000) {
-        res.status(413).json({ error: 'Payload too large' });
+        fail(413, { code: 'DATA_VALIDATION_FAILURE', error: 'Payload too large (max 256 KB).' });
         req.destroy();
         return;
       }
       body += chunk.toString('utf8');
     });
     req.on('end', () => {
+      if (responded) return;
       if (!body.trim()) {
         req.body = {};
         next();
         return;
       }
       try {
-        req.body = JSON.parse(body);
+        req.body = parseSafeJson(body);
         next();
-      } catch {
-        res.status(400).json({ error: 'Invalid JSON request body' });
+      } catch (err) {
+        if (err instanceof ValdevraDatabaseError) {
+          fail(400, { code: err.code, error: err.message });
+          return;
+        }
+        fail(400, { code: 'DATA_VALIDATION_FAILURE', error: 'Invalid JSON request body.' });
       }
     });
   };
@@ -648,6 +711,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       });
       res.status(201).json({
         connection: toPublicConnection(candidate),
+        warnings: validation.warnings,
         overview: buildOverview(project),
       });
     } catch (err) {
@@ -666,35 +730,102 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     try {
       const body = req.body as Record<string, unknown>;
-      if (typeof body.name === 'string' && body.name.trim()) {
-        conn.name = body.name.trim().slice(0, 80);
+      const nextName =
+        typeof body.name === 'string' && body.name.trim()
+          ? body.name.trim().slice(0, 80)
+          : conn.name;
+      const nextReadOnly = typeof body.readOnly === 'boolean' ? body.readOnly : conn.readOnly;
+      let nextRole = conn.role;
+      if (body.role !== undefined) {
+        if (typeof body.role !== 'string' || !VALID_ROLES.has(body.role)) {
+          throw new ValdevraDatabaseError('DATA_VALIDATION_FAILURE', 'Invalid connection role.');
+        }
+        nextRole = body.role as DatabaseConnectionRole;
       }
-      if (typeof body.readOnly === 'boolean') {
-        conn.readOnly = body.readOnly;
+      let nextEnv = conn.environment;
+      if (body.environment !== undefined) {
+        if (typeof body.environment !== 'string' || !VALID_ENVS.has(body.environment)) {
+          throw new ValdevraDatabaseError('DATA_VALIDATION_FAILURE', 'Invalid database environment.');
+        }
+        nextEnv = body.environment as DatabaseEnvironmentName;
       }
-      if (typeof body.role === 'string' && VALID_ROLES.has(body.role)) {
-        conn.role = body.role as DatabaseConnectionRole;
+
+      if (conn.isPrimary && nextReadOnly) {
+        throw new ValdevraDatabaseError(
+          'READ_ONLY_VIOLATION',
+          'Cannot switch the active primary connection to read-only mode. Promote another healthy writable connection first.'
+        );
       }
-      if (typeof body.environment === 'string' && VALID_ENVS.has(body.environment)) {
-        conn.environment = body.environment as DatabaseEnvironmentName;
+      if (conn.isPrimary && nextRole === 'read-replica') {
+        throw new ValdevraDatabaseError(
+          'CONFLICT',
+          'Cannot assign the read-replica role to the active primary connection. Promote another primary first.'
+        );
       }
-      if (body.options !== undefined) {
-        conn.options = { ...conn.options, ...sanitizeNonSecretOptions(body.options) };
+
+      const optionsProvided = body.options !== undefined;
+      const nextOptions = optionsProvided
+        ? { ...conn.options, ...sanitizeNonSecretOptions(body.options) }
+        : { ...conn.options };
+      const secretRefProvided = body.secretRef !== undefined;
+      const nextSecretRef = secretRefProvided ? sanitizeSecretRef(body.secretRef) : conn.secretRef;
+
+      const optionsChanged =
+        optionsProvided && JSON.stringify(nextOptions) !== JSON.stringify(conn.options);
+      const secretRefChanged = secretRefProvided && nextSecretRef !== conn.secretRef;
+      const envChanged = nextEnv !== conn.environment;
+
+      let validationWarnings: string[] = [];
+      if (optionsChanged || secretRefChanged || envChanged) {
+        const provider = providers.get(conn.providerId);
+        if (provider) {
+          const candidate: ProjectDatabaseConnectionRecord = {
+            ...conn,
+            name: nextName,
+            readOnly: nextReadOnly,
+            role: nextRole,
+            environment: nextEnv,
+            options: nextOptions,
+            secretRef: nextSecretRef,
+          };
+          const validation = await provider.validateConfiguration(toConnectionConfig(candidate));
+          if (!validation.valid) {
+            throw new ValdevraDatabaseError('DATA_VALIDATION_FAILURE', validation.errors.join(' '), {
+              providerId: conn.providerId,
+            });
+          }
+          validationWarnings = validation.warnings;
+        }
       }
-      if (body.secretRef !== undefined) {
-        conn.secretRef = sanitizeSecretRef(body.secretRef);
+
+      conn.name = nextName;
+      conn.readOnly = nextReadOnly;
+      conn.role = nextRole;
+      conn.environment = nextEnv;
+      conn.options = nextOptions;
+      conn.secretRef = nextSecretRef;
+      if (optionsChanged || secretRefChanged) {
+        conn.health = emptyHealth();
+        conn.lastTestedAt = undefined;
+        state.breakers.set(conn.id, new DatabaseCircuitBreaker(5, 30_000));
+        conn.circuitState = 'closed';
       }
       conn.updatedAt = new Date().toISOString();
+
       pushAudit(state, {
         actor: 'admin',
         action: 'connection.updated',
         targetType: 'connection',
         targetId: conn.id,
         status: 'ok',
-        detail: `Updated connection "${conn.name}".`,
+        detail:
+          optionsChanged || secretRefChanged
+            ? `Updated connection "${conn.name}". Health status reset; re-test required.`
+            : `Updated connection "${conn.name}".`,
       });
       res.json({
         connection: toPublicConnection(conn),
+        warnings: validationWarnings,
         overview: buildOverview(project),
       });
     } catch (err) {
@@ -735,7 +866,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     res.json(buildOverview(project));
   });
 
-  app.post(`${base}/connections/:connId/rotate-secret`, parseJson, (req: Request, res: Response) => {
+  app.post(`${base}/connections/:connId/rotate-secret`, parseJson, async (req: Request, res: Response) => {
     const project = resolveProject(req, res);
     if (!project) return;
     const state = ensureProjectState(project.id);
@@ -749,9 +880,25 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       if (!nextRef) {
         throw new ValdevraDatabaseError('DATA_VALIDATION_FAILURE', 'Provide a valid secretRef env var name.');
       }
+      let validationWarnings: string[] = [];
+      const provider = providers.get(conn.providerId);
+      if (provider) {
+        const validation = await provider.validateConfiguration(
+          toConnectionConfig({ ...conn, secretRef: nextRef })
+        );
+        if (!validation.valid) {
+          throw new ValdevraDatabaseError('DATA_VALIDATION_FAILURE', validation.errors.join(' '), {
+            providerId: conn.providerId,
+          });
+        }
+        validationWarnings = validation.warnings;
+      }
       conn.secretRef = nextRef;
       conn.updatedAt = new Date().toISOString();
       conn.health = emptyHealth();
+      conn.lastTestedAt = undefined;
+      state.breakers.set(conn.id, new DatabaseCircuitBreaker(5, 30_000));
+      conn.circuitState = 'closed';
       pushAudit(state, {
         actor: 'admin',
         action: 'connection.secret_rotated',
@@ -762,6 +909,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       });
       res.json({
         connection: toPublicConnection(conn),
+        warnings: validationWarnings,
         overview: buildOverview(project),
       });
     } catch (err) {
@@ -769,22 +917,90 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
   });
 
-  app.post(`${base}/connections/:connId/test`, async (req: Request, res: Response) => {
-    const project = resolveProject(req, res);
-    if (!project) return;
-    const state = ensureProjectState(project.id);
-    const conn = state.connections.get(String(req.params.connId));
-    if (!conn) {
-      res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
-      return;
+  const getOrCreateBreaker = (
+    state: InternalProjectDbState,
+    connId: string
+  ): DatabaseCircuitBreaker => {
+    const existing = state.breakers.get(connId);
+    if (existing) return existing;
+    const created = new DatabaseCircuitBreaker(5, 30_000);
+    state.breakers.set(connId, created);
+    return created;
+  };
+
+  const assertProviderEnabled = (
+    state: InternalProjectDbState,
+    conn: ProjectDatabaseConnectionRecord
+  ): DatabaseProvider => {
+    const installed = state.installedProviders.get(conn.providerId);
+    if (!installed || !installed.installed || !installed.enabled) {
+      throw new ValdevraDatabaseError(
+        'PROVIDER_UNAVAILABLE',
+        `Provider "${conn.providerId}" is disabled in this project. Enable it in Providers before running operations.`,
+        { providerId: conn.providerId, retryable: false }
+      );
     }
     const provider = providers.get(conn.providerId);
     if (!provider) {
-      res.status(503).json({ code: 'PROVIDER_UNAVAILABLE', error: 'Provider driver unavailable.' });
-      return;
+      throw new ValdevraDatabaseError('PROVIDER_UNAVAILABLE', 'Provider driver unavailable.', {
+        providerId: conn.providerId,
+        retryable: false,
+      });
     }
-    const breaker = state.breakers.get(conn.id) ?? new DatabaseCircuitBreaker(5, 30_000);
-    state.breakers.set(conn.id, breaker);
+    return provider;
+  };
+
+  const assertBreakerAllows = (
+    state: InternalProjectDbState,
+    conn: ProjectDatabaseConnectionRecord
+  ): DatabaseCircuitBreaker => {
+    const breaker = getOrCreateBreaker(state, conn.id);
+    if (!breaker.canAttempt()) {
+      conn.circuitState = breaker.getState().state;
+      throw new ValdevraDatabaseError(
+        'PROVIDER_UNAVAILABLE',
+        `Circuit breaker is open for "${conn.name}" due to repeated recent failures. Wait for cooldown or reset the circuit in Connections.`,
+        { providerId: conn.providerId, retryable: true }
+      );
+    }
+    return breaker;
+  };
+
+  const isInfraFailure = (err: ValdevraDatabaseError): boolean =>
+    err.code !== 'READ_ONLY_VIOLATION' &&
+    err.code !== 'DATA_VALIDATION_FAILURE' &&
+    err.code !== 'UNSUPPORTED_CAPABILITY' &&
+    err.code !== 'PERMISSION_DENIED';
+
+  const runConnectionHealthCheck = async (
+    state: InternalProjectDbState,
+    conn: ProjectDatabaseConnectionRecord
+  ): Promise<DatabaseHealth> => {
+    const installed = state.installedProviders.get(conn.providerId);
+    if (!installed || !installed.installed || !installed.enabled) {
+      const health: DatabaseHealth = {
+        status: 'disconnected',
+        latencyMs: null,
+        checkedAt: new Date().toISOString(),
+        message: `Provider "${conn.providerId}" is disabled in this project.`,
+      };
+      conn.health = health;
+      conn.lastTestedAt = health.checkedAt;
+      return health;
+    }
+    const provider = providers.get(conn.providerId);
+    if (!provider) {
+      const health: DatabaseHealth = {
+        status: 'unhealthy',
+        latencyMs: null,
+        checkedAt: new Date().toISOString(),
+        message: 'Provider driver unavailable.',
+      };
+      conn.health = health;
+      conn.lastTestedAt = health.checkedAt;
+      return health;
+    }
+    const breaker = getOrCreateBreaker(state, conn.id);
     state.metrics.healthChecksRun += 1;
 
     let handle = null;
@@ -810,7 +1026,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         status: health.status === 'healthy' ? 'ok' : 'error',
         detail: `Health check for "${conn.name}": ${health.status}${health.message ? ` — ${health.message}` : ''}`,
       });
-      res.json({ health, overview: buildOverview(project) });
+      return health;
     } catch (err) {
       const normalized = normalizeDatabaseError(err, conn.providerId);
       breaker.recordFailure();
@@ -831,12 +1047,68 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         status: 'error',
         detail: `Health check failed for "${conn.name}": ${normalized.message}`,
       });
-      res.json({ health, overview: buildOverview(project) });
+      return health;
     } finally {
       if (handle) {
         await provider.disconnect(handle).catch(() => undefined);
       }
     }
+  };
+
+  app.post(`${base}/connections/test-all`, async (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const results: Array<{ connectionId: string; name: string; health: DatabaseHealth }> = [];
+    for (const conn of state.connections.values()) {
+      const health = await runConnectionHealthCheck(state, conn);
+      results.push({ connectionId: conn.id, name: conn.name, health });
+    }
+    res.json({ results, overview: buildOverview(project) });
+  });
+
+  app.post(`${base}/connections/:connId/test`, async (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const conn = state.connections.get(String(req.params.connId));
+    if (!conn) {
+      res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
+      return;
+    }
+    try {
+      assertProviderEnabled(state, conn);
+    } catch (err) {
+      sendError(res, err, conn.providerId);
+      return;
+    }
+    const health = await runConnectionHealthCheck(state, conn);
+    res.json({ health, overview: buildOverview(project) });
+  });
+
+  app.post(`${base}/connections/:connId/reset-circuit`, (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const conn = state.connections.get(String(req.params.connId));
+    if (!conn) {
+      res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
+      return;
+    }
+    const breaker = state.breakers.get(conn.id) ?? new DatabaseCircuitBreaker(5, 30_000);
+    breaker.recordSuccess();
+    state.breakers.set(conn.id, breaker);
+    conn.circuitState = 'closed';
+    conn.updatedAt = new Date().toISOString();
+    pushAudit(state, {
+      actor: 'admin',
+      action: 'connection.circuit_reset',
+      targetType: 'connection',
+      targetId: conn.id,
+      status: 'ok',
+      detail: `Reset circuit breaker for "${conn.name}" to closed.`,
+    });
+    res.json({ connection: toPublicConnection(conn), overview: buildOverview(project) });
   });
 
   app.post(`${base}/connections/:connId/set-primary`, (req: Request, res: Response) => {
@@ -846,6 +1118,20 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     const conn = state.connections.get(String(req.params.connId));
     if (!conn) {
       res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
+      return;
+    }
+    try {
+      assertProviderEnabled(state, conn);
+    } catch (err) {
+      pushAudit(state, {
+        actor: 'admin',
+        action: 'connection.set_primary.blocked',
+        targetType: 'connection',
+        targetId: conn.id,
+        status: 'blocked',
+        detail: `Blocked promoting "${conn.name}" to primary: provider "${conn.providerId}" is disabled.`,
+      });
+      sendError(res, err, conn.providerId);
       return;
     }
     if (conn.health.status !== 'healthy') {
@@ -884,6 +1170,64 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     res.json(buildOverview(project));
   });
 
+  app.put(`${base}/settings`, parseJson, (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    try {
+      const body = req.body as Record<string, unknown>;
+      const next = {
+        backupRetentionDays: parseBoundedInt(
+          body.backupRetentionDays,
+          state.settings.backupRetentionDays,
+          1,
+          3650,
+          'backupRetentionDays'
+        ),
+        rpoTargetMinutes: parseBoundedInt(
+          body.rpoTargetMinutes,
+          state.settings.rpoTargetMinutes,
+          1,
+          10080,
+          'rpoTargetMinutes'
+        ),
+        rtoTargetMinutes: parseBoundedInt(
+          body.rtoTargetMinutes,
+          state.settings.rtoTargetMinutes,
+          1,
+          10080,
+          'rtoTargetMinutes'
+        ),
+        maxQueryRows: parseBoundedInt(
+          body.maxQueryRows,
+          state.settings.maxQueryRows,
+          1,
+          1000,
+          'maxQueryRows'
+        ),
+        queryTimeoutMs: parseBoundedInt(
+          body.queryTimeoutMs,
+          state.settings.queryTimeoutMs,
+          500,
+          60000,
+          'queryTimeoutMs'
+        ),
+      };
+      state.settings = next;
+      pushAudit(state, {
+        actor: 'admin',
+        action: 'settings.updated',
+        targetType: 'settings',
+        targetId: project.id,
+        status: 'ok',
+        detail: `Updated settings (retention ${next.backupRetentionDays}d, RPO ${next.rpoTargetMinutes}m, RTO ${next.rtoTargetMinutes}m, maxRows ${next.maxQueryRows}, timeout ${next.queryTimeoutMs}ms).`,
+      });
+      res.json(buildOverview(project));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
   app.put(`${base}/routing`, parseJson, (req: Request, res: Response) => {
     const project = resolveProject(req, res);
     if (!project) return;
@@ -894,43 +1238,113 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       return;
     }
     try {
-      const nextRules: ModuleRoutingRule[] = [];
+      const canonicalByModule = new Map(
+        DEFAULT_MODULE_ROUTING_RULES.map((rule) => [rule.moduleId, rule])
+      );
+      const updatedByModule = new Map<string, ModuleRoutingRule>();
       for (const item of incoming) {
         if (!item || typeof item !== 'object') continue;
         const r = item as ModuleRoutingRule;
+        const modId = String(r.moduleId ?? '').trim();
+        if (!VALID_MODULE_IDS.has(modId)) {
+          throw new ValdevraDatabaseError(
+            'DATA_VALIDATION_FAILURE',
+            `Unknown moduleId "${modId}" in routing rules.`
+          );
+        }
+        if (updatedByModule.has(modId)) {
+          throw new ValdevraDatabaseError(
+            'DATA_VALIDATION_FAILURE',
+            `Duplicate routing rule for module "${modId}".`
+          );
+        }
         const connId = r.connectionId ? String(r.connectionId) : null;
         if (connId && !state.connections.has(connId)) {
           throw new ValdevraDatabaseError(
             'DATA_VALIDATION_FAILURE',
-            `Routing rule for "${r.moduleId}" references unknown connection "${connId}".`
+            `Routing rule for "${modId}" references unknown connection "${connId}".`
           );
         }
         const replicaId = r.readReplicaConnectionId ? String(r.readReplicaConnectionId) : null;
         if (replicaId && !state.connections.has(replicaId)) {
           throw new ValdevraDatabaseError(
             'DATA_VALIDATION_FAILURE',
-            `Read-replica rule for "${r.moduleId}" references unknown connection "${replicaId}".`
+            `Read-replica rule for "${modId}" references unknown connection "${replicaId}".`
           );
         }
-        nextRules.push({
-          moduleId: r.moduleId,
-          label: String(r.label ?? r.moduleId).slice(0, 80),
+        const canonical = canonicalByModule.get(modId as ModuleRoutingRule['moduleId'])!;
+        updatedByModule.set(modId, {
+          moduleId: canonical.moduleId,
+          label: canonical.label,
           connectionId: connId,
           readReplicaConnectionId: replicaId,
           fallbackPolicy: r.fallbackPolicy === 'fail-closed' ? 'fail-closed' : 'use-primary',
-          requiredCapabilities: Array.isArray(r.requiredCapabilities) ? r.requiredCapabilities : [],
+          requiredCapabilities: [...canonical.requiredCapabilities],
         });
       }
-      state.routingRules = nextRules;
+      const existingByModule = new Map(state.routingRules.map((rule) => [rule.moduleId, rule]));
+      state.routingRules = DEFAULT_MODULE_ROUTING_RULES.map((canonical) => {
+        const updated = updatedByModule.get(canonical.moduleId);
+        if (updated) return updated;
+        const existing = existingByModule.get(canonical.moduleId);
+        return existing
+          ? {
+              ...existing,
+              label: canonical.label,
+              requiredCapabilities: [...canonical.requiredCapabilities],
+            }
+          : { ...canonical, requiredCapabilities: [...canonical.requiredCapabilities] };
+      });
       pushAudit(state, {
         actor: 'admin',
         action: 'routing.updated',
         targetType: 'routing',
         targetId: project.id,
         status: 'ok',
-        detail: `Updated ${nextRules.length} deterministic module routing rules.`,
+        detail: `Updated ${updatedByModule.size} deterministic module routing rule(s).`,
       });
       res.json(buildOverview(project));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get(`${base}/routing/resolve`, (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const moduleId = typeof req.query.moduleId === 'string' ? req.query.moduleId.trim() : '';
+    const operationRaw = typeof req.query.operation === 'string' ? req.query.operation.trim() : 'read';
+    if (!VALID_MODULE_IDS.has(moduleId)) {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: `Unknown moduleId "${moduleId}".`,
+      });
+      return;
+    }
+    if (operationRaw !== 'read' && operationRaw !== 'write') {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: 'operation query parameter must be "read" or "write".',
+      });
+      return;
+    }
+    try {
+      const manifests = new Map(getAllManifests().map((m) => [m.id, m]));
+      const result = resolveModuleConnection({
+        moduleId: moduleId as ModuleRoutingRule['moduleId'],
+        operation: operationRaw,
+        rules: state.routingRules,
+        connections: Array.from(state.connections.values()),
+        manifests,
+      });
+      assertProviderEnabled(state, result.connection);
+      res.json({
+        moduleId,
+        operation: operationRaw,
+        resolvedVia: result.resolvedVia,
+        connection: toPublicConnection(result.connection),
+      });
     } catch (err) {
       sendError(res, err);
     }
@@ -945,32 +1359,70 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       res.status(400).json({ code: 'DATA_VALIDATION_FAILURE', error: 'ownership array is required.' });
       return;
     }
-    const now = new Date().toISOString();
-    state.ownership = incoming
-      .filter((i): i is DataOwnershipRecord => Boolean(i && typeof i === 'object'))
-      .map((item) => ({
-        moduleId: item.moduleId,
-        entityGroup: String(item.entityGroup ?? '').slice(0, 160),
-        primaryOwnerConnectionId:
-          item.primaryOwnerConnectionId && state.connections.has(item.primaryOwnerConnectionId)
-            ? item.primaryOwnerConnectionId
-            : null,
-        sourceOfTruth:
-          item.sourceOfTruth === 'project-database' || item.sourceOfTruth === 'cache-ephemeral'
-            ? item.sourceOfTruth
-            : 'unassigned',
-        notes: String(item.notes ?? '').slice(0, 240),
-        updatedAt: now,
-      }));
-    pushAudit(state, {
-      actor: 'admin',
-      action: 'ownership.updated',
-      targetType: 'ownership',
-      targetId: project.id,
-      status: 'ok',
-      detail: `Updated data ownership registry (${state.ownership.length} entries).`,
-    });
-    res.json(buildOverview(project));
+    try {
+      const seenModules = new Set<string>();
+      const now = new Date().toISOString();
+      const updatedByModule = new Map<string, DataOwnershipRecord>();
+      for (const item of incoming) {
+        if (!item || typeof item !== 'object') continue;
+        const own = item as DataOwnershipRecord;
+        const modId = String(own.moduleId ?? '').trim();
+        if (!VALID_MODULE_IDS.has(modId)) {
+          throw new ValdevraDatabaseError(
+            'DATA_VALIDATION_FAILURE',
+            `Unknown moduleId "${modId}" in ownership registry.`
+          );
+        }
+        if (seenModules.has(modId)) {
+          throw new ValdevraDatabaseError(
+            'DATA_VALIDATION_FAILURE',
+            `Duplicate ownership record for module "${modId}".`
+          );
+        }
+        seenModules.add(modId);
+        const ownerConnId = own.primaryOwnerConnectionId ? String(own.primaryOwnerConnectionId) : null;
+        if (ownerConnId && !state.connections.has(ownerConnId)) {
+          throw new ValdevraDatabaseError(
+            'DATA_VALIDATION_FAILURE',
+            `Ownership record for "${modId}" references unknown connection "${ownerConnId}".`
+          );
+        }
+        const sourceOfTruth: DataOwnershipRecord['sourceOfTruth'] =
+          own.sourceOfTruth === 'project-database' || own.sourceOfTruth === 'cache-ephemeral'
+            ? own.sourceOfTruth
+            : 'unassigned';
+        if (sourceOfTruth === 'project-database' && !ownerConnId) {
+          throw new ValdevraDatabaseError(
+            'DATA_VALIDATION_FAILURE',
+            `Ownership record for "${modId}" cannot use sourceOfTruth "project-database" without a primaryOwnerConnectionId.`
+          );
+        }
+        updatedByModule.set(modId, {
+          moduleId: modId as DataOwnershipRecord['moduleId'],
+          entityGroup: String(own.entityGroup ?? '').slice(0, 160),
+          primaryOwnerConnectionId: ownerConnId,
+          sourceOfTruth,
+          notes: String(own.notes ?? '').slice(0, 240),
+          updatedAt: now,
+        });
+      }
+      const existingByModule = new Map(state.ownership.map((own) => [own.moduleId, own]));
+      const defaults = createDefaultDataOwnership(now);
+      state.ownership = defaults.map(
+        (def) => updatedByModule.get(def.moduleId) ?? existingByModule.get(def.moduleId) ?? def
+      );
+      pushAudit(state, {
+        actor: 'admin',
+        action: 'ownership.updated',
+        targetType: 'ownership',
+        targetId: project.id,
+        status: 'ok',
+        detail: `Updated data ownership registry (${updatedByModule.size} entries).`,
+      });
+      res.json(buildOverview(project));
+    } catch (err) {
+      sendError(res, err);
+    }
   });
 
   app.get(`${base}/connections/:connId/explore`, async (req: Request, res: Response) => {
@@ -982,8 +1434,16 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
       return;
     }
-    const provider = providers.get(conn.providerId);
-    if (!provider?.inspectSchema) {
+    let provider: DatabaseProvider;
+    let breaker: DatabaseCircuitBreaker;
+    try {
+      provider = assertProviderEnabled(state, conn);
+      breaker = assertBreakerAllows(state, conn);
+    } catch (err) {
+      sendError(res, err, conn.providerId);
+      return;
+    }
+    if (!provider.inspectSchema) {
       res.status(400).json({
         code: 'UNSUPPORTED_CAPABILITY',
         error: `Provider "${conn.providerId}" does not support schema/collection exploration.`,
@@ -994,9 +1454,24 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     try {
       handle = await provider.createConnection(toConnectionConfig(conn), resolveEnvSecret(conn.secretRef));
       const schema = await provider.inspectSchema(handle);
+      breaker.recordSuccess();
+      conn.circuitState = breaker.getState().state;
       res.json(schema);
     } catch (err) {
-      sendError(res, err, conn.providerId);
+      const normalized = normalizeDatabaseError(err, conn.providerId);
+      if (isInfraFailure(normalized)) {
+        breaker.recordFailure();
+        conn.circuitState = breaker.getState().state;
+      }
+      pushAudit(state, {
+        actor: 'admin',
+        action: 'connection.explore_failed',
+        targetType: 'connection',
+        targetId: conn.id,
+        status: normalized.code === 'PERMISSION_DENIED' ? 'blocked' : 'error',
+        detail: `Schema inspection failed on "${conn.name}": ${normalized.message}`,
+      });
+      sendError(res, normalized, conn.providerId);
     } finally {
       if (handle) await provider.disconnect(handle).catch(() => undefined);
     }
@@ -1011,18 +1486,48 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
       return;
     }
-    const provider = providers.get(conn.providerId);
-    if (!provider?.executeQuery) {
+    let provider: DatabaseProvider;
+    let breaker: DatabaseCircuitBreaker;
+    try {
+      provider = assertProviderEnabled(state, conn);
+      breaker = assertBreakerAllows(state, conn);
+    } catch (err) {
+      sendError(res, err, conn.providerId);
+      return;
+    }
+    if (!provider.executeQuery) {
       res.status(400).json({
         code: 'UNSUPPORTED_CAPABILITY',
         error: `Provider "${conn.providerId}" does not support query execution.`,
       });
       return;
     }
-    const body = req.body as { query?: unknown; params?: unknown; maxRows?: unknown };
+    const body = req.body as { query?: unknown; params?: unknown; maxRows?: unknown; cursor?: unknown };
     const query = typeof body.query === 'string' ? body.query : '';
+    if (!query.trim()) {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: 'Query text is required.',
+      });
+      return;
+    }
     const params = Array.isArray(body.params) ? body.params : [];
-    const maxRows = Math.max(1, Math.min(state.settings.maxQueryRows, Number(body.maxRows ?? state.settings.maxQueryRows) || 200));
+    if (params.length > 100) {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: 'Query params array cannot exceed 100 items.',
+      });
+      return;
+    }
+    const cursor = typeof body.cursor === 'string' && body.cursor.trim() ? body.cursor.trim() : undefined;
+    const rawMaxRows = body.maxRows !== undefined ? Number(body.maxRows) : state.settings.maxQueryRows;
+    const maxRows = Math.max(
+      1,
+      Math.min(
+        state.settings.maxQueryRows,
+        Number.isFinite(rawMaxRows) && rawMaxRows > 0 ? Math.floor(rawMaxRows) : state.settings.maxQueryRows
+      )
+    );
 
     let handle = null;
     try {
@@ -1031,7 +1536,10 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         timeoutMs: state.settings.queryTimeoutMs,
         maxRows,
         readOnly: conn.readOnly,
+        cursor,
       });
+      breaker.recordSuccess();
+      conn.circuitState = breaker.getState().state;
       state.metrics.recordedQueries += 1;
       state.metrics.totalQueryLatencyMs += result.durationMs;
       state.metrics.lastQueryAt = new Date().toISOString();
@@ -1047,6 +1555,10 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     } catch (err) {
       state.metrics.failedQueries += 1;
       const normalized = normalizeDatabaseError(err, conn.providerId);
+      if (isInfraFailure(normalized)) {
+        breaker.recordFailure();
+        conn.circuitState = breaker.getState().state;
+      }
       pushAudit(state, {
         actor: 'admin',
         action: 'query.failed',
@@ -1077,10 +1589,13 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       return;
     }
     const step = body.step;
-    if (!step || !step.version || !step.name || !step.upStatement) {
+    const versionClean = typeof step?.version === 'string' ? step.version.trim().slice(0, 64) : '';
+    const nameClean = typeof step?.name === 'string' ? step.name.trim().slice(0, 120) : '';
+    const upClean = typeof step?.upStatement === 'string' ? step.upStatement.trim() : '';
+    if (!step || !versionClean || !nameClean || !upClean) {
       res.status(400).json({
         code: 'DATA_VALIDATION_FAILURE',
-        error: 'Migration step requires version, name, and upStatement.',
+        error: 'Migration step requires non-empty version, name, and upStatement.',
       });
       return;
     }
@@ -1092,8 +1607,16 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       });
       return;
     }
-    const provider = providers.get(conn.providerId);
-    if (!provider?.applyMigration) {
+    let provider: DatabaseProvider;
+    let breaker: DatabaseCircuitBreaker;
+    try {
+      provider = assertProviderEnabled(state, conn);
+      breaker = assertBreakerAllows(state, conn);
+    } catch (err) {
+      sendError(res, err, conn.providerId);
+      return;
+    }
+    if (!provider.applyMigration) {
       res.status(400).json({
         code: 'UNSUPPORTED_CAPABILITY',
         error: `Provider "${conn.providerId}" does not support migrations.`,
@@ -1102,17 +1625,43 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
 
     const dryRun = Boolean(body.dryRun);
+    const checksum = step.checksum || crypto.createHash('sha256').update(upClean).digest('hex').slice(0, 16);
+    if (!dryRun) {
+      const alreadyApplied = state.migrations.find(
+        (m) => m.connectionId === conn.id && m.version === versionClean && m.status === 'applied'
+      );
+      if (alreadyApplied) {
+        const driftNote =
+          alreadyApplied.checksum && alreadyApplied.checksum !== checksum
+            ? ` Checksum drift detected (applied: ${alreadyApplied.checksum}, incoming: ${checksum}).`
+            : '';
+        pushAudit(state, {
+          actor: 'admin',
+          action: 'migration.duplicate.blocked',
+          targetType: 'migration',
+          targetId: alreadyApplied.id,
+          status: 'blocked',
+          detail: `Blocked duplicate live apply of migration "${versionClean}" on "${conn.name}".${driftNote}`,
+        });
+        res.status(409).json({
+          code: 'CONFLICT',
+          error: `Migration version "${versionClean}" has already been applied to "${conn.name}". Use a new version or dry-run.${driftNote}`,
+        });
+        return;
+      }
+    }
     state.activeMigrationLocks.add(lockKey);
-    const checksum = step.checksum || crypto.createHash('sha256').update(step.upStatement).digest('hex').slice(0, 16);
     const recId = `mig-${crypto.randomUUID().slice(0, 8)}`;
     let handle = null;
     try {
       handle = await provider.createConnection(toConnectionConfig(conn), resolveEnvSecret(conn.secretRef));
       const outcome = await provider.applyMigration(handle, { ...step, checksum }, { dryRun });
+      breaker.recordSuccess();
+      conn.circuitState = breaker.getState().state;
       const record: DatabaseMigrationRecord = {
         id: recId,
-        version: String(step.version).slice(0, 64),
-        name: String(step.name).slice(0, 120),
+        version: versionClean,
+        name: nameClean,
         scope: step.scope ?? 'project',
         providerId: conn.providerId,
         connectionId: conn.id,
@@ -1125,6 +1674,9 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         durationMs: outcome.durationMs,
       };
       state.migrations.unshift(record);
+      if (state.migrations.length > 200) {
+        state.migrations.length = 200;
+      }
       pushAudit(state, {
         actor: 'admin',
         action: dryRun ? 'migration.dry_run' : 'migration.applied',
@@ -1136,10 +1688,14 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       res.json({ record, note: outcome.note, overview: buildOverview(project) });
     } catch (err) {
       const normalized = normalizeDatabaseError(err, conn.providerId);
+      if (isInfraFailure(normalized)) {
+        breaker.recordFailure();
+        conn.circuitState = breaker.getState().state;
+      }
       const record: DatabaseMigrationRecord = {
         id: recId,
-        version: String(step.version).slice(0, 64),
-        name: String(step.name).slice(0, 120),
+        version: versionClean,
+        name: nameClean,
         scope: step.scope ?? 'project',
         providerId: conn.providerId,
         connectionId: conn.id,
@@ -1151,6 +1707,9 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         error: normalized.message,
       };
       state.migrations.unshift(record);
+      if (state.migrations.length > 200) {
+        state.migrations.length = 200;
+      }
       pushAudit(state, {
         actor: 'admin',
         action: 'migration.failed',
@@ -1173,15 +1732,32 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     const body = req.body as {
       connectionId?: unknown;
       label?: unknown;
-      scope?: DatabaseBackupRecord['scope'];
+      scope?: unknown;
     };
     const conn = state.connections.get(String(body.connectionId ?? ''));
     if (!conn) {
       res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
       return;
     }
-    const provider = providers.get(conn.providerId);
-    if (!provider?.createBackup) {
+    const scopeRaw = body.scope !== undefined ? String(body.scope).trim() : 'schema';
+    if (!VALID_BACKUP_SCOPES.has(scopeRaw)) {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: 'Backup scope must be one of: full, schema, content, collections.',
+      });
+      return;
+    }
+    const scope = scopeRaw as DatabaseBackupRecord['scope'];
+    let provider: DatabaseProvider;
+    let breaker: DatabaseCircuitBreaker;
+    try {
+      provider = assertProviderEnabled(state, conn);
+      breaker = assertBreakerAllows(state, conn);
+    } catch (err) {
+      sendError(res, err, conn.providerId);
+      return;
+    }
+    if (!provider.createBackup) {
       res.status(400).json({
         code: 'UNSUPPORTED_CAPABILITY',
         error: `Provider "${conn.providerId}" does not support backups.`,
@@ -1189,12 +1765,13 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       return;
     }
     const label = String(body.label ?? `${project.slug}-${conn.environment}`).trim().slice(0, 100);
-    const scope = body.scope ?? 'schema';
     const backupId = `bkp-${crypto.randomUUID().slice(0, 8)}`;
     let handle = null;
     try {
       handle = await provider.createConnection(toConnectionConfig(conn), resolveEnvSecret(conn.secretRef));
       const snap = await provider.createBackup(handle, { label, scope });
+      breaker.recordSuccess();
+      conn.circuitState = breaker.getState().state;
       const backup: DatabaseBackupRecord = {
         id: backupId,
         projectId: project.id,
@@ -1213,6 +1790,9 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         retentionDays: state.settings.backupRetentionDays,
       };
       state.backups.unshift(backup);
+      if (state.backups.length > 200) {
+        state.backups.length = 200;
+      }
       pushAudit(state, {
         actor: 'admin',
         action: 'backup.created',
@@ -1224,6 +1804,10 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       res.status(201).json({ backup, overview: buildOverview(project) });
     } catch (err) {
       const normalized = normalizeDatabaseError(err, conn.providerId);
+      if (isInfraFailure(normalized)) {
+        breaker.recordFailure();
+        conn.circuitState = breaker.getState().state;
+      }
       const backup: DatabaseBackupRecord = {
         id: backupId,
         projectId: project.id,
@@ -1243,6 +1827,9 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         error: normalized.message,
       };
       state.backups.unshift(backup);
+      if (state.backups.length > 200) {
+        state.backups.length = 200;
+      }
       pushAudit(state, {
         actor: 'admin',
         action: 'backup.failed',
@@ -1279,6 +1866,50 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Target connection not found.' });
       return;
     }
+    try {
+      assertProviderEnabled(state, target);
+    } catch (err) {
+      pushAudit(state, {
+        actor: 'admin',
+        action: 'backup.restore.blocked',
+        targetType: 'backup',
+        targetId: backup.id,
+        status: 'blocked',
+        detail: `Blocked restore onto "${target.name}": provider "${target.providerId}" is disabled.`,
+      });
+      sendError(res, err, target.providerId);
+      return;
+    }
+    if (target.readOnly) {
+      pushAudit(state, {
+        actor: 'admin',
+        action: 'backup.restore.blocked',
+        targetType: 'backup',
+        targetId: backup.id,
+        status: 'blocked',
+        detail: `Blocked restore onto read-only connection "${target.name}".`,
+      });
+      res.status(403).json({
+        code: 'READ_ONLY_VIOLATION',
+        error: `Cannot restore backup "${backup.label}" onto read-only connection "${target.name}".`,
+      });
+      return;
+    }
+    if (backup.providerId !== target.providerId) {
+      pushAudit(state, {
+        actor: 'admin',
+        action: 'backup.restore.blocked',
+        targetType: 'backup',
+        targetId: backup.id,
+        status: 'blocked',
+        detail: `Blocked cross-provider restore from "${backup.providerId}" backup "${backup.label}" onto "${target.providerId}" connection "${target.name}".`,
+      });
+      res.status(409).json({
+        code: 'CONFLICT',
+        error: `Cannot restore a "${backup.providerId}" backup directly onto a "${target.providerId}" connection. Use Portability analysis for cross-engine migrations.`,
+      });
+      return;
+    }
     if (target.environment === 'production') {
       const expectedToken = `CONFIRM_RESTORE:${project.id}`;
       if (String(body.confirmProductionOverwrite ?? '') !== expectedToken) {
@@ -1307,9 +1938,32 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     });
     res.json({
       restored: true,
+      preflightVerified: true,
       message: `Restore preflight verified for "${backup.label}" onto "${target.name}".`,
       overview: buildOverview(project),
     });
+  });
+
+  app.delete(`${base}/backups/:backupId`, (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const backupId = String(req.params.backupId);
+    const idx = state.backups.findIndex((b) => b.id === backupId);
+    if (idx === -1) {
+      res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Backup record not found.' });
+      return;
+    }
+    const [removed] = state.backups.splice(idx, 1);
+    pushAudit(state, {
+      actor: 'admin',
+      action: 'backup.deleted',
+      targetType: 'backup',
+      targetId: backupId,
+      status: 'ok',
+      detail: `Removed backup metadata record "${removed.label}" (${removed.scope}) from catalog. External database data untouched.`,
+    });
+    res.json(buildOverview(project));
   });
 
   app.post(`${base}/portability/analyze`, parseJson, (req: Request, res: Response) => {
@@ -1342,7 +1996,14 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     const project = resolveProject(req, res);
     if (!project) return;
     const state = ensureProjectState(project.id);
-    res.json({ auditLog: state.auditLog });
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const targetFilter = typeof req.query.targetType === 'string' ? req.query.targetType.trim() : '';
+    const auditLog = state.auditLog.filter((entry) => {
+      if (statusFilter && entry.status !== statusFilter) return false;
+      if (targetFilter && entry.targetType !== targetFilter) return false;
+      return true;
+    });
+    res.json({ auditLog });
   });
 
   return {

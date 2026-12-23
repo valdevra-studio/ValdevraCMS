@@ -80,7 +80,7 @@ async function invokeExpress(
 describe('Studio Root Project & Content Isolation (Kernel)', () => {
   it('auto-creates Default Root Project on boot and migrates root content idempotently', async () => {
     const adapter = new MemoryDataAdapter();
-    const kernel = new ValdevraKernel(adapter);
+    const kernel = new ValdevraKernel({ adapter, disableBroadcast: true });
     await kernel.boot();
 
     const snap1 = kernel.getSnapshot();
@@ -91,14 +91,14 @@ describe('Studio Root Project & Content Isolation (Kernel)', () => {
     expect(snap1.projectData[DEFAULT_ROOT_PROJECT_ID]?.entries.length).toBe(snap1.entries.length);
 
     // Rebooting same storage must never duplicate Default Project
-    const kernel2 = new ValdevraKernel(adapter);
+    const kernel2 = new ValdevraKernel({ adapter, disableBroadcast: true });
     await kernel2.boot();
     expect(kernel2.getSnapshot().projects.length).toBe(1);
     expect(kernel2.getSnapshot().rootProjectId).toBe(DEFAULT_ROOT_PROJECT_ID);
   });
 
   it('isolates content changes between projects and preserves Default Project', async () => {
-    const kernel = new ValdevraKernel(new MemoryDataAdapter());
+    const kernel = new ValdevraKernel({ adapter: new MemoryDataAdapter(), disableBroadcast: true });
     await kernel.boot();
 
     const initialRootCount = kernel.getProjectState(DEFAULT_ROOT_PROJECT_ID)!.entries.length;
@@ -141,7 +141,7 @@ describe('Studio Root Project & Content Isolation (Kernel)', () => {
   });
 
   it('blocks deletion and archiving of active Root Project until replaced', async () => {
-    const kernel = new ValdevraKernel(new MemoryDataAdapter());
+    const kernel = new ValdevraKernel({ adapter: new MemoryDataAdapter(), disableBroadcast: true });
     await kernel.boot();
 
     const blockedDelete = await kernel.deleteProject(DEFAULT_ROOT_PROJECT_ID);

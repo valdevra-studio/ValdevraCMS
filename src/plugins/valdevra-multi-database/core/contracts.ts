@@ -72,10 +72,27 @@ export interface DatabaseAuditEntry {
   timestamp: string;
   actor: string;
   action: string;
-  targetType: 'provider' | 'connection' | 'routing' | 'ownership' | 'query' | 'migration' | 'backup' | 'portability';
+  targetType:
+    | 'provider'
+    | 'connection'
+    | 'routing'
+    | 'ownership'
+    | 'query'
+    | 'migration'
+    | 'backup'
+    | 'portability'
+    | 'settings';
   targetId: string;
   status: 'ok' | 'blocked' | 'error';
   detail: string;
+}
+
+export interface ProjectDatabaseSettings {
+  backupRetentionDays: number;
+  rpoTargetMinutes: number;
+  rtoTargetMinutes: number;
+  maxQueryRows: number;
+  queryTimeoutMs: number;
 }
 
 export interface DatabaseMetricsSnapshot {
@@ -125,11 +142,5 @@ export interface ProjectMultiDatabaseOverview {
   backups: DatabaseBackupRecord[];
   metrics: DatabaseMetricsSnapshot;
   auditLog: DatabaseAuditEntry[];
-  settings: {
-    backupRetentionDays: number;
-    rpoTargetMinutes: number;
-    rtoTargetMinutes: number;
-    maxQueryRows: number;
-    queryTimeoutMs: number;
-  };
+  settings: ProjectDatabaseSettings;
 }

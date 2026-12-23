@@ -27,10 +27,10 @@ interface PostgresHandle extends DatabaseConnectionHandle {
   readonly statementTimeoutMs: number;
 }
 
-const MUTATING_SQL_PATTERN =
-  /^\s*(insert|update|delete|drop|alter|create|truncate|grant|revoke|vacuum|reindex|comment|copy|call|do|merge|replace)\b/i;
+const MUTATING_SQL_KEYWORD_PATTERN =
+  /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|vacuum|reindex|comment|copy|call|do|merge|replace|into|lo_import|lo_export|lo_unlink|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_sleep|pg_advisory_lock|pg_advisory_xact_lock|pg_try_advisory_lock|nextval|setval|set_config|dblink|dblink_exec)\b/i;
 
-function isSafeSqlReadQuery(query: string): boolean {
+export function isSafeSqlReadQuery(query: string): boolean {
   const stripped = query
     .replace(/--[^\n]*/g, ' ')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
@@ -39,8 +39,11 @@ function isSafeSqlReadQuery(query: string): boolean {
   // Block multi-statement queries in read-only explorer mode
   const withoutTrailingSemi = stripped.replace(/;\s*$/, '');
   if (withoutTrailingSemi.includes(';')) return false;
-  if (MUTATING_SQL_PATTERN.test(withoutTrailingSemi)) return false;
-  return /^\s*(select|with|explain|show)\b/i.test(withoutTrailingSemi);
+  if (!/^\s*(select|with|explain|show)\b/i.test(withoutTrailingSemi)) return false;
+  // Strip single-quoted string literals (handling '' escapes) so values like 'updated' don't false-positive
+  const withoutLiterals = withoutTrailingSemi.replace(/'(?:''|[^'])*'/g, "''");
+  if (MUTATING_SQL_KEYWORD_PATTERN.test(withoutLiterals)) return false;
+  return true;
 }
 
 function buildPoolConfig(
@@ -117,6 +120,15 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
     }
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       errors.push('PostgreSQL port must be an integer between 1 and 65535.');
+    }
+    if (!['require', 'verify-full', 'disable'].includes(sslMode)) {
+      errors.push('PostgreSQL sslMode must be one of: require, verify-full, disable.');
+    }
+    if (config.options.poolMax !== undefined) {
+      const poolMax = Number(config.options.poolMax);
+      if (!Number.isInteger(poolMax) || poolMax < 1 || poolMax > 30) {
+        errors.push('PostgreSQL poolMax must be an integer between 1 and 30.');
+      }
     }
     if (sslMode === 'disable' && config.environment === 'production') {
       warnings.push('TLS is disabled on a production PostgreSQL connection. Enable "require" or "verify-full".');
@@ -262,6 +274,9 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
       }
       throw normalizeDatabaseError(err, this.id);
     } finally {
+      if (client && !enforceReadOnly) {
+        await client.query('RESET statement_timeout').catch(() => undefined);
+      }
       client?.release();
     }
   }
@@ -376,7 +391,13 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
     options?: { dryRun?: boolean }
   ): Promise<{ applied: boolean; durationMs: number; note?: string }> {
     const handle = connection as PostgresHandle;
-    assertWritableConnection(handle);
+    if (!step.upStatement || !step.upStatement.trim()) {
+      throw new ValdevraDatabaseError(
+        'DATA_VALIDATION_FAILURE',
+        'SQL migration upStatement must not be empty.',
+        { providerId: this.id }
+      );
+    }
     const started = Date.now();
     if (options?.dryRun) {
       return {
@@ -385,10 +406,12 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
         note: `Dry-run validated SQL migration ${step.version} (${step.name}). No statements executed.`,
       };
     }
+    assertWritableConnection(handle);
     let client: PoolClient | null = null;
     try {
       client = await handle.pool.connect();
       await client.query('BEGIN');
+      await client.query('SET LOCAL statement_timeout = 60000');
       await client.query(step.upStatement);
       await client.query('COMMIT');
       return {

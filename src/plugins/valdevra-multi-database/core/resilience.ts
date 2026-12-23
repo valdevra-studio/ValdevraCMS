@@ -23,23 +23,26 @@ export interface ProjectScopedCache {
   ): Promise<T>;
   invalidate(key: string): boolean;
   invalidateByTag(tag: string): number;
+  pruneExpired(): number;
   clearProject(): void;
   stats(): { entries: number; inFlightLoads: number; hits: number; misses: number };
 }
 
 /**
  * Lightweight, strictly project- and environment-namespaced cache helper with
- * tag-based invalidation and concurrent stampede deduplication.
+ * tag-based invalidation, bounded eviction, and concurrent stampede deduplication.
  * Cache entries are ephemeral performance aids — never the authoritative CMS store.
  */
 export function createProjectCacheNamespace(
   projectId: string,
-  environment: DatabaseEnvironmentName = 'development'
+  environment: DatabaseEnvironmentName = 'development',
+  options?: { maxEntries?: number }
 ): ProjectScopedCache {
   const cleanProject = projectId.trim();
   if (!cleanProject) {
     throw new Error('Project ID is required for project-scoped cache namespace.');
   }
+  const maxEntries = Math.max(10, Math.min(50_000, Math.floor(options?.maxEntries ?? 500)));
   const prefix = `vdb:${cleanProject}:${environment}:`;
   const store = new Map<string, ProjectCacheEntry>();
   const inFlight = new Map<string, Promise<unknown>>();
@@ -68,19 +71,27 @@ export function createProjectCacheNamespace(
       return entry.value as T;
     },
 
-    set<T>(key: string, value: T, options?: { ttlMs?: number; tags?: string[] }): void {
-      const ttlMs = Math.max(100, options?.ttlMs ?? 60_000);
-      store.set(namespaced(key), {
+    set<T>(key: string, value: T, setOptions?: { ttlMs?: number; tags?: string[] }): void {
+      const ttlMs = Math.max(100, setOptions?.ttlMs ?? 60_000);
+      const fullKey = namespaced(key);
+      if (!store.has(fullKey) && store.size >= maxEntries) {
+        this.pruneExpired();
+        if (store.size >= maxEntries) {
+          const oldestKey = store.keys().next().value;
+          if (oldestKey !== undefined) store.delete(oldestKey);
+        }
+      }
+      store.set(fullKey, {
         value,
         expiresAt: Date.now() + ttlMs,
-        tags: options?.tags ? [...options.tags] : [],
+        tags: setOptions?.tags ? [...setOptions.tags] : [],
       });
     },
 
     async getOrLoad<T>(
       key: string,
       loader: () => Promise<T>,
-      options?: { ttlMs?: number; tags?: string[] }
+      loadOptions?: { ttlMs?: number; tags?: string[] }
     ): Promise<T> {
       const existing = this.get<T>(key);
       if (existing !== undefined) return existing;
@@ -91,24 +102,43 @@ export function createProjectCacheNamespace(
 
       const promise = loader()
         .then((val) => {
-          this.set(key, val, options);
+          if (inFlight.get(fullKey) === promise) {
+            this.set(key, val, loadOptions);
+          }
           return val;
         })
         .finally(() => {
-          inFlight.delete(fullKey);
+          if (inFlight.get(fullKey) === promise) {
+            inFlight.delete(fullKey);
+          }
         });
       inFlight.set(fullKey, promise);
       return promise;
     },
 
     invalidate(key: string): boolean {
-      return store.delete(namespaced(key));
+      const fullKey = namespaced(key);
+      inFlight.delete(fullKey);
+      return store.delete(fullKey);
     },
 
     invalidateByTag(tag: string): number {
       let removed = 0;
       for (const [k, entry] of store.entries()) {
         if (entry.tags.includes(tag)) {
+          store.delete(k);
+          inFlight.delete(k);
+          removed += 1;
+        }
+      }
+      return removed;
+    },
+
+    pruneExpired(): number {
+      const now = Date.now();
+      let removed = 0;
+      for (const [k, entry] of store.entries()) {
+        if (now > entry.expiresAt) {
           store.delete(k);
           removed += 1;
         }
@@ -167,18 +197,33 @@ export class ProjectOutboxLedger {
     payload: Record<string, unknown>;
     maxAttempts?: number;
   }): { record: OutboxRecord; duplicate: boolean } {
-    const existingId = this.byIdempotencyKey.get(input.idempotencyKey);
+    const cleanKey = input.idempotencyKey.trim();
+    const cleanOp = input.operation.trim();
+    if (!cleanKey) {
+      throw new Error('Outbox idempotencyKey must not be empty.');
+    }
+    if (!cleanOp) {
+      throw new Error('Outbox operation must not be empty.');
+    }
+    const existingId = this.byIdempotencyKey.get(cleanKey);
     if (existingId) {
       return { record: this.records.get(existingId)!, duplicate: true };
     }
     const now = new Date().toISOString();
-    const id = `obx-${Math.random().toString(36).slice(2, 10)}`;
+    const makeId = () =>
+      typeof globalThis.crypto?.randomUUID === 'function'
+        ? `obx-${globalThis.crypto.randomUUID()}`
+        : `obx-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+    let id = makeId();
+    while (this.records.has(id)) {
+      id = makeId();
+    }
     const record: OutboxRecord = {
       id,
       projectId: this.projectId,
-      idempotencyKey: input.idempotencyKey,
+      idempotencyKey: cleanKey,
       targetConnectionId: input.targetConnectionId,
-      operation: input.operation,
+      operation: cleanOp,
       payload: { ...input.payload },
       status: 'pending',
       attempts: 0,
@@ -187,7 +232,7 @@ export class ProjectOutboxLedger {
       updatedAt: now,
     };
     this.records.set(id, record);
-    this.byIdempotencyKey.set(input.idempotencyKey, id);
+    this.byIdempotencyKey.set(cleanKey, id);
     return { record, duplicate: false };
   }
 

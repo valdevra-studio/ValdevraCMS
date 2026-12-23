@@ -15,6 +15,7 @@ import type {
   ModuleRoutingRule,
   PortabilityAnalysisResult,
   ProjectDatabaseConnectionRecord,
+  ProjectDatabaseSettings,
   ProjectMultiDatabaseOverview,
 } from './contracts';
 
@@ -116,7 +117,11 @@ export const multiDatabaseApi = {
   createConnection(
     projectId: string,
     input: CreateConnectionInput
-  ): Promise<{ connection: ProjectDatabaseConnectionRecord; overview: ProjectMultiDatabaseOverview }> {
+  ): Promise<{
+    connection: ProjectDatabaseConnectionRecord;
+    warnings?: string[];
+    overview: ProjectMultiDatabaseOverview;
+  }> {
     return requestJson(`${projectDbBase(projectId)}/connections`, {
       method: 'POST',
       body: JSON.stringify(input),
@@ -127,7 +132,11 @@ export const multiDatabaseApi = {
     projectId: string,
     connId: string,
     input: UpdateConnectionInput
-  ): Promise<{ connection: ProjectDatabaseConnectionRecord; overview: ProjectMultiDatabaseOverview }> {
+  ): Promise<{
+    connection: ProjectDatabaseConnectionRecord;
+    warnings?: string[];
+    overview: ProjectMultiDatabaseOverview;
+  }> {
     return requestJson(
       `${projectDbBase(projectId)}/connections/${encodeURIComponent(connId)}`,
       { method: 'PATCH', body: JSON.stringify(input) }
@@ -151,6 +160,25 @@ export const multiDatabaseApi = {
     );
   },
 
+  testAllConnections(
+    projectId: string
+  ): Promise<{
+    results: Array<{ connectionId: string; name: string; health: DatabaseHealth }>;
+    overview: ProjectMultiDatabaseOverview;
+  }> {
+    return requestJson(`${projectDbBase(projectId)}/connections/test-all`, { method: 'POST' });
+  },
+
+  resetCircuitBreaker(
+    projectId: string,
+    connId: string
+  ): Promise<{ connection: ProjectDatabaseConnectionRecord; overview: ProjectMultiDatabaseOverview }> {
+    return requestJson(
+      `${projectDbBase(projectId)}/connections/${encodeURIComponent(connId)}/reset-circuit`,
+      { method: 'POST' }
+    );
+  },
+
   setPrimaryConnection(
     projectId: string,
     connId: string
@@ -165,7 +193,11 @@ export const multiDatabaseApi = {
     projectId: string,
     connId: string,
     secretRef: string
-  ): Promise<{ connection: ProjectDatabaseConnectionRecord; overview: ProjectMultiDatabaseOverview }> {
+  ): Promise<{
+    connection: ProjectDatabaseConnectionRecord;
+    warnings?: string[];
+    overview: ProjectMultiDatabaseOverview;
+  }> {
     return requestJson(
       `${projectDbBase(projectId)}/connections/${encodeURIComponent(connId)}/rotate-secret`,
       { method: 'POST', body: JSON.stringify({ secretRef }) }
@@ -180,6 +212,20 @@ export const multiDatabaseApi = {
       method: 'PUT',
       body: JSON.stringify({ routingRules }),
     });
+  },
+
+  resolveRoute(
+    projectId: string,
+    moduleId: ModuleRoutingRule['moduleId'],
+    operation: 'read' | 'write'
+  ): Promise<{
+    moduleId: string;
+    operation: 'read' | 'write';
+    resolvedVia: 'explicit-rule' | 'read-replica' | 'project-primary';
+    connection: ProjectDatabaseConnectionRecord;
+  }> {
+    const qs = new URLSearchParams({ moduleId, operation });
+    return requestJson(`${projectDbBase(projectId)}/routing/resolve?${qs.toString()}`);
   },
 
   updateOwnership(
@@ -198,10 +244,20 @@ export const multiDatabaseApi = {
     );
   },
 
+  updateSettings(
+    projectId: string,
+    settings: Partial<ProjectDatabaseSettings>
+  ): Promise<ProjectMultiDatabaseOverview> {
+    return requestJson(`${projectDbBase(projectId)}/settings`, {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
+  },
+
   executeQuery(
     projectId: string,
     connId: string,
-    payload: { query: string; params?: unknown[]; maxRows?: number }
+    payload: { query: string; params?: unknown[]; maxRows?: number; cursor?: string }
   ): Promise<DatabaseQueryResult> {
     return requestJson(
       `${projectDbBase(projectId)}/connections/${encodeURIComponent(connId)}/query`,
@@ -241,10 +297,17 @@ export const multiDatabaseApi = {
     projectId: string,
     backupId: string,
     payload: { targetConnectionId: string; confirmProductionOverwrite?: string }
-  ): Promise<{ restored: boolean; message: string; overview: ProjectMultiDatabaseOverview }> {
+  ): Promise<{ restored: boolean; preflightVerified?: boolean; message: string; overview: ProjectMultiDatabaseOverview }> {
     return requestJson(
       `${projectDbBase(projectId)}/backups/${encodeURIComponent(backupId)}/restore`,
       { method: 'POST', body: JSON.stringify(payload) }
+    );
+  },
+
+  deleteBackup(projectId: string, backupId: string): Promise<ProjectMultiDatabaseOverview> {
+    return requestJson(
+      `${projectDbBase(projectId)}/backups/${encodeURIComponent(backupId)}`,
+      { method: 'DELETE' }
     );
   },
 
@@ -258,7 +321,14 @@ export const multiDatabaseApi = {
     });
   },
 
-  getAuditLog(projectId: string): Promise<{ auditLog: DatabaseAuditEntry[] }> {
-    return requestJson(`${projectDbBase(projectId)}/audit`);
+  getAuditLog(
+    projectId: string,
+    filters?: { status?: DatabaseAuditEntry['status']; targetType?: DatabaseAuditEntry['targetType'] }
+  ): Promise<{ auditLog: DatabaseAuditEntry[] }> {
+    const qs = new URLSearchParams();
+    if (filters?.status) qs.set('status', filters.status);
+    if (filters?.targetType) qs.set('targetType', filters.targetType);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson(`${projectDbBase(projectId)}/audit${suffix}`);
   },
 };

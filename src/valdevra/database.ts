@@ -84,6 +84,7 @@ export function defaultStatusForDbError(code: DatabaseErrorCode): number {
       return 504;
     case 'PROVIDER_UNAVAILABLE':
     case 'CONNECTION_FAILURE':
+    case 'RESOURCE_EXHAUSTION':
       return 503;
     default:
       return 500;
@@ -101,8 +102,9 @@ export function defaultRetryableForDbError(code: DatabaseErrorCode): boolean {
 }
 
 const SECRET_PATTERNS: readonly RegExp[] = [
-  /(postgres(?:ql)?:\/\/[^:\s]+:)[^@\s]+(@)/gi,
-  /(password|passwd|secret|token|private_key|apiKey|api_key)(["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,
+  /((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?):\/\/[^:\s]+:)[^@\s]+(@)/gi,
+  /(password|passwd|secret|token|private_key|apiKey|api_key|api-key)(["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,
+  /(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
 ];
 
@@ -110,7 +112,8 @@ export function redactSensitiveText(raw: string): string {
   let out = raw;
   out = out.replace(SECRET_PATTERNS[0], '$1[REDACTED]$2');
   out = out.replace(SECRET_PATTERNS[1], '$1$2[REDACTED]');
-  out = out.replace(SECRET_PATTERNS[2], '[REDACTED_PRIVATE_KEY]');
+  out = out.replace(SECRET_PATTERNS[2], '$1[REDACTED]');
+  out = out.replace(SECRET_PATTERNS[3], '[REDACTED_PRIVATE_KEY]');
   return out;
 }
 
@@ -152,6 +155,12 @@ export function normalizeDatabaseError(
   }
   if (/ECONNREFUSED|ENOTFOUND|ECONNRESET|unavailable|network/i.test(`${pgCode} ${message}`)) {
     return new ValdevraDatabaseError('CONNECTION_FAILURE', 'Unable to reach database host.', {
+      providerId,
+      diagnostic: safeMsg,
+    });
+  }
+  if (/rate.?limit|too many requests|\bHTTP\s*429\b/i.test(`${pgCode} ${message}`)) {
+    return new ValdevraDatabaseError('RATE_LIMIT', 'Database rate limit exceeded.', {
       providerId,
       diagnostic: safeMsg,
     });
@@ -362,7 +371,7 @@ export interface DatabaseProvider {
     connection: DatabaseConnectionHandle,
     query: string,
     params?: readonly unknown[],
-    options?: { timeoutMs?: number; maxRows?: number; readOnly?: boolean }
+    options?: { timeoutMs?: number; maxRows?: number; readOnly?: boolean; cursor?: string }
   ): Promise<DatabaseQueryResult>;
   inspectSchema?(connection: DatabaseConnectionHandle): Promise<DatabaseExplorerSchema>;
   applyMigration?(
@@ -407,14 +416,17 @@ export interface CircuitBreakerState {
 }
 
 export class DatabaseCircuitBreaker {
+  private readonly failureThreshold: number;
+  private readonly resetTimeoutMs: number;
   private failures = 0;
   private openedAt: number | null = null;
   private state: CircuitBreakerState['state'] = 'closed';
+  private halfOpenProbeInFlight = false;
 
-  constructor(
-    private readonly failureThreshold = 5,
-    private readonly resetTimeoutMs = 30_000
-  ) {}
+  constructor(failureThreshold = 5, resetTimeoutMs = 30_000) {
+    this.failureThreshold = Math.max(1, Math.floor(failureThreshold));
+    this.resetTimeoutMs = Math.max(100, Math.floor(resetTimeoutMs));
+  }
 
   getState(): CircuitBreakerState {
     if (this.state === 'open' && this.openedAt !== null && Date.now() - this.openedAt >= this.resetTimeoutMs) {
@@ -426,7 +438,9 @@ export class DatabaseCircuitBreaker {
   canAttempt(): boolean {
     const current = this.getState();
     if (current.state === 'half-open') {
+      if (this.halfOpenProbeInFlight) return false;
       this.state = 'half-open';
+      this.halfOpenProbeInFlight = true;
       return true;
     }
     return current.state === 'closed';
@@ -436,16 +450,25 @@ export class DatabaseCircuitBreaker {
     this.failures = 0;
     this.openedAt = null;
     this.state = 'closed';
+    this.halfOpenProbeInFlight = false;
   }
 
   recordFailure(): void {
     this.failures += 1;
+    this.halfOpenProbeInFlight = false;
     if (this.failures >= this.failureThreshold) {
       this.state = 'open';
       this.openedAt = Date.now();
     }
   }
 }
+
+const NON_INFRA_ERROR_CODES: ReadonlySet<DatabaseErrorCode> = new Set([
+  'READ_ONLY_VIOLATION',
+  'DATA_VALIDATION_FAILURE',
+  'UNSUPPORTED_CAPABILITY',
+  'PERMISSION_DENIED',
+]);
 
 export async function withDatabaseRetry<T>(
   operation: () => Promise<T>,
@@ -480,7 +503,9 @@ export async function withDatabaseRetry<T>(
       const normalized = normalizeDatabaseError(err, options?.providerId);
       lastError = normalized;
       if (!normalized.retryable || attempt >= maxAttempts) {
-        breaker?.recordFailure();
+        if (!NON_INFRA_ERROR_CODES.has(normalized.code)) {
+          breaker?.recordFailure();
+        }
         throw normalized;
       }
       const exp = Math.min(maxDelayMs, baseDelayMs * 2 ** (attempt - 1));

@@ -111,7 +111,7 @@ export function resolveModuleConnection(params: {
 
   if (operation === 'read' && rule?.readReplicaConnectionId) {
     const replica = byId.get(rule.readReplicaConnectionId);
-    if (replica && replica.health.status !== 'unhealthy') {
+    if (replica && replica.health.status !== 'unhealthy' && replica.health.status !== 'disconnected') {
       selected = replica;
       resolvedVia = 'read-replica';
     }

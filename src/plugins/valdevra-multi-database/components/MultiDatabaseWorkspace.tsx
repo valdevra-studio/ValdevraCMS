@@ -6,11 +6,15 @@ import {
   ArrowRight,
   CheckCircle2,
   Database,
+  Download,
   GitBranch,
   Lock,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Settings,
   ShieldCheck,
   Terminal,
   Trash2,
@@ -23,9 +27,11 @@ import type {
 } from '@/src/valdevra/database';
 import type {
   DataOwnershipRecord,
+  DatabaseAuditEntry,
   ModuleRoutingRule,
   PortabilityAnalysisResult,
   ProjectDatabaseConnectionRecord,
+  ProjectDatabaseSettings,
   ProjectMultiDatabaseOverview,
 } from '../core/contracts';
 import { multiDatabaseApi } from '../core/orchestrator';
@@ -40,6 +46,7 @@ type WorkspaceTab =
   | 'migrations'
   | 'backups'
   | 'portability'
+  | 'settings'
   | 'audit';
 
 interface MultiDatabaseWorkspaceProps {
@@ -56,8 +63,48 @@ const TABS: ReadonlyArray<{ id: WorkspaceTab; label: string }> = [
   { id: 'migrations', label: 'Migrations' },
   { id: 'backups', label: 'Backups & Restore' },
   { id: 'portability', label: 'Portability' },
+  { id: 'settings', label: 'Settings' },
   { id: 'audit', label: 'Security & Logs' },
 ];
+
+function defaultOptionsForProvider(
+  providerId: string
+): Record<string, string | number | boolean> {
+  if (providerId === 'valdevra-db-firestore') {
+    return {
+      gcpProjectId: '',
+      databaseId: '(default)',
+      emulatorHost: '',
+      useEmulator: false,
+    };
+  }
+  return {
+    host: '',
+    port: 5432,
+    database: '',
+    user: '',
+    sslMode: 'require',
+    poolMax: 10,
+  };
+}
+
+function formatConnectionTarget(conn: ProjectDatabaseConnectionRecord): string | null {
+  if (conn.providerId === 'valdevra-db-firestore') {
+    const project = String(conn.options.gcpProjectId ?? '').trim();
+    const db = String(conn.options.databaseId ?? '(default)').trim();
+    const emu = conn.options.useEmulator ? String(conn.options.emulatorHost ?? '').trim() : '';
+    if (emu) return `emulator ${emu} (${project || 'project'}/${db})`;
+    if (project) return `${project}/${db}`;
+    return null;
+  }
+  const host = String(conn.options.host ?? '').trim();
+  const db = String(conn.options.database ?? '').trim();
+  const port = conn.options.port ? `:${conn.options.port}` : '';
+  if (host && db) return `${host}${port}/${db}`;
+  if (host) return `${host}${port}`;
+  if (db) return db;
+  return null;
+}
 
 function healthBadgeClass(status: string): string {
   switch (status) {
@@ -87,12 +134,22 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   const [connRole, setConnRole] = useState<DatabaseConnectionRole>('primary');
   const [connReadOnly, setConnReadOnly] = useState(false);
   const [connSecretRef, setConnSecretRef] = useState('');
-  const [connOptions, setConnOptions] = useState<Record<string, string | number | boolean>>({
-    sslMode: 'require',
-    port: 5432,
-    poolMax: 10,
-    databaseId: '(default)',
-  });
+  const [connOptions, setConnOptions] = useState<Record<string, string | number | boolean>>(() =>
+    defaultOptionsForProvider('valdevra-db-postgres')
+  );
+  const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
+  const [confirmDeleteConnId, setConfirmDeleteConnId] = useState<string | null>(null);
+  const [providerFilter, setProviderFilter] = useState<'all' | 'ready' | 'installed' | 'planned'>('all');
+  const [auditStatusFilter, setAuditStatusFilter] = useState<'all' | DatabaseAuditEntry['status']>('all');
+  const [auditTargetFilter, setAuditTargetFilter] = useState<'all' | DatabaseAuditEntry['targetType']>('all');
+  const [settingsDraft, setSettingsDraft] = useState<ProjectDatabaseSettings | null>(null);
+  const [editConnId, setEditConnId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    name: string;
+    environment: DatabaseEnvironmentName;
+    role: DatabaseConnectionRole;
+    options: Record<string, string | number | boolean>;
+  } | null>(null);
 
   // Routing / ownership drafts
   const [routingDraft, setRoutingDraft] = useState<ModuleRoutingRule[] | null>(null);
@@ -103,6 +160,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   const [explorerData, setExplorerData] = useState<DatabaseExplorerSchema | null>(null);
   const [queryText, setQueryText] = useState<string>('SELECT version()');
   const [queryResult, setQueryResult] = useState<DatabaseQueryResult | null>(null);
+  const [queryViewMode, setQueryViewMode] = useState<'table' | 'json'>('table');
 
   // Migrations state
   const [migVersion, setMigVersion] = useState('001');
@@ -114,6 +172,19 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   const [backupLabel, setBackupLabel] = useState('');
   const [backupScope, setBackupScope] = useState<'schema' | 'full' | 'content' | 'collections'>('schema');
   const [confirmTokens, setConfirmTokens] = useState<Record<string, string>>({});
+  const [restoreTargets, setRestoreTargets] = useState<Record<string, string>>({});
+  const [confirmDeleteBackupId, setConfirmDeleteBackupId] = useState<string | null>(null);
+
+  // Route resolution diagnostic state
+  const [testRouteModule, setTestRouteModule] = useState<ModuleRoutingRule['moduleId']>('cms:content');
+  const [testRouteOp, setTestRouteOp] = useState<'read' | 'write'>('read');
+  const [routeProbeResult, setRouteProbeResult] = useState<{
+    ok: boolean;
+    message: string;
+    resolvedVia?: string;
+    connectionName?: string;
+    providerId?: string;
+  } | null>(null);
 
   // Portability state
   const [portSource, setPortSource] = useState('valdevra-db-postgres');
@@ -186,6 +257,64 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   const primaryConn = activeConnections.find((c) => c.isPrimary) ?? null;
   const routingRules = routingDraft ?? overview?.routingRules ?? [];
   const ownershipRecords = ownershipDraft ?? overview?.ownership ?? [];
+  const effectiveSettings = settingsDraft ?? overview?.settings ?? null;
+  const defaultOperationalSettings = {
+    backupRetentionDays: 30,
+    rpoTargetMinutes: 60,
+    rtoTargetMinutes: 30,
+    maxQueryRows: 200,
+    queryTimeoutMs: 10_000,
+  };
+  const hasUnsavedSettings = Boolean(
+    settingsDraft &&
+      overview?.settings &&
+      (settingsDraft.backupRetentionDays !== overview.settings.backupRetentionDays ||
+        settingsDraft.rpoTargetMinutes !== overview.settings.rpoTargetMinutes ||
+        settingsDraft.rtoTargetMinutes !== overview.settings.rtoTargetMinutes ||
+        settingsDraft.maxQueryRows !== overview.settings.maxQueryRows ||
+        settingsDraft.queryTimeoutMs !== overview.settings.queryTimeoutMs)
+  );
+  const isDefaultSettings = Boolean(
+    effectiveSettings &&
+      effectiveSettings.backupRetentionDays === defaultOperationalSettings.backupRetentionDays &&
+      effectiveSettings.rpoTargetMinutes === defaultOperationalSettings.rpoTargetMinutes &&
+      effectiveSettings.rtoTargetMinutes === defaultOperationalSettings.rtoTargetMinutes &&
+      effectiveSettings.maxQueryRows === defaultOperationalSettings.maxQueryRows &&
+      effectiveSettings.queryTimeoutMs === defaultOperationalSettings.queryTimeoutMs
+  );
+  const filteredProviders = useMemo(() => {
+    const catalog = overview?.providerCatalog ?? [];
+    return catalog.filter((manifest) => {
+      const inst = installedMap.get(manifest.id);
+      if (providerFilter === 'ready') return manifest.releaseStatus !== 'planned';
+      if (providerFilter === 'installed') return Boolean(inst?.installed);
+      if (providerFilter === 'planned') return manifest.releaseStatus === 'planned';
+      return true;
+    });
+  }, [overview, installedMap, providerFilter]);
+
+  const filteredAuditLog = useMemo(() => {
+    const log = overview?.auditLog ?? [];
+    return log.filter((entry) => {
+      if (auditStatusFilter !== 'all' && entry.status !== auditStatusFilter) return false;
+      if (auditTargetFilter !== 'all' && entry.targetType !== auditTargetFilter) return false;
+      return true;
+    });
+  }, [overview, auditStatusFilter, auditTargetFilter]);
+
+  const downloadJson = (filename: string, data: unknown) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportAuditJson = () => {
+    downloadJson(`valdevra-db-audit-${projectId}-${auditStatusFilter}-${auditTargetFilter}.json`, filteredAuditLog);
+  };
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     setBusyKey(key);
@@ -241,10 +370,20 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
             <ShieldCheck className="h-3.5 w-3.5" />
             Project-Only Scope
           </span>
+          {overview && (
+            <button
+              type="button"
+              onClick={() => downloadJson(`valdevra-db-summary-${projectId}.json`, overview)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Summary
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void runAction('refresh', loadOverview)}
@@ -345,6 +484,9 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                     {overview.metrics.avgQueryLatencyMs !== null
                       ? `${overview.metrics.avgQueryLatencyMs} ms`
                       : 'No queries yet'}
+                    {overview.metrics.failedQueries > 0
+                      ? ` · ${overview.metrics.failedQueries} failed`
+                      : ''}
                   </div>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -357,6 +499,41 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   </div>
                 </div>
               </div>
+
+              {(overview.installedProviders.some((p) => !p.enabled) ||
+                activeConnections.some((c) => c.circuitState !== 'closed')) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>
+                      {overview.installedProviders.filter((p) => !p.enabled).length > 0 &&
+                        `${overview.installedProviders.filter((p) => !p.enabled).length} provider(s) disabled. `}
+                      {activeConnections.filter((c) => c.circuitState !== 'closed').length > 0 &&
+                        `${activeConnections.filter((c) => c.circuitState !== 'closed').length} connection circuit(s) open or half-open.`}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    {overview.installedProviders.some((p) => !p.enabled) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('providers')}
+                        className="font-semibold underline"
+                      >
+                        Review Providers
+                      </button>
+                    )}
+                    {activeConnections.some((c) => c.circuitState !== 'closed') && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('connections')}
+                        className="font-semibold underline"
+                      >
+                        Review Connections
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -403,13 +580,96 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   </button>
                 </div>
               </div>
+
+              {activeConnections.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Connection Health & Circuit Summary
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('connections')}
+                      className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      Manage Connections
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
+                        <tr>
+                          <th className="py-2 pr-3">Connection</th>
+                          <th className="py-2 pr-3">Provider</th>
+                          <th className="py-2 pr-3">Environment / Role</th>
+                          <th className="py-2 pr-3">Health</th>
+                          <th className="py-2 pr-3">Latency</th>
+                          <th className="py-2">Circuit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {activeConnections.map((c) => (
+                          <tr key={c.id}>
+                            <td className="py-2 pr-3 font-medium text-slate-900 dark:text-slate-100">
+                              {c.name}
+                              {c.isPrimary ? ' (primary)' : ''}
+                            </td>
+                            <td className="py-2 pr-3 text-slate-500">{c.providerId}</td>
+                            <td className="py-2 pr-3 text-slate-500">
+                              {c.environment} · {c.role}
+                            </td>
+                            <td className="py-2 pr-3">
+                              <span
+                                className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-medium ${healthBadgeClass(c.health.status)}`}
+                              >
+                                {c.health.status}
+                              </span>
+                            </td>
+                            <td className="py-2 pr-3 text-slate-500">
+                              {c.health.latencyMs !== null ? `${c.health.latencyMs} ms` : '—'}
+                            </td>
+                            <td className="py-2 text-slate-500">{c.circuitState}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* PROVIDERS CATALOG TAB */}
           {activeTab === 'providers' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Showing {filteredProviders.length} of {overview.providerCatalog.length} provider(s).
+                </p>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-900">
+                  {(['all', 'ready', 'installed', 'planned'] as const).map((filter) => (
+                    <button
+                      key={filter}
+                      type="button"
+                      onClick={() => setProviderFilter(filter)}
+                      className={`rounded-md px-2.5 py-1 font-medium capitalize transition ${
+                        providerFilter === filter
+                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {filter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {filteredProviders.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900">
+                  No providers match the selected filter.
+                </div>
+              ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {overview.providerCatalog.map((manifest) => {
+              {filteredProviders.map((manifest) => {
                 const inst = installedMap.get(manifest.id);
                 const isPlanned = manifest.releaseStatus === 'planned';
                 return (
@@ -428,7 +688,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                           </p>
                         </div>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                             isPlanned
                               ? 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                               : inst?.installed
@@ -515,28 +775,51 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                           >
                             {inst.enabled ? 'Disable' : 'Enable'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void runAction(`uninst-${manifest.id}`, async () => {
-                                const next = await multiDatabaseApi.uninstallProvider(projectId, manifest.id);
-                                setOverview(next);
-                                setBanner({
-                                  kind: 'ok',
-                                  text: `Uninstalled ${manifest.name}. External database data was preserved.`,
-                                });
-                              })
-                            }
-                            className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
-                          >
-                            Uninstall
-                          </button>
+                          {confirmUninstallId === manifest.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busyKey === `uninst-${manifest.id}`}
+                                onClick={() =>
+                                  void runAction(`uninst-${manifest.id}`, async () => {
+                                    const next = await multiDatabaseApi.uninstallProvider(projectId, manifest.id);
+                                    setOverview(next);
+                                    setConfirmUninstallId(null);
+                                    setBanner({
+                                      kind: 'ok',
+                                      text: `Uninstalled ${manifest.name}. External database data was preserved.`,
+                                    });
+                                  })
+                                }
+                                className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:bg-slate-300"
+                              >
+                                Confirm Uninstall
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmUninstallId(null)}
+                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmUninstallId(manifest.id)}
+                              className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
+                            >
+                              Uninstall
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
                   </div>
                 );
               })}
+            </div>
+              )}
             </div>
           )}
 
@@ -548,20 +831,45 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   Create multiple isolated connections per environment and role. Only tested, healthy
                   connections can be promoted to primary.
                 </p>
-                <button
-                  type="button"
-                  disabled={enabledProviders.length === 0}
-                  onClick={() => {
-                    if (enabledProviders.length > 0) {
-                      setConnProviderId(enabledProviders[0].id);
-                    }
-                    setWizardOpen((v) => !v);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  New Connection
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeConnections.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={busyKey === 'test-all'}
+                      onClick={() =>
+                        void runAction('test-all', async () => {
+                          const res = await multiDatabaseApi.testAllConnections(projectId);
+                          setOverview(res.overview);
+                          const healthyCount = res.results.filter((r) => r.health.status === 'healthy').length;
+                          setBanner({
+                            kind: healthyCount === res.results.length ? 'ok' : 'warn',
+                            text: `Tested ${res.results.length} connection(s): ${healthyCount} healthy.`,
+                          });
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <Activity className="h-3.5 w-3.5" />
+                      {busyKey === 'test-all' ? 'Testing All...' : 'Test All'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={enabledProviders.length === 0}
+                    onClick={() => {
+                      if (!wizardOpen && enabledProviders.length > 0) {
+                        const firstId = enabledProviders[0].id;
+                        setConnProviderId(firstId);
+                        setConnOptions(defaultOptionsForProvider(firstId));
+                      }
+                      setWizardOpen((v) => !v);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New Connection
+                  </button>
+                </div>
               </div>
 
               {enabledProviders.length === 0 && (
@@ -596,9 +904,10 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                       setConnName('');
                       setConnSecretRef('');
                       setWizardOpen(false);
+                      const warningText = res.warnings?.length ? ` Warnings: ${res.warnings.join(' ')}` : '';
                       setBanner({
-                        kind: 'ok',
-                        text: `Connection "${res.connection.name}" created. Run Test Connection before promoting to primary.`,
+                        kind: res.warnings?.length ? 'warn' : 'ok',
+                        text: `Connection "${res.connection.name}" created. Run Test Connection before promoting to primary.${warningText}`,
                       });
                     });
                   }}
@@ -622,7 +931,12 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                       <span className="font-medium text-slate-700 dark:text-slate-300">Provider</span>
                       <select
                         value={connProviderId}
-                        onChange={(e) => setConnProviderId(e.target.value)}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setConnProviderId(nextId);
+                          setConnOptions(defaultOptionsForProvider(nextId));
+                          setConnSecretRef('');
+                        }}
                         className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
                       >
                         {enabledProviders.map((p) => (
@@ -666,46 +980,85 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   </div>
 
                   {connProviderId === 'valdevra-db-postgres' ? (
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      <label className="block text-xs">
-                        <span className="font-medium text-slate-700 dark:text-slate-300">Host</span>
-                        <input
-                          value={String(connOptions.host ?? '')}
-                          onChange={(e) => setConnOptions({ ...connOptions, host: e.target.value })}
-                          placeholder="db.internal.example.com"
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-                        />
-                      </label>
-                      <label className="block text-xs">
-                        <span className="font-medium text-slate-700 dark:text-slate-300">Database</span>
-                        <input
-                          value={String(connOptions.database ?? '')}
-                          onChange={(e) => setConnOptions({ ...connOptions, database: e.target.value })}
-                          placeholder="valdevra_project"
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-                        />
-                      </label>
-                      <label className="block text-xs">
-                        <span className="font-medium text-slate-700 dark:text-slate-300">SSL Mode</span>
-                        <select
-                          value={String(connOptions.sslMode ?? 'require')}
-                          onChange={(e) => setConnOptions({ ...connOptions, sslMode: e.target.value })}
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-                        >
-                          <option value="require">require</option>
-                          <option value="verify-full">verify-full</option>
-                          <option value="disable">disable (local)</option>
-                        </select>
-                      </label>
-                      <label className="block text-xs">
-                        <span className="font-medium text-slate-700 dark:text-slate-300">Secret Env Var Name</span>
-                        <input
-                          value={connSecretRef}
-                          onChange={(e) => setConnSecretRef(e.target.value)}
-                          placeholder="VALDEVRA_DB_POSTGRES_URL"
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-                        />
-                      </label>
+                    <div className="space-y-3">
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <label className="block text-xs">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">Host</span>
+                          <input
+                            value={String(connOptions.host ?? '')}
+                            onChange={(e) => setConnOptions({ ...connOptions, host: e.target.value })}
+                            placeholder="db.internal.example.com"
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                          />
+                        </label>
+                        <label className="block text-xs">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">Port</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={65535}
+                            value={Number(connOptions.port ?? 5432)}
+                            onChange={(e) =>
+                              setConnOptions({ ...connOptions, port: Number(e.target.value) || 5432 })
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                          />
+                        </label>
+                        <label className="block text-xs">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">Database</span>
+                          <input
+                            value={String(connOptions.database ?? '')}
+                            onChange={(e) => setConnOptions({ ...connOptions, database: e.target.value })}
+                            placeholder="valdevra_project"
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                          />
+                        </label>
+                        <label className="block text-xs">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">User</span>
+                          <input
+                            value={String(connOptions.user ?? '')}
+                            onChange={(e) => setConnOptions({ ...connOptions, user: e.target.value })}
+                            placeholder="app_user"
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                          />
+                        </label>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <label className="block text-xs">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">SSL Mode</span>
+                          <select
+                            value={String(connOptions.sslMode ?? 'require')}
+                            onChange={(e) => setConnOptions({ ...connOptions, sslMode: e.target.value })}
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                          >
+                            <option value="require">require</option>
+                            <option value="verify-full">verify-full</option>
+                            <option value="disable">disable (local)</option>
+                          </select>
+                        </label>
+                        <label className="block text-xs">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">Max Pool Size</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={30}
+                            value={Number(connOptions.poolMax ?? 10)}
+                            onChange={(e) =>
+                              setConnOptions({ ...connOptions, poolMax: Number(e.target.value) || 10 })
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                          />
+                        </label>
+                        <label className="block text-xs">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">Secret Env Var Name</span>
+                          <input
+                            value={connSecretRef}
+                            onChange={(e) => setConnSecretRef(e.target.value)}
+                            placeholder="VALDEVRA_DB_POSTGRES_URL"
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                          />
+                        </label>
+                      </div>
                     </div>
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -799,22 +1152,23 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                           <span className="font-semibold text-slate-900 dark:text-slate-100">
                             {conn.name}
                           </span>
-                          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${healthBadgeClass(conn.health.status)}`}>
+                          <span className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${healthBadgeClass(conn.health.status)}`}>
                             {conn.health.status}
                           </span>
                           {conn.isPrimary && (
-                            <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-white">
+                            <span className="rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-white">
                               Primary
                             </span>
                           )}
                           {conn.readOnly && (
-                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                               Read-Only
                             </span>
                           )}
                         </div>
                         <div className="text-xs text-slate-500">
-                          {conn.providerId} · {conn.environment} · {conn.role} · secretRef:{' '}
+                          {conn.providerId} · {conn.environment} · {conn.role}
+                          {formatConnectionTarget(conn) ? ` · ${formatConnectionTarget(conn)}` : ''} · secretRef:{' '}
                           {conn.secretRef ? (
                             <span className={conn.hasSecretConfigured ? 'text-emerald-600' : 'text-amber-600'}>
                               {conn.secretRef} ({conn.hasSecretConfigured ? 'env set' : 'env missing'})
@@ -824,10 +1178,12 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                           )}{' '}
                           · circuit: {conn.circuitState}
                         </div>
-                        {conn.health.message && (
+                        {(conn.health.message || conn.health.serverVersion || conn.lastTestedAt) && (
                           <div className="text-xs text-slate-600 dark:text-slate-400">
                             {conn.health.message}
                             {conn.health.latencyMs !== null ? ` (${conn.health.latencyMs} ms)` : ''}
+                            {conn.health.serverVersion ? ` · ${conn.health.serverVersion}` : ''}
+                            {conn.lastTestedAt ? ` · tested ${conn.lastTestedAt}` : ''}
                           </div>
                         )}
                       </div>
@@ -884,6 +1240,48 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                             {conn.readOnly ? 'Allow Writes' : 'Set Read-Only'}
                           </button>
                         )}
+                        {conn.circuitState !== 'closed' && (
+                          <button
+                            type="button"
+                            disabled={busyKey === `rst-cb-${conn.id}`}
+                            onClick={() =>
+                              void runAction(`rst-cb-${conn.id}`, async () => {
+                                const res = await multiDatabaseApi.resetCircuitBreaker(projectId, conn.id);
+                                setOverview(res.overview);
+                                setBanner({
+                                  kind: 'ok',
+                                  text: `Circuit breaker for "${conn.name}" reset to closed.`,
+                                });
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Reset Circuit
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editConnId === conn.id) {
+                              setEditConnId(null);
+                              setEditDraft(null);
+                            } else {
+                              setRotateConnId(null);
+                              setEditConnId(conn.id);
+                              setEditDraft({
+                                name: conn.name,
+                                environment: conn.environment,
+                                role: conn.role,
+                                options: { ...conn.options },
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -891,6 +1289,8 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                               setRotateConnId(null);
                               setRotateRefInput('');
                             } else {
+                              setEditConnId(null);
+                              setEditDraft(null);
                               setRotateConnId(conn.id);
                               setRotateRefInput(conn.secretRef ?? '');
                             }
@@ -899,21 +1299,306 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                         >
                           Rotate Secret
                         </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void runAction(`del-${conn.id}`, async () => {
-                              const next = await multiDatabaseApi.deleteConnection(projectId, conn.id);
-                              setOverview(next);
-                              setBanner({ kind: 'ok', text: `Removed connection "${conn.name}".` });
-                            })
-                          }
-                          className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400"
-                          aria-label={`Remove ${conn.name}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {confirmDeleteConnId === conn.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyKey === `del-${conn.id}`}
+                              onClick={() =>
+                                void runAction(`del-${conn.id}`, async () => {
+                                  const next = await multiDatabaseApi.deleteConnection(projectId, conn.id);
+                                  setOverview(next);
+                                  setConfirmDeleteConnId(null);
+                                  if (selectedConnId === conn.id) {
+                                    setSelectedConnId('');
+                                    setExplorerData(null);
+                                    setQueryResult(null);
+                                  }
+                                  if (editConnId === conn.id) {
+                                    setEditConnId(null);
+                                    setEditDraft(null);
+                                  }
+                                  if (rotateConnId === conn.id) {
+                                    setRotateConnId(null);
+                                    setRotateRefInput('');
+                                  }
+                                  setRoutingDraft(null);
+                                  setOwnershipDraft(null);
+                                  setRestoreTargets((prev) => {
+                                    const nextTargets: Record<string, string> = {};
+                                    for (const [bkpId, targetId] of Object.entries(prev)) {
+                                      if (targetId !== conn.id) nextTargets[bkpId] = targetId;
+                                    }
+                                    return nextTargets;
+                                  });
+                                  setBanner({
+                                    kind: 'ok',
+                                    text: `Removed connection "${conn.name}". External database was left untouched.`,
+                                  });
+                                })
+                              }
+                              className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:bg-slate-300"
+                            >
+                              Confirm Remove
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteConnId(null)}
+                              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteConnId(conn.id)}
+                            className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400"
+                            aria-label={`Remove ${conn.name}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
+                      {editConnId === conn.id && editDraft && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void runAction(`edit-${conn.id}`, async () => {
+                              const res = await multiDatabaseApi.updateConnection(projectId, conn.id, {
+                                name: editDraft.name.trim(),
+                                environment: editDraft.environment,
+                                role: editDraft.role,
+                                options: editDraft.options,
+                              });
+                              setOverview(res.overview);
+                              setEditConnId(null);
+                              setEditDraft(null);
+                              const warningText = res.warnings?.length ? ` Warnings: ${res.warnings.join(' ')}` : '';
+                              setBanner({
+                                kind: res.warnings?.length ? 'warn' : 'ok',
+                                text: `Updated "${res.connection.name}". Re-test connection if host or configuration changed.${warningText}`,
+                              });
+                            });
+                          }}
+                          className="mt-2 w-full space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800"
+                        >
+                          <div className="grid gap-2.5 sm:grid-cols-3">
+                            <label className="block text-xs">
+                              <span className="font-medium text-slate-600 dark:text-slate-300">Name</span>
+                              <input
+                                required
+                                value={editDraft.name}
+                                onChange={(e) => setEditDraft({ ...editDraft, name: e.target.value })}
+                                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                              />
+                            </label>
+                            <label className="block text-xs">
+                              <span className="font-medium text-slate-600 dark:text-slate-300">Environment</span>
+                              <select
+                                value={editDraft.environment}
+                                onChange={(e) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    environment: e.target.value as DatabaseEnvironmentName,
+                                  })
+                                }
+                                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                              >
+                                <option value="development">development</option>
+                                <option value="testing">testing</option>
+                                <option value="staging">staging</option>
+                                <option value="production">production</option>
+                              </select>
+                            </label>
+                            <label className="block text-xs">
+                              <span className="font-medium text-slate-600 dark:text-slate-300">Role</span>
+                              <select
+                                value={editDraft.role}
+                                onChange={(e) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    role: e.target.value as DatabaseConnectionRole,
+                                  })
+                                }
+                                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                              >
+                                <option value="primary">primary</option>
+                                <option value="read-replica" disabled={conn.isPrimary}>
+                                  read-replica
+                                </option>
+                                <option value="analytics">analytics</option>
+                                <option value="realtime">realtime</option>
+                                <option value="secondary">secondary</option>
+                              </select>
+                            </label>
+                          </div>
+                          {conn.providerId === 'valdevra-db-postgres' && (
+                            <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">Host</span>
+                                <input
+                                  value={String(editDraft.options.host ?? '')}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, host: e.target.value },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">Port</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={65535}
+                                  value={Number(editDraft.options.port ?? 5432)}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, port: Number(e.target.value) || 5432 },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">Database</span>
+                                <input
+                                  value={String(editDraft.options.database ?? '')}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, database: e.target.value },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">User</span>
+                                <input
+                                  value={String(editDraft.options.user ?? '')}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, user: e.target.value },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">SSL Mode</span>
+                                <select
+                                  value={String(editDraft.options.sslMode ?? 'require')}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, sslMode: e.target.value },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                >
+                                  <option value="require">require</option>
+                                  <option value="verify-full">verify-full</option>
+                                  <option value="disable">disable</option>
+                                </select>
+                              </label>
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">Max Pool</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={30}
+                                  value={Number(editDraft.options.poolMax ?? 10)}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, poolMax: Number(e.target.value) || 10 },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                            </div>
+                          )}
+                          {conn.providerId === 'valdevra-db-firestore' && (
+                            <div className="grid gap-2.5 sm:grid-cols-3">
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">GCP Project ID</span>
+                                <input
+                                  value={String(editDraft.options.gcpProjectId ?? '')}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, gcpProjectId: e.target.value },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">Database ID</span>
+                                <input
+                                  value={String(editDraft.options.databaseId ?? '(default)')}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: { ...editDraft.options, databaseId: e.target.value },
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                              <label className="block text-xs">
+                                <span className="font-medium text-slate-600 dark:text-slate-300">Emulator Host</span>
+                                <input
+                                  value={String(editDraft.options.emulatorHost ?? '')}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      options: {
+                                        ...editDraft.options,
+                                        emulatorHost: e.target.value,
+                                        useEmulator: Boolean(e.target.value.trim()),
+                                      },
+                                    })
+                                  }
+                                  placeholder="127.0.0.1:8080"
+                                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                />
+                              </label>
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                              Changing connection options resets health status to unknown until re-tested.
+                            </span>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditConnId(null);
+                                  setEditDraft(null);
+                                }}
+                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={busyKey === `edit-${conn.id}`}
+                                className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
+                              >
+                                Save Changes
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      )}
                       {rotateConnId === conn.id && (
                         <div className="mt-2 flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
                           <input
@@ -935,9 +1620,10 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                                 setOverview(res.overview);
                                 setRotateConnId(null);
                                 setRotateRefInput('');
+                                const warningText = res.warnings?.length ? ` Warnings: ${res.warnings.join(' ')}` : '';
                                 setBanner({
-                                  kind: 'ok',
-                                  text: `Rotated secretRef for "${conn.name}". Re-test connection to verify health.`,
+                                  kind: res.warnings?.length ? 'warn' : 'ok',
+                                  text: `Rotated secretRef for "${conn.name}". Re-test connection to verify health.${warningText}`,
                                 });
                               })
                             }
@@ -958,26 +1644,59 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
           {activeTab === 'routing' && (
             <div className="space-y-6">
               <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-                <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
                     <GitBranch className="h-4 w-4 text-indigo-600" />
                     Deterministic Module Routing
+                    {routingDraft && (
+                      <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        Unsaved changes
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    disabled={busyKey === 'save-routing'}
-                    onClick={() =>
-                      void runAction('save-routing', async () => {
-                        const next = await multiDatabaseApi.updateRouting(projectId, routingRules);
-                        setOverview(next);
-                        setRoutingDraft(null);
-                        setBanner({ kind: 'ok', text: 'Saved module routing rules.' });
-                      })
-                    }
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
-                  >
-                    Save Routing
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {routingDraft && (
+                      <button
+                        type="button"
+                        onClick={() => setRoutingDraft(null)}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                      >
+                        Discard
+                      </button>
+                    )}
+                    {routingRules.some((r) => r.connectionId || r.readReplicaConnectionId) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRoutingDraft(
+                            routingRules.map((r) => ({
+                              ...r,
+                              connectionId: null,
+                              readReplicaConnectionId: null,
+                            }))
+                          )
+                        }
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                      >
+                        Clear All
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyKey === 'save-routing'}
+                      onClick={() =>
+                        void runAction('save-routing', async () => {
+                          const next = await multiDatabaseApi.updateRouting(projectId, routingRules);
+                          setOverview(next);
+                          setRoutingDraft(null);
+                          setBanner({ kind: 'ok', text: 'Saved module routing rules.' });
+                        })
+                      }
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                    >
+                      Save Routing
+                    </button>
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
@@ -994,7 +1713,12 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                         <tr key={rule.moduleId}>
                           <td className="py-2.5 pr-3">
                             <div className="font-medium text-slate-900 dark:text-slate-100">{rule.label}</div>
-                            <div className="text-[11px] text-slate-500">{rule.moduleId}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {rule.moduleId}
+                              {rule.requiredCapabilities.length > 0
+                                ? ` · requires: ${rule.requiredCapabilities.join(', ')}`
+                                : ''}
+                            </div>
                           </td>
                           <td className="py-2.5 pr-3">
                             <select
@@ -1038,14 +1762,10 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                             <select
                               value={rule.fallbackPolicy}
                               onChange={(e) => {
-                                const copy = routingRules.map((r, i) =>
-                                  i === idx
-                                    ? {
-                                        ...r,
-                                        fallbackPolicy:
-                                          e.target.value === 'fail-closed' ? 'fail-closed' : 'use-primary',
-                                      }
-                                    : r
+                                const nextPolicy: ModuleRoutingRule['fallbackPolicy'] =
+                                  e.target.value === 'fail-closed' ? 'fail-closed' : 'use-primary';
+                                const copy: ModuleRoutingRule[] = routingRules.map((r, i) =>
+                                  i === idx ? { ...r, fallbackPolicy: nextPolicy } : r
                                 );
                                 setRoutingDraft(copy);
                               }}
@@ -1060,28 +1780,119 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                     </tbody>
                   </table>
                 </div>
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs dark:border-slate-800">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Test Route Resolution:
+                  </span>
+                  <select
+                    aria-label="Module to test route resolution"
+                    value={testRouteModule}
+                    onChange={(e) => {
+                      setTestRouteModule(e.target.value as ModuleRoutingRule['moduleId']);
+                      setRouteProbeResult(null);
+                    }}
+                    className="rounded border border-slate-300 px-2 py-1 dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    {routingRules.map((r) => (
+                      <option key={r.moduleId} value={r.moduleId}>
+                        {r.moduleId}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Operation type for route resolution"
+                    value={testRouteOp}
+                    onChange={(e) => {
+                      setTestRouteOp(e.target.value === 'write' ? 'write' : 'read');
+                      setRouteProbeResult(null);
+                    }}
+                    className="rounded border border-slate-300 px-2 py-1 dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    <option value="read">read</option>
+                    <option value="write">write</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={busyKey === 'probe-route'}
+                    onClick={async () => {
+                      setBusyKey('probe-route');
+                      setRouteProbeResult(null);
+                      try {
+                        const res = await multiDatabaseApi.resolveRoute(
+                          projectId,
+                          testRouteModule,
+                          testRouteOp
+                        );
+                        setRouteProbeResult({
+                          ok: true,
+                          connectionName: res.connection.name,
+                          providerId: res.connection.providerId,
+                          resolvedVia: res.resolvedVia,
+                          message: `Resolved ${res.moduleId} (${res.operation}) -> "${res.connection.name}" (${res.connection.providerId}) via ${res.resolvedVia}.`,
+                        });
+                      } catch (err) {
+                        setRouteProbeResult({
+                          ok: false,
+                          message: err instanceof Error ? err.message : 'Route resolution failed.',
+                        });
+                      } finally {
+                        setBusyKey(null);
+                      }
+                    }}
+                    className="rounded-lg border border-indigo-200 px-2.5 py-1 font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-800 dark:text-indigo-300"
+                  >
+                    {busyKey === 'probe-route' ? 'Testing...' : 'Test Route'}
+                  </button>
+                  {routeProbeResult && (
+                    <span
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium ${
+                        routeProbeResult.ok
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300'
+                      }`}
+                    >
+                      {routeProbeResult.message}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Data Ownership Matrix (Source of Truth)
+                    {ownershipDraft && (
+                      <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        Unsaved changes
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    disabled={busyKey === 'save-own'}
-                    onClick={() =>
-                      void runAction('save-own', async () => {
-                        const next = await multiDatabaseApi.updateOwnership(projectId, ownershipRecords);
-                        setOverview(next);
-                        setOwnershipDraft(null);
-                        setBanner({ kind: 'ok', text: 'Saved data ownership registry.' });
-                      })
-                    }
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-slate-700"
-                  >
-                    Save Ownership
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {ownershipDraft && (
+                      <button
+                        type="button"
+                        onClick={() => setOwnershipDraft(null)}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                      >
+                        Discard
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyKey === 'save-own'}
+                      onClick={() =>
+                        void runAction('save-own', async () => {
+                          const next = await multiDatabaseApi.updateOwnership(projectId, ownershipRecords);
+                          setOverview(next);
+                          setOwnershipDraft(null);
+                          setBanner({ kind: 'ok', text: 'Saved data ownership registry.' });
+                        })
+                      }
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-slate-700"
+                    >
+                      Save Ownership
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   {ownershipRecords.map((own, idx) => (
@@ -1133,7 +1944,10 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
               <div className="flex flex-wrap items-center gap-3">
                 <select
                   value={effectiveConnId}
-                  onChange={(e) => setSelectedConnId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedConnId(e.target.value);
+                    setExplorerData(null);
+                  }}
                   className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
                 >
                   {activeConnections.length === 0 && <option value="">No connections</option>}
@@ -1157,6 +1971,19 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   Inspect Structure
                 </button>
               </div>
+              {activeConnections.length === 0 && (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-4 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                  No connections configured yet. Add a PostgreSQL or Firestore connection in the{' '}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('connections')}
+                    className="font-semibold text-indigo-600 underline dark:text-indigo-400"
+                  >
+                    Connections tab
+                  </button>{' '}
+                  to inspect tables or collections.
+                </div>
+              )}
               {explorerData?.note && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                   {explorerData.note}
@@ -1174,17 +2001,39 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                         </div>
                         {s.tables.map((t) => (
                           <div key={t.name} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                            <div className="font-medium text-slate-900 dark:text-slate-100">{t.name}</div>
-                            <div className="mt-1 flex flex-wrap gap-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-medium text-slate-900 dark:text-slate-100">{t.name}</div>
+                              <div className="text-[11px] text-slate-500">
+                                {t.columns.length} column(s)
+                                {t.indexes.length > 0 ? ` · ${t.indexes.length} index(es)` : ''}
+                                {t.rowEstimate !== null ? ` · ~${t.rowEstimate} rows` : ''}
+                              </div>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
                               {t.columns.map((col) => (
                                 <span
                                   key={col.name}
-                                  className="rounded bg-slate-100 px-2 py-0.5 text-[11px] dark:bg-slate-800"
+                                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                 >
+                                  {col.isPrimaryKey ? 'PK ' : ''}
                                   {col.name}: {col.dataType}
+                                  {col.nullable ? '?' : ''}
                                 </span>
                               ))}
                             </div>
+                            {t.indexes.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800">
+                                {t.indexes.map((idx) => (
+                                  <span
+                                    key={idx.name}
+                                    className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                                  >
+                                    {idx.unique ? 'UNIQUE ' : 'INDEX '}
+                                    {idx.name} ({idx.columns.join(', ')})
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -1199,7 +2048,26 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   ) : (
                     explorerData.collections.map((c) => (
                       <div key={c.name} className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
-                        {c.name}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-slate-900 dark:text-slate-100">{c.name}</span>
+                          {c.sampleFields.length > 0 && (
+                            <span className="text-[11px] text-slate-500">
+                              {c.sampleFields.length} sampled field(s)
+                            </span>
+                          )}
+                        </div>
+                        {c.sampleFields.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {c.sampleFields.map((field) => (
+                              <span
+                                key={field}
+                                className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                {field}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ))
                   )}
@@ -1221,6 +2089,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   onChange={(e) => {
                     const nextId = e.target.value;
                     setSelectedConnId(nextId);
+                    setQueryResult(null);
                     const target = activeConnections.find((c) => c.id === nextId);
                     if (target?.providerId === 'valdevra-db-firestore') {
                       setQueryText('posts');
@@ -1238,6 +2107,19 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   ))}
                 </select>
               </div>
+              {activeConnections.length === 0 && (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                  Add a connection in the{' '}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('connections')}
+                    className="font-semibold text-indigo-600 underline dark:text-indigo-400"
+                  >
+                    Connections tab
+                  </button>{' '}
+                  before running bounded queries.
+                </div>
+              )}
               {selectedConn?.providerId === 'valdevra-db-firestore' && (
                 <p className="text-xs text-slate-500">
                   Firestore mode: enter a collection name (e.g., <code>posts</code>). SQL queries are not supported.
@@ -1249,33 +2131,134 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                 onChange={(e) => setQueryText(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 p-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
               />
-              <button
-                type="button"
-                disabled={!effectiveConnId || busyKey === 'query'}
-                onClick={() =>
-                  void runAction('query', async () => {
-                    const res = await multiDatabaseApi.executeQuery(projectId, effectiveConnId, {
-                      query: queryText,
-                      maxRows: overview.settings.maxQueryRows,
-                    });
-                    setQueryResult(res);
-                    await loadOverview();
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
-              >
-                <Play className="h-3.5 w-3.5" />
-                Run Query
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!effectiveConnId || busyKey === 'query'}
+                  onClick={() =>
+                    void runAction('query', async () => {
+                      const res = await multiDatabaseApi.executeQuery(projectId, effectiveConnId, {
+                        query: queryText,
+                        maxRows: overview.settings.maxQueryRows,
+                      });
+                      setQueryResult(res);
+                      await loadOverview();
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Run Query
+                </button>
+                {queryResult?.nextCursor && (
+                  <button
+                    type="button"
+                    disabled={!effectiveConnId || busyKey === 'query-next'}
+                    onClick={() =>
+                      void runAction('query-next', async () => {
+                        const res = await multiDatabaseApi.executeQuery(projectId, effectiveConnId, {
+                          query: queryText,
+                          maxRows: overview.settings.maxQueryRows,
+                          cursor: queryResult.nextCursor ?? undefined,
+                        });
+                        setQueryResult(res);
+                        await loadOverview();
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
+                  >
+                    Next Page
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
               {queryResult && (
                 <div className="space-y-2">
-                  <div className="text-xs text-slate-500">
-                    {queryResult.rowCount} row(s) · {queryResult.durationMs} ms
-                    {queryResult.truncated ? ' (truncated)' : ''}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <span>
+                      {queryResult.rowCount} row(s) · {queryResult.durationMs} ms
+                      {queryResult.truncated ? ' (truncated — more available)' : ''}
+                    </span>
+                    {queryResult.rows.length > 0 && (
+                      <div className="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] dark:border-slate-700">
+                        {(['table', 'json'] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setQueryViewMode(mode)}
+                            className={`rounded-md px-2.5 py-0.5 font-medium uppercase transition ${
+                              queryViewMode === mode
+                                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                            }`}
+                          >
+                            {mode}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <pre className="max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950">
-                    {JSON.stringify(queryResult.rows, null, 2)}
-                  </pre>
+                  {queryViewMode === 'table' && queryResult.rows.length > 0 ? (
+                    (() => {
+                      const cols =
+                        queryResult.columns && queryResult.columns.length > 0
+                          ? queryResult.columns
+                          : Array.from(
+                              new Set(
+                                queryResult.rows.flatMap((r) =>
+                                  r && typeof r === 'object' ? Object.keys(r as Record<string, unknown>) : []
+                                )
+                              )
+                            );
+                      return (
+                        <div className="max-h-72 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                          <table className="w-full text-left text-xs">
+                            <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                              <tr>
+                                {cols.map((col) => (
+                                  <th key={col} className="whitespace-nowrap px-3 py-2 font-semibold">
+                                    {col}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {queryResult.rows.map((row, rIdx) => {
+                                const rec =
+                                  row && typeof row === 'object' ? (row as Record<string, unknown>) : {};
+                                return (
+                                  <tr key={rIdx} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                    {cols.map((col) => {
+                                      const val = rec[col];
+                                      const display =
+                                        val === null || val === undefined
+                                          ? '—'
+                                          : typeof val === 'object'
+                                            ? JSON.stringify(val)
+                                            : String(val);
+                                      return (
+                                        <td
+                                          key={col}
+                                          title={display}
+                                          className="max-w-xs truncate px-3 py-1.5 font-mono text-[11px] text-slate-700 dark:text-slate-200"
+                                        >
+                                          {display}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <pre className="max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950">
+                      {JSON.stringify(queryResult.rows, null, 2)}
+                    </pre>
+                  )}
                 </div>
               )}
             </div>
@@ -1285,7 +2268,55 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
           {activeTab === 'migrations' && (
             <div className="space-y-4">
               <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-                <div className="text-sm font-semibold">Run Migration (with Lock Guard & Dry-Run)</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-semibold">Run Migration (with Lock Guard & Dry-Run)</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedConn?.providerId === 'valdevra-db-firestore') {
+                        setMigStatement(
+                          JSON.stringify(
+                            {
+                              collection: 'posts',
+                              operation: 'backfill-field',
+                              defaults: { schemaVersion: 2 },
+                            },
+                            null,
+                            2
+                          )
+                        );
+                      } else {
+                        setMigStatement(
+                          'CREATE TABLE IF NOT EXISTS project_notes (\n  id BIGSERIAL PRIMARY KEY,\n  title TEXT NOT NULL,\n  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);'
+                        );
+                      }
+                    }}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                  >
+                    Load {selectedConn?.providerId === 'valdevra-db-firestore' ? 'Document' : 'SQL'} Template
+                  </button>
+                </div>
+                {selectedConn && (
+                  <p className="text-xs text-slate-500">
+                    Mode:{' '}
+                    {selectedConn.providerId === 'valdevra-db-firestore'
+                      ? 'Document-transform descriptor (SQL DDL does not apply on Firestore).'
+                      : 'Transactional SQL migration (executed inside BEGIN / COMMIT / ROLLBACK).'}
+                  </p>
+                )}
+                {activeConnections.length === 0 && (
+                  <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                    Add a connection in the{' '}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('connections')}
+                      className="font-semibold text-indigo-600 underline dark:text-indigo-400"
+                    >
+                      Connections tab
+                    </button>{' '}
+                    before running migrations.
+                  </div>
+                )}
                 <div className="grid gap-3 sm:grid-cols-3">
                   <select
                     value={effectiveConnId}
@@ -1313,7 +2344,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   />
                 </div>
                 <textarea
-                  rows={3}
+                  rows={6}
                   value={migStatement}
                   onChange={(e) => setMigStatement(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
@@ -1366,10 +2397,25 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3 text-xs dark:border-slate-800"
                       >
                         <div>
-                          <span className="font-semibold">{m.version}</span> · {m.name} ({m.mode})
+                          <div>
+                            <span className="font-semibold">{m.version}</span> · {m.name} ({m.mode})
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {m.environment} · checksum: {m.checksum}
+                            {m.durationMs !== undefined ? ` · ${m.durationMs} ms` : ''}
+                            {m.appliedAt ? ` · applied ${m.appliedAt}` : ''}
+                          </div>
                           {m.error && <div className="mt-1 text-rose-600">{m.error}</div>}
                         </div>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-medium dark:bg-slate-800">
+                        <span
+                          className={`rounded-md px-2 py-0.5 font-medium ${
+                            m.status === 'applied'
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : m.status === 'failed'
+                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
                           {m.status}
                         </span>
                       </div>
@@ -1441,6 +2487,19 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   <Archive className="h-3.5 w-3.5" />
                   Create Backup
                 </button>
+                {activeConnections.length === 0 && (
+                  <div className="w-full rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                    Add a connection in the{' '}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('connections')}
+                      className="font-semibold text-indigo-600 underline dark:text-indigo-400"
+                    >
+                      Connections tab
+                    </button>{' '}
+                    before capturing verified backup snapshots.
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -1448,50 +2507,120 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                 {overview.backups.length === 0 ? (
                   <p className="text-xs text-slate-500">No backups captured yet.</p>
                 ) : (
-                  overview.backups.map((b) => (
-                    <div
-                      key={b.id}
-                      className="flex flex-col gap-2 rounded-lg border border-slate-100 p-3 text-xs dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <div className="font-semibold">
-                          {b.label} · {b.environment} ({b.scope})
+                  overview.backups.map((b) => {
+                    const compatibleFallback =
+                      activeConnections.find((c) => c.id === b.connectionId)?.id ??
+                      activeConnections.find((c) => c.providerId === b.providerId)?.id ??
+                      '';
+                    const rawTargetId = restoreTargets[b.id];
+                    const targetId =
+                      rawTargetId && activeConnections.some((c) => c.id === rawTargetId)
+                        ? rawTargetId
+                        : compatibleFallback;
+                    const targetConn = activeConnections.find((c) => c.id === targetId);
+                    const needsProdToken = targetConn
+                      ? targetConn.environment === 'production'
+                      : b.environment === 'production';
+                    return (
+                      <div
+                        key={b.id}
+                        className="flex flex-col gap-2 rounded-lg border border-slate-100 p-3 text-xs dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div>
+                          <div className="font-semibold">
+                            {b.label} · {b.environment} ({b.scope})
+                          </div>
+                          <div className="text-slate-500">
+                            {b.providerId} · {b.verified ? 'Verified' : 'Unverified'} · hash:{' '}
+                            {b.integrityHash?.slice(0, 16) ?? 'none'} · retention {b.retentionDays}d
+                          </div>
+                          {b.error && <div className="mt-0.5 text-rose-600">{b.error}</div>}
                         </div>
-                        <div className="text-slate-500">
-                          {b.verified ? 'Verified' : 'Unverified'} · hash:{' '}
-                          {b.integrityHash?.slice(0, 16) ?? 'none'} · retention {b.retentionDays}d
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {b.environment === 'production' && (
-                          <input
-                            placeholder={`Type CONFIRM_RESTORE:${projectId}`}
-                            value={confirmTokens[b.id] ?? ''}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label={`Target connection for ${b.label}`}
+                            value={targetId}
                             onChange={(e) =>
-                              setConfirmTokens({ ...confirmTokens, [b.id]: e.target.value })
+                              setRestoreTargets({ ...restoreTargets, [b.id]: e.target.value })
                             }
                             className="rounded border border-slate-300 px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-800"
-                          />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void runAction(`rst-${b.id}`, async () => {
-                              const res = await multiDatabaseApi.restoreBackup(projectId, b.id, {
-                                targetConnectionId: b.connectionId,
-                                confirmProductionOverwrite: confirmTokens[b.id],
-                              });
-                              setOverview(res.overview);
-                              setBanner({ kind: 'ok', text: res.message });
-                            })
-                          }
-                          className="rounded border border-slate-200 px-2.5 py-1 font-medium hover:bg-slate-50 dark:border-slate-700"
-                        >
-                          Verify Restore
-                        </button>
+                          >
+                            {!targetId && <option value="">No compatible target</option>}
+                            {activeConnections.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                Target: {c.name} ({c.environment})
+                              </option>
+                            ))}
+                          </select>
+                          {needsProdToken && (
+                            <input
+                              placeholder={`Type CONFIRM_RESTORE:${projectId}`}
+                              value={confirmTokens[b.id] ?? ''}
+                              onChange={(e) =>
+                                setConfirmTokens({ ...confirmTokens, [b.id]: e.target.value })
+                              }
+                              className="rounded border border-slate-300 px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-800"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            disabled={!targetId || !b.verified || busyKey === `rst-${b.id}`}
+                            onClick={() =>
+                              void runAction(`rst-${b.id}`, async () => {
+                                const res = await multiDatabaseApi.restoreBackup(projectId, b.id, {
+                                  targetConnectionId: targetId,
+                                  confirmProductionOverwrite: confirmTokens[b.id],
+                                });
+                                setOverview(res.overview);
+                                setBanner({ kind: 'ok', text: res.message });
+                              })
+                            }
+                            className="rounded border border-slate-200 px-2.5 py-1 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700"
+                          >
+                            Verify Restore
+                          </button>
+                          {confirmDeleteBackupId === b.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busyKey === `del-bkp-${b.id}`}
+                                onClick={() =>
+                                  void runAction(`del-bkp-${b.id}`, async () => {
+                                    const next = await multiDatabaseApi.deleteBackup(projectId, b.id);
+                                    setOverview(next);
+                                    setConfirmDeleteBackupId(null);
+                                    setBanner({
+                                      kind: 'ok',
+                                      text: `Removed backup metadata "${b.label}". External database data untouched.`,
+                                    });
+                                  })
+                                }
+                                className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteBackupId(null)}
+                                className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteBackupId(b.id)}
+                              aria-label={`Delete backup ${b.label}`}
+                              className="rounded border border-rose-200 p-1 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -1547,13 +2676,28 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
               </div>
               {portResult && (
                 <div className="space-y-3 pt-2">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-lg font-semibold">
-                      Compatibility Score: {portResult.compatibilityScore}/100
-                    </span>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium dark:bg-slate-800">
-                      {portResult.mode}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-lg font-semibold">
+                        Compatibility Score: {portResult.compatibilityScore}/100
+                      </span>
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium dark:bg-slate-800">
+                        {portResult.mode}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadJson(
+                          `valdevra-portability-${portResult.sourceProviderId}-to-${portResult.targetProviderId}.json`,
+                          portResult
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Export Report JSON
+                    </button>
                   </div>
                   {portResult.warnings.map((w, idx) => (
                     <div
@@ -1586,18 +2730,232 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
             </div>
           )}
 
+          {/* SETTINGS TAB */}
+          {activeTab === 'settings' && effectiveSettings && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runAction('save-settings', async () => {
+                  const next = await multiDatabaseApi.updateSettings(projectId, effectiveSettings);
+                  setOverview(next);
+                  setSettingsDraft(null);
+                  setBanner({ kind: 'ok', text: 'Saved project database operational settings.' });
+                });
+              }}
+              className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <Settings className="h-4 w-4 text-indigo-600" />
+                Project Database Operational Limits & Targets
+                {hasUnsavedSettings && (
+                  <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    Unsaved changes
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                Settings are strictly scoped to <strong>{overview.projectName}</strong> and validated
+                on the server before persisting.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="block text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    Backup Retention (days, 1–3650)
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={3650}
+                    required
+                    value={effectiveSettings.backupRetentionDays}
+                    onChange={(e) =>
+                      setSettingsDraft({
+                        ...effectiveSettings,
+                        backupRetentionDays: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </label>
+                <label className="block text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    RPO Target (minutes, 1–10080)
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10080}
+                    required
+                    value={effectiveSettings.rpoTargetMinutes}
+                    onChange={(e) =>
+                      setSettingsDraft({
+                        ...effectiveSettings,
+                        rpoTargetMinutes: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </label>
+                <label className="block text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    RTO Target (minutes, 1–10080)
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10080}
+                    required
+                    value={effectiveSettings.rtoTargetMinutes}
+                    onChange={(e) =>
+                      setSettingsDraft({
+                        ...effectiveSettings,
+                        rtoTargetMinutes: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </label>
+                <label className="block text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    Max Query Rows (1–1000)
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    required
+                    value={effectiveSettings.maxQueryRows}
+                    onChange={(e) =>
+                      setSettingsDraft({
+                        ...effectiveSettings,
+                        maxQueryRows: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </label>
+                <label className="block text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    Query Timeout (ms, 500–60000)
+                  </span>
+                  <input
+                    type="number"
+                    min={500}
+                    max={60000}
+                    required
+                    value={effectiveSettings.queryTimeoutMs}
+                    onChange={(e) =>
+                      setSettingsDraft({
+                        ...effectiveSettings,
+                        queryTimeoutMs: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="submit"
+                  disabled={busyKey === 'save-settings'}
+                  className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
+                >
+                  {busyKey === 'save-settings' ? 'Saving...' : 'Save Settings'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isDefaultSettings}
+                  onClick={() => {
+                    const s = overview.settings;
+                    const matchesSaved =
+                      s.backupRetentionDays === defaultOperationalSettings.backupRetentionDays &&
+                      s.rpoTargetMinutes === defaultOperationalSettings.rpoTargetMinutes &&
+                      s.rtoTargetMinutes === defaultOperationalSettings.rtoTargetMinutes &&
+                      s.maxQueryRows === defaultOperationalSettings.maxQueryRows &&
+                      s.queryTimeoutMs === defaultOperationalSettings.queryTimeoutMs;
+                    setSettingsDraft(matchesSaved ? null : { ...defaultOperationalSettings });
+                  }}
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
+                >
+                  Restore Defaults
+                </button>
+                {hasUnsavedSettings && (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsDraft(null)}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                  >
+                    Reset Changes
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+
           {/* SECURITY & AUDIT LOGS TAB */}
           {activeTab === 'audit' && (
             <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                Project Database Audit Trail (Secrets Redacted)
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  Project Database Audit Trail (Secrets Redacted)
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Filter audit events by target type"
+                    value={auditTargetFilter}
+                    onChange={(e) =>
+                      setAuditTargetFilter(e.target.value as 'all' | DatabaseAuditEntry['targetType'])
+                    }
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    <option value="all">All targets</option>
+                    <option value="provider">provider</option>
+                    <option value="connection">connection</option>
+                    <option value="routing">routing</option>
+                    <option value="ownership">ownership</option>
+                    <option value="query">query</option>
+                    <option value="migration">migration</option>
+                    <option value="backup">backup</option>
+                    <option value="portability">portability</option>
+                    <option value="settings">settings</option>
+                  </select>
+                  <div className="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] dark:border-slate-700">
+                    {(['all', 'ok', 'blocked', 'error'] as const).map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => setAuditStatusFilter(status)}
+                        className={`rounded-md px-2.5 py-1 font-medium capitalize transition ${
+                          auditStatusFilter === status
+                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        {status}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={filteredAuditLog.length === 0}
+                    onClick={exportAuditJson}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export JSON
+                  </button>
+                </div>
               </div>
-              {overview.auditLog.length === 0 ? (
-                <p className="text-xs text-slate-500">No audit events recorded yet.</p>
+              {filteredAuditLog.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  {overview.auditLog.length === 0
+                    ? 'No audit events recorded yet.'
+                    : 'No audit events match the active filters.'}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs dark:divide-slate-800">
-                  {overview.auditLog.map((entry) => (
+                  {filteredAuditLog.map((entry) => (
                     <div key={entry.id} className="flex flex-wrap items-start justify-between gap-2 py-2.5">
                       <div>
                         <span className="font-semibold">{entry.action}</span> · {entry.detail}
@@ -1606,7 +2964,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                         </div>
                       </div>
                       <span
-                        className={`rounded px-2 py-0.5 font-medium ${
+                        className={`rounded-md px-2 py-0.5 font-medium ${
                           entry.status === 'ok'
                             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                             : entry.status === 'blocked'

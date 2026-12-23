@@ -34,21 +34,28 @@ Allowed `secretRef` prefixes: `VALDEVRA_`, `DATABASE_`, `POSTGRES_`, `PG`, `FIRE
   - `GET /overview`
   - `POST /providers/:providerId/install` | `POST /providers/:providerId/toggle` | `DELETE /providers/:providerId`
   - `POST /connections` | `PATCH /connections/:connId` | `DELETE /connections/:connId`
-  - `POST /connections/:connId/test` | `POST /connections/:connId/set-primary` | `POST /connections/:connId/rotate-secret`
-  - `PUT /routing` | `PUT /ownership`
-  - `GET /connections/:connId/explore` | `POST /connections/:connId/query`
-  - `POST /migrations/run` (supports `dryRun`, enforces per-connection lock)
-  - `POST /backups` | `POST /backups/:backupId/restore` (requires `CONFIRM_RESTORE:<projectId>` for production targets)
+  - `POST /connections/:connId/test` | `POST /connections/test-all` | `POST /connections/:connId/reset-circuit` | `POST /connections/:connId/set-primary` | `POST /connections/:connId/rotate-secret`
+  - `PUT /routing` | `GET /routing/resolve?moduleId=...&operation=read|write` | `PUT /ownership` | `PUT /settings`
+  - `GET /connections/:connId/explore` | `POST /connections/:connId/query` (supports optional `cursor` for pagination)
+  - `POST /migrations/run` (supports `dryRun`, enforces per-connection lock and read-only guards)
+  - `POST /backups` (validates scope allowlist) | `POST /backups/:backupId/restore` (blocks cross-provider restores; requires `CONFIRM_RESTORE:<projectId>` for production targets) | `DELETE /backups/:backupId` (removes metadata record only)
   - `POST /portability/analyze`
-  - `GET /audit`
+  - `GET /audit` (supports optional `?status=` and `?targetType=` filters)
 
 ## Operational Safety Rules
 
-- Only tested, `healthy`, writable connections can be promoted to primary.
-- Uninstalling a provider or deleting a connection never deletes external database data; uninstalling a provider with active connections is blocked.
-- All health checks, query latencies, migrations, and backup hashes come from real executed operations — never fabricated metrics.
-- Project database registries persist atomically to `.valdevra-data/multi-database-registry.json` (storing only non-secret metadata and `secretRef` env var names, never credentials).
-- Use `createProjectCacheNamespace(projectId, env)` for project-isolated TTL caching with tag invalidation and stampede deduplication, and `ProjectOutboxLedger` for idempotent cross-database workflows with retry/dead-letter/compensation tracking (never claiming distributed ACID transactions across separate databases).
+- Only tested, `healthy`, writable connections can be promoted to primary; active primaries cannot be switched to read-only or `read-replica` via `PATCH`.
+- Updating a connection's `options` or `secretRef` (including `rotate-secret`) re-validates configuration, resets its health status to `unknown`, clears `lastTestedAt`, and resets any open circuit breaker until re-tested.
+- Disabling a provider blocks `set-primary`, `restore`, `test`, `explore`, `query`, `migrations/run`, `backups`, and `routing/resolve` for its connections with `503 PROVIDER_UNAVAILABLE`, skips disconnected read replicas during fallback routing, and reports them as `disconnected` in `test-all`.
+- Circuit breakers guard `explore`, `query`, `migrations/run`, and `backups`, opening after repeated infrastructure failures (policy/validation errors do not trip the breaker) until cooldown or explicit reset.
+- `PUT /routing` merges updates onto the canonical 7-module set and preserves server-enforced `requiredCapabilities`; `PUT /ownership` rejects `project-database` without an owner connection.
+- `POST /migrations/run` rejects whitespace-only fields, trims stored versions/names, caps migration and backup history at 200 entries in memory and on disk, and blocks duplicate live applications of an already-applied `(connectionId, version)` with `409 CONFLICT` while flagging checksum drift (allowing `dryRun: true`).
+- Cross-provider backup restores are blocked with `409 CONFLICT`, read-only restore targets are blocked with `403 READ_ONLY_VIOLATION`, and production restore preflights require the explicit target-scoped confirmation token.
+- Provider configuration validation enforces PostgreSQL `sslMode` and `poolMax` bounds, sets a bounded local timeout (`60s`) on PostgreSQL migrations, rejects empty migration statements, blocks dangerous PostgreSQL admin/file/lock/sequence functions (`lo_import`, `lo_export`, `lo_unlink`, `pg_terminate_backend`, `pg_advisory_lock`, `nextval`, `setval`, etc.) in read-only explorer mode, maps Firestore HTTP `429` cleanly across health checks/explore/query, and discloses collection pagination caps.
+- Uninstalling a provider or deleting a connection/backup record never deletes external database data; uninstalling a provider with active connections is blocked.
+- All health checks, query latencies, migrations, and backup hashes come from real executed operations — never fabricated metrics. Backup snapshots record schema/collection metadata and SHA-256 integrity hashes rather than claiming full document/row dumps.
+- Project database registries persist atomically to `.valdevra-data/multi-database-registry.json` (storing only non-secret metadata and `secretRef` env var names, never credentials) and reject prototype-pollution JSON keys on both ingestion and hydration.
+- Use `createProjectCacheNamespace(projectId, env, { maxEntries })` for project-isolated TTL caching with tag invalidation, bounded eviction, `pruneExpired()`, and race-safe stampede deduplication (invalidating an in-flight key never resurrects stale data), and `ProjectOutboxLedger` for idempotent cross-database workflows with validated keys, full UUID record IDs, and retry/dead-letter/compensation tracking (never claiming distributed ACID transactions across separate databases).
 
 ## Building a Third-Party Provider Plugin
 

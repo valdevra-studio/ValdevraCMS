@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   ValdevraDatabaseError,
+  assertWritableConnection,
   normalizeDatabaseError,
   type DatabaseBackupRecord,
   type DatabaseCapabilities,
@@ -182,6 +183,14 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
           message: `Firestore rejected credentials (HTTP ${res.status}).`,
         };
       }
+      if (res.status === 429) {
+        return {
+          status: 'unhealthy',
+          latencyMs,
+          checkedAt: new Date().toISOString(),
+          message: 'Firestore rate limit exceeded (HTTP 429). Retry shortly.',
+        };
+      }
       return {
         status: 'unhealthy',
         latencyMs,
@@ -217,24 +226,33 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
       }).finally(() => clearTimeout(timer));
 
       if (!res.ok) {
+        const errCode =
+          res.status === 401 || res.status === 403
+            ? 'AUTHENTICATION_FAILURE'
+            : res.status === 429
+              ? 'RATE_LIMIT'
+              : 'CONNECTION_FAILURE';
         throw new ValdevraDatabaseError(
-          res.status === 401 || res.status === 403 ? 'AUTHENTICATION_FAILURE' : 'CONNECTION_FAILURE',
+          errCode,
           `Firestore collection discovery failed (HTTP ${res.status}).`,
           { providerId: this.id }
         );
       }
 
-      const data = (await res.json()) as { collectionIds?: string[] };
+      const data = (await res.json()) as { collectionIds?: string[]; nextPageToken?: string };
       const collectionIds = Array.isArray(data.collectionIds) ? data.collectionIds : [];
       const collections = await Promise.all(
         collectionIds.slice(0, 25).map(async (name) => {
           let sampleFields: string[] = [];
           try {
             const sampleUrl = `${handle.baseUrl}/projects/${encodeURIComponent(handle.gcpProjectId)}/databases/${encodeURIComponent(handle.databaseId)}/documents/${encodeURIComponent(name)}?pageSize=1`;
+            const sampleController = new AbortController();
+            const sampleTimer = setTimeout(() => sampleController.abort(), 5_000);
             const sampleRes = await fetch(sampleUrl, {
               method: 'GET',
               headers: authHeaders(handle),
-            });
+              signal: sampleController.signal,
+            }).finally(() => clearTimeout(sampleTimer));
             if (sampleRes.ok) {
               const sampleJson = (await sampleRes.json()) as {
                 documents?: Array<{ fields?: Record<string, unknown> }>;
@@ -255,10 +273,17 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
           };
         })
       );
+      const morePages = Boolean(data.nextPageToken);
+      const capNote =
+        collectionIds.length > 25
+          ? ` Showing first 25 of ${collectionIds.length}${morePages ? '+' : ''} discovered collections.`
+          : morePages
+            ? ' Additional collections exist beyond this page.'
+            : '';
       return {
         providerKind: 'document',
         collections,
-        note: 'Firestore is document-oriented: SQL schemas, foreign keys, and table joins do not apply.',
+        note: `Firestore is document-oriented: SQL schemas, foreign keys, and table joins do not apply.${capNote}`,
       };
     } catch (err) {
       throw normalizeDatabaseError(err, this.id);
@@ -269,7 +294,7 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
     connection: DatabaseConnectionHandle,
     query: string,
     _params: readonly unknown[] = [],
-    options?: { timeoutMs?: number; maxRows?: number; readOnly?: boolean }
+    options?: { timeoutMs?: number; maxRows?: number; readOnly?: boolean; cursor?: string }
   ): Promise<DatabaseQueryResult> {
     const handle = connection as FirestoreHandle;
     const collectionId = query.trim();
@@ -283,7 +308,9 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
 
     const pageSize = Math.max(1, Math.min(200, options?.maxRows ?? 50));
     const timeoutMs = Math.max(500, Math.min(30_000, options?.timeoutMs ?? 8_000));
-    const url = `${handle.baseUrl}/projects/${encodeURIComponent(handle.gcpProjectId)}/databases/${encodeURIComponent(handle.databaseId)}/documents/${encodeURIComponent(collectionId)}?pageSize=${pageSize}`;
+    const cursor = typeof options?.cursor === 'string' && options.cursor.trim() ? options.cursor.trim() : '';
+    const pageTokenQuery = cursor ? `&pageToken=${encodeURIComponent(cursor)}` : '';
+    const url = `${handle.baseUrl}/projects/${encodeURIComponent(handle.gcpProjectId)}/databases/${encodeURIComponent(handle.databaseId)}/documents/${encodeURIComponent(collectionId)}?pageSize=${pageSize}${pageTokenQuery}`;
     const started = Date.now();
     try {
       const controller = new AbortController();
@@ -295,8 +322,14 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
       }).finally(() => clearTimeout(timer));
 
       if (!res.ok) {
+        const errCode =
+          res.status === 401 || res.status === 403
+            ? 'AUTHENTICATION_FAILURE'
+            : res.status === 429
+              ? 'RATE_LIMIT'
+              : 'CONNECTION_FAILURE';
         throw new ValdevraDatabaseError(
-          res.status === 401 || res.status === 403 ? 'AUTHENTICATION_FAILURE' : 'CONNECTION_FAILURE',
+          errCode,
           `Firestore collection read failed (HTTP ${res.status}).`,
           { providerId: this.id }
         );
@@ -326,10 +359,17 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
   }
 
   async applyMigration(
-    _connection: DatabaseConnectionHandle,
+    connection: DatabaseConnectionHandle,
     step: DatabaseMigrationStep,
     options?: { dryRun?: boolean }
   ): Promise<{ applied: boolean; durationMs: number; note?: string }> {
+    if (!step.upStatement || !step.upStatement.trim()) {
+      throw new ValdevraDatabaseError(
+        'DATA_VALIDATION_FAILURE',
+        'Firestore migration descriptor must not be empty.',
+        { providerId: this.id }
+      );
+    }
     const started = Date.now();
     if (options?.dryRun) {
       return {
@@ -338,10 +378,11 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
         note: `Dry-run validated document migration descriptor ${step.version} (${step.name}). SQL DDL is not applicable on Firestore.`,
       };
     }
+    assertWritableConnection(connection);
     return {
       applied: true,
       durationMs: Date.now() - started,
-      note: `Recorded document-oriented migration ${step.version}. Execute collection transforms via idempotent batch scripts.`,
+      note: `Recorded document-oriented migration ${step.version} metadata descriptor. Execute collection transforms via idempotent batch scripts.`,
     };
   }
 

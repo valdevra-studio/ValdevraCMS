@@ -1,0 +1,1533 @@
+VALDEVRACMS
+ULTIMATE MASTER DEVELOPMENT PROMPT
+MULTI-DATABASE — Enterprise Database Infrastructure Master Plugin
+Independent Database Provider Ecosystem for ValdevraCMS and Valdevra.js
+
+1. ROLE, RESPONSIBILITY AND MISSION
+Act as a principal software architect, enterprise database architect, senior TypeScript engineer, framework engineer, CMS platform engineer, plugin ecosystem architect, distributed systems engineer, cybersecurity engineer, DevOps engineer, performance engineer, and QA automation engineer.
+Your mission is to design, implement, test, and deliver a complete professional production-ready master plugin named:
+MULTI-DATABASE
+Multi-Database must become the central database management and orchestration plugin for ValdevraCMS projects.
+It must provide a unified infrastructure for installing, configuring, connecting, managing, monitoring, migrating, backing up, restoring, and operating multiple independent database providers.
+The master plugin must coordinate a collection of separate database provider plugins.
+The first mandatory production providers are:
+PostgreSQL.
+Google Cloud Firestore.
+The architecture must allow future providers to be added without modifying the CMS core or rewriting Multi-Database.
+The implementation must work with the existing Valdevra.js framework and preserve the existing ValdevraCMS architecture.
+Do not create a new CMS.
+Do not create a competing framework.
+Do not duplicate existing infrastructure.
+Do not replace working components without a verified technical reason.
+Build real, functional implementations rather than mockups, simulations, placeholder methods, or documentation-only solutions.
+1.1 Valdevra's fundamental values
+Every implementation decision must preserve these principles:
+Principle
+Engineering requirement
+Lightweight
+Minimal runtime overhead and unnecessary dependencies
+Independent
+Modular architecture and independent provider plugins
+Compatible
+Stable interfaces, versioning, and backward compatibility
+Professional
+Production-grade functionality and developer experience
+Performance
+Efficient resource usage, queries, and connection lifecycle
+Secure
+Strong isolation, authorization, secrets protection, and auditing
+Fast
+Lazy loading, efficient execution, and optimized workflows
+Stability
+Predictable behavior, fault isolation, recovery, and testing
+
+These principles are mandatory architectural requirements, not marketing descriptions.
+
+2. FIRST STEP — AUDIT THE EXISTING REPOSITORIES
+Before changing code, inspect the actual repositories.
+ValdevraCMS
+https://github.com/valdevra-studio/valdevracms
+Valdevra.js
+https://github.com/valdevra-studio/valdevra.js
+Inspect the complete relevant source code, not just README files.
+Review:
+Monorepo structure.
+Package organization.
+TypeScript configuration.
+Existing dependency policies.
+Plugin SDK.
+Plugin manifests.
+Plugin registration.
+Plugin lifecycle.
+Plugin permissions.
+Plugin installation and removal.
+Existing database abstractions.
+Storage providers.
+In-memory persistence.
+Browser storage.
+Project management.
+Project context resolution.
+Authentication.
+Authorization.
+CMS repositories.
+Content services.
+API routing.
+Middleware.
+Cache architecture.
+Event system.
+Background jobs.
+Migration infrastructure.
+Logging.
+Monitoring.
+Testing infrastructure.
+Build and deployment pipelines.
+Identify reusable components and existing functionality.
+Create an implementation matrix:
+Capability
+Existing
+Incomplete
+Missing
+Action
+Database abstraction
+Verify
+Verify
+Verify
+Implement only what is needed
+Provider registry
+Verify
+Verify
+Verify
+Reuse or extend
+Connection management
+Verify
+Verify
+Verify
+Reuse or extend
+Project isolation
+Verify
+Verify
+Verify
+Strengthen
+Migrations
+Verify
+Verify
+Verify
+Extend
+Backup and recovery
+Verify
+Verify
+Verify
+Implement
+Provider plugins
+Verify
+Verify
+Verify
+Build independent providers
+
+Do not assume that a proposed package or component does not already exist.
+Do not invent a new repository structure without inspecting the actual one.
+Preserve existing naming conventions, package boundaries, public APIs, and dependency rules.
+If the existing architecture already provides a capability, integrate it rather than rebuilding it.
+After the audit, proceed directly to implementation. Do not stop after producing an architectural proposal.
+
+3. FINAL ARCHITECTURAL MODEL
+The architecture must have three principal layers.
+Layer A — Valdevra.js Framework
+Valdevra.js provides reusable database infrastructure primitives.
+Responsibilities may include:
+Database provider interfaces.
+Database connection contracts.
+Connection lifecycle primitives.
+Query execution contracts.
+Transaction interfaces.
+Database capability definitions.
+Migration interfaces.
+Repository abstractions.
+Resource lifecycle.
+Error normalization.
+Validation.
+Logging and telemetry integration.
+Cache integration.
+Event integration.
+These are framework-level capabilities only when they are genuinely reusable outside the CMS.
+Do not put PostgreSQL drivers, Firestore SDKs, or vendor-specific implementations into Valdevra.js core.
+Layer B — Multi-Database Master Plugin
+Multi-Database is the CMS-level database infrastructure manager.
+It owns:
+Provider discovery.
+Provider registration.
+Provider lifecycle orchestration.
+Connection registry.
+Project database registry.
+Database configuration.
+Database routing.
+Primary database selection.
+Read/write policies.
+Capability discovery.
+Migration orchestration.
+Backup orchestration.
+Restore workflows.
+Monitoring.
+Security policies.
+Database administration interface.
+Developer-facing provider integration.
+It must not contain PostgreSQL-specific or Firestore-specific database drivers.
+It must not directly implement vendor-specific query engines.
+It coordinates the independent provider plugins through stable interfaces.
+Layer C — Independent Database Provider Plugins
+Each database provider is an independent plugin.
+Examples:
+PostgreSQL.
+Firestore.
+MySQL.
+MariaDB.
+SQLite.
+MongoDB.
+Redis.
+Future providers.
+Each provider owns:
+Its database driver or SDK.
+Connection implementation.
+Authentication implementation.
+Native query operations.
+Native data model.
+Provider-specific capabilities.
+Provider-specific configuration.
+Provider-specific migrations.
+Provider-specific administration operations.
+Provider-specific health checks.
+Provider-specific backup and restore integration.
+A provider must be installable, upgradeable, disableable, and removable independently.
+
+4. STUDIO AND PROJECT BOUNDARIES
+Preserve the established Valdevra Studio and Root Project architecture.
+4.1 Studio
+Valdevra Studio is the central platform management and development environment.
+It has no independent public website or frontend content system.
+It must not own:
+Public pages.
+Public posts.
+Public navigation.
+Public themes.
+Public website content.
+An independent project CMS.
+A project database registry.
+Studio manages:
+Project registry.
+Project creation and deletion.
+Project configuration.
+Global plugin catalog.
+Global theme catalog.
+Plugin distribution.
+Platform users.
+Platform permissions.
+Domains and DNS.
+Hosting integrations.
+Deployments.
+Infrastructure.
+Platform monitoring.
+Platform configuration.
+Operational audit records.
+Platform persistence
+Studio still requires persistent infrastructure for its own platform metadata.
+This is separate from project database plugins.
+Persist:
+Projects.
+Project identifiers.
+Project configuration.
+Plugin installation metadata.
+Theme installation metadata.
+Domain mappings.
+Root Project designation.
+Platform memberships and permissions.
+Deployment records.
+Platform audit logs.
+Infrastructure configuration.
+Use the existing framework infrastructure or an appropriate platform persistence adapter.
+Do not install Multi-Database into Studio to manage its own platform persistence.
+Do not use browser storage or in-memory state as the authoritative source of platform records.
+4.2 Projects
+Each project is an independent application context.
+Each project can install Multi-Database and its selected provider plugins.
+Each project owns:
+Database registry.
+Database connections.
+Credentials and secret references.
+Database routing.
+Primary database selection.
+CMS content.
+Users and project memberships.
+Roles and permissions.
+Themes.
+Plugins.
+Application configuration.
+Migrations.
+Backups.
+Monitoring.
+Environments.
+Deployments.
+All database access must be project-scoped and environment-scoped.
+4.3 Default Root Project
+During initial installation, create a Default Project if no Root Project exists.
+Assign it to the primary domain root.
+The Default Project is a normal project with full CMS functionality.
+It can install Multi-Database and its provider plugins.
+It is the frontend displayed at the root domain.
+The Root Project designation must be transferable to another valid project.
+The active Root Project must be protected from accidental deletion.
+Changing the Root Project must not automatically delete, archive, or modify the previous project.
+
+5. MULTI-DATABASE MASTER PLUGIN IDENTITY
+Create a professional master plugin manifest using the actual ValdevraCMS SDK and manifest conventions.
+The manifest must declare:
+Unique plugin ID.
+Name: Multi-Database.
+Description.
+Version.
+Author.
+License.
+SDK compatibility.
+Framework compatibility.
+CMS compatibility.
+Required permissions.
+Optional capabilities.
+Plugin dependencies.
+Configuration schema.
+Lifecycle hooks.
+Admin navigation.
+API registrations.
+Background services.
+Migration registrations.
+Provider integration contract version.
+Use semantic versioning.
+Validate plugin compatibility before installation.
+The master plugin must be installable only in project contexts.
+Its installation in global Studio must be rejected by the plugin lifecycle or installation policy.
+Do not rely only on hiding the installation button.
+
+6. PROVIDER PLUGIN ECOSYSTEM
+Build a provider catalog coordinated by Multi-Database.
+6.1 Initial official providers
+Mandatory first releases
+PostgreSQL provider
+A full relational database implementation.
+Firestore provider
+A full document database implementation.
+Planned official providers
+MySQL
+Relational database.
+MariaDB
+Relational database.
+SQLite
+Embedded relational database.
+MongoDB
+Document database.
+Redis
+Key-value and data-structure database.
+Redis must initially be positioned as a specialized service for caching, queues, ephemeral state, or other explicitly supported use cases.
+It must not be presented as a general replacement for the primary relational CMS database unless a specific application architecture and persistence guarantee justify that use.
+The initial providers must not be blocked by development of future providers.
+6.2 Provider independence
+Every provider must:
+Have its own package or plugin boundary.
+Have its own manifest.
+Have its own version.
+Declare its own dependencies.
+Declare its own capabilities.
+Own its own connection implementation.
+Own its own configuration schema.
+Own its own lifecycle.
+Have independent tests.
+Be independently installable.
+Be independently upgradeable.
+Be independently disableable.
+Be independently removable.
+Uninstalling a provider must not automatically delete the underlying database or its records.
+Require an explicit, separately authorized data destruction operation.
+
+7. DATABASE PROVIDER SDK
+Build or extend a stable, versioned provider contract.
+The contract must support a minimum common capability set.
+7.1 Core provider interface
+Conceptual example:
+interface DatabaseProvider {
+  id: string;
+  version: string;
+
+  getManifest(): ProviderManifest;
+
+  getCapabilities(): DatabaseCapabilities;
+
+  validateConfiguration(
+    config: unknown
+  ): Promise<ValidationResult>;
+
+  createConnection(
+    config: DatabaseConnectionConfig
+  ): Promise<DatabaseConnection>;
+
+  healthCheck(
+    connection: DatabaseConnection
+  ): Promise<DatabaseHealth>;
+
+  disconnect(
+    connection: DatabaseConnection
+  ): Promise<void>;
+}
+
+Adapt this interface to existing Valdevra.js and ValdevraCMS conventions.
+7.2 Capability interfaces
+Create separate interfaces for:
+CRUD.
+Query execution.
+Transactions.
+Batch operations.
+Bulk operations.
+Schema management.
+Collection management.
+Index management.
+Relationships.
+Aggregation.
+Pagination.
+Search.
+Streaming.
+Real-time subscriptions.
+Migrations.
+Backup.
+Restore.
+Import.
+Export.
+Monitoring.
+Connection pooling.
+Read replicas.
+Provider-native administration.
+Do not require every provider to implement every optional capability.
+Use explicit capability discovery.
+Unsupported operations must return clear, typed, documented errors.
+7.3 Error contract
+Normalize common error categories:
+Authentication failure.
+Connection failure.
+Connection timeout.
+Query timeout.
+Permission denied.
+Constraint violation.
+Rate limit.
+Resource exhaustion.
+Unsupported capability.
+Migration failure.
+Provider unavailable.
+Data validation failure.
+Conflict.
+Partial operation failure.
+Preserve safe provider-specific diagnostic information for authorized administrators.
+Never leak credentials or sensitive data through error messages.
+7.4 Version compatibility
+Define:
+Provider contract version.
+SDK version.
+Minimum framework version.
+Minimum CMS version.
+Migration compatibility.
+Deprecated API policy.
+Upgrade policy.
+Reject incompatible provider versions before activation.
+
+8. PROJECT DATABASE REGISTRY
+Every project must have an independent database registry.
+It must support:
+Provider instances.
+Connection instances.
+Connection identifiers.
+Environment configuration.
+Database roles.
+Primary database.
+Read-only connections.
+Module-specific routing.
+Connection health.
+Capability metadata.
+Credential references.
+Migration history references.
+Backup configuration.
+Conceptual example:
+interface ProjectDatabaseRegistry {
+  projectId: string;
+  environment: string;
+
+  primaryConnectionId: string;
+
+  connections: DatabaseConnectionReference[];
+
+  routing: DatabaseRoutingConfiguration;
+}
+
+The implementation must use existing project and configuration abstractions where possible.
+8.1 Multiple providers
+One project must be able to use PostgreSQL and Firestore simultaneously.
+8.2 Multiple connections
+One project must be able to configure multiple connections to the same provider.
+8.3 Named connections
+Connections must have stable, unique, project-scoped IDs.
+8.4 Primary connection
+A project may designate one primary application database.
+The primary designation must not imply that every application module must use it.
+8.5 Read replicas
+Support read replicas when the provider supports them.
+Never send writes to read-only connections.
+Do not assume that replicas have immediate consistency.
+8.6 Environment separation
+Development, testing, staging, and production must have separate connection configurations and secrets.
+Never accidentally connect a development environment to production credentials.
+
+9. DATABASE ROUTING ENGINE
+Build a deterministic database routing engine.
+It must allow project application services to select a named connection through validated routing configuration.
+Example:
+const routing = {
+  content: "postgres_primary",
+  analytics: "postgres_analytics",
+  realtime: "firestore_realtime",
+  application: "postgres_primary"
+};
+
+This is illustrative, not a mandatory public API.
+Support:
+Default routing.
+Module routing.
+Service routing.
+Read/write routing.
+Provider capability validation.
+Environment-specific routing.
+Connection availability checks.
+Authorized overrides.
+Routing audit events.
+All routing decisions must be observable and deterministic.
+Do not select databases based on arbitrary user input.
+Do not silently redirect failed writes to another database.
+A failover policy must define:
+Eligible destination.
+Consistency requirements.
+Replication assumptions.
+Idempotency behavior.
+Recovery behavior.
+Audit requirements.
+
+10. DATA OWNERSHIP AND MULTI-DATABASE CONSISTENCY
+This section is critical.
+Multiple databases must not result in unclear data ownership.
+Every application module must declare its data source and authoritative database.
+Define a data ownership registry.
+Each entity or module must have:
+Project ID.
+Environment.
+Module ID.
+Entity or data category.
+Authoritative connection.
+Optional read connections.
+Serialization contract.
+Migration owner.
+Backup policy.
+Retention policy.
+For example:
+Module
+Authoritative database
+CMS content
+PostgreSQL primary
+Real-time activity
+Firestore
+Analytics
+PostgreSQL analytics
+Session cache
+Redis, if configured
+Media files
+Dedicated storage provider
+
+Do not create uncontrolled dual writes.
+Do not store the same authoritative record in multiple providers without an explicit synchronization design.
+For cross-database workflows, implement:
+Transactional outbox where supported.
+Idempotency keys.
+Sagas.
+Compensating actions.
+Retry handling.
+Reconciliation jobs.
+Partial failure tracking.
+Dead-letter handling where applicable.
+Never claim distributed ACID transactions across independent databases.
+Document consistency guarantees and failure recovery for every cross-provider workflow.
+
+11. POSTGRESQL PROVIDER — COMPLETE IMPLEMENTATION
+Build PostgreSQL as an independent provider plugin.
+Connection management
+Support:
+Connection URL.
+Host.
+Port.
+Database name.
+Username.
+Password.
+TLS.
+Certificate configuration where appropriate.
+Connection timeout.
+Idle timeout.
+Pool limits.
+Connection validation.
+Multiple connections.
+Credential rotation.
+Environment-specific configuration.
+Relational capabilities
+Support:
+Schema management.
+Table management.
+Column management.
+Primary keys.
+Foreign keys.
+Unique constraints.
+Check constraints.
+Indexes.
+Composite indexes.
+Views.
+Sequences.
+Relations.
+Joins.
+Transactions.
+Savepoints.
+Prepared statements.
+Parameterized queries.
+Bulk operations.
+Aggregations.
+JSON and JSONB.
+Native PostgreSQL types.
+Full-text search.
+Performance
+Support:
+Connection pooling.
+Query metrics.
+Slow query detection.
+Query timeouts.
+Index inspection.
+Query plan inspection where authorized.
+Efficient pagination.
+Batch operations.
+Read replica integration.
+Connection limits.
+Administration
+Provide:
+Database overview.
+Schema explorer.
+Table explorer.
+Column explorer.
+Index explorer.
+Query explorer.
+Migration history.
+Health monitoring.
+Connection monitoring.
+Backup management.
+Restore workflows.
+Import and export.
+Use a mature compatible PostgreSQL driver within the provider plugin.
+Do not add PostgreSQL drivers to Valdevra.js core or the Multi-Database master plugin.
+
+12. FIRESTORE PROVIDER — COMPLETE IMPLEMENTATION
+Build Google Cloud Firestore as an independent provider plugin.
+Connection management
+Support:
+Google Cloud project ID.
+Firestore database ID.
+Secure service account credentials.
+Application Default Credentials where supported.
+Emulator configuration.
+Environment-specific configuration.
+Credential rotation.
+Multiple connections.
+Connection validation.
+Credentials must remain server-side.
+Document capabilities
+Support:
+Collection management.
+Document creation.
+Document reading.
+Document updates.
+Document deletion.
+Subcollections.
+Nested documents.
+Document references.
+Queries.
+Filters.
+Sorting.
+Cursor pagination.
+Batch writes.
+Bulk operations.
+Transactions.
+Atomic field operations.
+Server timestamps.
+Collection group queries.
+Aggregations where supported.
+Real-time listeners where supported.
+Index and security management
+Support:
+Index configuration.
+Index status.
+Composite index requirements.
+Security rules status.
+Rules validation.
+Authorized rules deployment workflows.
+Emulator testing.
+Do not expose administrative service account credentials to the browser.
+Performance
+Support:
+Efficient document queries.
+Query cost awareness.
+Listener lifecycle management.
+Bounded listener counts.
+Batch operations.
+Cursor pagination.
+Retry handling.
+Operation monitoring.
+Administration
+Provide:
+Collection explorer.
+Document explorer.
+Document editor.
+Query explorer.
+Index management.
+Rules status.
+Health monitoring.
+Usage metrics where available.
+Backup and restore integrations.
+Import and export.
+Do not pretend Firestore has relational joins or SQL schema migrations.
+Implement document-oriented migrations and capability-specific functionality.
+Use a compatible official Firestore SDK inside the provider plugin.
+
+13. MASTER PLUGIN ADMINISTRATION INTERFACE
+Build a complete professional administration interface.
+Add the following navigation inside each project:
+Project Administration → Multi-Database
+Overview
+Display:
+Total installed providers.
+Total configured connections.
+Active connections.
+Primary database.
+Database health.
+Pending migrations.
+Backup status.
+Failed connections.
+Resource usage where available.
+Provider Catalog
+Display:
+Provider name.
+Logo.
+Description.
+Version.
+Compatibility.
+Supported capabilities.
+Dependencies.
+Installation status.
+Activation status.
+Health status.
+Actions:
+Install.
+Activate.
+Configure.
+Upgrade.
+Disable.
+Uninstall.
+Connections
+Display:
+Connection name.
+Provider.
+Environment.
+Database role.
+Health.
+Last successful connection.
+Connection pool status where available.
+Actions:
+Create.
+Edit.
+Test.
+Connect.
+Disconnect.
+Reconnect.
+Set primary.
+Set read-only.
+Rotate credentials.
+Remove.
+Routing
+Provide a visual module-to-database configuration interface.
+Show:
+Application module.
+Authoritative database.
+Read connection.
+Write connection.
+Supported capabilities.
+Routing status.
+Explorers
+Build provider-specific explorers.
+PostgreSQL:
+Schemas.
+Tables.
+Columns.
+Relations.
+Indexes.
+Firestore:
+Collections.
+Documents.
+Subcollections.
+Fields.
+Indexes.
+Additional sections
+Query Explorer.
+Migration Manager.
+Backup Manager.
+Restore Manager.
+Import and Export.
+Health.
+Performance.
+Logs.
+Security.
+Permissions.
+Environments.
+Advanced Settings.
+The interface must display real provider information.
+Do not show simulated metrics or fabricated health states.
+
+14. INSTALLATION AND CONFIGURATION WIZARD
+Build a complete workflow.
+Open Multi-Database.
+Browse providers.
+Select provider.
+Validate compatibility.
+Install provider plugin.
+Activate provider.
+Open connection wizard.
+Enter provider configuration.
+Validate configuration.
+Securely save credentials.
+Test connectivity.
+Discover capabilities.
+Configure environment.
+Configure connection role.
+Register connection.
+Configure database ownership.
+Configure routing.
+Configure migrations.
+Configure backup policy.
+Configure monitoring.
+Initialize CMS schemas or collections.
+Run integration tests.
+Display verified connection status.
+A connection must not be marked healthy before the provider confirms a successful test.
+An invalid connection must not become the primary database.
+Support safe recovery from incomplete installation.
+
+15. CMS INTEGRATION
+Connect Multi-Database to all project-level CMS components.
+Support persistent storage for:
+Content
+Pages.
+Posts.
+Custom content types.
+Custom fields.
+Categories.
+Tags.
+Revisions.
+Drafts.
+Publishing.
+Scheduling.
+Editorial workflows.
+Comments.
+Content relationships.
+Media
+Media metadata.
+Asset records.
+File references.
+Media relationships.
+Permissions.
+Transform metadata.
+Binary media must use the existing storage provider architecture or an appropriate dedicated storage provider.
+Do not force large files into database records without a justified requirement.
+Users and permissions
+Project memberships.
+Project roles.
+Permission assignments.
+User preferences.
+Project audit records.
+Keep platform identity and platform-level permissions separate from project application data.
+Application data
+Navigation.
+Menus.
+Widgets.
+Forms.
+Custom entities.
+Plugin settings.
+Theme settings.
+Localization.
+SEO.
+API configuration.
+Workflow data.
+Notifications.
+Webhooks.
+Scheduled tasks.
+Application settings.
+All repositories must resolve their authoritative data source through the project database routing system.
+Do not allow CMS services to depend directly on browser storage or global in-memory collections for authoritative persistence.
+
+16. DATABASE MIGRATION SYSTEM
+The master plugin owns migration orchestration.
+Provider plugins own provider-specific migration execution.
+Support:
+CMS migrations.
+Provider migrations.
+Plugin migrations.
+Project migrations.
+Migration versions.
+Migration history.
+Dependency ordering.
+Migration locks.
+Compatibility checks.
+Dry runs where possible.
+Pre-migration validation.
+Post-migration validation.
+Failure handling.
+Recovery.
+Rollback where safely supported.
+Forward-fix migrations.
+PostgreSQL must support relational schema migrations and transactions where possible.
+Firestore must support versioned document transformations, index definitions, and safe backfill workflows.
+Never pretend Firestore and PostgreSQL migration semantics are identical.
+Never automatically destroy production data to resolve conflicts.
+Prevent concurrent migrations from corrupting project data.
+
+17. BACKUP, RESTORE AND DISASTER RECOVERY
+Build unified orchestration with provider-native execution.
+Support where available:
+Manual backups.
+Scheduled backups.
+Automatic backups.
+Retention.
+Backup encryption.
+Backup metadata.
+Integrity validation.
+Restore previews.
+Restore to new database.
+Point-in-time recovery.
+Export.
+Import.
+Recovery logs.
+Project recovery.
+Support configurable:
+Recovery Point Objective.
+Recovery Time Objective.
+Retention policies.
+Backup schedules.
+Backup destinations.
+Clearly distinguish supported provider functionality from desired operational targets.
+Do not report a backup as successful until the provider confirms completion and verification succeeds.
+Never restore over production without explicit authorization and confirmation.
+
+18. DATABASE PORTABILITY AND MIGRATION ASSISTANT
+Build a database portability assistant.
+Allow authorized administrators to migrate a project's data between compatible providers.
+Workflow:
+Select source connection.
+Select destination connection.
+Analyze data model.
+Identify supported types.
+Identify incompatible types.
+Analyze relationships.
+Analyze indexes.
+Analyze provider-specific operations.
+Generate migration plan.
+Preview transformations.
+Estimate operation requirements where possible.
+Execute export.
+Transform data.
+Import data.
+Validate counts and relationships.
+Run integrity checks.
+Verify application functionality.
+Produce a migration report.
+Allow authorized primary connection switch.
+Never claim complete portability between relational and document databases.
+Require application-specific decisions when transformations cannot be automated safely.
+Do not switch the primary connection before validation and explicit approval.
+
+19. SECURITY ARCHITECTURE
+Implement security at the server/service boundary.
+Secrets
+Encrypted credential storage.
+Secure secrets management.
+Secret references.
+Credential rotation.
+Credential revocation.
+Secret versioning.
+Environment separation.
+No production credentials in browser storage.
+No credentials in logs or API responses.
+Authorization
+Create permissions for:
+Provider installation.
+Provider activation.
+Connection creation.
+Connection editing.
+Connection deletion.
+Primary database changes.
+Query execution.
+Schema changes.
+Migrations.
+Backups.
+Restores.
+Exports.
+Imports.
+Credential rotation.
+Use least privilege.
+Support read-only database accounts.
+Isolation
+Projects must not access:
+Other project registries.
+Other project credentials.
+Other project connections.
+Other project migration history.
+Other project backups.
+Other project data.
+Validate project context on the server.
+Never trust project identifiers supplied by the client without authorization and context validation.
+Query security
+Parameterized SQL.
+Injection prevention.
+Query authorization.
+Query timeouts.
+Resource limits.
+Safe raw query permissions.
+Input validation.
+Output sanitization where required.
+
+20. RELIABILITY AND FAILURE RECOVERY
+Implement:
+Connection retry.
+Exponential backoff with jitter.
+Circuit breakers.
+Timeouts.
+Bounded concurrency.
+Connection health transitions.
+Pool exhaustion handling.
+Provider outage handling.
+Migration failure recovery.
+Backup failure recovery.
+Partial workflow tracking.
+Idempotent operations.
+Reconciliation tasks.
+Do not silently discard writes.
+Do not silently switch to another provider.
+Do not mark a failed operation as successful.
+Every critical operation must have an observable result and recoverable failure state.
+
+21. PERFORMANCE ENGINEERING
+Optimize the entire ecosystem.
+Implement:
+Lazy provider loading.
+Lazy connection initialization.
+Connection reuse.
+Pool limits.
+Efficient serialization.
+Efficient query execution.
+Batch operations.
+Cursor pagination.
+Bounded concurrency.
+Backpressure.
+Cache integration.
+Cache invalidation.
+Slow query monitoring.
+Query metrics.
+Resource cleanup.
+Graceful shutdown.
+Provider lifecycle management.
+Keep database drivers and server-only SDKs out of browser bundles.
+Do not load all providers into every project.
+Load only installed and activated providers.
+Do not introduce a heavyweight ORM unless a concrete, measurable benefit justifies it.
+Establish performance baselines and compare actual results.
+
+22. CACHING AND REAL-TIME INTEGRATION
+Integrate with the existing Valdevra.js cache and event systems.
+Support:
+Project-scoped cache namespaces.
+Query caching.
+Content caching.
+Cache invalidation.
+TTL.
+Tag-based invalidation where supported.
+Cache stampede protection.
+Real-time events.
+Subscription lifecycle.
+Bounded listeners.
+Event-driven synchronization.
+Cache must never become the authoritative source of persistent CMS data.
+Do not allow cache keys or subscriptions to cross project boundaries.
+
+23. PROVIDER PLUGIN LIFECYCLE
+Implement the complete provider lifecycle:
+Discover.
+Validate.
+Install.
+Activate.
+Configure.
+Connect.
+Register capabilities.
+Health-check.
+Serve authorized operations.
+Monitor.
+Upgrade.
+Migrate.
+Deactivate.
+Disconnect.
+Uninstall.
+Uninstallation must:
+Check dependencies.
+Check active connections.
+Check active migrations.
+Check running jobs.
+Check backup operations.
+Prevent accidental removal of required providers.
+Preserve underlying database contents.
+Offer safe export and migration options.
+Require explicit authorization for destructive operations.
+
+24. STUDIO CATALOG AND PROJECT INSTALLATION
+Publish Multi-Database in the global Studio plugin catalog as a project-installable master plugin.
+Publish official provider plugins as separately installable plugins.
+Studio responsibilities:
+Plugin distribution.
+Plugin version management.
+Plugin compatibility.
+Signature validation.
+Catalog metadata.
+Global plugin availability.
+Authorized infrastructure summaries.
+Project responsibilities:
+Install Multi-Database.
+Install providers.
+Configure connections.
+Select primary database.
+Configure module routing.
+Manage migrations.
+Manage backups.
+Manage monitoring.
+Studio must not use Multi-Database to manage its own platform persistence.
+Only individual projects use the master plugin and its provider ecosystem.
+The Default Root Project must have access to the same provider catalog and features as other projects.
+
+25. DEVELOPER SDK AND THIRD-PARTY PROVIDERS
+Create a complete developer interface for third-party database providers.
+A developer must be able to build a provider plugin without modifying:
+ValdevraCMS core.
+Multi-Database.
+Valdevra.js core.
+Provide:
+Provider SDK.
+Manifest specification.
+Capability interfaces.
+Lifecycle interfaces.
+Configuration schemas.
+Error contract.
+Version compatibility.
+Migration interfaces.
+Monitoring interfaces.
+Provider contract tests.
+Example provider.
+Documentation.
+Packaging guidance.
+Security and signing guidance.
+Build a reference test provider.
+Validate third-party providers against the same applicable contract suite.
+
+26. TESTING AND QUALITY ASSURANCE
+Build comprehensive automated tests.
+Master plugin tests
+Verify:
+Provider discovery.
+Registration.
+Compatibility validation.
+Installation.
+Activation.
+Deactivation.
+Upgrade.
+Uninstallation.
+Connection management.
+Multiple providers.
+Multiple connections.
+Database registry.
+Routing.
+Capability discovery.
+Permissions.
+Project isolation.
+Migration orchestration.
+Backup orchestration.
+Error normalization.
+Recovery.
+Resource cleanup.
+PostgreSQL integration tests
+Use a real PostgreSQL test environment.
+Test:
+Authentication.
+Connections.
+Pooling.
+CRUD.
+Constraints.
+Transactions.
+Indexes.
+Migrations.
+Concurrent access.
+Read-only connections.
+Query timeouts.
+Backup and restore workflows.
+Firestore integration tests
+Use the Firestore emulator where appropriate.
+Test:
+Authentication.
+Collections.
+Documents.
+Queries.
+Batch operations.
+Transactions.
+Index requirements.
+Security rules.
+Document migrations.
+Listener lifecycle.
+Error handling.
+Use controlled real-provider tests for functionality that cannot be adequately validated with the emulator.
+Multi-project tests
+Create at least two independent projects.
+Verify:
+Project A can install PostgreSQL and Firestore.
+Project B can independently install Firestore.
+Connections are isolated.
+Credentials are isolated.
+Migrations are isolated.
+Backups are isolated.
+Content is isolated.
+Project A cannot access Project B's database.
+Disabling one provider does not break unrelated providers.
+Studio continues operating independently.
+Persistence tests
+Verify that:
+Pages survive server restart.
+Posts survive server restart.
+User memberships survive restart.
+Media metadata survives restart.
+Navigation survives restart.
+Plugin settings survive restart.
+Application configuration survives restart.
+Migrations remain recorded.
+Database connections can be restored safely.
+Performance tests
+Benchmark:
+Connection creation.
+Connection reuse.
+CRUD.
+Batch operations.
+Query throughput.
+Concurrent requests.
+Pagination.
+Multiple providers.
+Multiple projects.
+Cache performance.
+Large content datasets.
+Record reproducible benchmark results.
+
+27. MIGRATION FROM EXISTING PERSISTENCE
+Audit existing storage mechanisms.
+Identify:
+In-memory repositories.
+Browser local storage.
+Session storage.
+IndexedDB.
+Temporary JSON files.
+Mock databases.
+Existing database adapters.
+Existing project data.
+Create a migration plan.
+Preserve:
+Project IDs.
+Content IDs.
+Relationships.
+Revisions.
+Publication states.
+Authors.
+Timestamps.
+URLs.
+SEO metadata.
+Permissions.
+Requirements:
+Export existing records.
+Validate source data.
+Map data to the new repositories.
+Transform provider-specific formats where necessary.
+Import records.
+Verify counts.
+Verify relationships.
+Verify permissions.
+Verify content rendering.
+Verify API responses.
+Generate migration report.
+Retain recovery options.
+Do not remove the previous storage implementation until the new architecture passes integration and regression tests.
+Browser storage may remain for appropriate UI preferences or offline functionality, but must not be the authoritative source for project content.
+
+28. OBSERVABILITY AND ADMINISTRATIVE MONITORING
+Track:
+Provider health.
+Connection health.
+Connection establishment time.
+Active connections.
+Pool utilization.
+Query duration.
+Slow queries.
+Query errors.
+Timeouts.
+Retry counts.
+Database operations.
+Migration status.
+Backup status.
+Restore status.
+Resource usage where available.
+Use structured logs, metrics, and tracing where supported.
+Every event must be project-aware and environment-aware.
+Never include secrets or sensitive record contents in telemetry.
+Studio may display authorized operational summaries.
+Project administrators must have detailed database information inside their own projects.
+Do not fabricate metrics when providers do not expose them.
+
+29. DOCUMENTATION
+Produce professional documentation covering:
+Multi-Database architecture.
+Provider SDK.
+Provider manifest.
+Provider lifecycle.
+Installation.
+PostgreSQL.
+Firestore.
+Multiple connections.
+Database routing.
+Data ownership.
+Transactions.
+Cross-database workflows.
+Migrations.
+Backups.
+Restore.
+Portability.
+Security.
+Performance.
+Monitoring.
+Troubleshooting.
+Deployment.
+Third-party provider development.
+Include working code examples and actual API contracts.
+Keep documentation synchronized with the implementation.
+
+30. IMPLEMENTATION ROADMAP
+Execute the work in controlled phases.
+Phase 1 — Repository audit
+Inspect both repositories and identify reusable architecture.
+Deliver an evidence-based implementation plan.
+Phase 2 — Framework foundation
+Implement or extend only the required reusable database contracts in Valdevra.js.
+Keep vendor-specific implementations out of framework core.
+Phase 3 — Master plugin foundation
+Build Multi-Database manifest, registration, permissions, lifecycle, and administration entry points.
+Phase 4 — Provider SDK
+Build the stable provider interface, capability registry, lifecycle contracts, and contract test suite.
+Phase 5 — Project database registry
+Implement project-scoped connections, environment isolation, primary database selection, and module routing.
+Phase 6 — PostgreSQL provider
+Complete the production PostgreSQL provider.
+Phase 7 — Firestore provider
+Complete the production Firestore provider.
+Phase 8 — CMS integration
+Connect all project CMS repositories and application services to persistent project database infrastructure.
+Phase 9 — Management interface
+Build the provider catalog, connection wizard, explorers, migration manager, backup manager, and monitoring tools.
+Phase 10 — Security and reliability
+Implement secrets management, authorization, isolation, retries, recovery, and observability.
+Phase 11 — Portability and data migration
+Build provider migration assistance and migrate existing project content from temporary persistence.
+Phase 12 — Full validation
+Run contract tests, integration tests, security tests, performance tests, recovery tests, and multi-project isolation tests.
+Phase 13 — Documentation and release
+Prepare developer documentation, installation guides, deployment guidance, release notes, and compatibility information.
+Do not declare a phase complete until its functionality has been implemented and verified.
+
+31. DEVELOPMENT TRACKING AND COMPLETION RULES
+Maintain a development ledger containing:
+Feature.
+Repository.
+Package.
+Status.
+Implementation evidence.
+Tests.
+Known limitations.
+Remaining work.
+Use these statuses:
+Not started.
+In progress.
+Implemented.
+Tested.
+Verified.
+Blocked.
+Distinguish between:
+UI implemented.
+Backend implemented.
+Provider integration implemented.
+Integration tests passed.
+Production readiness verified.
+Never report a feature as complete merely because its interface exists.
+Never fabricate passing tests.
+Never claim compatibility that has not been tested.
+At the end of each implementation phase, report:
+What changed.
+Which files and packages changed.
+What functionality works.
+What tests were executed.
+What passed.
+What failed.
+What remains.
+Any compatibility or migration risks.
+Continue to the next phase unless a genuine blocker requires a decision.
+
+32. NON-NEGOTIABLE ENGINEERING RULES
+Preserve existing ValdevraCMS architecture.
+Preserve Valdevra.js architecture and lightweight philosophy.
+Reuse existing components.
+Do not duplicate existing functionality.
+Do not create unnecessary packages.
+Do not introduce unnecessary runtime dependencies.
+Do not hardcode providers into Multi-Database.
+Do not add vendor drivers to Valdevra.js core.
+Do not use project database plugins for Studio persistence.
+Do not share project databases implicitly.
+Do not use browser storage as authoritative CMS persistence.
+Do not expose credentials to browser code.
+Do not allow cross-project database access.
+Do not claim unsupported provider capabilities.
+Do not claim distributed transactions without implementation.
+Do not silently discard or overwrite data.
+Do not remove old persistence before successful migration.
+Do not create fake database connections.
+Do not simulate successful database operations.
+Do not leave placeholder methods.
+Do not bypass plugin permissions.
+Do not bypass project context validation.
+Do not silently change primary databases.
+Do not automatically delete databases during plugin removal.
+Do not declare incomplete work production-ready.
+All production operations must have explicit authorization, validation, and observable results.
+
+33. FINAL ACCEPTANCE CRITERIA
+The project is complete only when the following conditions are verified.
+Architecture
+Multi-Database exists as an independent master plugin.
+Provider plugins are independent.
+Provider drivers are isolated.
+The provider SDK is documented and versioned.
+Valdevra.js core remains database-vendor-neutral.
+Studio persistence remains separate.
+Project database registries are isolated.
+Providers
+PostgreSQL installs independently.
+PostgreSQL connects and executes real operations.
+PostgreSQL migrations work.
+PostgreSQL connection management works.
+Firestore installs independently.
+Firestore connects and executes real operations.
+Firestore migrations work.
+Firestore connection management works.
+Multi-database
+Multiple providers coexist in one project.
+Multiple connections per provider work.
+Primary database selection works.
+Module routing works.
+Read-only connections are enforced.
+Provider capabilities are respected.
+Partial cross-database failures are recoverable.
+CMS
+All essential project content persists.
+All essential project settings persist.
+Project memberships and permissions persist.
+Project APIs use validated project context.
+Root Project frontend works.
+Studio has no independent public content system.
+Production quality
+Credentials are protected.
+Project isolation tests pass.
+Migrations are tested.
+Backup and restore workflows are tested.
+Provider failures are handled safely.
+Performance benchmarks are recorded.
+No critical unresolved security issues remain.
+Documentation matches the actual implementation.
+
+34. FINAL OBJECTIVE
+Deliver a complete enterprise-grade Multi-Database master plugin and independent database provider ecosystem for ValdevraCMS.
+The final architecture must be:
+VALDEVRACMS STUDIO
+Central platform management.
+Project registry.
+Global catalogs.
+Infrastructure management.
+Deployment and monitoring.
+Independent platform persistence.
+No public website content system.
+MULTI-DATABASE MASTER PLUGIN
+Provider registry.
+Connection manager.
+Project database registry.
+Database routing.
+Primary database management.
+Capability discovery.
+Migration orchestration.
+Backup and restore orchestration.
+Security.
+Monitoring.
+Performance management.
+Professional administration interface.
+Developer integration.
+INDEPENDENT DATABASE PROVIDERS
+PostgreSQL.
+Firestore.
+MySQL.
+MariaDB.
+SQLite.
+MongoDB.
+Redis.
+Future providers.
+PROJECTS
+Independent applications.
+Independent content.
+Independent plugins.
+Independent themes.
+Independent database connections.
+Multiple databases per project.
+Independent environments.
+Independent migrations.
+Independent backups.
+Independent permissions.
+VALDEVRA.JS
+Lightweight shared infrastructure.
+Vendor-neutral database contracts.
+Minimal dependencies.
+Secure resource lifecycle.
+Reusable components.
+High performance.
+Compatibility.
+Stability.
+The fundamental architecture must always remain:
+Valdevra.js provides the foundation. Multi-Database orchestrates the infrastructure. Independent provider plugins implement databases. ValdevraCMS projects consume those providers through secure, project-scoped services.
+Build the real implementation directly inside the existing repositories.
+Preserve the existing architecture.
+Prioritize PostgreSQL and Firestore.
+Verify every feature through actual tests.
+Do not stop at architecture, interfaces, or visual design.
+Deliver a working, documented, secure, performant, extensible, and production-ready database ecosystem.
+
