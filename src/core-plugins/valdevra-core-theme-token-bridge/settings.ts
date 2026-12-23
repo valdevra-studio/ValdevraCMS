@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreThemeTokenBridgeManifest } from './manifest';
 
 export const coreThemeTokenBridgeSettingsSchema = z.object({

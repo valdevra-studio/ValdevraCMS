@@ -13,7 +13,7 @@ import {
   Settings,
   ShieldCheck,
   Store,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   ValdevraErrorBoundary,
   type ValdevraDashboardTheme,

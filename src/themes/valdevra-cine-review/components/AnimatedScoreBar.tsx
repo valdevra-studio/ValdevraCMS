@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { motion } from '@/src/valdevra/motionReact';
 import type { ValdevraAnimationStyle } from '@cmsvaldevra/sdk';
 import type { CineReviewCustomizer } from '../customizer';
 import { getMotionTimings } from '../utils';

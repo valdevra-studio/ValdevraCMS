@@ -15,7 +15,7 @@ import {
   Search,
   Settings,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { AiEventEnvelope, AiModuleCategory, AiPlatformState } from '../core/contracts';
 import type { AiPlatformController } from '../core/platformController';
 import { ModuleConfigPanel } from './PlatformSettingsView';

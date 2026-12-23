@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type {
   AiModuleCategory,
   AiModuleConfigField,

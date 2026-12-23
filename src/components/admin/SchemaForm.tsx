@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
+import {
+  isNativeValdevraSchema,
+  safeParseSettingsSchema,
+  type ValdevraSettingsSchema,
+} from '@cmsvaldevra/sdk';
 
 interface SchemaFormProps {
-  schema: z.ZodTypeAny;
+  schema: ValdevraSettingsSchema;
   values: Record<string, unknown>;
   onSubmit: (nextValues: Record<string, unknown>) => Promise<void> | void;
   submitLabel?: string;
@@ -65,7 +70,41 @@ export function toSixDigitHex(value: unknown, fallback = '#1d4ed8'): string {
   return fallback;
 }
 
-export function inspectZodObject(schema: z.ZodTypeAny): FieldDescriptor[] {
+export function inspectZodObject(schema: ValdevraSettingsSchema): FieldDescriptor[] {
+  if (isNativeValdevraSchema(schema)) {
+    const json = schema.toJsonSchema();
+    const properties = json?.properties;
+    if (!properties || typeof properties !== 'object') {
+      return [];
+    }
+    const descriptors: FieldDescriptor[] = [];
+    for (const [key, prop] of Object.entries(properties)) {
+      if (!prop || typeof prop !== 'object') continue;
+      const description =
+        typeof prop.description === 'string' && prop.description.trim()
+          ? prop.description.trim()
+          : undefined;
+      if (prop.type === 'boolean') {
+        descriptors.push({ key, label: formatLabel(key), description, kind: 'boolean' });
+      } else if (prop.type === 'number' || prop.type === 'integer') {
+        descriptors.push({ key, label: formatLabel(key), description, kind: 'number' });
+      } else if (Array.isArray(prop.enum) && prop.enum.length > 0) {
+        descriptors.push({
+          key,
+          label: formatLabel(key),
+          description,
+          kind: 'enum',
+          options: prop.enum.map((v) => String(v)),
+        });
+      } else if (key.toLowerCase().includes('color')) {
+        descriptors.push({ key, label: formatLabel(key), description, kind: 'color' });
+      } else {
+        descriptors.push({ key, label: formatLabel(key), description, kind: 'string' });
+      }
+    }
+    return descriptors;
+  }
+
   if (!(schema instanceof z.ZodObject)) {
     return [];
   }
@@ -79,7 +118,7 @@ export function inspectZodObject(schema: z.ZodTypeAny): FieldDescriptor[] {
         : undefined;
     let inner: z.ZodTypeAny = fieldSchema;
     while (inner instanceof z.ZodOptional || inner instanceof z.ZodDefault || inner instanceof z.ZodNullable) {
-      inner = inner._def.innerType as z.ZodTypeAny;
+      inner = inner.innerType as z.ZodTypeAny;
       if (!description && typeof inner.description === 'string' && inner.description.trim()) {
         description = inner.description.trim();
       }
@@ -92,7 +131,7 @@ export function inspectZodObject(schema: z.ZodTypeAny): FieldDescriptor[] {
     } else if (inner instanceof z.ZodEnum) {
       const opts = Array.isArray(inner.options)
         ? inner.options.map((v) => String(v))
-        : Object.values((inner._def as { entries?: Record<string, string> }).entries ?? {});
+        : [];
       descriptors.push({ key, label: formatLabel(key), description, kind: 'enum', options: opts });
     } else if (key.toLowerCase().includes('color')) {
       descriptors.push({ key, label: formatLabel(key), description, kind: 'color' });
@@ -307,7 +346,7 @@ export function SchemaForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = schema.safeParse(formState);
+    const parsed = safeParseSettingsSchema(schema, formState);
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
       return;

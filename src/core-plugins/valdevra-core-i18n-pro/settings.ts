@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreI18nProManifest } from './manifest';
 
 export const coreI18nProSettingsSchema = z.object({

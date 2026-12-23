@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ValdevraLink as Link } from '@cmsvaldevra/sdk';
-import { ArrowUpRight, Globe, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Globe, Menu, X } from '@/src/valdevra/iconsReact';
 import {
   ValdevraSlot,
   type ValdevraLocale,

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ExternalLink, Plug, PowerOff, RotateCcw } from 'lucide-react';
+import { ExternalLink, Plug, PowerOff, RotateCcw } from '@/src/valdevra/iconsReact';
 import { getDashboardPluginMeta } from '@/src/catalog/dashboardPluginsCatalog';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';

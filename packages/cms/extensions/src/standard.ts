@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import type { z } from '@valdevra/core/zod-compat';
 import {
   API_VERSION,
   MANDATORY_THEME_SLOTS,

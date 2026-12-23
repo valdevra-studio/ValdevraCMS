@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Award, Plus, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Award, Plus, Sparkles, Star, Trash2 } from '@/src/valdevra/iconsReact';
 import {
   REVIEW_NICHE_PRESETS,
   clampReviewScore,

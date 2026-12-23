@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ExternalLink, Maximize2, Minimize2, Play, RotateCcw } from 'lucide-react';
+import { ExternalLink, Maximize2, Minimize2, Play, RotateCcw } from '@/src/valdevra/iconsReact';
 import { buildAutoplayEmbedUrl, type ParsedSocialVideo } from '@cmsvaldevra/sdk';
 import { ResilientCoverImage } from './ResilientCoverImage';
 

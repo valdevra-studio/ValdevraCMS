@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from '@/src/valdevra/iconsReact';
 import type { ValdevraContentTypeSchema, ValdevraFieldDefinition } from '@cmsvaldevra/sdk';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';

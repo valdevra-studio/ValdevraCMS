@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreSchedulerProManifest } from './manifest';
 
 export const coreSchedulerProSettingsSchema = z.object({

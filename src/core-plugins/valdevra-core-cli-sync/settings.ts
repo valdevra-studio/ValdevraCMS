@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreCliSyncManifest } from './manifest';
 
 export const coreCliSyncSettingsSchema = z.object({

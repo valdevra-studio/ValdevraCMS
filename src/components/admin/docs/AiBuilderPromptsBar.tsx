@@ -8,7 +8,7 @@ import {
   Palette,
   Plug,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   AI_BUILDER_PROMPTS,
   type AiPromptKind,

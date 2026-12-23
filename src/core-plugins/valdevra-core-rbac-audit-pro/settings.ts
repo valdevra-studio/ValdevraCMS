@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreRbacAuditProManifest } from './manifest';
 
 export const coreRbacAuditProSettingsSchema = z.object({

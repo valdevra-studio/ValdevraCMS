@@ -9,7 +9,7 @@ import {
   Power,
   ShieldCheck,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraComplianceReport } from '@cmsvaldevra/sdk';
 import { checkPluginCompliance } from '@/src/core/compliance';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';

@@ -15,7 +15,7 @@ import {
   Trash2,
   Upload,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraComplianceReport, ValdevraPlugin } from '@cmsvaldevra/sdk';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraTestimonialsProManifest } from './manifest';
 
 export const testimonialsProSettingsSchema = z.object({

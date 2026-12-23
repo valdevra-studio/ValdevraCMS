@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import type { z } from 'zod';
 import {
   BarChart3,
   Bell,
@@ -29,10 +28,12 @@ import {
   Type,
   Wand2,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   REVIEW_NICHE_PRESETS,
+  safeParseSettingsSchema,
   type ValdevraPlugin,
+  type ValdevraSettingsSchema,
   type ValdevraTheme,
 } from '@cmsvaldevra/sdk';
 import {
@@ -89,7 +90,7 @@ interface VerticalSchemaWorkspaceProps {
   extensionId?: string;
   initialSectionId?: string;
   sections: ExtensionSettingsSection[];
-  schema?: z.ZodTypeAny;
+  schema?: ValdevraSettingsSchema;
   values?: Record<string, unknown>;
   defaults?: Record<string, unknown>;
   onSubmit?: (nextValues: Record<string, unknown>) => Promise<unknown> | void;
@@ -235,7 +236,7 @@ export function VerticalSchemaWorkspace({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!schema || !onSubmit || disabled) return;
-    const parsed = schema.safeParse(formState);
+    const parsed = safeParseSettingsSchema(schema, formState);
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0];
       const badKey = typeof firstIssue?.path[0] === 'string' ? firstIssue.path[0] : undefined;
@@ -1515,7 +1516,7 @@ export function ThemeSettingsStudio({
 
 interface PluginSettingsStudioProps {
   plugin: ValdevraPlugin;
-  settingsSchema?: z.ZodTypeAny;
+  settingsSchema?: ValdevraSettingsSchema;
   settingsValues?: Record<string, unknown>;
   settingsDefaults?: Record<string, unknown>;
   canManage: boolean;

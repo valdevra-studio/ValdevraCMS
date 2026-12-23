@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreRateShieldManifest } from './manifest';
 
 export const coreRateShieldSettingsSchema = z.object({

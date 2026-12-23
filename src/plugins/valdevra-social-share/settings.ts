@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraSocialShareManifest } from './manifest';
 
 export const socialShareSettingsSchema = z.object({

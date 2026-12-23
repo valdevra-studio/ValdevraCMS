@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Copy } from 'lucide-react';
+import { ArrowUpRight, Check, Copy } from '@/src/valdevra/iconsReact';
 import type { ResolvedReviewData } from '@cmsvaldevra/sdk';
 import type { CineReviewCustomizer } from '../customizer';
 import {

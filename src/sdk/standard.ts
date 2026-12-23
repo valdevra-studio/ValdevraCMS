@@ -1,5 +1,4 @@
 import type { ComponentType } from 'react';
-import type { z } from 'zod';
 import {
   PluginManifestSchema,
   SafeThemeTokensSchema,
@@ -31,16 +30,21 @@ import {
   type ValdevraTypedServiceToken,
   type ValdevraTypedStorageKey,
 } from './types';
+import {
+  safeParseSettingsSchema,
+  type InferValdevraSettings,
+  type ValdevraSettingsSchema,
+} from './schemaCompat';
 import { createTranslator } from './utils';
 
 export interface ValdevraPluginSettingsDefinition<
-  T extends z.ZodType<Record<string, unknown>> = z.ZodType<Record<string, unknown>>,
+  T extends ValdevraSettingsSchema<Record<string, unknown>> = ValdevraSettingsSchema<Record<string, unknown>>,
 > {
   id?: string;
   title: string;
   description?: string;
   schema: T;
-  defaults: z.infer<T>;
+  defaults: InferValdevraSettings<T>;
 }
 
 export interface ValdevraPluginSlotBinding {
@@ -75,7 +79,7 @@ export interface ValdevraStandardPluginDefinition<
 > {
   manifest: Omit<ValdevraPluginManifest, 'apiVersion'> & { apiVersion?: string };
   locales?: ValdevraLocaleDictionary;
-  settings?: ValdevraPluginSettingsDefinition<z.ZodType<TSettings>>;
+  settings?: ValdevraPluginSettingsDefinition<ValdevraSettingsSchema<TSettings>>;
   services?: (
     api: ValdevraPluginAPI,
     ctx: ValdevraStandardPluginContext<TSettings>
@@ -120,7 +124,7 @@ export interface ValdevraStandardPluginDefinition<
 export interface ValdevraStandardPlugin<
   TSettings extends Record<string, unknown> = Record<string, unknown>,
 > extends ValdevraPlugin {
-  readonly settingsConfig?: Omit<ValdevraSettingsConfig<z.ZodType<TSettings>>, 'registeredBy'>;
+  readonly settingsConfig?: Omit<ValdevraSettingsConfig<ValdevraSettingsSchema<TSettings>>, 'registeredBy'>;
 }
 
 /**
@@ -167,20 +171,20 @@ export function defineThemeManifest(
   });
 }
 
-export function definePluginSettings<T extends z.ZodType<Record<string, unknown>>>(config: {
+export function definePluginSettings<T extends ValdevraSettingsSchema<Record<string, unknown>>>(config: {
   id: string;
   title: string;
   description?: string;
   schema: T;
-  defaults: z.infer<T>;
+  defaults: InferValdevraSettings<T>;
 }): Omit<ValdevraSettingsConfig<T>, 'registeredBy'> {
   return Object.freeze({ ...config });
 }
 
-export function defineThemeCustomizer<T extends z.ZodTypeAny>(config: {
+export function defineThemeCustomizer<T extends ValdevraSettingsSchema>(config: {
   schema: T;
-  defaults: z.infer<T>;
-}): { schema: T; defaults: z.infer<T> } {
+  defaults: InferValdevraSettings<T>;
+}): { schema: T; defaults: InferValdevraSettings<T> } {
   return Object.freeze({ ...config });
 }
 
@@ -208,7 +212,7 @@ export function defineTypedHook<TPayload>(name: string): ValdevraTypedHookToken<
 
 export function defineTypedStorageKey<T>(
   key: string,
-  schema: z.ZodType<T>,
+  schema: ValdevraSettingsSchema<T>,
   defaultValue: T,
   description?: string
 ): ValdevraTypedStorageKey<T> {
@@ -320,7 +324,7 @@ export function validateExternalTheme(theme: Partial<ValdevraTheme>): ExternalCo
 
   if (!theme.customizerSchema || typeof theme.customizerSchema.safeParse !== 'function') {
     errors.push('Missing valid Zod customizerSchema.');
-  } else if (!theme.customizerSchema.safeParse(theme.customizerDefaults).success) {
+  } else if (!safeParseSettingsSchema(theme.customizerSchema, theme.customizerDefaults).success) {
     errors.push('customizerDefaults does not validate against customizerSchema.');
   }
 
@@ -342,7 +346,7 @@ export function defineValdevraPlugin<
 >(definition: ValdevraStandardPluginDefinition<TSettings>): ValdevraStandardPlugin<TSettings> {
   const manifest = definePluginManifest(definition.manifest);
 
-  const settingsConfig: Omit<ValdevraSettingsConfig<z.ZodType<TSettings>>, 'registeredBy'> | undefined =
+  const settingsConfig: Omit<ValdevraSettingsConfig<ValdevraSettingsSchema<TSettings>>, 'registeredBy'> | undefined =
     definition.settings
       ? {
           id: definition.settings.id ?? manifest.id,
@@ -369,7 +373,7 @@ export function defineValdevraPlugin<
         api.settings.registerSettingsSchema(settingsConfig);
         const loaded = await api.settings.get<Partial<TSettings>>(settingsConfig.id);
         if (loaded && typeof loaded === 'object') {
-          const parsed = settingsConfig.schema.safeParse({
+          const parsed = safeParseSettingsSchema(settingsConfig.schema, {
             ...settingsConfig.defaults,
             ...loaded,
           });
@@ -381,7 +385,7 @@ export function defineValdevraPlugin<
         api.hooks.addAction('settings:updated', (payload) => {
           const data = payload as { schemaId?: string; settings?: Partial<TSettings> } | undefined;
           if (data?.schemaId === settingsConfig.id && data.settings) {
-            const parsed = settingsConfig.schema.safeParse({
+            const parsed = safeParseSettingsSchema(settingsConfig.schema, {
               ...settingsConfig.defaults,
               ...data.settings,
             });
@@ -482,7 +486,7 @@ export function defineValdevraPlugin<
   };
 }
 
-export interface ValdevraStandardThemeDefinition<T extends z.ZodTypeAny = z.ZodTypeAny> {
+export interface ValdevraStandardThemeDefinition<T extends ValdevraSettingsSchema = ValdevraSettingsSchema> {
   manifest: Omit<ValdevraThemeManifest, 'apiVersion' | 'supports'> & {
     apiVersion?: string;
     supports: {
@@ -494,7 +498,7 @@ export interface ValdevraStandardThemeDefinition<T extends z.ZodTypeAny = z.ZodT
   tokens: ValdevraThemeTokens;
   customizer: {
     schema: T;
-    defaults: z.infer<T>;
+    defaults: InferValdevraSettings<T>;
   };
   templates: ValdevraThemeTemplates;
 }
@@ -502,9 +506,9 @@ export interface ValdevraStandardThemeDefinition<T extends z.ZodTypeAny = z.ZodT
 /**
  * Standard Theme Definition Factory.
  * Guarantees API_VERSION alignment, full mandatory 6-slot frontend widget areas,
- * Zod-validated customizer configuration, and all standard page templates.
+ * schema-validated customizer configuration, and all standard page templates.
  */
-export function defineValdevraTheme<T extends z.ZodTypeAny = z.ZodTypeAny>(
+export function defineValdevraTheme<T extends ValdevraSettingsSchema = ValdevraSettingsSchema>(
   definition: ValdevraStandardThemeDefinition<T>
 ): ValdevraTheme<T> {
   const manifest = defineThemeManifest(definition.manifest);

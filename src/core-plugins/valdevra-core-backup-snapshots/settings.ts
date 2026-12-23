@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreBackupSnapshotsManifest } from './manifest';
 
 export const coreBackupSnapshotsSettingsSchema = z.object({

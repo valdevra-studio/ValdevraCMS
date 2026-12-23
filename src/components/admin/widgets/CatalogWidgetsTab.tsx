@@ -8,7 +8,7 @@ import {
   Palette,
   Plus,
   Settings,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraDashboardWidgetLayoutItem } from '@cmsvaldevra/sdk';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import {

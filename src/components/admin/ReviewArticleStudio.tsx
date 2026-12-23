@@ -13,7 +13,7 @@ import {
   Sparkles,
   Star,
   Trash2,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   REVIEW_NICHE_PRESETS,
   clampReviewScore,

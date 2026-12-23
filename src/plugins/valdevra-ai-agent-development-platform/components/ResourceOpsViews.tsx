@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   Trash2,
   Upload,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { AiPlatformState, KnowledgeSearchResult, MemoryScope, ToolExecutionResult } from '../core/contracts';
 import { VALDEVRA_AGENT_SDK_PACKAGES } from '../core/defaults';
 import {

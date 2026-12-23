@@ -19,6 +19,7 @@ import {
   isUrlAllowedByExternalApis,
   navigateValdevra,
   paginateContentEntries,
+  safeParseSettingsSchema,
   signWebhookPayload,
   slugify,
   verifyWebhookSignature,
@@ -38,6 +39,7 @@ import type {
   ValdevraMediaItem,
   ValdevraMenu,
   ValdevraPermission,
+  ValdevraSettingsSchema,
   ValdevraPluginAPI,
   ValdevraPluginLibrariesAPI,
   ValdevraRole,
@@ -53,7 +55,6 @@ import type {
   ValdevraUser,
 } from '@cmsvaldevra/sdk';
 import type { ComponentType } from 'react';
-import type { z } from 'zod';
 import type { CacheAdapter } from '@valdevra/core';
 import type { DisposalRegistry } from './disposal';
 import type { IsolatedHookEngine } from './hooks';
@@ -86,7 +87,7 @@ export interface KernelApiContext {
   deleteContent: (entryId: string) => Promise<void>;
   registerBlock: (pluginId: string, blockDef: Omit<ValdevraBlockDefinition, 'registeredBy'>) => () => void;
   registerFieldType: (pluginId: string, fieldDef: Omit<ValdevraFieldTypeDefinition, 'registeredBy'>) => () => void;
-  registerSettingsSchema: <T extends z.ZodTypeAny>(
+  registerSettingsSchema: <T extends ValdevraSettingsSchema>(
     pluginId: string,
     config: Omit<ValdevraSettingsConfig<T>, 'registeredBy'>
   ) => () => void;
@@ -582,7 +583,7 @@ export function createFrozenPluginAPI(
           return structuredClone(token.defaultValue);
         }
         const raw = await ctx.readPluginStorage<unknown>(pluginId, token.key);
-        const parsed = token.schema.safeParse(raw);
+        const parsed = safeParseSettingsSchema(token.schema, raw);
         if (!parsed.success) {
           ctx.log(
             'warn',
@@ -604,7 +605,7 @@ export function createFrozenPluginAPI(
       },
       setTyped: async <T>(token: ValdevraTypedStorageKey<T>, value: T, schemaVersion = 1): Promise<T> => {
         requirePermission('storage:write', `storage.setTyped(${token.key})`);
-        const parsed = token.schema.safeParse(value);
+        const parsed = safeParseSettingsSchema(token.schema, value);
         if (!parsed.success) {
           throw new ValdevraValidationError(
             `Invalid value for typed storage key "${token.key}".`,

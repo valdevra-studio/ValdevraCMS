@@ -7,7 +7,7 @@ import {
   Palette,
   Puzzle,
   Search,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';

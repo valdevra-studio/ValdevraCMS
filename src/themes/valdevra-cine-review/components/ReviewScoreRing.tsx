@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { motion, useInView } from 'motion/react';
+import { motion, useInView } from '@/src/valdevra/motionReact';
 import {
   clampReviewScore,
   formatScoreForScale,

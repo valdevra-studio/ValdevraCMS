@@ -79,8 +79,7 @@
     "@valdevra-cms/themes": "^1.0.0",
     "@valdevra-cms/users": "^1.0.0",
     "@valdevra-cms/validation": "^1.0.0",
-    "@valdevra/core": "^1.1.0",
-    "zod": "^4.6.7"
+    "@valdevra/core": "^1.1.0"
   },
   "peerDependencies": {
     "@valdevra/types": "^1.1.0"

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 
 export const cineReviewCustomizerSchema = z.object({
   // 1. Niche & Store Layout

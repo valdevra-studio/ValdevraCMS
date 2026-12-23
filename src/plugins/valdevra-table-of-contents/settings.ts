@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraTocManifest } from './manifest';
 
 export const tocSettingsSchema = z.object({

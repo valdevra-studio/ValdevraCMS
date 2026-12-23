@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Wand2,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraComplianceReport } from '@cmsvaldevra/sdk';
 import {
   getRequiredPluginIdsForTheme,

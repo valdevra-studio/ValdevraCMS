@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Headphones, Lock, ShieldCheck, Truck } from 'lucide-react';
+import { Award, Headphones, Lock, ShieldCheck, Truck } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

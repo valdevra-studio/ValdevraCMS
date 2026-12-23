@@ -12,7 +12,7 @@ import {
   Sparkles,
   Unlink,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import { CORE_PLUGIN_BUNDLES } from '@/src/catalog/corePluginsCatalog';
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';
 import {

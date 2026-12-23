@@ -7,7 +7,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   REVIEW_NICHE_PRESETS,
   getLocalizedContent,

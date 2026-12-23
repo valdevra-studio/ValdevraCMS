@@ -12,7 +12,7 @@ import {
   Upload,
   X,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   API_VERSION,
   createStarterExternalPluginPackage,

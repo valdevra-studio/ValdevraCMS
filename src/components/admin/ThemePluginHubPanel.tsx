@@ -16,8 +16,8 @@ import {
   Unlink,
   Wand2,
   X,
-} from 'lucide-react';
-import type { ValdevraTheme } from '@cmsvaldevra/sdk';
+} from '@/src/valdevra/iconsReact';
+import { safeParseSettingsSchema, type ValdevraTheme } from '@cmsvaldevra/sdk';
 import {
   BUSINESS_PLUGIN_BUNDLES,
   getRequiredPluginIdsForTheme,
@@ -614,7 +614,7 @@ export function LinkedPluginSettingsPanel({
 
   const handleSave = async () => {
     if (!canManage || !settingsCfg) return;
-    const parsed = settingsCfg.schema.safeParse(draft);
+    const parsed = safeParseSettingsSchema(settingsCfg.schema, draft);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const badKey = typeof issue?.path[0] === 'string' ? issue.path[0] : undefined;

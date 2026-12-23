@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraLiveSupportManifest } from './manifest';
 
 export const liveSupportSettingsSchema = z.object({

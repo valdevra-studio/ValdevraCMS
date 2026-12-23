@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraAiPlatformManifest } from './manifest';
 
 export const aiPlatformSettingsSchema = z.object({

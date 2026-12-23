@@ -17,7 +17,7 @@ import {
   Save,
   Trash2,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   ValdevraErrorBoundary,
   ValdevraSlot,

@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import type { z } from '@valdevra/core/zod-compat';
 import type { CacheAdapter } from '@valdevra/core';
 import {
   API_VERSION,

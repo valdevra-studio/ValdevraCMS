@@ -1,6 +1,6 @@
 import React from 'react';
-import { motion } from 'motion/react';
-import { Play } from 'lucide-react';
+import { motion } from '@/src/valdevra/motionReact';
+import { Play } from '@/src/valdevra/iconsReact';
 import {
   formatScoreForScale,
   getLocalizedContent,

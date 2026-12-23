@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 
 export const obsidianCustomizerSchema = z.object({
   accentColor: z.string(),

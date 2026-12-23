@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraContentGuardManifest } from './manifest';
 
 export const contentGuardSettingsSchema = z.object({

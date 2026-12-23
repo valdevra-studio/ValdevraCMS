@@ -20,7 +20,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import { ValdevraSlot, type ValdevraDashboardWidgetLayoutItem } from '@cmsvaldevra/sdk';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import {

@@ -6,7 +6,7 @@ import {
   Download,
   GitCompareArrows,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   API_VERSION,
   STANDARD_ERROR_CODES_DOCS,

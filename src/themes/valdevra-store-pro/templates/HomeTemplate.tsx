@@ -7,7 +7,7 @@ import {
   Rows3,
   ShoppingBag,
   SquareKanban,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   ValdevraSlot,
   buildThemeSlotContext,

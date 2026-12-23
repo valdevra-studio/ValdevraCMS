@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, RotateCcw } from 'lucide-react';
+import { BarChart3, RotateCcw } from '@/src/valdevra/iconsReact';
 import type { ValdevraPluginAPI } from '@cmsvaldevra/sdk';
 
 export interface AnalyticsPayload {

@@ -32,7 +32,7 @@ import {
   Store,
   Sun,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import { API_VERSION, ValdevraErrorBoundary, ValdevraLink, ValdevraSlot } from '@cmsvaldevra/sdk';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/widgetsCatalog';

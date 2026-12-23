@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, Loader2, Trash2 } from 'lucide-react';
+import { Camera, Loader2, Trash2 } from '@/src/valdevra/iconsReact';
 import {
   autoCaptureComponentFeaturedImage,
   buildSnapshotKey,

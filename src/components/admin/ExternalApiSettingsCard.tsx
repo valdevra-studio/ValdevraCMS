@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Globe, Lock, Plus, ShieldAlert, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Globe, Lock, Plus, ShieldAlert, ShieldCheck, Trash2, X } from '@/src/valdevra/iconsReact';
 import {
   isSafeExternalApiUrl,
   type ValdevraExternalApiConfig,

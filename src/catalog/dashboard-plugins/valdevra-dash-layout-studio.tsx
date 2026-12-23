@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Sliders, Sparkles } from 'lucide-react';
-import { z } from 'zod';
+import { Sliders, Sparkles } from '@/src/valdevra/iconsReact';
+import { z } from '@/src/valdevra/zodCompat';
 import {
   API_VERSION,
   definePluginSettings,

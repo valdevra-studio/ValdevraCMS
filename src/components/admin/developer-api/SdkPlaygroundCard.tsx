@@ -7,8 +7,8 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
-} from 'lucide-react';
-import { z } from 'zod';
+} from '@/src/valdevra/iconsReact';
+import { z } from '@/src/valdevra/zodCompat';
 import {
   API_VERSION,
   ValdevraError,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import {
   AlertTriangle,
   Award,
@@ -16,7 +16,7 @@ import {
   Trash2,
   WrapText,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   API_VERSION,
   buildAutoplayEmbedUrl,

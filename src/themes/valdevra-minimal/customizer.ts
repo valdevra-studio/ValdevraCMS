@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 
 export const minimalCustomizerSchema = z.object({
   accentColor: z.string(),

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from '@/src/valdevra/iconsReact';
 import type { ValdevraMenu } from '@cmsvaldevra/sdk';
 import { sanitizeUrl } from '@/src/core/security/sanitizer';
 import { useValdevraStore } from '@/src/core/store';

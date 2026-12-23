@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraSchemaJsonLdManifest } from './manifest';
 
 export const schemaJsonLdSettingsSchema = z.object({

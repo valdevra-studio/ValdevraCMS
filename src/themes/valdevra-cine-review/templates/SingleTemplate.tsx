@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
-import { ArrowLeft, ArrowUpRight, Play, X } from 'lucide-react';
+import { motion } from '@/src/valdevra/motionReact';
+import { ArrowLeft, ArrowUpRight, Play, X } from '@/src/valdevra/iconsReact';
 import {
   ThemeBlockRenderer,
   ValdevraSlot,

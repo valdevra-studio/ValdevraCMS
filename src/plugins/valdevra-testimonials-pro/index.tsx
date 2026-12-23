@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BadgeCheck, ChevronLeft, ChevronRight, Quote, Star } from 'lucide-react';
+import { BadgeCheck, ChevronLeft, ChevronRight, Quote, Star } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Mail, Wrench } from 'lucide-react';
+import { Lock, Mail, Wrench } from '@/src/valdevra/iconsReact';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
 import { valdevraMaintenanceModeManifest } from './manifest';
 import { maintenanceModeSettingsConfig, type MaintenanceModeSettings } from './settings';

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, SearchCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, SearchCheck } from '@/src/valdevra/iconsReact';
 import {
   navigateValdevra,
   type ValdevraContentEntry,

@@ -11,7 +11,7 @@ import {
   Search,
   Trash2,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ServiceLifetime, VwfHealthReport } from '@valdevra/core';
 import type { ValdevraCoreRuntimeSummary } from '@/src/core/valdevraRuntime';
 

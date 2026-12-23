@@ -146,6 +146,25 @@ export const MASTER_PLUGIN_CATALOG: readonly ValdevraMasterPlugin[] = Object.fre
       { pluginId: 'valdevra-dash-snapshot-studio', role: 'Automated UI snapshots', defaultEnabled: false },
     ]),
   },
+  {
+    id: 'master-native-studios',
+    name: 'Native Framework & Studio Suite',
+    version: '1.0.0',
+    category: 'Developer Studios',
+    summary: 'All seven native Valdevra developer studios powered by zero-dependency framework engines.',
+    description:
+      'Bundles UI Studio, Form Builder, Icon Studio, Design System Studio, State Inspector, Motion Studio, and Developer Tools into one manageable suite. Every studio executes the real native Valdevra Runtime, DOM, Schema, Icons, Classes, Styles, Variants, Store, and Motion modules.',
+    tags: ['native', 'runtime', 'ui-studio', 'form-builder', 'icons', 'design-system', 'state', 'motion', 'devtools'],
+    members: Object.freeze([
+      { pluginId: 'valdevra-ui-studio', role: 'Component playground & variant inspector', defaultEnabled: true },
+      { pluginId: 'valdevra-form-builder', role: 'Visual form designer & Valdevra Schema', defaultEnabled: true },
+      { pluginId: 'valdevra-icon-studio', role: 'SVG icon registry & exporter', defaultEnabled: true },
+      { pluginId: 'valdevra-design-system-studio', role: 'Tokens, conflict resolver & variants', defaultEnabled: true },
+      { pluginId: 'valdevra-state-inspector', role: 'Store browser, diffs & undo/redo', defaultEnabled: false },
+      { pluginId: 'valdevra-motion-studio', role: 'Spring curves, stagger & WAAPI preview', defaultEnabled: false },
+      { pluginId: 'valdevra-developer-tools', role: 'Diagnostics & migration matrix', defaultEnabled: true },
+    ]),
+  },
 ]);
 
 export function getMasterPluginById(masterId: string): ValdevraMasterPlugin | undefined {

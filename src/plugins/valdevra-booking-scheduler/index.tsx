@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, CheckCircle2, Clock, Trash2 } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, Trash2 } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

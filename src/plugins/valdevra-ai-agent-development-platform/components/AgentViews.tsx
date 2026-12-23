@@ -13,7 +13,7 @@ import {
   Trash2,
   Upload,
   Users,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type {
   AgentDefinition,
   AiPlatformState,

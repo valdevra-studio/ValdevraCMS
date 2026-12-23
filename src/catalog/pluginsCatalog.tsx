@@ -46,6 +46,13 @@ import { valdevraDashRuntimeConsolePlugin } from '@/src/catalog/dashboard-plugin
 import { valdevraDashLayoutStudioPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-layout-studio';
 import { valdevraDashSnapshotStudioPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-snapshot-studio';
 import { valdevraAiPlatformPlugin } from '@/src/plugins/valdevra-ai-agent-development-platform';
+import { valdevraUiStudioPlugin } from '@/src/plugins/valdevra-ui-studio';
+import { valdevraFormBuilderPlugin } from '@/src/plugins/valdevra-form-builder';
+import { valdevraIconStudioPlugin } from '@/src/plugins/valdevra-icon-studio';
+import { valdevraDesignSystemStudioPlugin } from '@/src/plugins/valdevra-design-system-studio';
+import { valdevraStateInspectorPlugin } from '@/src/plugins/valdevra-state-inspector';
+import { valdevraMotionStudioPlugin } from '@/src/plugins/valdevra-motion-studio';
+import { valdevraDeveloperToolsPlugin } from '@/src/plugins/valdevra-developer-tools';
 
 export {
   coreProPlugin,
@@ -90,6 +97,13 @@ export {
   valdevraDashLayoutStudioPlugin,
   valdevraDashSnapshotStudioPlugin,
   valdevraAiPlatformPlugin,
+  valdevraUiStudioPlugin,
+  valdevraFormBuilderPlugin,
+  valdevraIconStudioPlugin,
+  valdevraDesignSystemStudioPlugin,
+  valdevraStateInspectorPlugin,
+  valdevraMotionStudioPlugin,
+  valdevraDeveloperToolsPlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -380,6 +394,55 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['master-plugin', 'ai', 'agents', 'multi-agent', 'workflows', 'rag', 'mcp', 'a2a', 'sdk', 'developer-tools'],
     settingsConfig: valdevraAiPlatformPlugin.settingsConfig,
     plugin: valdevraAiPlatformPlugin,
+  },
+  {
+    id: valdevraUiStudioPlugin.manifest.id,
+    category: 'Developer Studios',
+    tags: ['ui-studio', 'components', 'variants', 'classes', 'styles', 'native', 'playground'],
+    settingsConfig: valdevraUiStudioPlugin.settingsConfig,
+    plugin: valdevraUiStudioPlugin,
+  },
+  {
+    id: valdevraFormBuilderPlugin.manifest.id,
+    category: 'Developer Studios',
+    tags: ['form-builder', 'schema', 'validation', 'json-schema', 'native'],
+    settingsConfig: valdevraFormBuilderPlugin.settingsConfig,
+    plugin: valdevraFormBuilderPlugin,
+  },
+  {
+    id: valdevraIconStudioPlugin.manifest.id,
+    category: 'Developer Studios',
+    tags: ['icons', 'svg', 'registry', 'design', 'native'],
+    settingsConfig: valdevraIconStudioPlugin.settingsConfig,
+    plugin: valdevraIconStudioPlugin,
+  },
+  {
+    id: valdevraDesignSystemStudioPlugin.manifest.id,
+    category: 'Developer Studios',
+    tags: ['design-system', 'tokens', 'styles', 'variants', 'conflicts', 'native'],
+    settingsConfig: valdevraDesignSystemStudioPlugin.settingsConfig,
+    plugin: valdevraDesignSystemStudioPlugin,
+  },
+  {
+    id: valdevraStateInspectorPlugin.manifest.id,
+    category: 'Developer Studios',
+    tags: ['state', 'store', 'inspector', 'snapshots', 'undo-redo', 'native'],
+    settingsConfig: valdevraStateInspectorPlugin.settingsConfig,
+    plugin: valdevraStateInspectorPlugin,
+  },
+  {
+    id: valdevraMotionStudioPlugin.manifest.id,
+    category: 'Developer Studios',
+    tags: ['motion', 'animation', 'spring', 'keyframes', 'reduced-motion', 'native'],
+    settingsConfig: valdevraMotionStudioPlugin.settingsConfig,
+    plugin: valdevraMotionStudioPlugin,
+  },
+  {
+    id: valdevraDeveloperToolsPlugin.manifest.id,
+    category: 'Developer Studios',
+    tags: ['devtools', 'diagnostics', 'runtime', 'migration', 'native'],
+    settingsConfig: valdevraDeveloperToolsPlugin.settingsConfig,
+    plugin: valdevraDeveloperToolsPlugin,
   },
 ];
 

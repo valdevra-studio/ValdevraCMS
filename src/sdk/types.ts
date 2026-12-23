@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
-import type { z } from 'zod';
 import type { API_VERSION } from '@valdevra-cms/shared';
 import type { ValdevraPluginLibrariesAPI } from './npmLibraries';
+import type { InferValdevraSettings, ValdevraSettingsSchema } from './schemaCompat';
 
 export type ValdevraPermission =
   | 'hooks:read'
@@ -253,12 +253,12 @@ export interface ValdevraToast {
   durationMs?: number;
 }
 
-export interface ValdevraSettingsConfig<T extends z.ZodTypeAny = z.ZodTypeAny> {
+export interface ValdevraSettingsConfig<T extends ValdevraSettingsSchema = ValdevraSettingsSchema> {
   id: string;
   title: string;
   description?: string;
   schema: T;
-  defaults: z.infer<T>;
+  defaults: InferValdevraSettings<T>;
   registeredBy?: string;
 }
 
@@ -444,7 +444,7 @@ export interface ValdevraTypedHookToken<TPayload> {
 
 export interface ValdevraTypedStorageKey<T> {
   readonly key: string;
-  readonly schema: z.ZodType<T>;
+  readonly schema: ValdevraSettingsSchema<T>;
   readonly defaultValue: T;
   readonly description?: string;
 }
@@ -632,7 +632,7 @@ export interface ValdevraPluginAPI {
     registerFieldType: (fieldDef: Omit<ValdevraFieldTypeDefinition, 'registeredBy'>) => () => void;
   };
   readonly settings: {
-    registerSettingsSchema: <T extends z.ZodTypeAny>(config: Omit<ValdevraSettingsConfig<T>, 'registeredBy'>) => () => void;
+    registerSettingsSchema: <T extends ValdevraSettingsSchema>(config: Omit<ValdevraSettingsConfig<T>, 'registeredBy'>) => () => void;
     get: <T = Record<string, unknown>>(schemaId?: string) => Promise<T>;
     update: (patch: Record<string, unknown>, schemaId?: string) => Promise<void>;
     watch: <T = Record<string, unknown>>(
@@ -828,11 +828,11 @@ export interface ValdevraThemeTemplates {
   NotFound: ComponentType<ValdevraThemeTemplateProps>;
 }
 
-export interface ValdevraTheme<T extends z.ZodTypeAny = z.ZodTypeAny> {
+export interface ValdevraTheme<T extends ValdevraSettingsSchema = ValdevraSettingsSchema> {
   readonly manifest: ValdevraThemeManifest;
   readonly tokens: ValdevraThemeTokens;
   readonly customizerSchema: T;
-  readonly customizerDefaults: z.infer<T>;
+  readonly customizerDefaults: InferValdevraSettings<T>;
   readonly templates: ValdevraThemeTemplates;
 }
 

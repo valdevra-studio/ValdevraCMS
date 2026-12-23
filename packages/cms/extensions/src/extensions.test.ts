@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { z } from 'zod';
+import { z } from '@valdevra/core/zod-compat';
 import { MANDATORY_THEME_SLOTS, ValdevraPermissionError } from '@valdevra-cms/shared';
 import { signExtensionPackage } from '@valdevra-cms/validation';
 import {
@@ -85,7 +85,7 @@ describe('@valdevra-cms/extensions', () => {
 
     assert.equal(api.has('zod'), true);
     assert.equal(api.isDeclared('zod'), true);
-    const zodMod = api.require<typeof import('zod')>('zod');
+    const zodMod = api.require<typeof import('@valdevra/core/zod-compat')>('zod');
     assert.equal(zodMod.z.string().parse('ok'), 'ok');
   });
 

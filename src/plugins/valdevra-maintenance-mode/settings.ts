@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraMaintenanceModeManifest } from './manifest';
 
 export const maintenanceModeSettingsSchema = z.object({

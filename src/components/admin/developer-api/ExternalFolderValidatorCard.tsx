@@ -8,7 +8,7 @@ import {
   PackagePlus,
   ShieldAlert,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   API_VERSION,
   createStarterExternalPluginPackage,

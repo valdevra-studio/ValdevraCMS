@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion } from '@/src/valdevra/motionReact';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -11,7 +11,7 @@ import {
   Newspaper,
   Play,
   SlidersHorizontal,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   REVIEW_NICHE_PRESETS,
   ValdevraSlot,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, SlidersHorizontal, X } from 'lucide-react';
+import { Shield, SlidersHorizontal, X } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   navigateValdevra,

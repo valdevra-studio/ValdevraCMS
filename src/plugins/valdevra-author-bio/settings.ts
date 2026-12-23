@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraAuthorBioManifest } from './manifest';
 
 export const authorBioSettingsSchema = z.object({

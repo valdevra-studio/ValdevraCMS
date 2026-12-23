@@ -1,4 +1,4 @@
-import * as ZodModule from 'zod';
+import * as ZodModule from '@valdevra/core/zod-compat';
 import {
   BLOCKED_NPM_PACKAGE_COUNT,
   BUILTIN_NPM_LIBRARIES_META,

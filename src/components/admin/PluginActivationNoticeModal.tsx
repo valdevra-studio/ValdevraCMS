@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   X,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import { useValdevraStore } from '@/src/core/store';
 import type {
   ActivationResolutionChoice,

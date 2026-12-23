@@ -14,7 +14,7 @@ import {
   Sparkles,
   Wrench,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { AiPlatformState, AiPlatformViewId } from '../core/contracts';
 import type { AiPlatformController } from '../core/platformController';
 import {

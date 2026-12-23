@@ -16,7 +16,7 @@ import {
   ShieldAlert,
   Trash2,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   BLOCKED_NPM_PACKAGE_GROUPS,
   type ValdevraNpmCompatibilityEntry,

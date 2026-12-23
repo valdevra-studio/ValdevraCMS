@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { CheckCircle2, Info, AlertTriangle, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Info, AlertTriangle, X, XCircle } from '@/src/valdevra/iconsReact';
 import { ValdevraProvider } from '@valdevra/react';
 import { installValdevraNavigationListener } from '@/src/core/navigation';
 import {

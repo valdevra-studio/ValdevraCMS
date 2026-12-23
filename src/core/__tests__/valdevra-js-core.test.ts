@@ -32,7 +32,7 @@ import {
   v as sdkValidator,
   type ValdevraTheme,
 } from '@cmsvaldevra/sdk';
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { ValdevraKernel } from '../kernel';
 import {
   CMS_ADAPTER_TOKEN,

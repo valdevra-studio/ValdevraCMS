@@ -36,7 +36,7 @@ import {
   Webhook,
   XCircle,
   Zap,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import { API_VERSION, type ValdevraComplianceReport, type VwfHealthReport } from '@cmsvaldevra/sdk';
 import { checkPluginCompliance } from '@/src/core/compliance';
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';

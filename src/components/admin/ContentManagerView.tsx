@@ -10,7 +10,7 @@ import {
   Search,
   Trash2,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type {
   ValdevraContentEntry,
   ValdevraContentStatus,

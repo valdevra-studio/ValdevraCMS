@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreMediaProManifest } from './manifest';
 
 export const coreMediaProSettingsSchema = z.object({

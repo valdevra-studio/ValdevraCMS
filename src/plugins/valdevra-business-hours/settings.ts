@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraBusinessHoursManifest } from './manifest';
 
 export const businessHoursSettingsSchema = z.object({

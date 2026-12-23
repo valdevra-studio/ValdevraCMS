@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, ShieldCheck, Square, X } from 'lucide-react';
+import { CheckSquare, ShieldCheck, Square, X } from '@/src/valdevra/iconsReact';
 import type { ValdevraDashboardTheme } from '@cmsvaldevra/sdk';
 import { getDashboardPluginMeta } from '@/src/catalog/dashboardPluginsCatalog';
 import { useValdevraStore } from '@/src/core/store';

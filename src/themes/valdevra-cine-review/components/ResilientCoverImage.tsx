@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Film } from 'lucide-react';
+import { Film } from '@/src/valdevra/iconsReact';
 
 interface ResilientCoverImageProps {
   primaryUrl?: string;

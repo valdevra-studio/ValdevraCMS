@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Mail, Users } from 'lucide-react';
+import { Mail, Users } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

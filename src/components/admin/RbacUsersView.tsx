@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Shield, Trash2, X } from 'lucide-react';
+import { Plus, Search, Shield, Trash2, X } from '@/src/valdevra/iconsReact';
 import { ValdevraPermissionEnum, type ValdevraRole, type ValdevraUser } from '@cmsvaldevra/sdk';
 import { useValdevraStore } from '@/src/core/store';
 

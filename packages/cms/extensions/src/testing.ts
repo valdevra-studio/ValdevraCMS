@@ -1,4 +1,4 @@
-import * as ZodNamespace from 'zod';
+import * as ZodNamespace from '@valdevra/core/zod-compat';
 import {
   API_VERSION,
   BUILTIN_NPM_LIBRARIES_META,

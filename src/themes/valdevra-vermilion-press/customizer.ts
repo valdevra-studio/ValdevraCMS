@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 
 export const vermilionPressCustomizerSchema = z.object({
   accentColor: z.string(),

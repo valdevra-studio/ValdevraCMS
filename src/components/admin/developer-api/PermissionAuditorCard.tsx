@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Sparkles,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   ValdevraPermissionEnum,
   auditPluginSourceCode,
@@ -33,7 +33,7 @@ const AUDITOR_PRESETS: readonly AuditorPreset[] = [
     label: 'Clean Least-Privilege Plugin',
     declared: ['content:read', 'hooks:read', 'settings:read', 'settings:write'],
     source: `import { defineValdevraPlugin } from '@cmsvaldevra/sdk';
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 
 export default defineValdevraPlugin({
   manifest: {

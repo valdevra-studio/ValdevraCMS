@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraFaqAccordionManifest } from './manifest';
 
 export const faqAccordionSettingsSchema = z.object({

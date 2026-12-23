@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreTelemetryProfilerManifest } from './manifest';
 
 export const coreTelemetryProfilerSettingsSchema = z.object({

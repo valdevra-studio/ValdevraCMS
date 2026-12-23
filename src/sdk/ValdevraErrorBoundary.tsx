@@ -1,6 +1,6 @@
 import React, { useState, type ErrorInfo, type ReactNode } from 'react';
 import { VwfErrorBoundary } from '@valdevra/react';
-import { AlertTriangle, PowerOff, RotateCcw } from 'lucide-react';
+import { AlertTriangle, PowerOff, RotateCcw } from '@/src/valdevra/iconsReact';
 
 export interface ValdevraErrorBoundaryProps {
   children: ReactNode;

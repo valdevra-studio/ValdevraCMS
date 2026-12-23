@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreWorkflowStagesManifest } from './manifest';
 
 export const coreWorkflowStagesSettingsSchema = z.object({

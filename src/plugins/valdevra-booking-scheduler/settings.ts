@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraBookingSchedulerManifest } from './manifest';
 
 export const bookingSchedulerSettingsSchema = z.object({

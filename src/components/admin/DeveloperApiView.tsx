@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion } from '@/src/valdevra/motionReact';
 import {
   BookOpen,
   Check,
@@ -19,7 +19,7 @@ import {
   Trash2,
   Upload,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   API_VERSION,
   MANDATORY_THEME_SLOTS,
@@ -64,7 +64,7 @@ import {
   type ValdevraThemeShellProps,
   type ValdevraThemeTemplateProps,
 } from '@cmsvaldevra/sdk';
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';

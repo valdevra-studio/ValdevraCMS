@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { RefreshCw, Terminal } from 'lucide-react';
-import { z } from 'zod';
+import { RefreshCw, Terminal } from '@/src/valdevra/iconsReact';
+import { z } from '@/src/valdevra/zodCompat';
 import {
   API_VERSION,
   definePluginSettings,

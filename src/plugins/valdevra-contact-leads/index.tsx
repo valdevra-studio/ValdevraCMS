@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Inbox, Mail, Send, Trash2 } from 'lucide-react';
+import { CheckCircle2, Inbox, Mail, Send, Trash2 } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

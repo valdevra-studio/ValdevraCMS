@@ -45,6 +45,7 @@ import {
   isUrlAllowedByExternalApis,
   normalizeExternalApiBaseUrl,
   parseExternalExtensionPackage,
+  safeParseSettingsSchema,
   validateExternalPlugin,
   validateExternalTheme,
   verifyExtensionBeforeInstall,
@@ -5038,7 +5039,7 @@ export class ValdevraKernel {
   async updateThemeCustomizer(themeId: string, values: Record<string, unknown>): Promise<void> {
     const theme = await this.ensureThemeLoaded(themeId);
     if (theme) {
-      const parsed = theme.customizerSchema.safeParse(values);
+      const parsed = safeParseSettingsSchema(theme.customizerSchema, values);
       if (!parsed.success) {
         throw new ValdevraError(`Invalid customizer values: ${parsed.error.message}`, 'INVALID_CUSTOMIZER');
       }
@@ -5502,7 +5503,7 @@ export class ValdevraKernel {
       ...patch,
     };
     if (schemaCfg) {
-      const parsed = schemaCfg.schema.safeParse(next);
+      const parsed = safeParseSettingsSchema(schemaCfg.schema, next);
       if (!parsed.success) {
         throw new ValdevraError(`Settings validation failed: ${parsed.error.message}`, 'INVALID_SETTINGS');
       }

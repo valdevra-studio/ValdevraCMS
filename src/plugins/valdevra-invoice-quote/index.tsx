@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calculator, CheckCircle2, FileText, Trash2 } from 'lucide-react';
+import { Calculator, CheckCircle2, FileText, Trash2 } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

@@ -17,6 +17,18 @@ export {
   isSemVerCompatible,
 } from './types';
 export type { ValdevraErrorCode } from './types';
+export {
+  isNativeValdevraSchema,
+  safeParseSettingsSchema,
+} from './schemaCompat';
+export type {
+  InferValdevraSettings,
+  ValdevraJsonSchemaLike,
+  ValdevraNativeSchemaLike,
+  ValdevraSchemaIssue,
+  ValdevraSchemaSafeParseResult,
+  ValdevraSettingsSchema,
+} from './schemaCompat';
 export type {
   IValdevraDataAdapter,
   ValdevraAdminMenuItem,

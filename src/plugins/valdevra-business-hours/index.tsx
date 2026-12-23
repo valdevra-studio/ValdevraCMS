@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Clock, Copy, Mail, MapPin, Phone } from 'lucide-react';
+import { Check, Clock, Copy, Mail, MapPin, Phone } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

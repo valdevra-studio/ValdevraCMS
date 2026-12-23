@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowRight, ExternalLink, X } from 'lucide-react';
+import { ArrowRight, ExternalLink, X } from '@/src/valdevra/iconsReact';
 import {
   getLocalizedContent,
   getReviewNichePreset,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Layers, ShoppingBag } from 'lucide-react';
+import { Check, Layers, ShoppingBag } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   type ValdevraBlockEditorProps,

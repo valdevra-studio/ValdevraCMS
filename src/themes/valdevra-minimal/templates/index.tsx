@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ValdevraLink as Link } from '@cmsvaldevra/sdk';
-import { ArrowUpRight, Globe, Menu, Search, X } from 'lucide-react';
+import { ArrowUpRight, Globe, Menu, Search, X } from '@/src/valdevra/iconsReact';
 import {
   ThemeBlockRenderer,
   ValdevraSlot,

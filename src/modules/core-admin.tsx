@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { API_VERSION, SiteSettingsSchemaZod, type ValdevraPlugin } from '@cmsvaldevra/sdk';
 
 export const coreAdminPlugin: ValdevraPlugin = {

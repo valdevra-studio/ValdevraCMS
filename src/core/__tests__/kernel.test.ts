@@ -6,7 +6,7 @@ import { createSeedState, MemoryDataAdapter, migratePersistedState } from '../st
 import { sanitizeHtml, sanitizeUrl } from '../security/sanitizer';
 import { checkPluginCompliance, checkThemeCompliance } from '../compliance';
 import { resolvePluginOrder } from '../semver';
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 
 function createDummyTheme(id = 'valdevra-core-theme'): ValdevraTheme {
   const EmptyComp = () => null;

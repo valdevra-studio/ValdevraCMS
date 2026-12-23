@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreCacheProManifest } from './manifest';
 
 export const coreCacheProSettingsSchema = z.object({

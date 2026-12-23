@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRightLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Plus, Trash2 } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   navigateValdevra,

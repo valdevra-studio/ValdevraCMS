@@ -7,7 +7,8 @@ import {
   PowerOff,
   RotateCcw,
   Unlink,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
+import { safeParseSettingsSchema } from '@cmsvaldevra/sdk';
 import { useValdevraStore } from '@/src/core/store';
 import { SchemaFieldControl, inspectZodObject } from './SchemaForm';
 import { buildPluginSettingsSections } from './extensionSettingsSections';
@@ -109,7 +110,7 @@ export function CoreDockedModulePanel({
 
   const handleSave = async () => {
     if (!canManage || !settingsCfg) return;
-    const parsed = settingsCfg.schema.safeParse(draft);
+    const parsed = safeParseSettingsSchema(settingsCfg.schema, draft);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       setErrorMsg(issue ? `${issue.path.join('.')}: ${issue.message}` : 'Invalid module settings.');

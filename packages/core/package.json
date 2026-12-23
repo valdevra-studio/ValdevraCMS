@@ -64,6 +64,12 @@
       "node": "./dist/validator.js",
       "default": "./dist/validator.js"
     },
+    "./zod-compat": {
+      "types": "./dist/zod-compat.d.ts",
+      "browser": "./dist/zod-compat.js",
+      "node": "./dist/zod-compat.js",
+      "default": "./dist/zod-compat.js"
+    },
     "./di": {
       "types": "./dist/di.d.ts",
       "browser": "./dist/di.js",

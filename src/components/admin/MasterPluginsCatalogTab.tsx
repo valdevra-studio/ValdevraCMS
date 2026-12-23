@@ -13,7 +13,7 @@ import {
   Settings,
   Sparkles,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraCatalogPluginEntry } from '@cmsvaldevra/sdk';
 import {
   MASTER_PLUGIN_CATALOG,

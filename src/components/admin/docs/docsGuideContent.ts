@@ -283,7 +283,7 @@ export const acmeReadingGuideManifest = definePluginManifest({
       'Your settings ID must match your manifest.id.',
     ],
     language: 'ts',
-    code: `import { z } from 'zod';
+    code: `import { z } from '@/src/valdevra/zodCompat';
 import { definePluginSettings } from '@cmsvaldevra/sdk';
 import { acmeReadingGuideManifest } from './manifest';
 
@@ -552,7 +552,7 @@ export const acmeJournalTokens: ValdevraThemeTokens = {
       'Provide clean defaults matching your tokens.ts values.',
     ],
     language: 'ts',
-    code: `import { z } from 'zod';
+    code: `import { z } from '@/src/valdevra/zodCompat';
 import { defineThemeCustomizer } from '@cmsvaldevra/sdk';
 
 export const acmeJournalCustomizer = defineThemeCustomizer({

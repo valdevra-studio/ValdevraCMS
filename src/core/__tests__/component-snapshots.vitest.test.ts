@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { validateExternalPlugin } from '@cmsvaldevra/sdk';
 import { valdevraDashSnapshotStudioPlugin } from '../../catalog/dashboard-plugins/valdevra-dash-snapshot-studio';
 import { PLUGIN_CATALOG_DATABASE } from '../../catalog/pluginsCatalog';

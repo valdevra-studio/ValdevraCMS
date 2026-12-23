@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreSearchProManifest } from './manifest';
 
 export const coreSearchProSettingsSchema = z.object({

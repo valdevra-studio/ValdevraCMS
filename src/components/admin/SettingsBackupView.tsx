@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, ShieldAlert, Upload, X } from 'lucide-react';
+import { Download, ShieldAlert, Upload, X } from '@/src/valdevra/iconsReact';
 import { SiteBackupSchemaZod, SiteSettingsSchemaZod } from '@cmsvaldevra/sdk';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes, type SystemSettingsSectionId } from '@/src/core/routes';

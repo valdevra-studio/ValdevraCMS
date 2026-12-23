@@ -8,7 +8,7 @@ import {
   Maximize2,
   Trash2,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   autoCaptureComponentFeaturedImage,
   getSnapshotActionVisibility,

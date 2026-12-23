@@ -12,7 +12,7 @@ import {
   Search,
   Settings,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraCatalogPluginEntry } from '@cmsvaldevra/sdk';
 import type { ValdevraKernel } from '@/src/core/kernel';
 import { navigateWithValdevra } from '@/src/core/navigation';

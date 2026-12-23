@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, Check, Play, ShoppingBag } from 'lucide-react';
+import { ArrowUpRight, Check, Play, ShoppingBag } from '@/src/valdevra/iconsReact';
 import { navigateValdevra } from '@cmsvaldevra/sdk';
 import type { StoreProCustomizer } from '../customizer';
 import {

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreSchemaArchitectManifest } from './manifest';
 
 export const coreSchemaArchitectSettingsSchema = z.object({

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraTrustBadgesManifest } from './manifest';
 
 export const trustBadgesSettingsSchema = z.object({

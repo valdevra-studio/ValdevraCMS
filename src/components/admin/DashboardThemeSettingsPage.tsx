@@ -19,7 +19,7 @@ import {
   ShieldCheck,
   Sliders,
   Store,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type {
   ValdevraDashboardAppearance,
   ValdevraDashboardDensity,

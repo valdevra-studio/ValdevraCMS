@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Accessibility, RotateCcw, X } from 'lucide-react';
+import { Accessibility, RotateCcw, X } from '@/src/valdevra/iconsReact';
 import { defineValdevraPlugin, type ValdevraPluginAPI } from '@cmsvaldevra/sdk';
 import { valdevraAccessibilityKitManifest } from './manifest';
 import { accessibilityKitSettingsConfig, type AccessibilityKitSettings } from './settings';

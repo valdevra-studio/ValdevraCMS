@@ -13,7 +13,7 @@ import {
   Puzzle,
   ShieldCheck,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   API_VERSION,
   STANDARD_PLUGIN_STRUCTURE,

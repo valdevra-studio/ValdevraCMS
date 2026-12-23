@@ -1,6 +1,6 @@
 import React from 'react';
-import { motion } from 'motion/react';
-import { ArrowUpRight, Check, Minus } from 'lucide-react';
+import { motion } from '@/src/valdevra/motionReact';
+import { ArrowUpRight, Check, Minus } from '@/src/valdevra/iconsReact';
 import {
   formatScoreForScale,
   getReviewNichePreset,

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Timer } from 'lucide-react';
+import { Check, Copy, Timer } from '@/src/valdevra/iconsReact';
 import {
   defineValdevraPlugin,
   navigateValdevra,

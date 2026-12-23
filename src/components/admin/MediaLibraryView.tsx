@@ -11,7 +11,7 @@ import {
   Trash2,
   Upload,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraMediaItem } from '@cmsvaldevra/sdk';
 import { sanitizeUrl } from '@/src/core/security/sanitizer';
 import { useValdevraStore } from '@/src/core/store';

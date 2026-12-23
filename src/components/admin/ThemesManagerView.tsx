@@ -17,7 +17,7 @@ import {
   Trash2,
   Upload,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type {
   ValdevraComplianceReport,
   ValdevraDashboardTheme,

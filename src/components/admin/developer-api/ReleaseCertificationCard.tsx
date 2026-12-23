@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Trash2,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   buildGithubActionsCiWorkflow,
   certifyExternalExtension,

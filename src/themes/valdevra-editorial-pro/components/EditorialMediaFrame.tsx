@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen } from '@/src/valdevra/iconsReact';
 
 interface EditorialMediaFrameProps {
   src?: string;

@@ -7,6 +7,7 @@ import {
   ThemeManifestSchema,
   ThemeTokensSchema,
   checkNpmDependenciesCompatibility,
+  safeParseSettingsSchema,
 } from '@cmsvaldevra/sdk';
 import type {
   ValdevraComplianceCheckItem,
@@ -178,17 +179,21 @@ export function checkPluginCompliance(
   }
 
   const withSettings = plugin as ValdevraPlugin & {
-    settingsConfig?: { id: string; schema: { safeParse: (v: unknown) => { success: boolean } }; defaults: unknown };
+    settingsConfig?: { id: string; schema: Parameters<typeof safeParseSettingsSchema>[0]; defaults: unknown };
   };
   if (withSettings.settingsConfig) {
-    const validDefaults = withSettings.settingsConfig.schema.safeParse(withSettings.settingsConfig.defaults).success;
+    const checkResult = safeParseSettingsSchema(
+      withSettings.settingsConfig.schema,
+      withSettings.settingsConfig.defaults
+    );
+    const validDefaults = checkResult.success;
     items.push({
       id: 'plugin-settings-contract',
       label: 'Plugin Settings Schema & Defaults',
       status: validDefaults ? 'pass' : 'fail',
       detail: validDefaults
         ? `Settings schema "${withSettings.settingsConfig.id}" defaults validated cleanly.`
-        : `Settings defaults failed Zod schema validation for "${withSettings.settingsConfig.id}".`,
+        : `Settings defaults failed schema validation for "${withSettings.settingsConfig.id}": ${checkResult.error.message}`,
     });
   }
 
@@ -293,7 +298,7 @@ export function checkThemeCompliance(theme: ValdevraTheme): ValdevraComplianceRe
   const customizerOk =
     Boolean(theme.customizerSchema) &&
     typeof theme.customizerSchema.safeParse === 'function' &&
-    theme.customizerSchema.safeParse(theme.customizerDefaults).success;
+    safeParseSettingsSchema(theme.customizerSchema, theme.customizerDefaults).success;
   items.push({
     id: 'theme-customizer',
     label: 'Zod Customizer Schema & Defaults',

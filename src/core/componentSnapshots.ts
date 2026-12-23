@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { z } from 'zod';
-import type { ValdevraDashboardNavStyle } from '@cmsvaldevra/sdk';
+import type { ValdevraDashboardNavStyle, ValdevraSettingsSchema } from '@cmsvaldevra/sdk';
 import type { KernelSnapshot, ValdevraKernel } from './kernel';
 import { inspectZodObject } from '@/src/components/admin/SchemaForm';
 
@@ -425,7 +424,7 @@ export function setAutoSaveSnapshotsToMediaPref(enabled: boolean): void {
 }
 
 export function extractSettingsPreviewFields(
-  schema: z.ZodTypeAny | undefined,
+  schema: ValdevraSettingsSchema | undefined,
   currentValues?: Record<string, unknown>,
   maxFields = 6
 ): ComponentSettingsFieldPreview[] {

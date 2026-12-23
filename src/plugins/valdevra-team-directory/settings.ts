@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraTeamDirectoryManifest } from './manifest';
 
 export const teamDirectorySettingsSchema = z.object({

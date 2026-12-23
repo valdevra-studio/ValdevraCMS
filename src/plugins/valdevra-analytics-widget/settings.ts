@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraAnalyticsManifest } from './manifest';
 
 export const analyticsSettingsSchema = z.object({

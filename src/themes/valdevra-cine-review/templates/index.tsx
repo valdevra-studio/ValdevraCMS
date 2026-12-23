@@ -6,7 +6,7 @@ import {
   List,
   Search as SearchIcon,
   SlidersHorizontal,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   ThemeBlockRenderer,
   ValdevraSlot,

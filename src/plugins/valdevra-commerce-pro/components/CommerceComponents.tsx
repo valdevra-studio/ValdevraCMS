@@ -13,7 +13,7 @@ import {
   Trash2,
   Truck,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type {
   ValdevraBlockEditorProps,
   ValdevraBlockRenderProps,

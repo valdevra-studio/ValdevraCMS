@@ -43,6 +43,7 @@ export interface JsonSchemaNode {
   allOf?: JsonSchemaNode[];
   discriminator?: { propertyName: string };
   optional?: boolean;
+  description?: string;
 }
 
 export interface SuperRefineIssueInput {
@@ -58,6 +59,7 @@ export interface SuperRefineContext {
 export interface Schema<T> {
   readonly _type: string;
   readonly _isAsync?: boolean;
+  readonly description?: string;
   readonly '~standard': {
     readonly version: 1;
     readonly vendor: 'valdevra';
@@ -79,6 +81,7 @@ export interface Schema<T> {
   optional(): Schema<T | undefined>;
   nullable(): Schema<T | null>;
   default(fallback: T | (() => T)): Schema<T>;
+  describe(text: string): Schema<T>;
   transform<U>(fn: (val: T) => U): Schema<U>;
   refine(predicate: (val: T) => boolean, message?: string, code?: string): Schema<T>;
   refineAsync(predicate: (val: T) => Promise<boolean> | boolean, message?: string, code?: string): Schema<T>;
@@ -161,6 +164,10 @@ abstract class BaseSchema<T> implements Schema<T> {
     return new DefaultSchema(this, fallback);
   }
 
+  describe(text: string): Schema<T> {
+    return new DescribedSchema(this, text);
+  }
+
   transform<U>(fn: (val: T) => U): Schema<U> {
     return new TransformSchema(this, fn);
   }
@@ -179,6 +186,29 @@ abstract class BaseSchema<T> implements Schema<T> {
 
   superRefine(fn: (val: T, ctx: SuperRefineContext) => void): Schema<T> {
     return new SuperRefineSchema(this, fn);
+  }
+}
+
+class DescribedSchema<T> extends BaseSchema<T> {
+  readonly _type: string;
+  override readonly _isAsync: boolean;
+  readonly description: string;
+  private inner: Schema<T>;
+  constructor(inner: Schema<T>, description: string) {
+    super();
+    this.inner = inner;
+    this._type = inner._type;
+    this._isAsync = Boolean(inner._isAsync);
+    this.description = description;
+  }
+  toJsonSchema(): JsonSchemaNode {
+    return { ...this.inner.toJsonSchema(), description: this.description };
+  }
+  _parse(input: unknown, path: string): SafeParseResult<T> {
+    return this.inner.safeParse(input, path);
+  }
+  override async _parseAsync(input: unknown, path: string): Promise<SafeParseResult<T>> {
+    return this.inner.safeParseAsync(input, path);
   }
 }
 
@@ -1569,16 +1599,25 @@ export class RecordSchema<V> extends BaseSchema<Record<string, V>> {
   readonly _type = 'record';
   override readonly _isAsync: boolean;
   private valueSchema: Schema<V>;
-  constructor(valueSchema: Schema<V>) {
+  private keySchema?: Schema<string>;
+  constructor(valueSchema: Schema<V>, keySchema?: Schema<string>) {
     super();
     this.valueSchema = valueSchema;
-    this._isAsync = Boolean(valueSchema._isAsync);
+    this.keySchema = keySchema;
+    this._isAsync = Boolean(valueSchema._isAsync || keySchema?._isAsync);
   }
   toJsonSchema(): JsonSchemaNode {
-    return {
+    const schema: JsonSchemaNode & {
+      additionalProperties: JsonSchemaNode;
+      propertyNames?: JsonSchemaNode;
+    } = {
       type: 'object',
       additionalProperties: this.valueSchema.toJsonSchema(),
-    } as JsonSchemaNode & { additionalProperties: JsonSchemaNode };
+    };
+    if (this.keySchema) {
+      schema.propertyNames = this.keySchema.toJsonSchema();
+    }
+    return schema;
   }
   _parse(input: unknown, path: string): SafeParseResult<Record<string, V>> {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) {
@@ -1592,11 +1631,25 @@ export class RecordSchema<V> extends BaseSchema<Record<string, V>> {
     for (const [k, rawVal] of Object.entries(input as Record<string, unknown>)) {
       if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       const keyPath = path ? `${path}.${k}` : k;
+      let outKey = k;
+      let keyValid = true;
+      if (this.keySchema) {
+        const parsedKey = this.keySchema.safeParse(k, keyPath);
+        if (!parsedKey.success) {
+          errors.push(...parsedKey.errors);
+          keyValid = false;
+        } else if (typeof parsedKey.data === 'string') {
+          if (parsedKey.data === '__proto__' || parsedKey.data === 'constructor' || parsedKey.data === 'prototype') {
+            continue;
+          }
+          outKey = parsedKey.data;
+        }
+      }
       const parsed = this.valueSchema.safeParse(rawVal, keyPath);
       if (!parsed.success) {
         errors.push(...parsed.errors);
-      } else {
-        Object.defineProperty(output, k, {
+      } else if (keyValid) {
+        Object.defineProperty(output, outKey, {
           value: parsed.data,
           enumerable: true,
           configurable: true,
@@ -1620,15 +1673,32 @@ export class RecordSchema<V> extends BaseSchema<Record<string, V>> {
       ([k]) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype'
     );
     const entries = await Promise.all(
-      safeEntries.map(async ([k, rawVal]) => ({
-        k,
-        parsed: await this.valueSchema.safeParseAsync(rawVal, path ? `${path}.${k}` : k),
-      }))
+      safeEntries.map(async ([k, rawVal]) => {
+        const keyPath = path ? `${path}.${k}` : k;
+        const [parsedKey, parsed] = await Promise.all([
+          this.keySchema ? this.keySchema.safeParseAsync(k, keyPath) : Promise.resolve(null),
+          this.valueSchema.safeParseAsync(rawVal, keyPath),
+        ]);
+        return { k, parsedKey, parsed };
+      })
     );
-    for (const { k, parsed } of entries) {
+    for (const { k, parsedKey, parsed } of entries) {
+      let outKey = k;
+      let keyValid = true;
+      if (parsedKey) {
+        if (!parsedKey.success) {
+          errors.push(...parsedKey.errors);
+          keyValid = false;
+        } else if (typeof parsedKey.data === 'string') {
+          if (parsedKey.data === '__proto__' || parsedKey.data === 'constructor' || parsedKey.data === 'prototype') {
+            continue;
+          }
+          outKey = parsedKey.data;
+        }
+      }
       if (!parsed.success) errors.push(...parsed.errors);
-      else {
-        Object.defineProperty(output, k, {
+      else if (keyValid) {
+        Object.defineProperty(output, outKey, {
           value: parsed.data,
           enumerable: true,
           configurable: true,
@@ -1661,7 +1731,8 @@ export const v = {
   ) => new DiscriminatedUnionSchema(discriminator, options),
   tuple: <const T extends readonly Schema<any>[]>(items: T) => new TupleSchema(items),
   intersection: <A, B>(left: Schema<A>, right: Schema<B>) => new IntersectionSchema(left, right),
-  record: <V>(valueSchema: Schema<V>) => new RecordSchema(valueSchema),
+  record: <V>(valueSchema: Schema<V>, keySchema?: Schema<string>) =>
+    new RecordSchema(valueSchema, keySchema),
   coerce: {
     string: () => new CoercedStringSchema(),
     number: () => new CoercedNumberSchema(),

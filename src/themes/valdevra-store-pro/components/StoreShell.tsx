@@ -6,7 +6,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   X,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   SUPPORTED_LOCALES,
   ValdevraSlot,

@@ -1,6 +1,6 @@
 import React from 'react';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
-import { z } from 'zod';
+import { ArrowRight, ShieldCheck } from '@/src/valdevra/iconsReact';
+import { z } from '@/src/valdevra/zodCompat';
 import {
   API_VERSION,
   definePluginSettings,

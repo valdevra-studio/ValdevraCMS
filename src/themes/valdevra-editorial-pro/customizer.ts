@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 
 export const editorialProCustomizerSchema = z.object({
   accentColor: z.string().min(4).describe('Primary editorial accent color'),

@@ -8,7 +8,7 @@ import {
   ShoppingBag,
   Tag,
   Trash2,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   computeDiscountPercentLabel,
   getLocalizedContent,

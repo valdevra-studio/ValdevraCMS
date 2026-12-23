@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraAnnouncementBarManifest } from './manifest';
 
 export const announcementBarSettingsSchema = z.object({

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Layers, Loader2, Settings, Sparkles } from 'lucide-react';
-import { z } from 'zod';
+import { Camera, Layers, Loader2, Settings, Sparkles } from '@/src/valdevra/iconsReact';
+import { z } from '@/src/valdevra/zodCompat';
 import {
   API_VERSION,
   definePluginSettings,

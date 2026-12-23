@@ -7,7 +7,7 @@ import {
   Info,
   Palette,
   XCircle,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   auditThemeTokens,
   formatThemeTokensCssBlock,

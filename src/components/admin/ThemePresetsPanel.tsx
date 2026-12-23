@@ -4,7 +4,7 @@ import {
   Plug,
   Sparkles,
   Wand2,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraTheme } from '@cmsvaldevra/sdk';
 import {
   getThemePresets,

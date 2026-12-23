@@ -10,7 +10,7 @@ import {
   Puzzle,
   SearchCheck,
   TrendingUp,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import type { ValdevraDashboardTheme, ValdevraDashboardThemeConfig } from '@cmsvaldevra/sdk';
 import type { KernelSnapshot } from '@/src/core/kernel';
 import { cmsRoutes } from '@/src/core/routes';

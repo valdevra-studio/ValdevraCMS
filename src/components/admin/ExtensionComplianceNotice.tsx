@@ -7,7 +7,7 @@ import {
   Copy,
   Download,
   ShieldCheck,
-} from 'lucide-react';
+} from '@/src/valdevra/iconsReact';
 import {
   API_VERSION,
   MANDATORY_EXTENSION_NOTICE,

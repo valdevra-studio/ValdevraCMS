@@ -1,6 +1,6 @@
 import React from 'react';
-import { Files, Image as ImageIcon, Navigation, Palette, Sliders, Zap } from 'lucide-react';
-import { z } from 'zod';
+import { Files, Image as ImageIcon, Navigation, Palette, Sliders, Zap } from '@/src/valdevra/iconsReact';
+import { z } from '@/src/valdevra/zodCompat';
 import {
   API_VERSION,
   definePluginSettings,

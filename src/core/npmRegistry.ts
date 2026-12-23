@@ -1,12 +1,12 @@
 import * as ReactModule from 'react';
 import * as ReactDomModule from 'react-dom';
-import * as ZodModule from 'zod';
-import * as LucideReactModule from 'lucide-react';
-import * as ClsxModule from 'clsx';
-import * as TailwindMergeModule from 'tailwind-merge';
-import * as CvaModule from 'class-variance-authority';
-import * as ZustandModule from 'zustand';
-import * as MotionReactModule from 'motion/react';
+import * as ZodModule from '@/src/valdevra/zodCompat';
+import * as LucideReactModule from '@/src/valdevra/iconsReact';
+import * as ClsxModule from '@/src/valdevra/classes';
+import * as TailwindMergeModule from '@/src/valdevra/twStyles';
+import * as CvaModule from '@/src/valdevra/variants';
+import * as ZustandModule from '@/src/valdevra/storeCompat';
+import * as MotionReactModule from '@/src/valdevra/motionReact';
 import {
   BLOCKED_NPM_PACKAGE_COUNT,
   BUILTIN_NPM_LIBRARIES_META,
@@ -216,6 +216,30 @@ export class ValdevraNpmLibraryRegistry {
     return Array.from(this.entries.values())
       .filter((e) => e.meta.locked || !disabled.has(e.meta.name))
       .map((e) => e.meta);
+  }
+
+  /**
+   * Lists the native Valdevra Framework replacement module mapped to each of the
+   * nine core bundled packages. Existing package resolution remains unchanged
+   * until dependency isolation verification completes.
+   */
+  listNativeReplacements(): ReadonlyArray<{
+    packageName: string;
+    nativeNamespace: string;
+    nativeModulePath: string;
+    status: 'native-ready-coexisting' | 'native-switched';
+  }> {
+    return Object.freeze([
+      { packageName: 'react', nativeNamespace: 'Valdevra.Runtime', nativeModulePath: 'src/valdevra/hooks.ts', status: 'native-ready-coexisting' },
+      { packageName: 'react-dom', nativeNamespace: 'Valdevra.DOM', nativeModulePath: 'src/valdevra/dom.ts', status: 'native-ready-coexisting' },
+      { packageName: 'zod', nativeNamespace: 'Valdevra.Schema', nativeModulePath: 'src/valdevra/zodCompat.ts', status: 'native-switched' },
+      { packageName: 'lucide-react', nativeNamespace: 'Valdevra.Icons', nativeModulePath: 'src/valdevra/iconsReact.tsx', status: 'native-switched' },
+      { packageName: 'clsx', nativeNamespace: 'Valdevra.Classes', nativeModulePath: 'src/valdevra/classes.ts', status: 'native-switched' },
+      { packageName: 'tailwind-merge', nativeNamespace: 'Valdevra.Styles', nativeModulePath: 'src/valdevra/twStyles.ts', status: 'native-switched' },
+      { packageName: 'class-variance-authority', nativeNamespace: 'Valdevra.Variants', nativeModulePath: 'src/valdevra/variants.ts', status: 'native-switched' },
+      { packageName: 'zustand', nativeNamespace: 'Valdevra.Store', nativeModulePath: 'src/valdevra/storeCompat.ts', status: 'native-switched' },
+      { packageName: 'motion/react', nativeNamespace: 'Valdevra.Motion', nativeModulePath: 'src/valdevra/motionReact.tsx', status: 'native-switched' },
+    ]);
   }
 
   clearPluginConsumption(pluginId: string): void {

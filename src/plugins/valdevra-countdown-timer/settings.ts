@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCountdownTimerManifest } from './manifest';
 
 export const countdownTimerSettingsSchema = z.object({

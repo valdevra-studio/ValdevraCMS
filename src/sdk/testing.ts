@@ -7,7 +7,7 @@
  * CRUD/revisions, RBAC, and LIFO automatic resource disposal.
  */
 
-import * as ZodNamespace from 'zod';
+import * as ZodNamespace from '@/src/valdevra/zodCompat';
 import {
   BUILTIN_NPM_LIBRARIES_META,
   checkNpmDependenciesCompatibility,
@@ -15,6 +15,7 @@ import {
   isNpmRangeSatisfied,
   type ValdevraNpmLibraryMeta,
 } from './npmLibraries';
+import { safeParseSettingsSchema } from './schemaCompat';
 import { isSafeCssValue, isUrlAllowedByExternalApis } from './schemas';
 import { validateExternalPlugin, type ExternalContractValidationResult } from './standard';
 import {
@@ -995,7 +996,7 @@ export function createMockPluginAPI(options: MockPluginApiOptions = {}): MockPlu
         if (!(token.key in state.storage.data)) {
           return structuredClone(token.defaultValue);
         }
-        const parsed = token.schema.safeParse(state.storage.data[token.key]);
+        const parsed = safeParseSettingsSchema(token.schema, state.storage.data[token.key]);
         if (!parsed.success) {
           state.logs.push({
             level: 'warn',
@@ -1035,7 +1036,7 @@ export function createMockPluginAPI(options: MockPluginApiOptions = {}): MockPlu
         schemaVersion = state.storage.schemaVersion
       ): Promise<T> => {
         requirePerm('storage:write', `storage.setTyped(${token.key})`);
-        const parsed = token.schema.safeParse(value);
+        const parsed = safeParseSettingsSchema(token.schema, value);
         if (!parsed.success) {
           throw new ValdevraValidationError(
             `Invalid value for typed storage key "${token.key}".`,

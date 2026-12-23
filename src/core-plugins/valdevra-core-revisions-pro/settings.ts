@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraCoreRevisionsProManifest } from './manifest';
 
 export const coreRevisionsProSettingsSchema = z.object({

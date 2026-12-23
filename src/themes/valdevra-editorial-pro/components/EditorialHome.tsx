@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ValdevraLink as Link } from '@cmsvaldevra/sdk';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight } from '@/src/valdevra/iconsReact';
 import { ThemeBlockRenderer as BlockRenderer, type ValdevraThemeTemplateProps } from '@cmsvaldevra/sdk';
 import { EditorialMediaFrame } from './EditorialMediaFrame';
 import {

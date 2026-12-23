@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/src/valdevra/zodCompat';
 import { valdevraInvoiceQuoteManifest } from './manifest';
 
 export const invoiceQuoteSettingsSchema = z.object({
