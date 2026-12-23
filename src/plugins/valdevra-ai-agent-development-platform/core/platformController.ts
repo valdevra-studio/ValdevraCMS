@@ -719,6 +719,24 @@ export class AiPlatformController {
     return saved;
   }
 
+  updateMemoryEntry(
+    id: string,
+    patch: Partial<Pick<MemoryEntry, 'scope' | 'namespace' | 'key' | 'value' | 'tags'>>
+  ): MemoryEntry | null {
+    const idx = this.state.memory.findIndex((m) => m.id === id);
+    if (idx === -1) return null;
+    const updated: MemoryEntry = {
+      ...this.state.memory[idx],
+      ...patch,
+    };
+    const next = [...this.state.memory];
+    next[idx] = updated;
+    this.state.memory = next;
+    this.schedulePersist();
+    this.notifySubscribers();
+    return updated;
+  }
+
   deleteMemoryEntry(id: string): void {
     this.state.memory = this.state.memory.filter((m) => m.id !== id);
     this.schedulePersist();

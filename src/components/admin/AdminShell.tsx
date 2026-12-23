@@ -41,6 +41,7 @@ import { getAccessibleForeground } from '@/src/core/colorContrast';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { SnapshotRenderStage } from './snapshots/SnapshotRenderStage';
 import { SnapshotStudioAutoRunner } from './snapshots/SnapshotStudioAutoRunner';
 
 type PrimaryMenuId = 'dashboard' | 'content' | 'themes' | 'plugins' | 'catalog' | 'docs' | 'system';
@@ -1554,6 +1555,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           </button>
         </nav>
       </div>
+      <SnapshotRenderStage />
       <SnapshotStudioAutoRunner />
     </div>
   );

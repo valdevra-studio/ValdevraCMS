@@ -406,6 +406,7 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
         endpoints: {
           status: '/api/ai/status',
           turn: '/api/ai/turn',
+          turnStream: '/api/ai/turn/stream',
           approve: '/api/ai/approve',
           mcp: '/api/ai/mcp',
           a2a: '/api/ai/a2a',
@@ -554,6 +555,246 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
     }
   });
 
+  app.post('/api/ai/turn/stream', jsonParser, async (req: Request, res: Response) => {
+    if (!checkRateLimit(req, res)) return;
+    const body = sanitizeJsonValue((req.body ?? {}) as Record<string, unknown>);
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    if (!message) {
+      res.status(400).json({ error: 'Field "message" must be a non-empty string.' });
+      return;
+    }
+    if (message.length > 8000) {
+      res.status(400).json({ error: 'Field "message" exceeds maximum length of 8000 characters.' });
+      return;
+    }
+
+    const userId = sanitizeIdentifier(body.userId, 'cms-operator');
+    const sessionId =
+      typeof body.sessionId === 'string' && body.sessionId.trim()
+        ? sanitizeIdentifier(body.sessionId, `sess-${Date.now().toString(36)}`)
+        : `sess-${Date.now().toString(36)}`;
+    const requestedProvider =
+      typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : 'local';
+
+    const abortController = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) abortController.abort();
+    };
+    res.on('close', onClose);
+
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+
+    const sendEvent = (event: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const startedAt = Date.now();
+    try {
+      const inputMsg = createTextMessage('user', message);
+      if (
+        requestedProvider === 'openai' ||
+        requestedProvider === 'gemini' ||
+        requestedProvider === 'anthropic' ||
+        requestedProvider === 'ollama'
+      ) {
+        const injVerdict = await injectionGuard.evaluateInput?.(inputMsg, {} as never);
+        if (injVerdict && !injVerdict.allowed) {
+          auditLog.record({
+            category: 'capability',
+            action: `ai:provider-stream:${requestedProvider}`,
+            outcome: 'denied',
+            actorId: userId,
+            resource: sessionId,
+            detail: injVerdict.reason,
+          });
+          sendEvent('error', {
+            error: injVerdict.reason ?? 'Input blocked by prompt-injection guardrail.',
+          });
+          res.end();
+          return;
+        }
+
+        const piiVerdict = await piiGuard.evaluateInput?.(inputMsg, {} as never);
+        const sanitizedPrompt = piiVerdict?.modifiedText ?? message;
+        const modelReq = typeof body.model === 'string' ? body.model : undefined;
+        const sysInstruction =
+          typeof body.systemInstruction === 'string' && body.systemInstruction.trim()
+            ? body.systemInstruction.trim().slice(0, 2000)
+            : 'You are a helpful AI assistant inside ValdevraCMS. Keep responses concise and factual.';
+
+        const built = createServerProviderAdapter(requestedProvider, modelReq, env, fetchImpl);
+        if ('error' in built) {
+          sendEvent('error', { error: built.error });
+          res.end();
+          return;
+        }
+
+        sendEvent('meta', {
+          runtimeMode: 'live-provider-stream',
+          provider: requestedProvider,
+          model: built.model,
+          sessionId,
+        });
+
+        const { signal, dispose } = combineAbortSignals(abortController.signal, 20_000);
+        try {
+          let accumulated = '';
+          let usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+
+          if (built.adapter.generateStream) {
+            for await (const chunk of built.adapter.generateStream({
+              model: built.model,
+              systemInstruction: sysInstruction,
+              messages: [createTextMessage('user', sanitizedPrompt)],
+              signal,
+            })) {
+              if (signal.aborted || res.writableEnded) break;
+              if (chunk.deltaText) {
+                accumulated += chunk.deltaText;
+                sendEvent('delta', { text: chunk.deltaText });
+              }
+              if (chunk.finalResponse) {
+                usage = chunk.finalResponse.usage;
+                if (!accumulated) {
+                  const textFromFinal = chunk.finalResponse.message.parts
+                    .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+                    .map((p) => p.text)
+                    .join('\n')
+                    .trim();
+                  if (textFromFinal) {
+                    accumulated = textFromFinal;
+                    sendEvent('delta', { text: textFromFinal });
+                  }
+                }
+              }
+            }
+          } else {
+            const response = await built.adapter.generate({
+              model: built.model,
+              systemInstruction: sysInstruction,
+              messages: [createTextMessage('user', sanitizedPrompt)],
+              signal,
+            });
+            usage = response.usage;
+            accumulated = response.message.parts
+              .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+              .map((p) => p.text)
+              .join('\n')
+              .trim();
+            if (accumulated) sendEvent('delta', { text: accumulated });
+          }
+
+          const outVerdict = await piiGuard.evaluateOutput?.(
+            {
+              model: built.model,
+              provider: requestedProvider,
+              message: createTextMessage('assistant', accumulated),
+              finishReason: 'stop',
+              usage,
+            },
+            {} as never
+          );
+          const finalText = outVerdict?.modifiedText ?? accumulated;
+
+          auditLog.record({
+            category: 'capability',
+            action: `ai:provider-stream:${requestedProvider}`,
+            outcome: 'allowed',
+            actorId: userId,
+            resource: sessionId,
+            metadata: {
+              provider: requestedProvider,
+              model: built.model,
+              totalTokens: usage.totalTokens,
+              durationMs: Date.now() - startedAt,
+            },
+          });
+
+          sendEvent('done', {
+            runtimeMode: 'live-provider-stream',
+            provider: requestedProvider,
+            model: built.model,
+            sessionId,
+            finalText,
+            pendingApprovals: [],
+            usage,
+            durationMs: Date.now() - startedAt,
+          });
+        } catch (providerErr) {
+          const safeMsg =
+            providerErr instanceof Error
+              ? providerErr.message.slice(0, 300)
+              : 'Upstream provider streaming failed.';
+          auditLog.record({
+            category: 'capability',
+            action: `ai:provider-stream:${requestedProvider}`,
+            outcome: 'error',
+            actorId: userId,
+            resource: sessionId,
+            detail: safeMsg,
+          });
+          sendEvent('error', { error: safeMsg });
+        } finally {
+          dispose();
+          if (!res.writableEnded) res.end();
+        }
+        return;
+      }
+
+      sendEvent('meta', {
+        runtimeMode: 'deterministic-local-coordinator',
+        provider: 'local',
+        model: 'valdevra:server-coordinator',
+        sessionId,
+      });
+
+      const result = await platform.runTurn({ userId, sessionId, message });
+      if (result.pendingApprovals.length > 0) {
+        sendEvent('approval', {
+          sessionId: result.sessionId,
+          pendingApprovals: result.pendingApprovals,
+        });
+      }
+
+      const fullText = result.finalText || '';
+      if (fullText) {
+        // Stream coherent chunks cleanly without artificial latency bloat.
+        const tokens = fullText.match(/\S+\s*/g) ?? [fullText];
+        const chunkSize = Math.max(1, Math.ceil(tokens.length / 8));
+        for (let i = 0; i < tokens.length; i += chunkSize) {
+          if (abortController.signal.aborted || res.writableEnded) break;
+          sendEvent('delta', { text: tokens.slice(i, i + chunkSize).join('') });
+        }
+      }
+
+      sendEvent('done', {
+        runtimeMode: 'deterministic-local-coordinator',
+        provider: 'local',
+        model: 'valdevra:server-coordinator',
+        sessionId: result.sessionId,
+        finalText: fullText,
+        pendingApprovals: result.pendingApprovals,
+        usage: result.usage,
+        eventCount: result.events.length,
+        durationMs: Date.now() - startedAt,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.slice(0, 300) : 'Server AI stream failed.';
+      sendEvent('error', { error: msg });
+    } finally {
+      res.off('close', onClose);
+      if (!res.writableEnded) res.end();
+    }
+  });
+
   app.post('/api/ai/approve', jsonParser, async (req: Request, res: Response) => {
     if (!checkRateLimit(req, res)) return;
     try {
@@ -694,6 +935,7 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
     routes: [
       'GET /api/ai/status',
       'POST /api/ai/turn',
+      'POST /api/ai/turn/stream',
       'POST /api/ai/approve',
       'POST /api/ai/mcp',
       'GET /.well-known/agent.json',

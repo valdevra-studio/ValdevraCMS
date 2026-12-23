@@ -17,6 +17,7 @@ Mounted in `server.ts` via `mountServerAiRoutes(app, ...)`:
 | --- | --- | --- |
 | `GET` | `/api/ai/status` | Live runtime mode, MCP tools, aligned A2A card URL, guardrail list, audit count, and boolean-only provider availability. |
 | `POST` | `/api/ai/turn` | Executes either the deterministic local server coordinator or a configured server-side LLM provider (`openai`, `gemini`, `anthropic`, `ollama`) with prompt-injection blocking and PII redaction before outbound requests. |
+| `POST` | `/api/ai/turn/stream` | Streams SSE events (`meta`, `delta`, `approval`, `done`, `error`) with prompt-injection blocking, PII redaction, and disconnect-safe upstream abort. |
 | `POST` | `/api/ai/approve` | Resolves human-in-the-loop approval tickets for paused server coordinator turns. |
 | `POST` | `/api/ai/mcp` | Live MCP JSON-RPC 2.0 endpoint (`tools/list`, `tools/call`). |
 | `GET` | `/.well-known/agent.json` | Live A2A Agent Card for the CMS runtime. |
@@ -35,17 +36,19 @@ External LLM providers remain disabled until configured on the server via `.env`
 
 ## Import / Export & Security Safeguards
 
-- **Agent Studio:** Export selected agents to `.agent.json` and import validated agent definitions (512 KB cap, prototype-pollution key rejection, embedded raw-secret blocking, model bounds validation, and unknown provider/tool/knowledge-base reference warnings).
-- **Workflow Studio:** Export workflows to `.workflow.json` and import validated acyclic DAG workflows (512 KB cap, prototype-pollution key rejection, embedded secret blocking in node config, node type allowlist, self-loop rejection, and cycle detection).
-- **Core & Storage:** Export full workspace snapshots (scrubbing raw secrets from provider, MCP server, and A2A peer references) and restore via paste or JSON file picker (5 MB cap, prototype-pollution key rejection, secret blocking).
-- **Tool Hub:** Safe recursive-descent math evaluation (no `eval()` / `new Function`) and prototype-safe JSON argument parsing.
+- **Agent Studio & Manager:** Export single or filtered agents to `.agent.json`, import validated agent definitions (512 KB cap, prototype-pollution key rejection, embedded raw-secret blocking, model bounds validation, and unknown provider/tool/knowledge-base reference warnings), and validate Input/Output schemas with `parseSafeJson`.
+- **Workflow Studio:** Export/copy workflows as `.workflow.json`, duplicate existing DAGs safely, inspect node/edge/stage counts, and import validated acyclic DAG workflows (512 KB cap, prototype-pollution key rejection, embedded secret blocking in node config, node type allowlist, self-loop rejection, and cycle detection).
+- **Module Manager & Operations:** Export dependency graphs and lifecycle event histories as JSON, inspect expandable event payloads, clear event history without detaching active subscribers (`clearHistory()`), inspect execution metrics with trace/output copy actions, filter/edit automation rules, view target names and manifests across Deployment Center (including `remote-worker`), copy adapter policy JSON with safe defaults reset, and copy files or delete projects in Developer Workspace.
+- **Core & Storage:** Display total record counts and sanitized backup size, copy or export full workspace snapshots (scrubbing raw secrets from provider, MCP server, and A2A peer references), and restore via paste or JSON file picker (5 MB cap, prototype-pollution key rejection, secret blocking).
+- **Tool Hub:** Safe recursive-descent math evaluation (no `eval()` / `new Function`), prototype-safe JSON argument formatting/parsing, enabled/total counts, and copyable outputs.
 
 ## Key Paths
 
 - `index.tsx` — Master plugin entry point, menu items, admin routes, dashboard widget, and settings wiring.
 - `modules/catalog.ts` — Manifests and default configurations for all 25 internal modules.
 - `core/platformController.ts` — State persistence, module lifecycle, CRUD, runtime execution, and workspace snapshot export/import.
-- `core/ioValidation.ts` — Shared `parseSafeJson`, DAG cycle detector, and agent/workflow import validators.
+- `core/eventBus.ts` — Typed lifecycle event bus with subscriber-safe `clearHistory()`.
+- `core/ioValidation.ts` — Shared `parseSafeJson`, DAG cycle/tier calculator, project validator, and agent/workflow import validators.
 - `core/serverApi.ts` — Native `fetch` client for `/api/ai/*` and `/.well-known/agent.json`.
 - `components/` — Workspace shell, Module Manager, Platform Settings, Agent/Workflow Studios, Resource/Ops, and Extended Module views.
 

@@ -184,6 +184,8 @@ export interface ComponentSnapshotInput {
   themeName?: string;
 }
 
+export const REAL_DOM_SNAPSHOT_VERSION = 2;
+
 export interface ComponentSnapshotRecord {
   key: string;
   kind: ComponentSnapshotKind;
@@ -198,6 +200,33 @@ export interface ComponentSnapshotRecord {
   themeLabel?: string;
   mediaId?: string;
   capturedAt: string;
+  /** Version marker distinguishing real DOM captures (v2+) from legacy Canvas wireframes (v1). */
+  renderVersion?: number;
+}
+
+export type LiveSnapshotProvider = (
+  input: ComponentSnapshotInput,
+  options?: { format?: 'webp' | 'png'; quality?: number }
+) => Promise<ComponentSnapshotRecord | null>;
+
+let liveSnapshotProvider: LiveSnapshotProvider | null = null;
+
+export function registerLiveSnapshotProvider(provider: LiveSnapshotProvider | null): () => void {
+  liveSnapshotProvider = provider;
+  return () => {
+    if (liveSnapshotProvider === provider) {
+      liveSnapshotProvider = null;
+    }
+  };
+}
+
+export function hasLiveSnapshotProvider(): boolean {
+  return liveSnapshotProvider !== null;
+}
+
+export function isSnapshotOutdated(record: ComponentSnapshotRecord | undefined): boolean {
+  if (!record) return true;
+  return (record.renderVersion ?? 1) < REAL_DOM_SNAPSHOT_VERSION;
 }
 
 const STORAGE_KEY = 'valdevra.componentSnapshots.v1';
@@ -1249,85 +1278,170 @@ export function renderComponentSnapshotDataUrl(
   };
 }
 
+function isCanvasMostlyUniform(canvas: HTMLCanvasElement): boolean {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return true;
+  const w = canvas.width;
+  const h = canvas.height;
+  if (w < 8 || h < 8) return true;
+  try {
+    const sample = ctx.getImageData(Math.floor(w * 0.1), Math.floor(h * 0.1), 1, 1).data;
+    const pts: Array<[number, number]> = [
+      [0.25, 0.2],
+      [0.5, 0.2],
+      [0.75, 0.2],
+      [0.2, 0.5],
+      [0.5, 0.5],
+      [0.8, 0.5],
+      [0.25, 0.8],
+      [0.5, 0.8],
+      [0.75, 0.8],
+    ];
+    for (const [rx, ry] of pts) {
+      const px = ctx.getImageData(Math.floor(w * rx), Math.floor(h * ry), 1, 1).data;
+      const diff =
+        Math.abs(px[0]! - sample[0]!) +
+        Math.abs(px[1]! - sample[1]!) +
+        Math.abs(px[2]! - sample[2]!) +
+        Math.abs(px[3]! - sample[3]!);
+      if (diff > 18) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function encodeCanvasToSnapshotDataUrl(
+  sourceCanvas: HTMLCanvasElement,
+  backgroundColor: string,
+  options?: { format?: 'webp' | 'png'; quality?: number }
+): {
+  dataUrl: string;
+  mimeType: 'image/webp' | 'image/png';
+  width: number;
+  height: number;
+  sizeBytes: number;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (isCanvasMostlyUniform(sourceCanvas)) return null;
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = SNAPSHOT_WIDTH;
+  outCanvas.height = SNAPSHOT_HEIGHT;
+  const ctx = outCanvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = backgroundColor;
+  ctx.fillRect(0, 0, SNAPSHOT_WIDTH, SNAPSHOT_HEIGHT);
+
+  // Top-aligned cover crop so website/dashboard headers and plugin titles stay crisp and framed.
+  const srcW = sourceCanvas.width;
+  const srcH = sourceCanvas.height;
+  if (srcW > 0 && srcH > 0) {
+    const scale = Math.max(SNAPSHOT_WIDTH / srcW, SNAPSHOT_HEIGHT / srcH);
+    const drawW = srcW * scale;
+    const drawH = srcH * scale;
+    const dx = Math.round((SNAPSHOT_WIDTH - drawW) / 2);
+    ctx.drawImage(sourceCanvas, dx, 0, Math.round(drawW), Math.round(drawH));
+  }
+
+  const preferredFormat = options?.format ?? 'webp';
+  let quality = Math.min(0.95, Math.max(0.55, options?.quality ?? 0.8));
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let dataUrl = '';
+    let mimeType: 'image/webp' | 'image/png' = preferredFormat === 'png' ? 'image/png' : 'image/webp';
+    try {
+      if (preferredFormat === 'png') {
+        dataUrl = outCanvas.toDataURL('image/png');
+      } else {
+        dataUrl = outCanvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp;base64,')) {
+          dataUrl = outCanvas.toDataURL('image/png');
+          mimeType = 'image/png';
+        }
+      }
+    } catch {
+      return null;
+    }
+
+    if (!isValidSnapshotDataUrl(dataUrl)) return null;
+    const sizeBytes = estimateDataUrlBytes(dataUrl);
+    if (sizeBytes > 1200 && sizeBytes <= MAX_DATA_URL_BYTES) {
+      return {
+        dataUrl,
+        mimeType,
+        width: SNAPSHOT_WIDTH,
+        height: SNAPSHOT_HEIGHT,
+        sizeBytes,
+      };
+    }
+    if (preferredFormat === 'png') break;
+    quality = Math.max(0.45, quality - 0.16);
+  }
+  return null;
+}
+
 /**
- * Attempts a real DOM print-screen via SVG foreignObject if an element is mounted,
- * and seamlessly falls back to the deterministic Canvas UI snapshot renderer.
+ * Attempts a real DOM print-screen using modern-screenshot (preserves Tailwind CSS v4, oklch,
+ * Lucide SVGs, Flexbox/Grid, gradients, shadows, and exact theme tokens) and falls back cleanly
+ * to the deterministic Canvas renderer only when no browser DOM renderer is available.
  */
 export async function captureElementOrRenderSnapshot(
   element: HTMLElement | null,
   input: ComponentSnapshotInput,
   options?: { format?: 'webp' | 'png'; quality?: number }
 ): Promise<ComponentSnapshotRecord | null> {
-  if (element && typeof document !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+  if (element && typeof document !== 'undefined' && typeof window !== 'undefined') {
     try {
       const rect = element.getBoundingClientRect();
       if (rect.width >= 120 && rect.height >= 60) {
-        const clone = element.cloneNode(true) as HTMLElement;
-        clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-        // Strip interactive buttons/overlays marked to hide during screenshot
-        clone.querySelectorAll('[data-snapshot-ignore="true"]').forEach((el) => el.remove());
-
-        const w = Math.min(960, Math.max(480, Math.round(rect.width * 2)));
-        const h = Math.round((w * 9) / 16);
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
-        const blobUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-
-        const imgData = await new Promise<{ dataUrl: string; mimeType: 'image/webp' | 'image/png' } | null>((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            try {
-              const canvas = document.createElement('canvas');
-              canvas.width = SNAPSHOT_WIDTH;
-              canvas.height = SNAPSHOT_HEIGHT;
-              const ctx = canvas.getContext('2d');
-              if (!ctx) {
-                resolve(null);
-                return;
-              }
-              ctx.fillStyle = input.palette?.background ?? '#ffffff';
-              ctx.fillRect(0, 0, canvas.width, canvas.height);
-              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              const out = canvas.toDataURL('image/webp', 0.84);
-              resolve(
-                out.startsWith('data:image/webp;base64,')
-                  ? { dataUrl: out, mimeType: 'image/webp' }
-                  : null
-              );
-            } catch {
-              resolve(null);
-            } finally {
-              URL.revokeObjectURL(blobUrl);
+        const { domToCanvas } = await import('modern-screenshot');
+        const captureW = Math.max(120, Math.round(rect.width));
+        const captureH = Math.max(60, Math.round(rect.height));
+        const capturedCanvas = await domToCanvas(element, {
+          width: captureW,
+          height: captureH,
+          scale: Math.min(1, SNAPSHOT_WIDTH / captureW),
+          backgroundColor: input.palette?.background ?? '#ffffff',
+          font: false,
+          timeout: 2500,
+          filter: (node) => {
+            if (node instanceof HTMLElement && node.dataset?.snapshotIgnore === 'true') {
+              return false;
             }
-          };
-          img.onerror = () => {
-            URL.revokeObjectURL(blobUrl);
-            resolve(null);
-          };
-          img.src = blobUrl;
+            return true;
+          },
+          features: {
+            restoreScrollPosition: false,
+          },
         });
-
-        if (imgData && isValidSnapshotDataUrl(imgData.dataUrl)) {
-          const sizeBytes = estimateDataUrlBytes(imgData.dataUrl);
-          if (sizeBytes > 1000 && sizeBytes <= MAX_DATA_URL_BYTES) {
-            return saveComponentSnapshot({
-              key: buildSnapshotKey(input.kind, input.id),
-              kind: input.kind,
-              id: input.id,
-              title: input.title,
-              dataUrl: imgData.dataUrl,
-              mimeType: imgData.mimeType,
-              width: SNAPSHOT_WIDTH,
-              height: SNAPSHOT_HEIGHT,
-              sizeBytes,
-              source: 'live-dom',
-              themeLabel: input.themeName,
-              capturedAt: new Date().toISOString(),
-            });
-          }
+        const encoded = encodeCanvasToSnapshotDataUrl(
+          capturedCanvas,
+          input.palette?.background ?? '#ffffff',
+          options
+        );
+        if (encoded) {
+          return saveComponentSnapshot({
+            key: buildSnapshotKey(input.kind, input.id),
+            kind: input.kind,
+            id: input.id,
+            title: input.title,
+            dataUrl: encoded.dataUrl,
+            mimeType: encoded.mimeType,
+            width: encoded.width,
+            height: encoded.height,
+            sizeBytes: encoded.sizeBytes,
+            source: 'live-dom',
+            themeLabel: input.themeName,
+            capturedAt: new Date().toISOString(),
+            renderVersion: REAL_DOM_SNAPSHOT_VERSION,
+          });
         }
       }
     } catch {
-      // Fall through cleanly to Canvas renderer.
+      // Fall through cleanly to Canvas renderer if browser DOM capture fails.
     }
   }
 
@@ -1347,6 +1461,7 @@ export async function captureElementOrRenderSnapshot(
     source: rendered.source,
     themeLabel: input.themeName,
     capturedAt: new Date().toISOString(),
+    renderVersion: 1,
   });
 }
 
@@ -1425,10 +1540,17 @@ export async function autoCaptureComponentFeaturedImage(
   }
 
   try {
-    const record = await captureElementOrRenderSnapshot(options?.element ?? null, input, {
+    const captureOptions = {
       format: settings.imageFormat,
       quality: settings.imageQuality / 100,
-    });
+    };
+    let record: ComponentSnapshotRecord | null = null;
+    if (!options?.element && liveSnapshotProvider) {
+      record = await liveSnapshotProvider(input, captureOptions);
+    }
+    if (!record) {
+      record = await captureElementOrRenderSnapshot(options?.element ?? null, input, captureOptions);
+    }
     if (!record) return null;
 
     const shouldSaveToMedia =

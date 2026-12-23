@@ -1,18 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Download,
+  GitBranch,
+  List,
   Lock,
   Power,
+  Radio,
   RefreshCw,
   Search,
   Settings,
   XCircle,
 } from 'lucide-react';
-import type { AiModuleCategory, AiPlatformState } from '../core/contracts';
+import type { AiEventEnvelope, AiModuleCategory, AiPlatformState } from '../core/contracts';
 import type { AiPlatformController } from '../core/platformController';
 import { ModuleConfigPanel } from './PlatformSettingsView';
 
@@ -24,6 +28,13 @@ interface ModuleManagerViewProps {
 }
 
 export function ModuleManagerView({ controller, state, canManage, onOpenModuleSettings }: ModuleManagerViewProps) {
+  const [viewMode, setViewMode] = useState<'list' | 'graph' | 'events'>('list');
+  const [selectedGraphId, setSelectedGraphId] = useState<string>('agent-runtime');
+  const [lifecycleEvents, setLifecycleEvents] = useState<AiEventEnvelope[]>(() =>
+    controller.events.getHistory(80)
+  );
+  const [eventFilter, setEventFilter] = useState('');
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'degraded'>('all');
@@ -32,6 +43,14 @@ export function ModuleManagerView({ controller, state, canManage, onOpenModuleSe
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cascadePrompt, setCascadePrompt] = useState<{ moduleId: string; dependents: string[] } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    const syncEvents = () => setLifecycleEvents(controller.events.getHistory(80));
+    syncEvents();
+    return controller.events.on('*', syncEvents);
+  }, [controller]);
+
+  const dependencyTiers = useMemo(() => controller.moduleRegistry.computeDependencyTiers(), [controller]);
 
   const definitions = useMemo(() => controller.moduleRegistry.listDefinitions(), [controller]);
   const categories = useMemo(
@@ -265,6 +284,328 @@ export function ModuleManagerView({ controller, state, canManage, onOpenModuleSe
         </div>
       ) : null}
 
+      <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 w-fit">
+        <button
+          type="button"
+          onClick={() => setViewMode('list')}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            viewMode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <List className="h-3.5 w-3.5" /> Modules ({definitions.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('graph')}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            viewMode === 'graph' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <GitBranch className="h-3.5 w-3.5" /> Dependency Graph
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('events')}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            viewMode === 'events' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Radio className="h-3.5 w-3.5" /> Lifecycle Events ({lifecycleEvents.length})
+        </button>
+      </div>
+
+      {viewMode === 'graph' ? (() => {
+        const selectedDef = controller.moduleRegistry.getDefinition(selectedGraphId) ?? definitions[0];
+        const selectedId = selectedDef?.manifest.id ?? '';
+        const selectedState = selectedId ? state.moduleStates[selectedId] : undefined;
+        const selectedDeps = new Set(selectedDef?.manifest.dependencies ?? []);
+        const selectedDependents = selectedId
+          ? new Set(
+              definitions
+                .filter((d) => d.manifest.dependencies.includes(selectedId))
+                .map((d) => d.manifest.id)
+            )
+          : new Set<string>();
+        const activeDependents = selectedId ? controller.moduleRegistry.getActiveDependents(selectedId) : [];
+
+        return (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4 overflow-x-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p className="font-semibold text-slate-900">
+                  Topological Dependency Graph ({dependencyTiers.length} tiers · acyclic)
+                </p>
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-sky-500 inline-block" /> Selected
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-amber-400 inline-block" /> Requires
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500 inline-block" /> Dependent
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const payload = {
+                        exportedAt: new Date().toISOString(),
+                        tiers: dependencyTiers,
+                        modules: definitions.map((d) => ({
+                          id: d.manifest.id,
+                          name: d.manifest.name,
+                          category: d.manifest.category,
+                          mandatory: Boolean(d.manifest.mandatory),
+                          state: state.moduleStates[d.manifest.id]?.state ?? 'inactive',
+                          dependencies: d.manifest.dependencies,
+                        })),
+                      };
+                      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `valdevra-ai-module-graph-${new Date().toISOString().slice(0, 10)}.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" /> Export JSON
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3 min-w-[280px]">
+                {dependencyTiers.map((tierIds, tierIdx) => (
+                  <div key={tierIdx} className="space-y-1.5">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Tier {tierIdx} {tierIdx === 0 ? '— Foundation Roots' : `— Depth ${tierIdx}`}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {tierIds.map((id) => {
+                        const def = controller.moduleRegistry.getDefinition(id);
+                        const rec = state.moduleStates[id];
+                        const isActive = rec?.state === 'active';
+                        const isSelected = id === selectedId;
+                        const isDep = selectedDeps.has(id);
+                        const isDependent = selectedDependents.has(id);
+                        const cls = isSelected
+                          ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                          : isDep
+                            ? 'border-amber-400 bg-amber-50 text-amber-950'
+                            : isDependent
+                              ? 'border-emerald-400 bg-emerald-50 text-emerald-950'
+                              : isActive
+                                ? 'border-slate-200 bg-white text-slate-900 hover:border-slate-400'
+                                : 'border-dashed border-slate-300 bg-slate-50 text-slate-500 hover:border-slate-400';
+
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setSelectedGraphId(id)}
+                            className={`rounded-md border px-2.5 py-1.5 text-left text-[11px] font-medium transition-colors cursor-pointer ${cls}`}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              {def?.manifest.mandatory ? (
+                                <Lock className="h-3 w-3 shrink-0 opacity-75" />
+                              ) : (
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                                    isSelected
+                                      ? 'bg-white'
+                                      : isActive
+                                        ? 'bg-emerald-500'
+                                        : 'bg-slate-400'
+                                  }`}
+                                />
+                              )}
+                              <span className="truncate">{def?.manifest.name ?? id}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {selectedDef ? (
+              <div className="rounded-lg border border-slate-200 bg-white p-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between text-xs">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">{selectedDef.manifest.name}</h3>
+                    <span className="font-mono text-[11px] text-slate-500">{selectedDef.manifest.id}</span>
+                    {selectedDef.manifest.mandatory ? (
+                      <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                        Mandatory
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-slate-600">{selectedDef.manifest.description}</p>
+                  <p className="text-slate-700">
+                    <strong>Requires:</strong>{' '}
+                    <span className="font-mono">
+                      {selectedDef.manifest.dependencies.length > 0
+                        ? selectedDef.manifest.dependencies.join(', ')
+                        : 'none'}
+                    </span>
+                  </p>
+                  <p className="text-slate-700">
+                    <strong>All Dependents:</strong>{' '}
+                    <span className="font-mono">
+                      {selectedDependents.size > 0
+                        ? Array.from(selectedDependents).join(', ')
+                        : 'none'}
+                    </span>
+                    {activeDependents.length > 0 ? (
+                      <span className="text-emerald-700"> ({activeDependents.length} active)</span>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {onOpenModuleSettings ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenModuleSettings(selectedDef.manifest.id)}
+                      className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Settings
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={!canManage || Boolean(selectedDef.manifest.mandatory) || busyId === selectedDef.manifest.id}
+                    onClick={() => handleToggle(selectedDef.manifest.id, selectedState?.state === 'active')}
+                    className={`rounded-md px-3 py-1.5 font-semibold disabled:opacity-40 cursor-pointer ${
+                      selectedState?.state === 'active'
+                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : 'bg-slate-900 text-white'
+                    }`}
+                  >
+                    {selectedState?.state === 'active'
+                      ? selectedDef.manifest.mandatory
+                        ? 'Locked On'
+                        : 'Deactivate'
+                      : 'Activate'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        );
+      })() : viewMode === 'events' ? (() => {
+        const q = eventFilter.trim().toLowerCase();
+        const visibleEvents = lifecycleEvents.filter(
+          (ev) =>
+            !q ||
+            ev.type.toLowerCase().includes(q) ||
+            ev.source.toLowerCase().includes(q) ||
+            JSON.stringify(ev.payload ?? '').toLowerCase().includes(q)
+        );
+        return (
+          <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-900">
+                Real-Time Internal Event Bus ({visibleEvents.length} of {lifecycleEvents.length})
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  value={eventFilter}
+                  onChange={(e) => setEventFilter(e.target.value)}
+                  placeholder="Filter events (e.g. module:, error)..."
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs w-full sm:w-56"
+                />
+                <button
+                  type="button"
+                  disabled={visibleEvents.length === 0}
+                  onClick={() => {
+                    const blob = new Blob(
+                      [JSON.stringify({ exportedAt: new Date().toISOString(), count: visibleEvents.length, events: visibleEvents }, null, 2)],
+                      { type: 'application/json;charset=utf-8' }
+                    );
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `valdevra-ai-lifecycle-events-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-40 cursor-pointer"
+                >
+                  <Download className="h-3 w-3" /> Export
+                </button>
+                <button
+                  type="button"
+                  disabled={!canManage || lifecycleEvents.length === 0}
+                  onClick={() => {
+                    controller.events.clearHistory();
+                    setLifecycleEvents([]);
+                    setExpandedEventId(null);
+                  }}
+                  className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 disabled:opacity-40 cursor-pointer"
+                >
+                  Clear History
+                </button>
+              </div>
+            </div>
+            {visibleEvents.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                No matching events recorded on the internal event bus yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
+                {visibleEvents.map((ev) => {
+                  const isOpen = expandedEventId === ev.id;
+                  const hasPayload = ev.payload !== undefined;
+                  return (
+                    <div key={ev.id} className="py-2 space-y-1.5 text-xs">
+                      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <span
+                            className={`inline-block rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold mr-2 ${
+                              ev.type.includes('error')
+                                ? 'border-red-200 bg-red-50 text-red-800'
+                                : ev.type.includes('deactivated')
+                                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            }`}
+                          >
+                            {ev.type}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-700">{ev.source}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {hasPayload ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedEventId(isOpen ? null : ev.id)}
+                              className="text-[11px] font-medium text-slate-600 underline hover:text-slate-900 cursor-pointer"
+                            >
+                              {isOpen ? 'Hide payload' : 'Payload'}
+                            </button>
+                          ) : null}
+                          <span className="font-mono text-[10px] text-slate-400">
+                            {new Date(ev.timestamp).toLocaleTimeString()}
+                          </span>
+                        </div>
+                      </div>
+                      {isOpen && hasPayload ? (
+                        <pre className="overflow-x-auto rounded bg-slate-950 p-2.5 font-mono text-[10px] text-slate-100">
+                          {JSON.stringify(ev.payload, null, 2)}
+                        </pre>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })() : (
+        <>
       <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           {categories.map((cat) => (
@@ -461,6 +802,8 @@ export function ModuleManagerView({ controller, state, canManage, onOpenModuleSe
           );
         })}
       </div>
+        </>
+      )}
     </div>
   );
 }

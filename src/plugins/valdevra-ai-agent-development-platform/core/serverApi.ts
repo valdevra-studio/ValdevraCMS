@@ -132,6 +132,128 @@ export function runServerAiTurn(input: {
   });
 }
 
+export interface ServerAiStreamHandlers {
+  onMeta?: (meta: { runtimeMode: string; provider?: string; model?: string; sessionId: string }) => void;
+  onDelta?: (deltaText: string) => void;
+  onApproval?: (payload: { sessionId: string; pendingApprovals: ServerPendingApproval[] }) => void;
+  onDone?: (payload: ServerAiTurnPayload & { durationMs?: number }) => void;
+  onError?: (error: string) => void;
+}
+
+export async function streamServerAiTurn(
+  input: {
+    message: string;
+    sessionId?: string;
+    provider?: 'local' | ServerProviderKind;
+    model?: string;
+    systemInstruction?: string;
+  },
+  handlers: ServerAiStreamHandlers,
+  signal?: AbortSignal
+): Promise<ServerApiResult<ServerAiTurnPayload & { durationMs?: number }>> {
+  try {
+    const res = await fetch('/api/ai/turn/stream', {
+      method: 'POST',
+      headers: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(input),
+      signal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      let msg = `Server returned HTTP ${res.status}.`;
+      try {
+        const parsed = JSON.parse(errText) as { error?: unknown };
+        if (typeof parsed.error === 'string') msg = parsed.error;
+      } catch {
+        // ignore non-json error body
+      }
+      handlers.onError?.(msg);
+      return { ok: false, status: res.status, error: msg };
+    }
+
+    if (!res.body) {
+      const msg = 'Streaming response body unavailable.';
+      handlers.onError?.(msg);
+      return { ok: false, status: res.status, error: msg };
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalPayload: (ServerAiTurnPayload & { durationMs?: number }) | undefined;
+    let streamError: string | undefined;
+
+    const dispatchBlock = (rawBlock: string) => {
+      const lines = rawBlock.split(/\r?\n/);
+      let eventName = 'message';
+      const dataLines: string[] = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) return;
+      let payload: unknown;
+      try {
+        payload = JSON.parse(dataLines.join('\n'));
+      } catch {
+        return;
+      }
+      if (eventName === 'meta' && payload && typeof payload === 'object') {
+        handlers.onMeta?.(payload as { runtimeMode: string; provider?: string; model?: string; sessionId: string });
+      } else if (eventName === 'delta' && payload && typeof payload === 'object') {
+        const text = (payload as { text?: unknown }).text;
+        if (typeof text === 'string') handlers.onDelta?.(text);
+      } else if (eventName === 'approval' && payload && typeof payload === 'object') {
+        handlers.onApproval?.(payload as { sessionId: string; pendingApprovals: ServerPendingApproval[] });
+      } else if (eventName === 'done' && payload && typeof payload === 'object') {
+        finalPayload = payload as ServerAiTurnPayload & { durationMs?: number };
+        handlers.onDone?.(finalPayload);
+      } else if (eventName === 'error' && payload && typeof payload === 'object') {
+        const errMsg = (payload as { error?: unknown }).error;
+        streamError = typeof errMsg === 'string' ? errMsg : 'Server stream error.';
+        handlers.onError?.(streamError);
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sepIndex = buffer.indexOf('\n\n');
+      while (sepIndex !== -1) {
+        const block = buffer.slice(0, sepIndex);
+        buffer = buffer.slice(sepIndex + 2);
+        if (block.trim()) dispatchBlock(block);
+        sepIndex = buffer.indexOf('\n\n');
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) dispatchBlock(buffer);
+
+    if (streamError) {
+      return { ok: false, status: 502, error: streamError };
+    }
+    if (finalPayload) {
+      return { ok: true, status: 200, data: finalPayload };
+    }
+    return { ok: false, status: 500, error: 'Stream closed before completing.' };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, status: 0, error: 'Stream cancelled by operator.' };
+    }
+    const msg = err instanceof Error ? err.message : 'Unable to stream from server endpoint.';
+    handlers.onError?.(msg);
+    return { ok: false, status: 0, error: msg };
+  }
+}
+
 export function resolveServerAiApproval(input: {
   sessionId: string;
   ticketId: string;

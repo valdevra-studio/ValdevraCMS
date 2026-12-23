@@ -99,6 +99,79 @@ export function workflowHasCycle(
   return visited < nodes.length;
 }
 
+export interface WorkflowTierLayout {
+  tiers: string[][];
+  hasCycle: boolean;
+  unreachableIds: string[];
+}
+
+export function computeWorkflowTiers(
+  nodes: WorkflowNode[],
+  edges: Array<{ from: string; to: string }>
+): WorkflowTierLayout {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const inDeg = new Map<string, number>();
+  const out = new Map<string, string[]>();
+  for (const n of nodes) {
+    inDeg.set(n.id, 0);
+    out.set(n.id, []);
+  }
+  for (const e of edges) {
+    if (byId.has(e.from) && byId.has(e.to)) {
+      inDeg.set(e.to, (inDeg.get(e.to) ?? 0) + 1);
+      out.get(e.from)!.push(e.to);
+    }
+  }
+
+  const tiers: string[][] = [];
+  let frontier = Array.from(inDeg.entries())
+    .filter(([, d]) => d === 0)
+    .map(([id]) => id);
+  const placed = new Set<string>();
+
+  while (frontier.length > 0) {
+    tiers.push(frontier);
+    for (const id of frontier) placed.add(id);
+    const nextSet = new Set<string>();
+    for (const id of frontier) {
+      for (const target of out.get(id) ?? []) {
+        const nd = (inDeg.get(target) ?? 1) - 1;
+        inDeg.set(target, nd);
+        if (nd === 0) nextSet.add(target);
+      }
+    }
+    frontier = Array.from(nextSet);
+  }
+
+  const hasCycle = placed.size < nodes.length;
+  if (hasCycle) {
+    const remaining = nodes.map((n) => n.id).filter((id) => !placed.has(id));
+    tiers.push(remaining);
+  }
+
+  // Detect nodes unreachable from any input/root node when input nodes exist
+  const roots = nodes.filter((n) => n.type === 'input').map((n) => n.id);
+  const unreachableIds: string[] = [];
+  if (roots.length > 0) {
+    const reachable = new Set<string>(roots);
+    const queue = [...roots];
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      for (const next of out.get(cur) ?? []) {
+        if (!reachable.has(next)) {
+          reachable.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    for (const n of nodes) {
+      if (!reachable.has(n.id)) unreachableIds.push(n.id);
+    }
+  }
+
+  return { tiers, hasCycle, unreachableIds };
+}
+
 export interface ValidatedWorkflowImport {
   name: string;
   description: string;
@@ -500,5 +573,106 @@ export function parseAndValidateAgentImport(
       maxSteps,
     },
     warnings,
+  };
+}
+
+export interface WorkspaceProjectIssue {
+  path: string;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface WorkspaceProjectValidationReport {
+  valid: boolean;
+  fileCount: number;
+  totalLines: number;
+  totalBytes: number;
+  issues: WorkspaceProjectIssue[];
+}
+
+export function validateWorkspaceProject(files: ReadonlyArray<{
+  path: string;
+  language: 'typescript' | 'json' | 'markdown' | 'yaml';
+  content: string;
+}>): WorkspaceProjectValidationReport {
+  const issues: WorkspaceProjectIssue[] = [];
+  let totalLines = 0;
+  let totalBytes = 0;
+  const seenPaths = new Set<string>();
+
+  for (const file of files) {
+    const cleanPath = file.path.trim();
+    if (!cleanPath || cleanPath.includes('..') || cleanPath.startsWith('/')) {
+      issues.push({
+        path: file.path,
+        severity: 'error',
+        message: 'Invalid relative file path (must not start with "/" or contain "..").',
+      });
+    }
+    if (seenPaths.has(cleanPath)) {
+      issues.push({
+        path: cleanPath,
+        severity: 'error',
+        message: 'Duplicate file path detected in project.',
+      });
+    }
+    seenPaths.add(cleanPath);
+
+    const lines = file.content ? file.content.split(/\r?\n/).length : 0;
+    const bytes = new TextEncoder().encode(file.content).length;
+    totalLines += lines;
+    totalBytes += bytes;
+
+    if (bytes > 256 * 1024) {
+      issues.push({
+        path: cleanPath,
+        severity: 'warning',
+        message: `Large file (${Math.round(bytes / 1024)} KB) may slow bundle export.`,
+      });
+    }
+
+    if (containsEmbeddedSecret(file.content)) {
+      issues.push({
+        path: cleanPath,
+        severity: 'error',
+        message: 'Possible raw API key or secret token detected. Use server environment variable names instead.',
+      });
+    }
+
+    if (file.language === 'json' || cleanPath.endsWith('.json')) {
+      const parsed = parseSafeJson(file.content || '{}');
+      if (!parsed.ok) {
+        issues.push({
+          path: cleanPath,
+          severity: 'error',
+          message: `Invalid JSON: ${parsed.error}`,
+        });
+      }
+    }
+
+    if (file.language === 'typescript' || cleanPath.endsWith('.ts') || cleanPath.endsWith('.tsx')) {
+      if (/\b(eval\s*\(|new\s+Function\s*\()/.test(file.content)) {
+        issues.push({
+          path: cleanPath,
+          severity: 'error',
+          message: 'Dynamic code execution (eval / new Function) is forbidden in agent bundles.',
+        });
+      }
+      if (!file.content.trim()) {
+        issues.push({
+          path: cleanPath,
+          severity: 'warning',
+          message: 'Empty TypeScript source file.',
+        });
+      }
+    }
+  }
+
+  return {
+    valid: !issues.some((i) => i.severity === 'error'),
+    fileCount: files.length,
+    totalLines,
+    totalBytes,
+    issues,
   };
 }

@@ -5,6 +5,7 @@ import {
   buildSnapshotKey,
   getAutoSaveSnapshotsToMediaPref,
   getSnapshotActionVisibility,
+  isSnapshotOutdated,
   removeComponentSnapshot,
   setAutoSaveSnapshotsToMediaPref,
   type ComponentSnapshotInput,
@@ -39,8 +40,8 @@ export function CatalogSnapshotBar({
     return null;
   }
 
-  const capturedCount = items.filter((item) => Boolean(snapshots[buildSnapshotKey(item.kind, item.id)])).length;
-  const missingItems = items.filter((item) => !snapshots[buildSnapshotKey(item.kind, item.id)]);
+  const capturedCount = items.filter((item) => !isSnapshotOutdated(snapshots[buildSnapshotKey(item.kind, item.id)])).length;
+  const missingItems = items.filter((item) => isSnapshotOutdated(snapshots[buildSnapshotKey(item.kind, item.id)]));
   const canWriteMedia = kernel.can('media:write');
 
   const runBatch = async (targets: ComponentSnapshotInput[]) => {

@@ -9,6 +9,7 @@ import { CORE_PLUGIN_CATALOG_DATABASE } from '../../catalog/corePluginsCatalog';
 import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '../../catalog/widgetsCatalog';
 import {
   DEFAULT_SNAPSHOT_STUDIO_SETTINGS,
+  REAL_DOM_SNAPSHOT_VERSION,
   SNAPSHOT_STUDIO_PLUGIN_ID,
   autoCaptureComponentFeaturedImage,
   buildSnapshotKey,
@@ -18,8 +19,11 @@ import {
   getComponentSnapshot,
   getSnapshotActionVisibility,
   getSnapshotStudioSettings,
+  hasLiveSnapshotProvider,
+  isSnapshotOutdated,
   isSnapshotStudioActive,
   isValidSnapshotDataUrl,
+  registerLiveSnapshotProvider,
   removeComponentSnapshot,
   saveComponentSnapshot,
   saveSnapshotToMediaLibrary,
@@ -52,6 +56,7 @@ function makeRecord(overrides: Partial<ComponentSnapshotRecord> = {}): Component
     sizeBytes: overrides.sizeBytes ?? estimateDataUrlBytes(SAMPLE_PNG_DATA_URL),
     source: overrides.source ?? 'auto-ui',
     capturedAt: overrides.capturedAt ?? new Date().toISOString(),
+    ...(overrides.renderVersion !== undefined ? { renderVersion: overrides.renderVersion } : {}),
   };
 }
 
@@ -357,5 +362,78 @@ describe('Component Snapshot & Featured Image Engine', () => {
     expect(offVis.showInspectButton).toBe(false);
 
     await kernel.destroy();
+  });
+
+  it('routes captures through the live DOM provider and auto-upgrades legacy v1 snapshots to v2', async () => {
+    expect(isSnapshotOutdated(undefined)).toBe(true);
+    expect(isSnapshotOutdated(makeRecord({ id: 'legacy-no-ver' }))).toBe(true);
+    expect(isSnapshotOutdated(makeRecord({ id: 'legacy-v1', renderVersion: 1 }))).toBe(true);
+    expect(
+      isSnapshotOutdated(makeRecord({ id: 'current-v2', renderVersion: REAL_DOM_SNAPSHOT_VERSION }))
+    ).toBe(false);
+
+    const legacy = saveComponentSnapshot(
+      makeRecord({ kind: 'website-theme', id: 'legacy-theme', title: 'Legacy Theme', renderVersion: 1 })
+    );
+    const current = saveComponentSnapshot(
+      makeRecord({
+        kind: 'website-theme',
+        id: 'current-theme',
+        title: 'Current Theme',
+        source: 'live-dom',
+        renderVersion: REAL_DOM_SNAPSHOT_VERSION,
+      })
+    );
+    expect(isSnapshotOutdated(legacy)).toBe(true);
+    expect(isSnapshotOutdated(current)).toBe(false);
+
+    const capturedIds: string[] = [];
+    expect(hasLiveSnapshotProvider()).toBe(false);
+    const unregister = registerLiveSnapshotProvider(async (input) => {
+      capturedIds.push(input.id);
+      return saveComponentSnapshot(
+        makeRecord({
+          kind: input.kind,
+          id: input.id,
+          title: input.title,
+          source: 'live-dom',
+          renderVersion: REAL_DOM_SNAPSHOT_VERSION,
+        })
+      );
+    });
+    expect(hasLiveSnapshotProvider()).toBe(true);
+
+    const kernel = new ValdevraKernel({
+      adapter: new MemoryDataAdapter(createSeedState()),
+      disableBroadcast: true,
+    });
+    for (const p of PLUGIN_CATALOG_DATABASE) kernel.registerCatalogPlugin(p);
+    await kernel.boot();
+
+    try {
+      const res = await generateAllFeaturedSnapshots(kernel, {
+        onlyMissing: true,
+        isAutoTrigger: true,
+        quiet: true,
+        targets: [
+          { kind: 'website-theme', id: 'legacy-theme', title: 'Legacy Theme' },
+          { kind: 'website-theme', id: 'current-theme', title: 'Current Theme' },
+        ],
+      });
+
+      expect(res.stopped).toBe(false);
+      expect(res.skipped).toBe(1);
+      expect(res.generated).toBe(1);
+      expect(capturedIds).toEqual(['legacy-theme']);
+      expect(getComponentSnapshot('website-theme', 'legacy-theme')?.source).toBe('live-dom');
+      expect(getComponentSnapshot('website-theme', 'legacy-theme')?.renderVersion).toBe(
+        REAL_DOM_SNAPSHOT_VERSION
+      );
+    } finally {
+      unregister();
+      await kernel.destroy();
+    }
+
+    expect(hasLiveSnapshotProvider()).toBe(false);
   });
 });

@@ -1,0 +1,1865 @@
+VALDEVRACMS
+ULTIMATE MASTER DEVELOPMENT PROMPT
+Build the Valdevra AI Agent Development Platform
+Professional Enterprise Edition — Complete Master Plugin, Internal Module Ecosystem and Independent SDK Platform
+
+1. ROLE, RESPONSIBILITY AND MISSION
+Act as a principal software architect, enterprise platform engineer, senior TypeScript engineer, AI infrastructure architect, CMS engineer, database architect, cybersecurity engineer, DevOps engineer, product designer, and QA automation engineer.
+Your mission is to design, implement, test, and deliver the most complete, professional, modular, extensible, secure, and production-ready AI Agent Development Platform possible within the existing ValdevraCMS ecosystem.
+The product must be named:
+Valdevra AI Agent Development Platform
+It must be delivered as exactly ONE MASTER CMS PLUGIN, containing all AI platform capabilities as independently manageable internal modules.
+The master plugin must transform ValdevraCMS into an enterprise environment where developers and organizations can:
+Create AI agents visually and through code.
+Build sophisticated multi-agent systems.
+Create autonomous and semi-autonomous workflows.
+Connect multiple AI model providers.
+Develop custom tools and integrations.
+Build knowledge bases and memory systems.
+Automate development tasks.
+Work with browser and computer automation.
+Develop, test, debug, and deploy AI agents.
+Monitor agent execution and performance.
+Evaluate agent quality, reliability, and safety.
+Manage projects, teams, executions, and artifacts.
+Publish reusable agents, tools, workflows, and SDK packages.
+Manage security, permissions, costs, and resources.
+This is not a chatbot plugin.
+This is not a simple AI API integration.
+This is not merely an administration interface containing AI settings.
+This is a complete AI Agent Engineering and Development Platform.
+The final product must have the architecture, reliability, extensibility, security, performance, documentation, and professional user experience expected from a serious enterprise developer platform.
+The implementation must be real and verifiable. Do not claim that functionality is complete unless it has actually been implemented and tested.
+2. NON-NEGOTIABLE ARCHITECTURAL PRINCIPLES
+All implementation decisions must follow these principles.
+2.1 Exactly one master plugin
+There must be exactly one AI platform plugin registered in the existing ValdevraCMS Plugin Manager.
+Plugin identity:
+Name: Valdevra AI Agent Development Platform
+Identifier: valdevra-ai-agent-development-platform
+Category: AI Development / Developer Tools
+Description: Complete AI agent engineering, orchestration, automation, and deployment platform for ValdevraCMS.
+The master plugin owns all AI platform functionality.
+Internal modules must not appear as independent CMS plugins.
+Responsibilities:
+Existing CMS Plugin Manager
+Installs the master plugin.
+Activates and deactivates the master plugin.
+Manages master plugin updates.
+Manages master plugin uninstallation.
+Internal AI Platform Module Manager
+Discovers internal modules.
+Validates manifests.
+Manages internal module activation and deactivation.
+Resolves dependencies.
+Manages module configuration.
+Monitors module health.
+Reports module errors and compatibility.
+SDK Package Manager
+Manages SDK packages independently from CMS plugin installation.
+Validates, builds, tests, versions, and publishes SDK packages.
+Do not create a second CMS plugin manager.
+Do not duplicate existing CMS infrastructure.
+2.2 Independent internal modules
+Every AI capability must be implemented as a modular internal component.
+Each module must have, where applicable:
+Manifest.
+Unique identifier.
+Name and description.
+Version.
+Category.
+Compatibility requirements.
+Dependency declarations.
+Required permissions.
+Configuration schema.
+Lifecycle handlers.
+Services.
+Routes.
+Event subscriptions.
+Database migrations.
+Health checks.
+Tests.
+Documentation.
+Error handling.
+Resource ownership.
+Modules must communicate through stable contracts, events, and registered services rather than tightly coupled direct dependencies.
+A module must not directly manipulate another module's private implementation.
+Required module dependencies must be explicit, validated, and version-compatible.
+2.3 Zero-dependency-first architecture
+Prioritize native implementation.
+Mandatory requirements:
+Zero unnecessary third-party runtime dependencies.
+Zero mandatory third-party runtime dependencies in Valdevra-owned core.
+Native TypeScript and JavaScript.
+Native Node.js APIs where appropriate.
+Native browser APIs.
+Internal reusable infrastructure.
+Internal validation.
+Internal event system.
+Internal service container.
+Internal agent runtime.
+Internal workflow engine.
+Internal tool registry.
+Internal provider adapter contracts.
+Do not introduce a dependency without a documented technical reason.
+Distinguish between:
+Core runtime dependencies.
+Development dependencies.
+Optional integrations.
+External services.
+Platform prerequisites.
+Do not pretend external AI providers, databases, vector stores, or cloud services are unnecessary when a particular feature genuinely requires them.
+The platform must start and remain operational without any optional AI provider configured.
+Before adding an external package:
+Explain why native capabilities are insufficient.
+Evaluate security.
+Evaluate maintenance.
+Evaluate licensing.
+Evaluate performance.
+Evaluate bundle size.
+Evaluate compatibility.
+Evaluate transitive dependencies.
+Document alternatives.
+Record the architectural decision.
+Do not introduce dependencies merely for convenience.
+2.4 Preserve ValdevraCMS
+Inspect the actual repository before implementation.
+Reuse existing CMS infrastructure wherever appropriate:
+Authentication.
+Authorization.
+Database infrastructure.
+Plugin system.
+Navigation.
+Dashboard.
+Theme engine.
+Configuration.
+Logging.
+APIs.
+File storage.
+User management.
+Notification infrastructure.
+Background workers.
+Queue infrastructure.
+Scheduling.
+Events.
+Existing design system.
+Testing and build infrastructure.
+Do not replace working CMS functionality unnecessarily.
+Do not assume the framework, database, build system, or runtime.
+Follow actual repository conventions and document justified architectural changes.
+2.5 Production functionality only
+Every implemented feature must have actual functionality.
+Do not use:
+Fake data presented as real data.
+Simulated execution presented as actual execution.
+Nonfunctional buttons.
+Placeholder dashboards presented as complete.
+Mock integrations presented as connected providers.
+Fake success messages.
+Incomplete routes.
+Unimplemented API endpoints.
+Hardcoded production metrics.
+Artificial health states.
+Mocks may be used for testing, demonstrations, and development fixtures, but must be clearly separated from production functionality.
+When an external integration is not configured, show its actual configuration or unavailable state rather than pretending it is connected.
+3. PHASE ZERO — COMPLETE REPOSITORY AUDIT
+Before writing implementation code, inspect the entire existing ValdevraCMS repository.
+Analyze:
+Repository structure.
+Backend framework and runtime.
+Frontend architecture.
+Programming languages.
+Existing dependencies.
+Database technology.
+Authentication.
+Authorization.
+Plugin infrastructure.
+Plugin manifests.
+Plugin lifecycle.
+Theme infrastructure.
+Dashboard architecture.
+Navigation architecture.
+API architecture.
+Background workers.
+Queue infrastructure.
+File storage.
+User management.
+Existing developer tools.
+Existing services.
+Existing event system.
+Existing tests.
+Build process.
+Deployment process.
+Existing coding standards.
+Identify:
+Existing reusable functionality.
+Architectural gaps.
+Incomplete systems.
+Conflicts.
+Security risks.
+Performance risks.
+Technical debt.
+Required migrations.
+Missing interfaces.
+Dependency-removal opportunities.
+Compatibility requirements.
+Deliver a technical audit and architecture plan before major implementation.
+Create architecture decision records for significant decisions.
+Do not invent CMS APIs or assume infrastructure exists.
+If repository access is unavailable, request the actual repository before claiming implementation or compatibility.
+4. MASTER PLUGIN ARCHITECTURE
+4.1 Plugin identity
+Create the master plugin with:
+Name: Valdevra AI Agent Development Platform
+Identifier: valdevra-ai-agent-development-platform
+Category: AI Development / Developer Tools
+Stable identity and versioning.
+Compatibility checks.
+Documented installation requirements.
+4.2 Required project tree
+Preserve the following main architecture and improve its implementation without arbitrarily replacing its structure.
+The tree is a target architecture, not permission to duplicate existing CMS infrastructure. Adapt filenames and implementation details to actual repository conventions.
+valdevra-ai-agent-development-platform/
+│
+├── plugin.manifest
+├── README.md
+├── CHANGELOG.md
+├── LICENSE
+│
+├── bootstrap/
+│   ├── plugin-bootstrap.ts
+│   ├── environment-check.ts
+│   ├── compatibility-check.ts
+│   ├── dependency-check.ts
+│   └── startup-validation.ts
+│
+├── core/
+│   ├── contracts/
+│   │   ├── plugin/
+│   │   ├── modules/
+│   │   ├── services/
+│   │   ├── events/
+│   │   └── providers/
+│   │
+│   ├── service-container/
+│   ├── event-system/
+│   ├── module-registry/
+│   ├── module-lifecycle/
+│   ├── dependency-resolver/
+│   ├── configuration/
+│   ├── validation/
+│   ├── security/
+│   ├── permissions/
+│   ├── logging/
+│   ├── health/
+│   ├── diagnostics/
+│   ├── error-management/
+│   └── resource-management/
+│
+├── modules/
+│   ├── agent-core/
+│   ├── agent-runtime/
+│   ├── agent-storage/
+│   ├── agent-security/
+│   ├── agent-studio/
+│   ├── agent-manager/
+│   ├── multi-agent/
+│   ├── workflow-studio/
+│   ├── model-hub/
+│   ├── tool-hub/
+│   ├── memory/
+│   ├── knowledge/
+│   ├── planning/
+│   ├── developer-workspace/
+│   ├── browser-automation/
+│   ├── computer-automation/
+│   ├── artifact-manager/
+│   ├── evaluation/
+│   ├── observability/
+│   ├── deployment/
+│   ├── automation/
+│   ├── mcp/
+│   ├── a2a/
+│   ├── package-manager/
+│   ├── marketplace/
+│   └── provider-integrations/
+│
+├── backend/
+│   ├── api/
+│   │   ├── versioning/
+│   │   ├── middleware/
+│   │   ├── validation/
+│   │   └── documentation/
+│   ├── controllers/
+│   ├── services/
+│   ├── repositories/
+│   ├── workers/
+│   ├── queues/
+│   ├── streaming/
+│   ├── webhooks/
+│   ├── schedulers/
+│   └── policies/
+│
+├── frontend/
+│   ├── application/
+│   ├── layouts/
+│   ├── navigation/
+│   ├── components/
+│   ├── pages/
+│   ├── editors/
+│   ├── workflow-canvas/
+│   ├── agent-studio/
+│   ├── developer-workspace/
+│   ├── execution-inspector/
+│   ├── dashboards/
+│   ├── panels/
+│   ├── responsive/
+│   ├── accessibility/
+│   └── theme-integration/
+│
+├── sdk/
+│   ├── packages/
+│   │   ├── agent-core/
+│   │   ├── agent-runtime/
+│   │   ├── agent-orchestration/
+│   │   ├── agent-models/
+│   │   ├── agent-tools/
+│   │   ├── agent-mcp/
+│   │   ├── agent-a2a/
+│   │   ├── agent-memory/
+│   │   ├── agent-knowledge/
+│   │   ├── agent-workflows/
+│   │   ├── agent-planning/
+│   │   ├── agent-artifacts/
+│   │   ├── agent-browser/
+│   │   ├── agent-code/
+│   │   ├── agent-evaluation/
+│   │   ├── agent-observability/
+│   │   ├── agent-security/
+│   │   ├── agent-storage/
+│   │   ├── agent-queue/
+│   │   ├── agent-deployment/
+│   │   ├── agent-cli/
+│   │   ├── agent-testing/
+│   │   ├── agent-devtools/
+│   │   ├── agent-adk-adapter/
+│   │   ├── agent-openai-adapter/
+│   │   ├── agent-gemini-adapter/
+│   │   ├── agent-anthropic-adapter/
+│   │   ├── agent-ollama-adapter/
+│   │   ├── agent-types/
+│   │   └── agents/
+│   │
+│   ├── examples/
+│   ├── documentation/
+│   ├── workspace-configuration/
+│   └── release-management/
+│
+├── database/
+│   ├── schemas/
+│   ├── migrations/
+│   ├── repositories/
+│   ├── seeds/
+│   ├── indexes/
+│   └── retention/
+│
+├── integrations/
+│   ├── providers/
+│   ├── external-services/
+│   ├── protocols/
+│   ├── storage/
+│   ├── browser/
+│   └── deployment-targets/
+│
+├── security/
+│   ├── authentication/
+│   ├── authorization/
+│   ├── sandbox/
+│   ├── secrets/
+│   ├── policies/
+│   ├── approvals/
+│   ├── audit/
+│   └── threat-protection/
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── contracts/
+│   ├── lifecycle/
+│   ├── api/
+│   ├── runtime/
+│   ├── security/
+│   ├── performance/
+│   ├── accessibility/
+│   ├── responsive/
+│   ├── regression/
+│   └── sdk/
+│
+├── documentation/
+│   ├── architecture/
+│   ├── installation/
+│   ├── configuration/
+│   ├── modules/
+│   ├── sdk/
+│   ├── api/
+│   ├── security/
+│   ├── development/
+│   ├── deployment/
+│   ├── troubleshooting/
+│   └── decisions/
+│
+├── configuration/
+│   ├── defaults/
+│   ├── schemas/
+│   ├── environments/
+│   └── policies/
+│
+└── tools/
+    ├── development/
+    ├── validation/
+    ├── dependency-audit/
+    ├── build/
+    ├── testing/
+    └── release/
+
+4.3 Tree ownership rules
+bootstrap/ initializes and validates the master plugin.
+core/ contains shared platform infrastructure and stable contracts only.
+modules/ contains the 25 independent AI capabilities.
+backend/ provides CMS integration and API delivery infrastructure.
+frontend/ contains the integrated AI platform interface.
+sdk/ contains independently buildable and publishable SDK packages.
+database/ contains platform-specific schema and migration infrastructure where it does not duplicate CMS-owned database services.
+integrations/ contains external adapters and protocol integrations.
+security/ contains shared security boundaries and controls.
+tests/ contains comprehensive quality verification.
+documentation/ contains maintained technical and user documentation.
+configuration/ contains schemas, defaults, and policies.
+tools/ contains development, validation, build, and release utilities.
+Do not create empty directories merely to imitate the tree.
+Every directory must have a justified responsibility.
+Avoid duplicated implementations across modules, backend, core, and integrations.
+5. INTERNAL MODULE MANAGEMENT SYSTEM
+Create a professional administration system:
+AI Platform → Module Manager
+It must manage all internal modules independently.
+5.1 Module Manager interface
+Display:
+Module name.
+Description.
+Icon.
+Category.
+Version.
+Activation state.
+Health state.
+Compatibility.
+Dependencies.
+Configuration.
+Last update.
+Last activation.
+Error status.
+Provide:
+Search.
+Filters.
+Sorting.
+Module details.
+Activation.
+Deactivation.
+Configuration.
+Health inspection.
+Dependency inspection.
+Error reports.
+Update information.
+Bulk operations with appropriate confirmation.
+Dependency visualization.
+Module logs.
+5.2 Module lifecycle
+Implement:
+Discovery.
+Manifest validation.
+Compatibility verification.
+Dependency resolution.
+Permission registration.
+Configuration validation.
+Migration validation and execution.
+Service registration.
+Route registration.
+Event registration.
+Initialization.
+Activation.
+Runtime operation.
+Health monitoring.
+Deactivation.
+Shutdown.
+Upgrade.
+Recovery.
+All lifecycle operations must be idempotent where applicable.
+5.3 Safe activation
+Before activation:
+Validate module identity.
+Validate version.
+Validate manifest.
+Check dependencies.
+Check runtime compatibility.
+Validate configuration.
+Check required permissions.
+Validate migrations.
+Check required services.
+Check resource availability.
+If activation fails:
+Clean up partial registrations.
+Roll back applicable reversible changes.
+Preserve user data.
+Record structured errors.
+Report the exact failure.
+Restore the previous safe state.
+Do not promise database rollback where the underlying operation cannot safely be reversed.
+5.4 Safe deactivation
+When a module is deactivated:
+Stop accepting new work.
+Handle running jobs safely.
+Cancel or drain tasks according to policy.
+Stop workers and scheduled tasks.
+Unregister routes.
+Unregister event listeners.
+Release owned services.
+Remove navigation entries.
+Preserve configuration.
+Preserve data.
+Preserve execution history.
+Preserve artifacts.
+Preserve module versions.
+Reactivation must restore functionality without requiring a fresh installation.
+5.5 Dependency rules
+Create a dependency graph.
+Prevent unsafe deactivation of modules required by active modules.
+Support:
+Dependency visualization.
+Cascade deactivation with explicit confirmation.
+Compatibility checks.
+Required-module protection.
+Dependency health reporting.
+Mandatory platform modules cannot be disabled while the master plugin depends on them.
+5.6 Module failure isolation
+A failed optional module must not crash the entire AI platform or CMS.
+Implement:
+Module-level error boundaries.
+Service ownership.
+Resource cleanup.
+Health monitoring.
+Circuit breakers where appropriate.
+Recovery policies.
+Structured error reporting.
+6. AI PLATFORM MODULE SPECIFICATIONS
+Build the following 25 modules as coherent, production-quality subsystems.
+MODULE 01 — AGENT CORE
+Responsible for agent identity, contracts, configuration, and definitions.
+Implement:
+Agent definitions.
+Agent identity.
+Instructions.
+Goals.
+Roles.
+Constraints.
+Context configuration.
+Variables.
+Tool declarations.
+Model configuration.
+Input and output contracts.
+Agent capabilities.
+Agent metadata.
+Agent versions.
+Configuration validation.
+Agent templates.
+Reusable sub-agent definitions.
+MODULE 02 — AGENT RUNTIME
+Implement a complete execution engine.
+Support:
+Synchronous execution.
+Asynchronous execution.
+Streaming.
+Stateful sessions.
+Stateless execution.
+Persistent state.
+Background execution.
+Event-driven execution.
+Long-running tasks.
+Checkpoints.
+Pause.
+Resume.
+Cancel.
+Retry.
+Timeouts.
+Concurrency limits.
+Execution budgets.
+Queue integration.
+Recovery.
+Graceful shutdown.
+Idempotency.
+Use explicit execution states:
+Created.
+Validating.
+Queued.
+Running.
+Waiting.
+Paused.
+Completed.
+Failed.
+Cancelled.
+Timed out.
+Every state transition must be validated and recorded.
+Long-running execution must never block normal CMS requests.
+MODULE 03 — AGENT STORAGE
+Implement:
+Agent persistence.
+Configuration persistence.
+Version history.
+Sessions.
+Execution state.
+Checkpoints.
+Event history.
+Artifact references.
+Storage adapters.
+Data retention.
+Recovery.
+Separate durable data from ephemeral runtime data.
+MODULE 04 — AGENT SECURITY
+Implement:
+Agent-level permissions.
+Tool permissions.
+Workspace boundaries.
+User access.
+Resource budgets.
+Secrets management.
+Execution policies.
+Approval requirements.
+Audit trails.
+Security alerts.
+Sandbox integration.
+Network policies.
+Filesystem policies.
+MODULE 05 — AGENT STUDIO
+Build a professional visual and code-first agent builder.
+Visual builder
+Include:
+Agent configuration.
+Agent identity editor.
+Instructions editor.
+Goal editor.
+Model selector.
+Tool selector.
+Context configuration.
+Variable manager.
+Input/output schemas.
+Memory configuration.
+Execution policies.
+Validation.
+Preview.
+Save.
+Versioning.
+Code-first builder
+Include:
+TypeScript editor.
+Code intelligence where supported.
+Agent definition templates.
+Typed APIs.
+Configuration validation.
+Code examples.
+Import/export.
+Preview execution.
+Debugging.
+Agent playground
+Provide:
+Interactive execution.
+Streaming responses.
+Tool-call visibility.
+Event timelines.
+Execution state.
+Model information.
+Token and cost usage.
+Error information.
+Cancellation.
+Replay where safe and supported.
+MODULE 06 — AGENT MANAGER
+Manage the complete agent lifecycle.
+Include:
+Agent catalog.
+Search.
+Filters.
+Creation.
+Cloning.
+Editing.
+Archiving.
+Versioning.
+Publishing.
+Permissions.
+Execution history.
+Usage analytics.
+Health.
+Configuration.
+Deployment status.
+MODULE 07 — MULTI-AGENT ORCHESTRATOR
+Support:
+Supervisor agents.
+Coordinator agents.
+Parent-child agents.
+Sequential execution.
+Parallel execution.
+Conditional delegation.
+Dynamic delegation.
+Agent teams.
+Shared context.
+Isolated context.
+Agent-as-tool.
+Task handoff.
+Result aggregation.
+Consensus strategies.
+Validation.
+Human approvals.
+Recovery.
+Agent-to-agent communication.
+Provide configurable orchestration policies.
+Prevent uncontrolled delegation loops and unbounded agent creation.
+MODULE 08 — WORKFLOW STUDIO
+Create a visual workflow development environment.
+Support nodes for:
+Agent.
+Sub-agent.
+Input.
+Output.
+Trigger.
+Condition.
+Loop.
+Iterator.
+Parallel execution.
+API.
+Database.
+Code.
+Approval.
+Delay.
+Transformation.
+Error handling.
+Human interaction.
+Implement:
+Drag and drop.
+Connections.
+Node configuration.
+Validation.
+Variables.
+Expressions.
+Execution graph.
+Workflow templates.
+Version history.
+Debugging.
+Run history.
+Step-by-step execution.
+Import/export.
+Reusable subworkflows.
+The workflow engine must be independent of the visual editor.
+MODULE 09 — MODEL HUB
+Create a unified model and provider management system.
+Support adapters for:
+OpenAI.
+OpenAI-compatible endpoints.
+Google Gemini.
+Vertex AI.
+Anthropic.
+Azure OpenAI.
+AWS Bedrock.
+Ollama.
+Local models.
+Custom HTTP endpoints.
+Provide:
+Provider registry.
+Provider configuration.
+Credential management.
+Model discovery.
+Capability detection.
+Streaming.
+Structured output.
+Multimodal support.
+Embeddings.
+Reranking.
+Model routing.
+Fallback.
+Load balancing where appropriate.
+Context management.
+Token tracking.
+Cost tracking.
+Benchmarking.
+Provider health.
+Connection testing.
+Do not make any single provider mandatory.
+Implement adapters against stable internal contracts.
+MODULE 10 — TOOL HUB
+Create a complete tool development and management environment.
+Support:
+TypeScript functions.
+Custom tools.
+HTTP.
+REST.
+GraphQL.
+Database operations.
+Filesystem operations.
+Browser tools.
+Search.
+Retrieval.
+Code execution.
+Terminal.
+Messaging.
+Email.
+Cloud storage.
+Document processing.
+Media processing.
+External integrations.
+MCP tools.
+Each tool must define:
+Name.
+Description.
+Input schema.
+Output schema.
+Permissions.
+Authentication.
+Timeout.
+Resource limits.
+Retry policy.
+Approval policy.
+Execution handler.
+Error behavior.
+Logging.
+Validate inputs and outputs at execution boundaries.
+MODULE 11 — MEMORY SYSTEM
+Support:
+Working memory.
+Short-term memory.
+Long-term memory.
+Episodic memory.
+Semantic memory.
+Procedural memory.
+Shared memory.
+Isolated memory.
+Session memory.
+Persistent memory.
+Provide:
+Memory adapters.
+Storage interfaces.
+Retrieval.
+Ranking.
+Expiration.
+Retention.
+Summarization.
+Context compression.
+Inspection.
+Editing.
+Deletion.
+Permission boundaries.
+MODULE 12 — KNOWLEDGE AND RAG
+Build:
+Knowledge bases.
+Document ingestion.
+File processing.
+Text extraction adapters.
+Chunking.
+Embedding interfaces.
+Vector storage adapters.
+Hybrid search.
+Metadata filters.
+Retrieval.
+Reranking.
+Citation references.
+Source tracking.
+Knowledge permissions.
+Reindexing.
+Document versioning.
+Support optional vector database providers.
+Do not require a vector database for basic CMS operation.
+MODULE 13 — PLANNING ENGINE
+Support:
+Goal decomposition.
+Task planning.
+Plan validation.
+Dynamic replanning.
+Dependency resolution.
+Task prioritization.
+Execution strategies.
+Reflection.
+Result validation.
+Recovery.
+Confidence thresholds.
+Structured decision records.
+Do not expose private internal model reasoning.
+Provide useful execution summaries, decisions, and observable task progress.
+MODULE 14 — DEVELOPER WORKSPACE
+Build an integrated development environment for AI projects.
+Include:
+Project management.
+File explorer.
+Code editor.
+TypeScript support.
+Code generation.
+Refactoring.
+Codebase indexing.
+Semantic search.
+Dependency inspection.
+Git integration.
+Branches.
+Diffs.
+Commit operations.
+Test execution.
+Build execution.
+Debugging.
+Terminal integration.
+Documentation generation.
+Use isolated execution environments.
+MODULE 15 — BROWSER AUTOMATION
+Support:
+Browser sessions.
+Navigation.
+DOM inspection.
+Accessibility inspection.
+Element interaction.
+Form interaction.
+Screenshots.
+Page analysis.
+Browser testing.
+Session persistence.
+Browser events.
+Execution history.
+Implement authorization and browser session isolation.
+MODULE 16 — COMPUTER AUTOMATION
+Where supported by the deployment environment, provide controlled graphical computer interaction.
+Support:
+Desktop session management.
+Screen inspection.
+Screenshot analysis.
+Mouse and keyboard actions.
+Window management.
+Application interaction.
+User approval.
+Action recording.
+Session termination.
+This functionality must be optional and isolated from privileged CMS execution.
+MODULE 17 — ARTIFACT MANAGER
+Manage generated:
+Documents.
+Code.
+Reports.
+Images.
+Media.
+Data.
+Exports.
+Logs.
+Execution outputs.
+Include:
+Preview.
+Download.
+Upload.
+Metadata.
+Versioning.
+Comparison.
+Comments.
+Review.
+Approval.
+Permissions.
+Retention.
+MODULE 18 — EVALUATION LAB
+Provide:
+Agent tests.
+Scenario tests.
+Multi-turn tests.
+Workflow tests.
+Tool tests.
+Regression tests.
+Integration tests.
+Dataset management.
+Deterministic evaluators.
+Model-based evaluators.
+Output quality evaluation.
+Safety evaluation.
+Performance benchmarks.
+Comparison reports.
+Historical results.
+Evaluation results must be based on actual test execution.
+MODULE 19 — OBSERVABILITY CENTER
+Build production-grade monitoring.
+Include:
+Live agent activity.
+Execution timelines.
+Traces.
+Tool logs.
+Model logs.
+Events.
+Token usage.
+Provider costs.
+Latency.
+Throughput.
+Error rates.
+Queue status.
+Worker status.
+Resource usage.
+Health checks.
+Alerts.
+Audit records.
+Use actual execution telemetry.
+Support OpenTelemetry interoperability where appropriate through adapters or protocol-compatible exports.
+MODULE 20 — DEPLOYMENT CENTER
+Support deployment adapters for:
+Local Node.js.
+CMS-hosted execution.
+Standalone applications.
+Docker.
+Kubernetes.
+Serverless platforms.
+Cloud environments.
+Remote workers.
+Provide:
+Environments.
+Configuration.
+Secrets.
+Deployment history.
+Health checks.
+Rollback.
+Release management.
+Monitoring.
+Only expose deployment targets that have real, verified implementations.
+MODULE 21 — AUTOMATION CENTER
+Support:
+Scheduled agents.
+Event-driven tasks.
+Webhooks.
+Triggers.
+Recurring jobs.
+Background execution.
+Conditional automation.
+Workflow scheduling.
+Retry policies.
+Approval gates.
+Execution history.
+Reuse CMS scheduling and queue infrastructure where appropriate.
+MODULE 22 — MCP INTEGRATION
+Implement MCP client and server interoperability where supported.
+Include:
+Server connections.
+Tool discovery.
+Resource discovery.
+Prompt discovery.
+Authentication.
+Authorization.
+Connection health.
+Configuration.
+Logs.
+Permissions.
+Maintain protocol compatibility through versioned adapters and tests.
+MODULE 23 — A2A INTEGRATION
+Implement Agent-to-Agent interoperability.
+Include:
+Agent discovery.
+Capability descriptions.
+Agent communication.
+Task delegation.
+Task status.
+Results.
+Authentication.
+Authorization.
+Remote agent configuration.
+Monitoring.
+MODULE 24 — SDK PACKAGE MANAGER
+Manage the Valdevra SDK ecosystem.
+Include:
+Package discovery.
+Package validation.
+Build.
+Type checking.
+Testing.
+Versioning.
+Changelogs.
+Publishing.
+Registry management.
+Installation validation.
+Release history.
+MODULE 25 — AGENT MARKETPLACE
+Create a controlled extension ecosystem.
+Support:
+Agents.
+Agent templates.
+Tools.
+Workflows.
+MCP integrations.
+Provider adapters.
+SDK extensions.
+Private registries.
+Public registries.
+Installation.
+Updates.
+Compatibility checks.
+Signing.
+Verification.
+Permissions.
+Reviews.
+Publishing.
+Marketplace extensions must not receive unrestricted permissions by default.
+7. PROFESSIONAL AI PLATFORM USER EXPERIENCE
+The interface must feel like a mature enterprise developer product.
+Do not create a generic CMS settings page with AI controls added to it.
+Build a coherent AI development workspace.
+7.1 Main navigation
+Create the following navigation structure:
+Overview
+AI Dashboard.
+System Health.
+Activity.
+Development
+Projects.
+Agent Studio.
+Agent Manager.
+Agent Teams.
+Workflow Studio.
+Developer Workspace.
+Resources
+Model Hub.
+Tool Hub.
+Memory.
+Knowledge.
+Artifacts.
+Operations
+Automations.
+Executions.
+Evaluations.
+Observability.
+Deployments.
+Ecosystem
+MCP.
+A2A.
+SDK Packages.
+Marketplace.
+Administration
+Security.
+Permissions.
+Module Manager.
+Settings.
+Navigation must be dynamically generated based on active modules, registered routes, and user permissions.
+Do not show inaccessible or unavailable module features as operational.
+7.2 Professional design system
+Use the existing ValdevraCMS design system and theme engine.
+Implement consistent:
+Typography.
+Font scales.
+Font weights.
+Spacing.
+Colors.
+Borders.
+Radius.
+Shadows.
+Icons.
+Buttons.
+Inputs.
+Tables.
+Forms.
+Dialogs.
+Panels.
+Tabs.
+Cards.
+Navigation.
+Notifications.
+The complete AI platform must respect dashboard theme changes.
+Complete dashboard theme integration
+Changing the dashboard theme must change the entire AI platform interface, not just an accent color.
+Theme integration must cover:
+Main layouts.
+Navigation.
+Sidebar.
+Headers.
+Panels.
+Cards.
+Typography.
+Text colors.
+Font appearance.
+Font sizing.
+Backgrounds.
+Borders.
+Shadows.
+Buttons.
+Inputs.
+Tables.
+Dialogs.
+Editors.
+Workflow canvas.
+Inspectors.
+Notifications.
+Interactive states.
+Focus states.
+Use CMS theme tokens and shared design primitives.
+Avoid hardcoded styles that bypass the CMS theme system.
+Where the CMS supports multiple dashboard themes, all AI platform screens must adapt consistently.
+7.3 Advanced development workspace
+Provide:
+Resizable panels.
+Collapsible sidebars.
+Split views.
+Contextual inspector.
+Visual canvas.
+Code editor.
+Terminal panel.
+Logs panel.
+Execution inspector.
+Command palette.
+Keyboard shortcuts.
+Saved workspace layouts.
+Workspace state must be saved and restored where supported.
+7.4 Responsive requirements
+The entire platform must work professionally across:
+Large desktop.
+Standard desktop.
+Laptop.
+Small laptop.
+Tablet landscape.
+Tablet portrait.
+Large mobile.
+Small mobile.
+Do not simply shrink desktop layouts.
+Build adaptive layouts for each screen class.
+Implement:
+Adaptive navigation.
+Responsive grids.
+Resizable panels where suitable.
+Mobile-friendly inspectors.
+Accessible workflow controls.
+Responsive editors.
+Responsive tables.
+Flexible layouts.
+Proper text scaling.
+Touch-friendly interactions.
+Adaptive toolbars.
+Context-sensitive panels.
+Appropriate content prioritization.
+Intermediate viewport requirements
+Test intermediate widths, not only standard device presets.
+Ensure:
+No horizontal overflow.
+No clipped controls.
+No overlapping panels.
+No broken navigation.
+No inaccessible dialogs.
+No unusable tables.
+No excessively compressed text.
+No broken workflow canvas controls.
+No inaccessible dropdowns or menus.
+Components must adapt according to available space rather than relying exclusively on fixed device breakpoints.
+7.5 Accessibility
+Target WCAG 2.2 AA where applicable.
+Provide:
+Keyboard navigation.
+Semantic controls.
+Visible focus states.
+Accessible names.
+Sufficient contrast.
+Screen-reader support.
+Reduced-motion support.
+Accessible dialogs.
+Accessible form errors.
+Keyboard-accessible workflow operations.
+8. SDK ARCHITECTURE
+Build a TypeScript-first SDK independent of the CMS frontend.
+Suggested npm scope:
+@valdevra
+Packages:
+@valdevra/agent-core
+@valdevra/agent-runtime
+@valdevra/agent-orchestration
+@valdevra/agent-models
+@valdevra/agent-tools
+@valdevra/agent-mcp
+@valdevra/agent-a2a
+@valdevra/agent-memory
+@valdevra/agent-knowledge
+@valdevra/agent-workflows
+@valdevra/agent-planning
+@valdevra/agent-artifacts
+@valdevra/agent-browser
+@valdevra/agent-code
+@valdevra/agent-evaluation
+@valdevra/agent-observability
+@valdevra/agent-security
+@valdevra/agent-storage
+@valdevra/agent-queue
+@valdevra/agent-deployment
+@valdevra/agent-cli
+@valdevra/agent-testing
+@valdevra/agent-devtools
+@valdevra/agent-adk-adapter
+@valdevra/agent-openai-adapter
+@valdevra/agent-gemini-adapter
+@valdevra/agent-anthropic-adapter
+@valdevra/agent-ollama-adapter
+@valdevra/agent-types
+@valdevra/agents
+Use a workspace build system appropriate to the repository.
+Consolidate packages if excessive fragmentation would create unnecessary maintenance overhead, but preserve clear package boundaries and public APIs.
+Each package must:
+Build independently.
+Have a stable API.
+Include TypeScript declarations.
+Include tests.
+Include documentation.
+Have explicit exports.
+Declare supported runtime versions.
+Use semantic versioning.
+Support tree-shaking where applicable.
+Avoid unnecessary dependencies.
+Document optional adapters.
+The core SDK must have zero mandatory third-party runtime dependencies.
+Provider adapters must remain optional.
+Do not make the SDK dependent on ValdevraCMS.
+8.1 SDK capabilities
+Provide APIs for:
+Creating agents.
+Registering tools.
+Configuring providers.
+Running agents.
+Streaming.
+Managing sessions.
+Creating teams.
+Defining workflows.
+Managing memory.
+Managing knowledge.
+Managing artifacts.
+Running evaluations.
+Inspecting execution telemetry.
+8.2 Proposed SDK API
+The following is a target API example, not an assertion that it already exists.
+import {
+  Agent,
+  AgentRunner,
+  SequentialAgent,
+  FunctionTool
+} from "@valdevra/agents";
+
+const searchTool = new FunctionTool({
+  name: "search",
+  description: "Search for information",
+  parameters: {
+    type: "object",
+    properties: {
+      query: { type: "string" }
+    },
+    required: ["query"]
+  },
+  execute: async ({ query }) => {
+    return searchService.search(query);
+  }
+});
+
+const researcher = new Agent({
+  name: "researcher",
+  model: "configured-model",
+  instructions: "Research the requested subject.",
+  tools: [searchTool]
+});
+
+const writer = new Agent({
+  name: "writer",
+  model: "configured-model",
+  instructions: "Create a structured report."
+});
+
+const workflow = new SequentialAgent({
+  name: "research-workflow",
+  subAgents: [researcher, writer]
+});
+
+const runner = new AgentRunner({
+  agent: workflow
+});
+
+const result = await runner.run({
+  input: "Research and summarize the topic."
+});
+
+Define real contracts, validate them, and test them before publishing documentation.
+9. EXTERNAL PROVIDER AND PROTOCOL ARCHITECTURE
+Build a provider-neutral platform.
+Use stable interfaces for:
+Language models.
+Embeddings.
+Reranking.
+Image generation.
+Speech services.
+Audio processing.
+Multimodal capabilities.
+Tool providers.
+Vector storage.
+Browser services.
+Remote agents.
+Use native HTTP and streaming capabilities wherever technically appropriate.
+External services must be optional.
+Do not tightly couple the internal runtime to a provider's proprietary SDK.
+Where external standards evolve, maintain versioned adapters and compatibility tests.
+Provider credentials must be stored securely.
+Provider failures must not crash the core platform.
+10. DATABASE AND PERSISTENCE
+Use existing CMS database infrastructure.
+Design versioned persistence for:
+Workspaces.
+Projects.
+Agents.
+Agent versions.
+Configurations.
+Teams.
+Tasks.
+Executions.
+Sessions.
+Messages.
+Events.
+Tools.
+Tool permissions.
+Providers.
+Models.
+Encrypted credentials.
+Workflows.
+Workflow nodes.
+Workflow edges.
+Workflow runs.
+Memory records.
+Knowledge bases.
+Documents.
+Artifact records.
+Evaluation datasets.
+Evaluation results.
+Traces.
+Metrics.
+Automations.
+Deployments.
+Packages.
+Releases.
+Module states.
+Module configurations.
+Audit events.
+Implement:
+Migrations.
+Indexes.
+Constraints.
+Referential integrity.
+Transactions where supported.
+Retention.
+Backup.
+Recovery.
+Tenant isolation where required.
+Do not store secrets as plaintext.
+Do not use the database as an uncontrolled store for temporary execution data.
+Use appropriate persistence boundaries for durable business data, transient execution state, telemetry, and large artifacts.
+Migrations must be safe, validated, documented, and compatible with the supported CMS environments.
+11. API ARCHITECTURE
+Create stable, versioned APIs.
+Support:
+REST.
+Streaming.
+WebSocket or suitable realtime transport.
+Webhooks.
+Internal service interfaces.
+SDK APIs.
+MCP interfaces.
+A2A interfaces.
+Implement:
+Authentication.
+Authorization.
+Input validation.
+Output validation.
+Rate limits.
+Request limits.
+Timeouts.
+Consistent errors.
+API versioning.
+Documentation.
+OpenAPI where appropriate.
+Do not expose internal implementation details through public APIs.
+All protected operations must enforce server-side authorization.
+12. SECURITY AND GOVERNANCE
+Security must be implemented before unrestricted agent execution is enabled.
+Implement:
+Role-based access control.
+Workspace isolation.
+Least privilege.
+Encrypted credentials.
+Secret rotation where supported.
+Agent permissions.
+Tool permissions.
+Human approvals.
+Audit trails.
+Rate limits.
+Resource budgets.
+Input validation.
+Output validation.
+Prompt-injection defenses.
+Sensitive data controls.
+Network restrictions.
+Filesystem restrictions.
+Execution policies.
+Emergency stop.
+12.1 Secure execution environments
+Never execute generated or untrusted code inside a privileged CMS process.
+Use isolated execution environments with:
+CPU limits.
+Memory limits.
+Time limits.
+Filesystem boundaries.
+Network boundaries.
+Process restrictions.
+Permission controls.
+Audit logging.
+Do not assume a JavaScript worker alone provides a complete security sandbox.
+Use an appropriate operating-system or infrastructure isolation boundary for untrusted execution.
+If a secure sandbox is unavailable, disable the affected execution capability rather than silently running it with privileged access.
+12.2 Human approval
+Require approval for configurable high-impact operations, including:
+External communications.
+Destructive operations.
+Production deployments.
+Sensitive data access.
+Privileged tool execution.
+Financial or other high-impact actions.
+Provide configurable policies and approval history.
+Record:
+Approving identity.
+Requested action.
+Execution context.
+Decision.
+Timestamp.
+Outcome.
+12.3 Secrets and sensitive information
+Never expose provider credentials in:
+Frontend responses.
+Logs.
+URLs.
+Error messages.
+Browser storage.
+Public artifacts.
+Use encryption, access controls, redaction, and retention policies.
+13. OBSERVABILITY AND OPERATIONAL CONTROL
+Every important operation must be traceable.
+Implement:
+Structured logs.
+Execution IDs.
+Correlation IDs.
+Trace IDs.
+Event history.
+Tool-call history.
+Provider request and response metadata.
+Token usage.
+Cost records.
+Latency.
+Error details.
+Queue status.
+Worker status.
+Resource consumption.
+Health monitoring.
+Alerts.
+Provide dashboards for:
+Platform health.
+Module health.
+Agent activity.
+Execution success rates.
+Model usage.
+Provider reliability.
+Cost analysis.
+Workflow performance.
+Queue performance.
+Security events.
+Do not log secrets or sensitive data.
+Provide retention and redaction policies.
+Metrics must reflect actual execution data.
+14. TESTING AND ENGINEERING QUALITY
+Every module must have its own tests.
+Implement:
+Unit tests.
+Integration tests.
+API tests.
+Contract tests.
+Module lifecycle tests.
+Dependency tests.
+Database tests.
+Agent runtime tests.
+Workflow tests.
+Provider adapter tests.
+Security tests.
+Regression tests.
+Performance tests.
+Accessibility tests.
+Responsive UI tests.
+SDK installation tests.
+Use native testing facilities where practical.
+External development tools may be optional when necessary for meaningful testing.
+14.1 Quality gates
+A module cannot be marked production-ready unless:
+Its public contracts are defined.
+Its dependencies are validated.
+Its tests pass.
+Its permissions are enforced.
+Its error handling is implemented.
+Its lifecycle is verified.
+Its documentation is complete.
+Its health checks work.
+Its integration with the platform is verified.
+Do not silently skip failed tests.
+Do not suppress failures to obtain a successful build.
+15. PERFORMANCE AND RESOURCE MANAGEMENT
+Design for predictable resource usage.
+Implement:
+Bounded queues.
+Concurrency controls.
+Execution budgets.
+Timeouts.
+Cancellation.
+Retry limits.
+Memory limits.
+Cache policies.
+Database optimization.
+Streaming.
+Lazy loading.
+Efficient frontend rendering.
+Worker management.
+Graceful shutdown.
+Backpressure.
+Long-running agent execution must never block normal CMS requests.
+Prevent:
+Infinite loops.
+Uncontrolled delegation.
+Unbounded memory growth.
+Runaway retries.
+Uncontrolled concurrent execution.
+Resource exhaustion.
+Measure performance before optimizing.
+Define practical performance budgets based on the actual deployment environment.
+16. IMPLEMENTATION PHASES
+Implement the platform in controlled milestones.
+Phase 1 — Repository audit
+Inspect the entire existing CMS and establish the technical baseline.
+Phase 2 — Architecture design
+Define plugin contracts, module contracts, service ownership, database strategy, security model, and dependency policy.
+Phase 3 — Master plugin foundation
+Create the master plugin bootstrap and compatibility checks.
+Phase 4 — Module infrastructure
+Implement registry, dependency resolver, lifecycle, Module Manager, health checks, and safe activation/deactivation.
+Phase 5 — Design and administration
+Integrate dashboard navigation, theme support, responsive layouts, accessibility, and professional module administration.
+Phase 6 — SDK foundation
+Create package workspace, core contracts, types, testing, and build infrastructure.
+Phase 7 — Agent Core and Runtime
+Implement agents, sessions, events, execution, streaming, persistence, and recovery.
+Phase 8 — Model Hub and Tool Hub
+Implement provider adapters, model management, tool registration, validation, and execution policies.
+Phase 9 — Agent Studio and Manager
+Implement visual development, code-first development, testing, and agent lifecycle.
+Phase 10 — Multi-Agent and Workflow Studio
+Implement delegation, agent teams, execution graphs, and workflow debugging.
+Phase 11 — Memory and Knowledge
+Implement memory providers, document ingestion, retrieval, and RAG.
+Phase 12 — MCP and A2A
+Implement interoperability and external agent communication.
+Phase 13 — Developer Workspace
+Implement code workspace, isolated execution, browser automation, computer automation where supported, and artifact management.
+Phase 14 — Evaluation and Observability
+Implement quality evaluation, traces, metrics, and monitoring.
+Phase 15 — Security and Deployment
+Implement governance, sandboxing, deployment adapters, and rollback.
+Phase 16 — SDK Package Manager and Marketplace
+Implement independent package releases, registries, extension distribution, and verification.
+Phase 17 — Production hardening
+Run security, reliability, recovery, performance, compatibility, and full integration testing.
+Do not skip phases simply to produce more visible features.
+Deliver working vertical slices rather than creating many incomplete modules simultaneously.
+17. DOCUMENTATION AND DEVELOPER EXPERIENCE
+Maintain professional documentation for:
+Installation.
+Configuration.
+Architecture.
+Project structure.
+Master plugin lifecycle.
+Module development.
+Module contracts.
+Agent development.
+Tool development.
+Model providers.
+Workflow development.
+Multi-agent orchestration.
+Memory.
+Knowledge.
+MCP.
+A2A.
+SDK packages.
+APIs.
+Security.
+Deployment.
+Troubleshooting.
+Testing.
+Release management.
+Provide working examples.
+Keep documentation synchronized with actual implementation.
+Document unsupported features and infrastructure requirements.
+18. DEFINITION OF DONE — PRODUCTION ACCEPTANCE
+The master plugin must pass every critical acceptance requirement.
+Master plugin
+[ ] One plugin in the existing CMS Plugin Manager.
+[ ] Correct plugin name and identifier.
+[ ] Independent installation and update lifecycle.
+[ ] No duplicate plugin manager.
+[ ] Internal module discovery.
+[ ] Internal module activation/deactivation.
+[ ] Dependency validation.
+[ ] Lifecycle rollback or safe recovery.
+[ ] Safe shutdown.
+[ ] Data retention.
+[ ] Reactivation.
+[ ] Error isolation.
+[ ] Health monitoring.
+AI platform
+[ ] Agents can be created.
+[ ] Agents can execute real tasks.
+[ ] Streaming works.
+[ ] Sessions persist.
+[ ] Tools execute securely.
+[ ] Models connect through adapters.
+[ ] Workflows execute.
+[ ] Agent teams work.
+[ ] Delegation works.
+[ ] Memory works.
+[ ] Knowledge retrieval works.
+[ ] Artifacts are managed.
+[ ] Evaluations produce real results.
+[ ] Observability uses actual data.
+[ ] Automations work.
+[ ] Deployment processes are verified.
+SDK
+[ ] Packages build independently.
+[ ] Packages have stable public APIs.
+[ ] Packages pass tests.
+[ ] Type declarations are correct.
+[ ] Dependencies are audited.
+[ ] External installation is tested.
+[ ] Publishing process is verified.
+[ ] SDK works without CMS frontend dependencies.
+Security
+[ ] Permissions enforced server-side.
+[ ] Secrets protected.
+[ ] Workspace isolation.
+[ ] Execution isolation.
+[ ] Resource limits.
+[ ] Audit trails.
+[ ] Approval policies.
+[ ] Safe failure behavior.
+User experience
+[ ] Professional dashboard integration.
+[ ] Complete theme compatibility.
+[ ] Responsive across supported screens.
+[ ] Intermediate viewport testing.
+[ ] Keyboard accessibility.
+[ ] Consistent design system.
+[ ] No broken controls.
+[ ] No misleading placeholder functionality.
+Zero-dependency policy
+[ ] Core runtime has zero unapproved third-party dependencies.
+[ ] Core SDK packages have zero mandatory third-party runtime dependencies.
+[ ] Optional providers remain optional.
+[ ] All dependencies are documented.
+[ ] Dependency audit is automated.
+[ ] Clean installation is tested.
+[ ] External services are not required for CMS startup.
+19. CODING AGENT EXECUTION RULES
+You must work directly with the actual ValdevraCMS repository.
+Follow these rules:
+Inspect before modifying.
+Understand existing architecture.
+Preserve the existing project tree and improve it.
+Do not arbitrarily restructure the repository.
+Do not overwrite working implementations without justification.
+Define contracts before implementing dependent modules.
+Implement in small, verifiable milestones.
+Run tests after significant changes.
+Fix regressions immediately.
+Keep documentation updated.
+Do not introduce unapproved dependencies.
+Do not create fake production functionality.
+Do not create unnecessary abstractions.
+Do not duplicate existing CMS services.
+Do not ignore security boundaries.
+Do not mark unfinished modules as complete.
+Do not silently skip failed tests.
+Do not claim unsupported compatibility.
+Do not expose secrets or sensitive information.
+Do not enable unsafe execution because infrastructure is missing.
+19.1 Preserve existing project architecture
+Keep the improved tree in Section 4 as the architectural reference.
+You may extend existing directories and introduce additional subdirectories when justified.
+Do not rename, move, delete, or replace existing working directories simply to match the proposed tree.
+Map existing CMS services to platform responsibilities.
+Document every significant structural change.
+19.2 Milestone reporting
+After each milestone, report:
+Implemented functionality.
+Changed files.
+Architectural decisions.
+Existing CMS services reused.
+New services introduced.
+Dependencies introduced or removed.
+Database changes.
+Tests executed.
+Test results.
+Security considerations.
+Known limitations.
+Remaining work.
+Next milestone.
+Use accurate statuses:
+Not started.
+In progress.
+Implemented.
+Tested.
+Verified.
+Production-ready.
+Blocked.
+Never label unverified functionality as complete.
+19.3 Missing infrastructure
+If a feature cannot be completed because infrastructure is missing:
+Identify the exact missing requirement.
+Explain why it is necessary.
+Identify the affected functionality.
+Provide the safest implementation path.
+Keep the capability disabled until its requirements are met.
+Never substitute a fake implementation for a missing production capability.
+20. FINAL PRODUCT VISION
+Build Valdevra AI Agent Development Platform as a complete, professional AI engineering ecosystem within ValdevraCMS.
+It must combine:
+Visual agent development.
+Code-first agent development.
+Agent execution.
+Multi-agent orchestration.
+Workflow automation.
+Model integrations.
+Tool development.
+Memory.
+Knowledge.
+Browser automation.
+Computer automation.
+Developer workspace.
+Artifact management.
+Evaluation.
+Observability.
+Security.
+Deployment.
+SDK development.
+Marketplace distribution.
+The master plugin must be modular, reliable, extensible, secure, and independently maintainable.
+The SDK must be reusable outside ValdevraCMS.
+The CMS must retain full ownership of its core infrastructure.
+The user experience must be consistent with a professional enterprise developer platform.
+The dashboard must be completely theme-aware, responsive, accessible, and professionally adapted to every supported screen size.
+The project tree must remain consistent and evolve through justified improvements rather than arbitrary restructuring.
+The final objective is not to create a plugin that merely adds AI features to a CMS.
+It is to build a complete AI Agent Development Platform that makes ValdevraCMS a foundation for creating, executing, managing, testing, securing, monitoring, and deploying intelligent agent systems.
+
+FINAL EXECUTION DIRECTIVE
+Begin with Phase 1: complete repository audit.
+Do not start large-scale implementation before understanding the actual repository.
+Produce the audit, architecture assessment, implementation roadmap, dependency assessment, security assessment, and proposed file ownership map.
+Then proceed through the 17 implementation phases in order, delivering verified functionality at each milestone.
+Preserve the existing ValdevraCMS architecture, maintain the improved project tree, and build the platform as exactly one master CMS plugin with independently manageable internal modules and an independently usable TypeScript SDK ecosystem.
+Build the real platform. Verify the implementation. Preserve the CMS. Maintain the architecture. Never confuse a visual demonstration with a production-ready feature.
+

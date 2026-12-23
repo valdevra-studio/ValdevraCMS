@@ -24,7 +24,7 @@ export function SnapshotStudioAutoRunner() {
   const autoGen = getSnapshotStudioSettings(kernel, snapshot).autoGenerateAllOnActivate;
 
   useEffect(() => {
-    if (!kernel || !snapshot) return;
+    if (!kernel) return;
 
     const prevActive = prevActiveRef.current;
     const prevAutoGen = prevAutoGenRef.current;
@@ -45,14 +45,17 @@ export function SnapshotStudioAutoRunner() {
     const justEnabledAutoGen = prevAutoGen === false && autoGen;
 
     if (justMounted || justActivated || justEnabledAutoGen) {
-      void generateAllFeaturedSnapshots(kernel, {
-        onlyMissing: true,
-        isAutoTrigger: true,
-        quiet: justMounted,
-        label: justActivated ? 'Activating Snapshot Studio' : 'Catalog & account items',
-      });
+      const timer = window.setTimeout(() => {
+        void generateAllFeaturedSnapshots(kernel, {
+          onlyMissing: true,
+          isAutoTrigger: true,
+          quiet: justMounted,
+          label: justActivated ? 'Activating Snapshot Studio' : 'Catalog & account items',
+        });
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
-  }, [kernel, snapshot, active, autoGen]);
+  }, [kernel, active, autoGen]);
 
   useEffect(() => {
     if (!kernel) return;

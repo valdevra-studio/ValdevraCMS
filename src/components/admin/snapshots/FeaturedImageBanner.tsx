@@ -12,6 +12,7 @@ import {
 import {
   autoCaptureComponentFeaturedImage,
   getSnapshotActionVisibility,
+  hasLiveSnapshotProvider,
   removeComponentSnapshot,
   saveSnapshotToMediaLibrary,
   type ComponentSnapshotInput,
@@ -36,7 +37,7 @@ interface FeaturedImageBannerProps {
 const SOURCE_LABELS: Record<ComponentSnapshotRecord['source'], string> = {
   'auto-ui': 'Auto UI',
   'settings-bg': 'Settings UI',
-  'live-dom': 'Live Capture',
+  'live-dom': 'Real UI',
 };
 
 export function FeaturedImageBanner({
@@ -67,7 +68,11 @@ export function FeaturedImageBanner({
     setCapturing(true);
     try {
       await autoCaptureComponentFeaturedImage(kernel, input, {
-        element: showLiveFallback || !snapshotRecord ? hostRef.current : null,
+        element: hasLiveSnapshotProvider()
+          ? null
+          : showLiveFallback || !snapshotRecord
+            ? hostRef.current
+            : null,
       });
       setShowLiveFallback(false);
     } finally {

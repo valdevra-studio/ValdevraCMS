@@ -120,6 +120,46 @@ export class AiModuleRegistry {
     return Array.from(visited);
   }
 
+  /**
+   * Groups all registered modules into topological tiers so every dependency
+   * appears in a strictly earlier tier than modules that depend on it.
+   */
+  computeDependencyTiers(): string[][] {
+    const tierMemo = new Map<string, number>();
+    const visiting = new Set<string>();
+
+    const getTier = (id: string): number => {
+      if (tierMemo.has(id)) return tierMemo.get(id)!;
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      const def = this.definitions.get(id);
+      let maxDepTier = -1;
+      if (def) {
+        for (const dep of def.manifest.dependencies) {
+          if (this.definitions.has(dep)) {
+            maxDepTier = Math.max(maxDepTier, getTier(dep));
+          }
+        }
+      }
+      visiting.delete(id);
+      const tier = maxDepTier + 1;
+      tierMemo.set(id, tier);
+      return tier;
+    };
+
+    const buckets = new Map<number, string[]>();
+    for (const id of this.definitions.keys()) {
+      const tier = getTier(id);
+      const list = buckets.get(tier) ?? [];
+      list.push(id);
+      buckets.set(tier, list);
+    }
+
+    return Array.from(buckets.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([, ids]) => ids.sort((a, b) => a.localeCompare(b)));
+  }
+
   async activate(moduleId: string, options?: { autoEnableDependencies?: boolean }): Promise<ModuleOperationResult> {
     const def = this.definitions.get(moduleId);
     if (!def) {

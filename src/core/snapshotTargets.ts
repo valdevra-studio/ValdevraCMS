@@ -14,6 +14,7 @@ import {
   extractSettingsPreviewFields,
   getComponentSnapshot,
   getSnapshotStudioSettings,
+  isSnapshotOutdated,
   isSnapshotStudioActive,
   type ComponentSnapshotInput,
   type ComponentSnapshotPalette,
@@ -232,28 +233,28 @@ export function collectAllCatalogAndAccountSnapshotTargets(
   const sitePalette = toThemePalette(activeSiteTheme);
   const dashPalette = toThemePalette(activeDashTheme);
 
-  // 1. Website themes (catalog + user account, including uploaded external themes)
-  for (const entry of kernel.getThemeCatalog()) {
-    push(themeToSnapshotInput(entry.theme, { category: entry.category, tags: entry.tags }));
-  }
-  for (const themeId of kernel.getUserThemeIds()) {
-    const theme = kernel.getThemeById(themeId);
+  // 1. Website themes (active + user account first, then catalog)
+  for (const themeId of [snapshot.activeThemeId, ...kernel.getUserThemeIds()]) {
+    const theme = kernel.getThemeById(themeId) ?? kernel.getCatalogThemeEntry(themeId)?.theme;
     if (theme) {
       const meta = kernel.getCatalogThemeEntry(themeId);
       push(themeToSnapshotInput(theme, { category: meta?.category, tags: meta?.tags }));
     }
   }
-
-  // 2. Dashboard themes (catalog + user account)
-  for (const entry of kernel.getDashboardThemeCatalog()) {
-    push(dashboardThemeToSnapshotInput(entry.theme, { category: entry.category }));
+  for (const entry of kernel.getThemeCatalog()) {
+    push(themeToSnapshotInput(entry.theme, { category: entry.category, tags: entry.tags }));
   }
-  for (const dashId of kernel.getUserDashboardThemeIds()) {
+
+  // 2. Dashboard themes (active + user account first, then catalog)
+  for (const dashId of [snapshot.activeDashboardThemeId, ...kernel.getUserDashboardThemeIds()]) {
     const dt = kernel.getDashboardThemeById(dashId);
     if (dt) {
       const meta = kernel.getDashboardThemeCatalog().find((e) => e.id === dashId);
       push(dashboardThemeToSnapshotInput(dt, { category: meta?.category }));
     }
+  }
+  for (const entry of kernel.getDashboardThemeCatalog()) {
+    push(dashboardThemeToSnapshotInput(entry.theme, { category: entry.category }));
   }
 
   // 3. Website widgets & dashboard widgets
@@ -348,7 +349,7 @@ export async function generateAllFeaturedSnapshots(
   const allTargets = options?.targets ?? collectAllCatalogAndAccountSnapshotTargets(kernel);
   const onlyMissing = options?.onlyMissing ?? true;
   const queue = onlyMissing
-    ? allTargets.filter((t) => !getComponentSnapshot(t.kind, t.id))
+    ? allTargets.filter((t) => isSnapshotOutdated(getComponentSnapshot(t.kind, t.id)))
     : allTargets;
   const skipped = allTargets.length - queue.length;
 

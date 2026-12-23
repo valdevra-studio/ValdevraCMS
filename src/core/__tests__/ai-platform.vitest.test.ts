@@ -9,14 +9,18 @@ import {
 } from '@/src/plugins/valdevra-ai-agent-development-platform';
 import {
   chunkDocumentText,
+  computeExecutionMetrics,
   generateDeploymentManifest,
   runWorkflowExecution,
   safeEvaluateMath,
   searchKnowledgeBases,
+  validateEvaluationRegex,
 } from '@/src/plugins/valdevra-ai-agent-development-platform/core/runtimeEngine';
 import {
+  computeWorkflowTiers,
   parseAndValidateAgentImport,
   parseAndValidateWorkflowImport,
+  validateWorkspaceProject,
   workflowHasCycle,
 } from '@/src/plugins/valdevra-ai-agent-development-platform/core/ioValidation';
 import { AiEventBus } from '@/src/plugins/valdevra-ai-agent-development-platform/core/eventBus';
@@ -755,4 +759,236 @@ describe('Valdevra AI Agent Development Platform master plugin', () => {
       ).ok
     ).toBe(false);
   });
+
+  it('computes acyclic topological dependency tiers across all 25 internal modules and validates workspace projects', () => {
+    const registry = new AiModuleRegistry(new AiEventBus(), new AiServiceContainer(), () => {});
+    registry.registerAll(AI_PLATFORM_MODULES);
+
+    const tiers = registry.computeDependencyTiers();
+    expect(tiers.length).toBeGreaterThanOrEqual(2);
+    const tierByModule = new Map<string, number>();
+    tiers.forEach((ids, tierIndex) => {
+      for (const id of ids) {
+        tierByModule.set(id, tierIndex);
+      }
+    });
+    expect(tierByModule.size).toBe(25);
+    for (const mod of AI_PLATFORM_MODULES) {
+      const modTier = tierByModule.get(mod.manifest.id)!;
+      for (const dep of mod.manifest.dependencies) {
+        expect(tierByModule.get(dep)!).toBeLessThan(modTier);
+      }
+    }
+
+    const cleanReport = validateWorkspaceProject([
+      { path: 'agent.json', language: 'json', content: '{"name":"ok"}' },
+      { path: 'src/index.ts', language: 'typescript', content: 'export const version = "1.0.0";' },
+    ]);
+    expect(cleanReport.valid).toBe(true);
+    expect(cleanReport.issues).toHaveLength(0);
+
+    const badReport = validateWorkspaceProject([
+      { path: '../escape.ts', language: 'typescript', content: 'const fn = new Function("return 1");' },
+      { path: 'secrets.json', language: 'json', content: '{"key":"sk-live1234567890abcdef"}' },
+      { path: 'broken.json', language: 'json', content: '{bad' },
+      { path: 'empty.ts', language: 'typescript', content: '   ' },
+    ]);
+    expect(badReport.valid).toBe(false);
+    expect(badReport.issues.some((i) => i.path === '../escape.ts' && i.severity === 'error')).toBe(true);
+    expect(badReport.issues.some((i) => i.path === 'secrets.json' && i.severity === 'error')).toBe(true);
+    expect(badReport.issues.some((i) => i.path === 'broken.json' && i.severity === 'error')).toBe(true);
+    expect(badReport.issues.some((i) => i.path === 'empty.ts' && i.severity === 'warning')).toBe(true);
+  });
+
+  it('computes p50/p95 execution metrics and blocks invalid or backtracking evaluation regex patterns', () => {
+    expect(validateEvaluationRegex('').ok).toBe(false);
+    expect(validateEvaluationRegex('[unclosed').ok).toBe(false);
+    expect(validateEvaluationRegex('(a+)+$').ok).toBe(false);
+    expect(validateEvaluationRegex('a'.repeat(180)).ok).toBe(false);
+    const valid = validateEvaluationRegex('^status:\\s+ok$');
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.regex.test('Status: OK')).toBe(true);
+    }
+
+    const emptyMetrics = computeExecutionMetrics([]);
+    expect(emptyMetrics.total).toBe(0);
+    expect(emptyMetrics.p95LatencyMs).toBe(0);
+
+    const now = new Date().toISOString();
+    const base = {
+      correlationId: 'corr-1',
+      input: '',
+      startedAt: now,
+      steps: [],
+      stateHistory: [],
+      tokensUsed: 0,
+      estimatedCostUsd: 0,
+      providerMode: 'native-tools' as const,
+    };
+    const metrics = computeExecutionMetrics([
+      { ...base, id: '1', traceId: 't1', targetType: 'agent', targetId: 'a1', targetName: 'Alpha', state: 'completed', durationMs: 100 },
+      { ...base, id: '2', traceId: 't2', targetType: 'agent', targetId: 'a1', targetName: 'Alpha', state: 'completed', durationMs: 200 },
+      { ...base, id: '3', traceId: 't3', targetType: 'agent', targetId: 'a1', targetName: 'Alpha', state: 'failed', durationMs: 500 },
+      { ...base, id: '4', traceId: 't4', targetType: 'workflow', targetId: 'w1', targetName: 'Beta', state: 'waiting', durationMs: 40 },
+    ]);
+    expect(metrics.total).toBe(4);
+    expect(metrics.completed).toBe(2);
+    expect(metrics.failed).toBe(1);
+    expect(metrics.waiting).toBe(1);
+    expect(metrics.successRatePercent).toBe(50);
+    expect(metrics.avgLatencyMs).toBe(210);
+    expect(metrics.p50LatencyMs).toBe(100);
+    expect(metrics.p95LatencyMs).toBe(500);
+    expect(metrics.maxLatencyMs).toBe(500);
+    expect(metrics.byTarget[0]?.name).toBe('Alpha');
+    expect(metrics.byTarget[0]?.failed).toBe(1);
+    expect(metrics.byTarget[0]?.p95LatencyMs).toBe(500);
+  });
+
+  it('computes branching workflow DAG tiers, flags unreachable nodes and cycles, and updates memory entries inline', async () => {
+    const branchingLayout = computeWorkflowTiers(
+      [
+        { id: 'in', type: 'input', label: 'Start', config: {}, x: 0, y: 0 },
+        { id: 'cond', type: 'condition', label: 'Branch', config: {}, x: 100, y: 0 },
+        { id: 'yes', type: 'transform', label: 'Yes', config: {}, x: 200, y: 0 },
+        { id: 'no', type: 'transform', label: 'No', config: {}, x: 200, y: 80 },
+        { id: 'orphan', type: 'output', label: 'Orphan', config: {}, x: 200, y: 160 },
+      ],
+      [
+        { from: 'in', to: 'cond' },
+        { from: 'cond', to: 'yes' },
+        { from: 'cond', to: 'no' },
+      ]
+    );
+    expect(branchingLayout.hasCycle).toBe(false);
+    expect(branchingLayout.tiers[0]).toContain('in');
+    expect(branchingLayout.tiers[1]).toContain('cond');
+    expect(branchingLayout.tiers[2]).toEqual(['yes', 'no']);
+    expect(branchingLayout.unreachableIds).toEqual(['orphan']);
+
+    const cyclicLayout = computeWorkflowTiers(
+      [
+        { id: 'a', type: 'transform', label: 'A', config: {}, x: 0, y: 0 },
+        { id: 'b', type: 'transform', label: 'B', config: {}, x: 100, y: 0 },
+      ],
+      [
+        { from: 'a', to: 'b' },
+        { from: 'b', to: 'a' },
+      ]
+    );
+    expect(cyclicLayout.hasCycle).toBe(true);
+
+    const kernel = await createKernelWithAiPlatform();
+    await kernel.activatePlugin(AI_PLATFORM_PLUGIN_ID);
+    const controller = kernel.getRegisteredService<AiPlatformController>('ai-platform:core')!;
+    const created = controller.addMemoryEntry({
+      scope: 'semantic',
+      namespace: 'ops',
+      key: 'sla',
+      value: '99.5%',
+      tags: ['semantic'],
+    });
+    const updated = controller.updateMemoryEntry(created.id, { value: '99.95%' });
+    expect(updated?.value).toBe('99.95%');
+    expect(updated?.namespace).toBe('ops');
+    expect(controller.updateMemoryEntry('missing-id', { value: 'x' })).toBeNull();
+  });
+
+  it('clears event bus history without dropping listeners, prunes deleted plan dependencies, and exports remote-worker manifests', async () => {
+    const bus = new AiEventBus();
+    const seen: string[] = [];
+    bus.on('module:activated', (ev) => seen.push(ev.type));
+    bus.emit('module:activated', 'test', { id: 'a' });
+    expect(bus.getHistory()).toHaveLength(1);
+    bus.clearHistory();
+    expect(bus.getHistory()).toHaveLength(0);
+    bus.emit('module:activated', 'test', { id: 'b' });
+    expect(seen).toEqual(['module:activated', 'module:activated']);
+    expect(bus.getHistory()).toHaveLength(1);
+
+    const kernel = await createKernelWithAiPlatform();
+    await kernel.activatePlugin(AI_PLATFORM_PLUGIN_ID);
+    const controller = kernel.getRegisteredService<AiPlatformController>('ai-platform:core')!;
+
+    const plan = controller.createPlan('Verify dependency pruning');
+    const firstId = plan.tasks[0]!.id;
+    const secondId = plan.tasks[1]!.id;
+    expect(controller.getSnapshot().plans[0]?.tasks.find((t) => t.id === secondId)?.dependsOn).toContain(firstId);
+    controller.deletePlanTask(plan.id, firstId);
+    expect(controller.getSnapshot().plans[0]?.tasks.find((t) => t.id === secondId)?.dependsOn).not.toContain(firstId);
+
+    const remoteManifest = generateDeploymentManifest({
+      id: 'dep_remote',
+      name: 'Remote Worker',
+      environment: 'remote-worker',
+      targetAgentOrWorkflowId: 'agent_cms_researcher',
+      endpointHint: '/api/ai/remote-worker',
+      status: 'configured',
+      version: '1.2.0',
+      createdAt: new Date().toISOString(),
+    });
+    expect(remoteManifest).toContain('remote-worker');
+    expect(remoteManifest).toContain('1.2.0');
+  });
+
+  it('supports automation rule execution, artifact versioning/deletion, and workspace settings persistence', async () => {
+    const kernel = await createKernelWithAiPlatform();
+    await kernel.activatePlugin(AI_PLATFORM_PLUGIN_ID);
+    const controller = kernel.getRegisteredService<AiPlatformController>('ai-platform:core')!;
+
+    // Automation rule save, run, and delete
+    controller.saveAutomation({
+      name: 'Research Trigger',
+      trigger: 'manual',
+      scheduleOrEvent: 'manual',
+      targetType: 'agent',
+      targetId: 'agent_cms_researcher',
+      inputPayload: 'master plugin',
+      enabled: true,
+    });
+    const rule = controller.getSnapshot().automations.find((a) => a.name === 'Research Trigger');
+    expect(rule).toBeDefined();
+    const autoRun = await controller.runAutomationNow(rule!.id);
+    expect(autoRun?.state).toBe('completed');
+    expect(controller.getSnapshot().automations.find((a) => a.id === rule!.id)?.lastRunAt).toBeDefined();
+    controller.deleteAutomation(rule!.id);
+    expect(controller.getSnapshot().automations.some((a) => a.id === rule!.id)).toBe(false);
+
+    // Artifact create, update, and delete
+    const art = controller.saveArtifact({
+      name: 'release-notes.md',
+      kind: 'report',
+      content: 'v1 content',
+      mimeType: 'text/plain',
+    });
+    expect(art.sizeBytes).toBe('v1 content'.length);
+    controller.updateArtifact(art.id, { content: 'v2 expanded content' });
+    const updatedArt = controller.getSnapshot().artifacts.find((a) => a.id === art.id);
+    expect(updatedArt?.version).toBeGreaterThanOrEqual(art.version);
+    expect(updatedArt?.sizeBytes).toBe('v2 expanded content'.length);
+    controller.deleteArtifact(art.id);
+    expect(controller.getSnapshot().artifacts.some((a) => a.id === art.id)).toBe(false);
+
+    // Platform settings update & emergency stop toggle
+    await controller.updatePlatformSettings({
+      ...aiPlatformSettingsDefaults,
+      workspaceName: 'Production AI Ops',
+      maxConcurrentExecutions: 8,
+      emergencyStop: false,
+    });
+    const saved = controller.getPlatformSettings();
+    expect(saved.workspaceName).toBe('Production AI Ops');
+    expect(saved.maxConcurrentExecutions).toBe(8);
+    expect(saved.emergencyStop).toBe(false);
+
+    // Prototype-safe json.validate tool check
+    const okJson = await controller.testTool('json.validate', { input: '{"ok":true}' });
+    expect(okJson.ok).toBe(true);
+    const badJson = await controller.testTool('json.validate', { input: '{"__proto__":{"polluted":true}}' });
+    expect(badJson.ok).toBe(false);
+    expect(badJson.error).toMatch(/forbidden|__proto__|unsafe/i);
+  });
 });
+
+

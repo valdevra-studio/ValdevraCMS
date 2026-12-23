@@ -60,6 +60,10 @@ export class AiEventBus {
     return this.history.slice(0, limit);
   }
 
+  clearHistory(): void {
+    this.history.length = 0;
+  }
+
   clear(): void {
     this.listeners.clear();
     this.history.length = 0;

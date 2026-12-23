@@ -8,6 +8,7 @@ import {
   GitBranch,
   Layers,
   Menu,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -148,6 +149,24 @@ export function AiPlatformWorkspace({ controller }: { controller: AiPlatformCont
   const [selectedAgentId, setSelectedAgentId] = useState<string | undefined>(undefined);
   const [settingsModuleId, setSettingsModuleId] = useState<string | undefined>(() => readInitialModuleFromUrl());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [paletteIndex, setPaletteIndex] = useState(0);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+        setPaletteQuery('');
+        setPaletteIndex(0);
+      } else if (e.key === 'Escape') {
+        setPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const canManage = controller.canManage();
   const settings = controller.getPlatformSettings();
@@ -408,6 +427,21 @@ export function AiPlatformWorkspace({ controller }: { controller: AiPlatformCont
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              setPaletteOpen(true);
+              setPaletteQuery('');
+              setPaletteIndex(0);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>Quick Jump</span>
+            <kbd className="hidden sm:inline rounded border border-slate-200 bg-slate-100 px-1 py-0.2 text-[10px] font-mono text-slate-500">
+              ⌘K
+            </kbd>
+          </button>
+          <button
+            type="button"
             onClick={() => selectView('module-manager')}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
           >
@@ -488,6 +522,133 @@ export function AiPlatformWorkspace({ controller }: { controller: AiPlatformCont
           {renderContent()}
         </main>
       </div>
+
+      {paletteOpen ? (() => {
+        const q = paletteQuery.trim().toLowerCase();
+        const items: Array<{ id: string; group: string; label: string; meta: string; onSelect: () => void }> = [];
+        for (const group of visibleGroups) {
+          for (const item of group.items) {
+            items.push({
+              id: `view:${item.id}`,
+              group: 'Views',
+              label: item.label,
+              meta: group.title,
+              onSelect: () => selectView(item.id),
+            });
+          }
+        }
+        for (const agent of state.agents) {
+          items.push({
+            id: `agent:${agent.id}`,
+            group: 'Agents',
+            label: agent.name,
+            meta: agent.role,
+            onSelect: () => {
+              setSelectedAgentId(agent.id);
+              selectView('agent-studio');
+            },
+          });
+        }
+        for (const def of controller.moduleRegistry.listDefinitions()) {
+          items.push({
+            id: `mod:${def.manifest.id}`,
+            group: 'Module Settings',
+            label: def.manifest.name,
+            meta: `${def.manifest.category} · ${state.moduleStates[def.manifest.id]?.state ?? 'inactive'}`,
+            onSelect: () => openModuleSettings(def.manifest.id),
+          });
+        }
+        const filteredItems = items
+          .filter(
+            (i) =>
+              !q ||
+              i.label.toLowerCase().includes(q) ||
+              i.meta.toLowerCase().includes(q) ||
+              i.group.toLowerCase().includes(q)
+          )
+          .slice(0, 14);
+        const safeIdx = Math.min(paletteIndex, Math.max(0, filteredItems.length - 1));
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="AI Platform quick jump"
+            className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 p-4 pt-16 backdrop-blur-xs"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPaletteOpen(false);
+            }}
+          >
+            <div className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+              <div className="flex items-center gap-2 border-b border-slate-200 px-3.5 py-2.5">
+                <Search className="h-4 w-4 text-slate-400 shrink-0" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={paletteQuery}
+                  onChange={(e) => {
+                    setPaletteQuery(e.target.value);
+                    setPaletteIndex(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setPaletteIndex((prev) => Math.min(prev + 1, Math.max(0, filteredItems.length - 1)));
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setPaletteIndex((prev) => Math.max(0, prev - 1));
+                    } else if (e.key === 'Enter' && filteredItems[safeIdx]) {
+                      e.preventDefault();
+                      filteredItems[safeIdx]!.onSelect();
+                      setPaletteOpen(false);
+                    }
+                  }}
+                  placeholder="Jump to view, agent, or module settings..."
+                  className="w-full bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Close quick jump"
+                  onClick={() => setPaletteOpen(false)}
+                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+                {filteredItems.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-500">No matching views, agents, or modules.</p>
+                ) : (
+                  filteredItems.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        item.onSelect();
+                        setPaletteOpen(false);
+                      }}
+                      className={`w-full rounded-md px-3 py-2 text-left text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                        idx === safeIdx
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="font-medium truncate">{item.label}</span>
+                      <span
+                        className={`text-[10px] font-mono shrink-0 ${
+                          idx === safeIdx ? 'text-slate-300' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.group} · {item.meta}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
     </div>
   );
 }

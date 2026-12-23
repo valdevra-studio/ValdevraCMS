@@ -284,6 +284,26 @@ export function PlatformSettingsView({
   const [draftTelemetry, setDraftTelemetry] = useState(settings.telemetryEnabled);
   const [settingsMsg, setSettingsMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const isGlobalDirty =
+    draftWorkspaceName !== settings.workspaceName ||
+    draftTimeoutMs !== settings.defaultExecutionTimeoutMs ||
+    draftConcurrency !== settings.maxConcurrentExecutions ||
+    draftDepth !== settings.maxDelegationDepth ||
+    draftRetention !== settings.auditRetentionLimit ||
+    draftRequireApproval !== settings.requireApprovalForExternalTools ||
+    draftTelemetry !== settings.telemetryEnabled;
+
+  const resetGlobalDraft = () => {
+    setDraftWorkspaceName(settings.workspaceName);
+    setDraftTimeoutMs(settings.defaultExecutionTimeoutMs);
+    setDraftConcurrency(settings.maxConcurrentExecutions);
+    setDraftDepth(settings.maxDelegationDepth);
+    setDraftRetention(settings.auditRetentionLimit);
+    setDraftRequireApproval(settings.requireApprovalForExternalTools);
+    setDraftTelemetry(settings.telemetryEnabled);
+    setSettingsMsg(null);
+  };
+
   const categoriesPresent = useMemo(() => {
     const present = new Set(definitions.map((d) => d.manifest.category));
     return CATEGORY_ORDER.filter((cat) => present.has(cat));
@@ -604,15 +624,31 @@ export function PlatformSettingsView({
                   Emergency Stop (takes effect immediately)
                 </span>
               </label>
-              <button
-                type="button"
-                disabled={!canManage}
-                onClick={() => void handleSaveGlobalSettings()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
-              >
-                <Save className="h-3.5 w-3.5" />
-                Save General Settings
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {isGlobalDirty ? (
+                  <>
+                    <span className="text-[11px] font-medium text-amber-700">Unsaved changes</span>
+                    <button
+                      type="button"
+                      disabled={!canManage}
+                      onClick={resetGlobalDraft}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Discard
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={!canManage || !isGlobalDirty}
+                  onClick={() => void handleSaveGlobalSettings()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  Save General Settings
+                </button>
+              </div>
             </div>
           </div>
 

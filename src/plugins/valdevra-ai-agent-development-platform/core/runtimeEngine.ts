@@ -14,6 +14,7 @@ import type {
   DeploymentTarget,
 } from './contracts';
 import { ALLOWED_EXECUTION_TRANSITIONS } from './contracts';
+import { parseSafeJson } from './ioValidation';
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -312,8 +313,11 @@ export async function executeNativeTool(
         }
         case 'json.validate': {
           const raw = String(rawArgs.input ?? '');
-          const parsed = JSON.parse(raw) as unknown;
-          output = { valid: true, type: Array.isArray(parsed) ? 'array' : typeof parsed, parsed };
+          const safe = parseSafeJson(raw);
+          if (!safe.ok) {
+            throw new Error(safe.error);
+          }
+          output = { valid: true, type: Array.isArray(safe.value) ? 'array' : typeof safe.value, parsed: safe.value };
           break;
         }
         case 'math.evaluate': {
@@ -1187,21 +1191,18 @@ export async function runEvaluationSuite(opts: {
         ok = actualText.trim() === expected.trim();
         if (!ok) reason = `Expected "${expected}", got "${actualText.slice(0, 80)}".`;
       } else if (type === 'regex') {
-        try {
-          ok = new RegExp(expected, 'i').test(actualText);
-          if (!ok) reason = `Output did not match /${expected}/i.`;
-        } catch (err) {
+        const regexCheck = validateEvaluationRegex(expected);
+        if (!regexCheck.ok) {
           ok = false;
-          reason = `Invalid regex: ${err instanceof Error ? err.message : String(err)}`;
+          reason = regexCheck.error;
+        } else {
+          ok = regexCheck.regex.test(actualText);
+          if (!ok) reason = `Output did not match /${expected}/i.`;
         }
       } else if (type === 'json_valid') {
-        try {
-          JSON.parse(actualText);
-          ok = true;
-        } catch {
-          ok = false;
-          reason = 'Output is not valid JSON.';
-        }
+        const safe = parseSafeJson(actualText);
+        ok = safe.ok;
+        if (!safe.ok) reason = safe.error;
       } else if (type === 'max_latency_ms') {
         const limit = Number(expected);
         ok = Number.isFinite(limit) && durationMs <= limit;
@@ -1409,3 +1410,149 @@ app.listen(PORT, () => {
     2
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Evaluation Safety & Execution Observability Metrics                        */
+/* -------------------------------------------------------------------------- */
+
+const MAX_EVAL_REGEX_LENGTH = 160;
+const NESTED_QUANTIFIER_PATTERN = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*{]/;
+
+export function validateEvaluationRegex(
+  pattern: string
+): { ok: true; regex: RegExp } | { ok: false; error: string } {
+  const trimmed = pattern.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Regex pattern cannot be empty.' };
+  }
+  if (trimmed.length > MAX_EVAL_REGEX_LENGTH) {
+    return { ok: false, error: `Regex pattern exceeds ${MAX_EVAL_REGEX_LENGTH} characters.` };
+  }
+  if (NESTED_QUANTIFIER_PATTERN.test(trimmed)) {
+    return { ok: false, error: 'Regex pattern rejected: nested quantifiers may cause excessive backtracking.' };
+  }
+  try {
+    return { ok: true, regex: new RegExp(trimmed, 'i') };
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Invalid regex: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+export interface TargetReliabilityStat {
+  name: string;
+  targetType: ExecutionRecord['targetType'];
+  total: number;
+  ok: number;
+  failed: number;
+  successRatePercent: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+}
+
+export interface ExecutionMetricsSummary {
+  total: number;
+  completed: number;
+  failed: number;
+  waiting: number;
+  successRatePercent: number;
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  maxLatencyMs: number;
+  byTarget: TargetReliabilityStat[];
+}
+
+function percentile(sorted: readonly number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return Math.round(sorted[idx]);
+}
+
+export function computeExecutionMetrics(
+  executions: readonly ExecutionRecord[]
+): ExecutionMetricsSummary {
+  if (executions.length === 0) {
+    return {
+      total: 0,
+      completed: 0,
+      failed: 0,
+      waiting: 0,
+      successRatePercent: 0,
+      avgLatencyMs: 0,
+      p50LatencyMs: 0,
+      p95LatencyMs: 0,
+      maxLatencyMs: 0,
+      byTarget: [],
+    };
+  }
+
+  let completed = 0;
+  let failed = 0;
+  let waiting = 0;
+  let sumMs = 0;
+  const durations: number[] = [];
+  const targetMap = new Map<
+    string,
+    { name: string; targetType: ExecutionRecord['targetType']; ok: number; failed: number; durations: number[] }
+  >();
+
+  for (const run of executions) {
+    const ms = Number.isFinite(run.durationMs) && run.durationMs >= 0 ? run.durationMs : 0;
+    sumMs += ms;
+    durations.push(ms);
+    const isOk = run.state === 'completed';
+    const isFail = run.state === 'failed' || run.state === 'cancelled' || run.state === 'timed_out';
+    if (isOk) completed += 1;
+    else if (isFail) failed += 1;
+    else if (run.state === 'waiting') waiting += 1;
+
+    const existing = targetMap.get(run.targetName) ?? {
+      name: run.targetName,
+      targetType: run.targetType,
+      ok: 0,
+      failed: 0,
+      durations: [],
+    };
+    if (isOk) existing.ok += 1;
+    if (isFail) existing.failed += 1;
+    existing.durations.push(ms);
+    targetMap.set(run.targetName, existing);
+  }
+
+  durations.sort((a, b) => a - b);
+
+  const byTarget: TargetReliabilityStat[] = Array.from(targetMap.values())
+    .map((item) => {
+      const sorted = [...item.durations].sort((a, b) => a - b);
+      const total = sorted.length;
+      const avg = Math.round(sorted.reduce((acc, v) => acc + v, 0) / total);
+      return {
+        name: item.name,
+        targetType: item.targetType,
+        total,
+        ok: item.ok,
+        failed: item.failed,
+        successRatePercent: Math.round((item.ok / total) * 100),
+        avgLatencyMs: avg,
+        p95LatencyMs: percentile(sorted, 95),
+      };
+    })
+    .sort((a, b) => b.failed - a.failed || b.total - a.total);
+
+  return {
+    total: executions.length,
+    completed,
+    failed,
+    waiting,
+    successRatePercent: Math.round((completed / executions.length) * 100),
+    avgLatencyMs: Math.round(sumMs / executions.length),
+    p50LatencyMs: percentile(durations, 50),
+    p95LatencyMs: percentile(durations, 95),
+    maxLatencyMs: Math.round(durations[durations.length - 1]),
+    byTarget,
+  };
+}
+
