@@ -20,6 +20,7 @@ import {
   FIRESTORE_PROVIDER_ID,
   getProviderManifestById,
 } from '../../plugins/valdevra-multi-database/core/providerCatalog.ts';
+import { resolveEffectiveStudioVar } from '../runtimeEnvConfig.ts';
 
 interface FirestoreHandle extends DatabaseConnectionHandle {
   readonly baseUrl: string;
@@ -41,7 +42,7 @@ function resolveSafeFirestoreBaseUrl(config: DatabaseConnectionConfig): {
   const useEmulator = Boolean(config.options.useEmulator);
   if (useEmulator) {
     const rawHost = String(
-      config.options.emulatorHost || process.env.FIRESTORE_EMULATOR_HOST || ''
+      config.options.emulatorHost || resolveEffectiveStudioVar('FIRESTORE_EMULATOR_HOST') || ''
     ).trim();
     const match = SAFE_LOOPBACK_HOST_PORT.exec(rawHost);
     if (!match) {
@@ -105,7 +106,7 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
 
     if (useEmulator) {
       const host = String(
-        config.options.emulatorHost || process.env.FIRESTORE_EMULATOR_HOST || ''
+        config.options.emulatorHost || resolveEffectiveStudioVar('FIRESTORE_EMULATOR_HOST') || ''
       ).trim();
       if (!SAFE_LOOPBACK_HOST_PORT.test(host)) {
         errors.push('Emulator host must be loopback host:port (e.g., 127.0.0.1:8080).');

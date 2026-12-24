@@ -9,6 +9,7 @@ import { MemoryDataAdapter } from '../storage/adapter';
 import { API_VERSION, type ValdevraTheme } from '@cmsvaldevra/sdk';
 import { z } from '@/src/valdevra/zodCompat';
 import { mountStudioProjectRoutes } from '../../server/projectRoutes';
+import { createStudioAuthService } from '../../server/studioAuth';
 
 function createTestTheme(id: string): ValdevraTheme {
   const EmptyComp = () => null;
@@ -463,5 +464,37 @@ describe('Studio Project API Routes (/api/studio/*)', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('requires authentication before checking project existence to avoid ID enumeration', async () => {
+    const authService = createStudioAuthService({ persistencePath: null });
+    const app = express();
+    mountStudioProjectRoutes(app, {
+      primaryRootDomain: 'domain.com',
+      persistencePath: null,
+      authService,
+    });
+
+    const unauthMissing = await invokeExpress(app, 'GET', '/api/studio/projects/does-not-exist');
+    expect(unauthMissing.status).toBe(401);
+
+    const unauthContent = await invokeExpress(app, 'GET', '/api/studio/projects/does-not-exist/content');
+    expect(unauthContent.status).toBe(401);
+
+    const unauthHealth = await invokeExpress(app, 'GET', '/api/studio/projects/does-not-exist/health');
+    expect(unauthHealth.status).toBe(401);
+
+    const unauthPatch = await invokeExpress(app, 'PATCH', '/api/studio/projects/does-not-exist', { name: 'Nope' });
+    expect(unauthPatch.status).toBe(401);
+
+    const session = authService.issueSessionForUser('user-superadmin', 'superadmin');
+    const authMissing = await invokeExpress(
+      app,
+      'GET',
+      '/api/studio/projects/does-not-exist',
+      undefined,
+      { authorization: `Bearer ${session.token}` }
+    );
+    expect(authMissing.status).toBe(404);
   });
 });

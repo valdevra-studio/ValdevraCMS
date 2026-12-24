@@ -77,14 +77,14 @@ export function ProjectSwitcher({ currentProjectId }: ProjectSwitcherProps) {
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative min-w-0 max-w-full">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         data-testid="project-switcher-trigger"
-        className="flex h-8 max-w-[200px] sm:max-w-[240px] items-center gap-2 rounded-lg border px-2.5 text-xs font-medium transition hover:opacity-95 cursor-pointer"
+        className="flex h-8 w-full max-w-[180px] sm:max-w-[240px] items-center gap-1.5 sm:gap-2 overflow-hidden rounded-lg border px-2 sm:px-2.5 text-xs font-medium transition hover:opacity-95 cursor-pointer"
         style={{
           backgroundColor: 'var(--dash-surface-bg, #ffffff)',
           borderColor: 'var(--dash-border, #e2e8f0)',
@@ -113,9 +113,9 @@ export function ProjectSwitcher({ currentProjectId }: ProjectSwitcherProps) {
 
       {open ? (
         <div
-          role="listbox"
+          role="dialog"
           aria-label="Switch project or Studio context"
-          className="absolute left-0 top-full z-50 mt-1.5 w-[280px] sm:w-[320px] overflow-hidden rounded-xl border shadow-xl"
+          className="absolute left-0 top-full z-50 mt-1.5 w-[min(320px,calc(100vw-1.5rem))] overflow-hidden rounded-xl border shadow-xl"
           style={{
             backgroundColor: 'var(--dash-surface-bg, #ffffff)',
             borderColor: 'var(--dash-border, #e2e8f0)',
@@ -127,6 +127,7 @@ export function ProjectSwitcher({ currentProjectId }: ProjectSwitcherProps) {
               <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 opacity-50" />
               <input
                 type="text"
+                aria-label="Search projects"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search projects..."
@@ -175,7 +176,13 @@ export function ProjectSwitcher({ currentProjectId }: ProjectSwitcherProps) {
 
           <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5">
             {filtered.length === 0 ? (
-              <p className="px-3 py-4 text-center text-xs opacity-60">No projects match "{query}".</p>
+              <p className="px-3 py-4 text-center text-xs opacity-60">
+                {favoritesOnly && !query.trim()
+                  ? 'No favorite projects yet.'
+                  : query.trim()
+                    ? `No projects match "${query.trim()}".`
+                    : 'No projects available.'}
+              </p>
             ) : (
               filtered.map((project) => {
                 const isActive = project.id === currentProjectId;

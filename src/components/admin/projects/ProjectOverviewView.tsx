@@ -64,22 +64,29 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
   const deployments = snapshot.projectDeployments?.[project.id] ?? [];
   const members = (snapshot.projectMembers ?? []).filter((m) => m.projectId === project.id);
 
+  const plural = (n: number, singular: string, pluralWord?: string) =>
+    `${n} ${n === 1 ? singular : (pluralWord ?? `${singular}s`)}`;
+  const entryCount = bucket?.entries.length ?? 0;
+  const mediaCount = bucket?.media.length ?? 0;
+  const menuCount = bucket?.menus.length ?? 0;
+  const dnsCount = (snapshot.projectDnsRecords?.[project.id] ?? []).length;
+  const backupCount = (snapshot.projectBackups?.[project.id] ?? []).length;
   const apiKeyCount = (snapshot.projectApiKeys?.[project.id] ?? []).filter((k) => !k.revokedAt).length;
   const quickModules = [
-    { label: 'Content Studio', desc: `${bucket?.entries.length ?? 0} entries`, icon: Files, href: cmsRoutes.projectContent(project.id) },
-    { label: 'Media Library', desc: `${bucket?.media.length ?? 0} assets`, icon: ImageIcon, href: cmsRoutes.projectMedia(project.id) },
-    { label: 'Navigation Menus', desc: `${bucket?.menus.length ?? 0} menus`, icon: Navigation, href: cmsRoutes.projectMenus(project.id) },
+    { label: 'Content Studio', desc: plural(entryCount, 'entry', 'entries'), icon: Files, href: cmsRoutes.projectContent(project.id) },
+    { label: 'Media Library', desc: plural(mediaCount, 'asset'), icon: ImageIcon, href: cmsRoutes.projectMedia(project.id) },
+    { label: 'Navigation Menus', desc: plural(menuCount, 'menu'), icon: Navigation, href: cmsRoutes.projectMenus(project.id) },
     { label: 'Themes', desc: bucket?.activeThemeId ?? 'valdevra-core-theme', icon: Palette, href: cmsRoutes.projectThemes(project.id) },
     { label: 'Plugins', desc: `${bucket?.enabledPlugins.length ?? 0} enabled`, icon: Puzzle, href: cmsRoutes.projectPlugins(project.id) },
     { label: 'MULTI-DATABASE', desc: 'Providers, routing & backups', icon: Database, href: cmsRoutes.projectDatabases(project.id) },
     { label: 'Domains', desc: `${project.domains.length} mapped`, icon: Globe, href: cmsRoutes.projectSection(project.id, 'domains') },
-    { label: 'DNS Records', desc: `${(snapshot.projectDnsRecords?.[project.id] ?? []).length} records`, icon: Globe, href: cmsRoutes.projectSection(project.id, 'dns') },
+    { label: 'DNS Records', desc: plural(dnsCount, 'record'), icon: Globe, href: cmsRoutes.projectSection(project.id, 'dns') },
     { label: 'Environments', desc: `${project.environments.length} isolated`, icon: Activity, href: cmsRoutes.projectSection(project.id, 'environments') },
-    { label: 'Deployments', desc: `${deployments.length} releases`, icon: Server, href: cmsRoutes.projectSection(project.id, 'deployments') },
+    { label: 'Deployments', desc: plural(deployments.length, 'release'), icon: Server, href: cmsRoutes.projectSection(project.id, 'deployments') },
     { label: 'API Keys', desc: `${apiKeyCount} active`, icon: Lock, href: cmsRoutes.projectSection(project.id, 'apis') },
-    { label: 'Backups', desc: `${(snapshot.projectBackups?.[project.id] ?? []).length} snapshots`, icon: Database, href: cmsRoutes.projectSection(project.id, 'backups') },
-    { label: 'Monitoring', desc: `Health: ${project.health}`, icon: Activity, href: cmsRoutes.projectSection(project.id, 'monitoring') },
-    { label: 'Users & Roles', desc: `${members.length} members`, icon: Users, href: cmsRoutes.projectSection(project.id, 'users') },
+    { label: 'Backups', desc: plural(backupCount, 'snapshot'), icon: Database, href: cmsRoutes.projectSection(project.id, 'backups') },
+    { label: 'Monitoring', desc: `Local: ${project.health}`, icon: Activity, href: cmsRoutes.projectSection(project.id, 'monitoring') },
+    { label: 'Users & Roles', desc: plural(members.length, 'member'), icon: Users, href: cmsRoutes.projectSection(project.id, 'users') },
     { label: 'Settings', desc: 'Config & root routing', icon: Settings, href: cmsRoutes.projectSection(project.id, 'settings') },
   ];
 
@@ -89,7 +96,7 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
       item.group === 'Extensions' &&
       item.registeredBy &&
       item.registeredBy !== 'kernel' &&
-      (enabledPluginSet.size === 0 || enabledPluginSet.has(item.registeredBy)) &&
+      enabledPluginSet.has(item.registeredBy) &&
       (!item.permission || kernel.can(item.permission))
   );
 
@@ -348,7 +355,17 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
                   <p className="font-semibold capitalize">{env.name}</p>
                   <p className="truncate font-mono text-[10px] opacity-65">{env.domain}</p>
                 </div>
-                <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                <span
+                  className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                    env.status === 'healthy'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : env.status === 'degraded'
+                        ? 'bg-amber-100 text-amber-800'
+                        : env.status === 'deploying'
+                          ? 'bg-indigo-100 text-indigo-800'
+                          : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
                   {env.status}
                 </span>
               </div>

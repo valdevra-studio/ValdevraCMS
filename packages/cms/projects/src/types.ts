@@ -189,6 +189,11 @@ export interface ValdevraProjectDomain {
   verificationToken: string;
   lastCheckedAt?: string;
   verificationError?: string;
+  lastTlsCheckAt?: string;
+  tlsExpiresAt?: string;
+  tlsDaysRemaining?: number;
+  tlsIssuer?: string;
+  tlsError?: string;
   createdAt: string;
 }
 

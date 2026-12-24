@@ -418,11 +418,27 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         };
       }
       if (primary === 'plugins') {
+        const enabledPluginSet = new Set(bucket?.enabledPlugins ?? []);
+        const projectPluginSections: SubMenuItem[] = visibleMenuItems
+          .filter(
+            (item) =>
+              item.group === 'Extensions' &&
+              item.registeredBy &&
+              item.registeredBy !== 'kernel' &&
+              enabledPluginSet.has(item.registeredBy)
+          )
+          .map((item) => ({
+            id: `proj-ext-${item.registeredBy}-${item.id}`,
+            label: item.label,
+            path: item.path,
+            icon: Puzzle,
+          }));
         return {
           title: 'Plugins',
           items: [
             { id: 'proj-plugins-list', label: 'Project Plugins', path: cmsRoutes.projectPlugins(routeProjectId), icon: Puzzle, badge: String(bucket?.enabledPlugins.length ?? 0) },
             { id: 'proj-plugins-catalog', label: 'Plugin Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'plugins'), icon: Store },
+            ...projectPluginSections,
           ],
         };
       }

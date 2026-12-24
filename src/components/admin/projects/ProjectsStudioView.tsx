@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -48,6 +48,18 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!rootModalTarget && !deleteModalTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRootModalTarget(null);
+        setDeleteModalTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rootModalTarget, deleteModalTarget]);
 
   const projects = useMemo(() => snapshot?.projects ?? [], [snapshot?.projects]);
   const rootProjectId = snapshot?.rootProjectId ?? 'project-default';
@@ -255,6 +267,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-50" />
             <input
               type="text"
+              aria-label="Filter projects by name, slug, or domain"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter by name, slug, or domain..."
@@ -267,6 +280,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
           </div>
           {mode === 'domains' ? (
             <select
+              aria-label="Filter by domain strategy"
               value={domainStrategyFilter}
               onChange={(e) => setDomainStrategyFilter(e.target.value as 'all' | 'root' | 'subdomain' | 'path' | 'custom')}
               className="rounded-lg border px-2.5 py-1.5 text-xs"
@@ -295,6 +309,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                 Favorites
               </button>
               <select
+                aria-label="Filter by project status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'archived')}
                 className="rounded-lg border px-2.5 py-1.5 text-xs"
@@ -308,6 +323,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                 <option value="archived">Archived</option>
               </select>
               <select
+                aria-label="Filter by project category"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 className="rounded-lg border px-2.5 py-1.5 text-xs"
@@ -323,6 +339,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                 ))}
               </select>
               <select
+                aria-label="Sort projects"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'recent' | 'name' | 'created')}
                 className="rounded-lg border px-2.5 py-1.5 text-xs"
@@ -562,6 +579,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                   {!project.isRootProject ? (
                     <button
                       type="button"
+                      aria-label={project.status === 'archived' ? `Restore ${project.name}` : `Archive ${project.name}`}
                       title={project.status === 'archived' ? 'Restore project' : 'Archive project'}
                       onClick={() => void kernel.archiveProject(project.id)}
                       className="ml-auto rounded-lg p-1.5 opacity-65 hover:bg-slate-100 hover:opacity-100 cursor-pointer"
@@ -571,6 +589,11 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                   ) : null}
                   <button
                     type="button"
+                    aria-label={
+                      project.isRootProject
+                        ? `${project.name} is protected as the active Root Project`
+                        : `Delete ${project.name}`
+                    }
                     title={
                       project.isRootProject
                         ? 'Protected active Root Project — replace root before deleting'
@@ -583,11 +606,11 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                     }}
                     className={`rounded-lg p-1.5 cursor-pointer ${
                       project.isRootProject
-                        ? 'opacity-40 hover:bg-slate-100'
+                        ? 'ml-auto opacity-55 hover:bg-slate-100 text-emerald-700'
                         : 'text-rose-600 hover:bg-rose-50'
                     }`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {project.isRootProject ? <Lock className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
                   </button>
                 </div>
               </article>
@@ -620,6 +643,17 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                   <tr key={project.id}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={project.favorite ? `Remove ${project.name} from favorites` : `Mark ${project.name} as favorite`}
+                          onClick={() => void kernel.updateProject(project.id, { favorite: !project.favorite })}
+                          className="rounded p-0.5 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <Star
+                            className={`h-3.5 w-3.5 ${project.favorite ? 'text-amber-500' : 'opacity-30'}`}
+                            fill={project.favorite ? 'currentColor' : 'none'}
+                          />
+                        </button>
                         <span className="font-semibold">{project.name}</span>
                         {project.isRootProject ? (
                           <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-800">
@@ -627,7 +661,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                           </span>
                         ) : null}
                       </div>
-                      <span className="font-mono text-[10px] opacity-60">{project.slug}</span>
+                      <span className="font-mono text-[10px] opacity-60 pl-5">{project.slug}</span>
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px]">{publicUrl}</td>
                     <td className="px-4 py-3 capitalize">{project.status}</td>
@@ -651,6 +685,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                         <button
                           type="button"
                           onClick={() => router.push(resolveProjectPreviewHref(project))}
+                          aria-label={`Preview ${project.name}`}
                           title="Preview"
                           className="rounded border px-2 py-1 text-[11px] font-medium hover:opacity-90 cursor-pointer"
                           style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
@@ -661,6 +696,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                           <>
                             <button
                               type="button"
+                              aria-label={project.status === 'archived' ? `Restore ${project.name}` : `Archive ${project.name}`}
                               title={project.status === 'archived' ? 'Restore project' : 'Archive project'}
                               onClick={() => void kernel.archiveProject(project.id)}
                               className="rounded p-1.5 opacity-65 hover:bg-slate-100 hover:opacity-100 cursor-pointer"
@@ -669,6 +705,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                             </button>
                             <button
                               type="button"
+                              aria-label={`Delete ${project.name}`}
                               title="Delete project"
                               onClick={() => {
                                 setActionError(null);
@@ -704,6 +741,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
           <div
             role="dialog"
             aria-modal="true"
+            aria-labelledby="set-root-modal-title"
             className="w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-4"
             style={{
               borderColor: 'var(--dash-border, #e2e8f0)',
@@ -713,10 +751,11 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Globe className="h-5 w-5 text-emerald-600" />
-                <h2 className="text-lg font-bold">Set as Root Project</h2>
+                <h2 id="set-root-modal-title" className="text-lg font-bold">Set as Root Project</h2>
               </div>
               <button
                 type="button"
+                aria-label="Close dialog"
                 onClick={() => setRootModalTarget(null)}
                 className="rounded p-1 hover:bg-slate-100 cursor-pointer"
               >
@@ -775,6 +814,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
           <div
             role="dialog"
             aria-modal="true"
+            aria-labelledby="delete-project-modal-title"
             className="w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4"
             style={{
               borderColor: 'var(--dash-border, #e2e8f0)',
@@ -784,12 +824,13 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 text-rose-700">
                 <AlertTriangle className="h-5 w-5" />
-                <h2 className="text-lg font-bold">
+                <h2 id="delete-project-modal-title" className="text-lg font-bold">
                   {deleteModalTarget.isRootProject ? 'Deletion Blocked' : 'Delete Project'}
                 </h2>
               </div>
               <button
                 type="button"
+                aria-label="Close dialog"
                 onClick={() => setDeleteModalTarget(null)}
                 className="rounded p-1 hover:bg-slate-100 cursor-pointer"
               >

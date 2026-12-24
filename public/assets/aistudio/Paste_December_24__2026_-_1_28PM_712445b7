@@ -1,0 +1,1207 @@
+VALDEVRACMS
+
+ULTIMATE MASTER DEVELOPMENT PROMPT
+
+Dashboard-First Environment Variables, Secrets, API Credentials & Configuration Management
+
+Native Integration with Valdevra Studio, Valdevra.js, Projects, Plugins and Themes
+
+---
+
+1. PROJECT MISSION
+
+Transform the existing ValdevraCMS configuration architecture into a professional, enterprise-grade, dashboard-first Environment Variables and Secrets Management Platform.
+
+The entire configuration management experience must be available through the existing Valdevra Studio administration dashboard and the independent dashboards of projects created inside Valdevra Studio.
+
+Valdevra Studio must not require administrators or developers to manually manage application environment variables through backend files, server terminals or hosting control panels.
+
+All ordinary application configuration must be managed through dashboard settings.
+
+This includes:
+
+- Environment variables.
+- API keys.
+- API tokens.
+- Access tokens.
+- Secret keys.
+- Third-party service credentials.
+- AI provider credentials.
+- Database connection settings.
+- Email provider credentials.
+- Storage provider credentials.
+- Payment provider credentials.
+- Authentication provider credentials.
+- Webhook secrets.
+- Plugin configuration.
+- Theme configuration.
+- Application configuration.
+- Project configuration.
+- Deployment configuration.
+- Feature flags.
+- External service endpoints.
+
+The backend must securely resolve and consume configuration managed through the dashboard.
+
+Do not replace ValdevraCMS.
+
+Do not create a separate CMS.
+
+Do not create a separate administration platform.
+
+Do not replace Valdevra.js.
+
+Extend the existing Valdevra Studio architecture and preserve its established development standards.
+
+---
+
+2. MANDATORY REPOSITORY VERIFICATION
+
+Before writing or modifying code, perform a fresh audit of both repositories.
+
+Repositories:
+
+- https://github.com/valdevra-studio/valdevracms
+- https://github.com/valdevra-studio/valdevra.js
+
+Never rely exclusively on previous conversations, documentation, README files or previous repository snapshots.
+
+Always verify the latest available repository state.
+
+2.1 ValdevraCMS inspection
+
+Inspect:
+
+- Monorepo structure.
+- Package architecture.
+- Backend architecture.
+- Frontend architecture.
+- Administration dashboard.
+- Project management system.
+- Project runtime.
+- Project settings.
+- Database infrastructure.
+- PostgreSQL integration.
+- Firebase integration.
+- Authentication.
+- Authorization.
+- Plugin SDK.
+- Theme SDK.
+- Extension infrastructure.
+- Configuration packages.
+- Existing environment variable loaders.
+- Existing settings management.
+- API routing.
+- Deployment infrastructure.
+- Build scripts.
+- Testing infrastructure.
+
+Pay particular attention to:
+
+"@valdevra-cms/config"
+
+Determine:
+
+- What functionality already exists.
+- How configuration is stored.
+- How configuration is resolved.
+- Whether configuration is global or project-specific.
+- Whether secret management already exists.
+- Which backend modules depend on environment variables.
+- Which components need modification.
+- Which components can be reused.
+
+2.2 Valdevra.js inspection
+
+Inspect:
+
+- Framework configuration subsystem.
+- Server runtime.
+- Application bootstrap.
+- Configuration loaders.
+- Secret management capabilities.
+- Database interfaces.
+- Authentication interfaces.
+- Plugin integration.
+- Theme integration.
+- API infrastructure.
+- Runtime configuration.
+- Security utilities.
+- Encryption functionality.
+- Cache infrastructure.
+- Validation utilities.
+- Build and deployment requirements.
+
+Determine which functionality belongs in Valdevra.js and which functionality belongs in ValdevraCMS.
+
+2.3 Repository compatibility
+
+Verify:
+
+- Actual installed framework version.
+- Published framework version.
+- Package dependency constraints.
+- API compatibility.
+- Existing configuration contracts.
+- Breaking changes.
+- Package duplication.
+- Existing migration requirements.
+
+Do not upgrade framework versions unnecessarily.
+
+Do not invent APIs.
+
+Do not duplicate existing framework functionality.
+
+2.4 Repository verification report
+
+Before implementation, produce:
+
+1. Existing functionality.
+2. Missing functionality.
+3. Existing configuration dependencies.
+4. Existing environment variable consumers.
+5. Existing security mechanisms.
+6. Required CMS modifications.
+7. Required framework modifications.
+8. Required database changes.
+9. Required dashboard changes.
+10. Migration and compatibility strategy.
+
+After the audit, proceed with implementation.
+
+Do not stop after producing a report.
+
+---
+
+3. ARCHITECTURAL PRINCIPLE
+
+Implement three distinct configuration ownership layers.
+
+Layer A: Valdevra Studio
+
+Studio-wide configuration belongs to Valdevra Studio.
+
+Location:
+
+Valdevra Studio → Settings → Environment & Secrets
+
+This controls the main platform.
+
+Examples:
+
+- Global AI provider configuration.
+- Global email services.
+- Platform storage integrations.
+- Platform payment integrations.
+- Global authentication integrations.
+- Platform API credentials.
+- Global webhooks.
+- Platform monitoring.
+- Studio-wide feature flags.
+- Platform service configuration.
+
+These settings must never automatically become accessible to individual projects.
+
+Layer B: Individual Projects
+
+Every project must have an independent configuration environment.
+
+Location:
+
+Valdevra Studio → Projects → Select Project → Settings → Environment & Secrets
+
+Every project must have its own:
+
+- Environment variables.
+- API keys.
+- API tokens.
+- Secrets.
+- Database configuration.
+- Authentication configuration.
+- AI provider credentials.
+- Email configuration.
+- Storage configuration.
+- Payment configuration.
+- Webhook configuration.
+- External integrations.
+- Deployment configuration.
+- Feature flags.
+- Environment profiles.
+
+Project configuration must be completely isolated.
+
+Project A must never access Project B configuration.
+
+Project changes must never modify Studio configuration.
+
+Layer C: Plugin and Theme Instances
+
+Plugins and themes must be able to declare their own configuration requirements.
+
+A plugin can request configuration at:
+
+- Studio scope.
+- Project scope.
+- Plugin instance scope.
+
+A theme can request project-scoped configuration.
+
+The configuration owner must be explicit.
+
+Never automatically grant plugins access to all Studio or project secrets.
+
+---
+
+4. DASHBOARD-FIRST CONFIGURATION MANAGER
+
+Build a complete configuration management interface inside the existing dashboard.
+
+Required functionality:
+
+- Create variables.
+- Edit variables.
+- Delete variables.
+- Enable variables.
+- Disable variables.
+- Search variables.
+- Filter variables.
+- Sort variables.
+- Categorize variables.
+- Group variables.
+- Add descriptions.
+- Set required status.
+- Set optional status.
+- Configure default values.
+- Validate values.
+- Duplicate variables.
+- Import configuration.
+- Export configuration.
+- Compare configurations.
+- View history.
+- Rotate secrets.
+- Restore previous configurations.
+
+Each variable must support:
+
+- Unique identifier.
+- Variable name.
+- Variable type.
+- Configuration scope.
+- Environment profile.
+- Category.
+- Description.
+- Value.
+- Sensitive status.
+- Required status.
+- Enabled status.
+- Validation rules.
+- Creation date.
+- Update date.
+- Version number.
+
+Support variable types:
+
+- String.
+- Boolean.
+- Number.
+- Integer.
+- JSON.
+- URL.
+- Email.
+- Secret.
+- API Key.
+- Token.
+- Database URL.
+- Custom.
+
+Predefined categories:
+
+1. General.
+2. Application.
+3. Database.
+4. Authentication.
+5. Security.
+6. API.
+7. AI Providers.
+8. Email.
+9. Storage.
+10. Payments.
+11. Integrations.
+12. Webhooks.
+13. Deployment.
+14. Monitoring.
+15. Custom.
+
+Allow custom categories.
+
+---
+
+5. COMPLETE ENVIRONMENT PROFILE SYSTEM
+
+Support independent configuration profiles.
+
+Required profiles:
+
+- Development.
+- Testing.
+- Staging.
+- Production.
+- Custom.
+
+Every profile must maintain its own configuration.
+
+Users must be able to:
+
+- Create profiles.
+- Rename profiles.
+- Duplicate profiles.
+- Delete profiles.
+- Activate profiles.
+- Compare profiles.
+- Copy variables between profiles.
+- Validate profiles.
+- Promote configurations.
+- Roll back configurations.
+
+Production must have additional protection.
+
+Require appropriate authorization and confirmation for production changes.
+
+Never automatically copy production secrets into development or staging.
+
+Never replace existing production secrets during profile synchronization without explicit authorization.
+
+---
+
+6. COMPLETE SECRETS MANAGEMENT
+
+Implement a dedicated secure secrets management system.
+
+All sensitive credentials must be encrypted at rest.
+
+Requirements:
+
+- Authenticated encryption.
+- AES-256-GCM or an equivalent approved authenticated encryption construction.
+- Secure key management.
+- Encryption key separation.
+- Secure nonce generation and management.
+- Key rotation.
+- Secret versioning.
+- Secret replacement.
+- Access authorization.
+- Secure backup and recovery.
+- Audit trails.
+
+Never store plaintext secrets in ordinary database columns.
+
+Never return plaintext secrets through general configuration APIs.
+
+Never expose secrets through:
+
+- Browser JavaScript.
+- Frontend application bundles.
+- Public APIs.
+- Debugging interfaces.
+- Analytics.
+- Logs.
+- Error messages.
+- Audit records.
+- Unauthorized plugins.
+- Theme rendering contexts.
+
+Sensitive values must be masked in the dashboard.
+
+Users must be able to replace secrets without revealing the previous value.
+
+Use a protected infrastructure key-management mechanism.
+
+Never store the encryption master key alongside encrypted configuration data.
+
+---
+
+7. CONFIGURATION DATABASE ARCHITECTURE
+
+Use the existing ValdevraCMS database architecture.
+
+Preserve support for the established PostgreSQL and Firebase integrations.
+
+Inspect existing database abstractions before creating tables or collections.
+
+Create the configuration data model required for:
+
+- Studio configuration.
+- Project configuration.
+- Plugin instance configuration.
+- Theme configuration.
+- Environment profiles.
+- Encrypted secrets.
+- Configuration versions.
+- Configuration history.
+- Configuration permissions.
+- Integration connections.
+- Configuration validation.
+
+Every record must have explicit ownership and scope.
+
+Implement strict tenant and project isolation.
+
+Use database transactions where supported.
+
+Prevent duplicate variable names within the same ownership scope and profile.
+
+Implement appropriate indexes and constraints.
+
+Do not create unnecessary database abstractions if existing repositories already provide them.
+
+---
+
+8. CENTRAL CONFIGURATION RESOLUTION ENGINE
+
+Build or extend the existing configuration resolution service.
+
+All backend services, plugins, themes and project runtimes must consume configuration through controlled interfaces.
+
+Proposed SDK direction:
+
+const appName = await valdevra.config.get("APP_NAME");
+
+const apiKey = await valdevra.config.getSecret("API_KEY");
+
+const environment = await valdevra.config.getEnvironment();
+
+const projectConfig = await valdevra.projects
+    .config(projectId)
+    .get("API_ENDPOINT");
+
+These are illustrative contracts, not permission to invent APIs.
+
+Adapt them to the actual Valdevra.js and ValdevraCMS SDK architecture.
+
+Required capabilities:
+
+- Studio configuration resolution.
+- Project configuration resolution.
+- Plugin instance resolution.
+- Theme configuration resolution.
+- Environment profile selection.
+- Server-only secret resolution.
+- Public configuration resolution.
+- Type validation.
+- Default values.
+- Required variable validation.
+- Configuration caching.
+- Cache invalidation.
+- Version awareness.
+- Runtime refresh.
+- Missing variable handling.
+- Secure errors.
+
+Implement separate methods for public and private configuration.
+
+Frontend applications must only receive explicitly authorized public configuration.
+
+Private credentials must remain server-side.
+
+---
+
+9. REMOVE UNNECESSARY BACKEND .ENV DEPENDENCIES
+
+Audit every ".env" file and every environment variable reference across both repositories.
+
+Create a complete dependency map.
+
+Classify every variable as:
+
+A. Studio application configuration.
+
+B. Project application configuration.
+
+C. Plugin configuration.
+
+D. Theme configuration.
+
+E. Infrastructure bootstrap configuration.
+
+F. Hosting/runtime configuration.
+
+G. Build-time configuration.
+
+Move categories A, B, C and D into the dashboard-managed configuration architecture.
+
+Evaluate category E separately.
+
+Preserve only genuinely necessary protected infrastructure bootstrap values.
+
+Examples:
+
+- Database bootstrap credentials.
+- Encryption master keys.
+- Initial administrator provisioning.
+- Internal signing keys.
+- Infrastructure-level trust credentials.
+
+These must never be exposed as ordinary dashboard-readable settings.
+
+Hosting values such as "HOST", "PORT" and infrastructure-specific region variables must remain under the appropriate deployment infrastructure when required.
+
+Development-only variables such as HMR configuration must be handled through the development tooling and not become production secrets.
+
+Important bootstrap requirement
+
+Do not create a circular configuration dependency.
+
+The application must be able to initialize its infrastructure connection before accessing database-backed configuration.
+
+Implement a secure bootstrap mechanism for the minimum infrastructure credentials.
+
+The dashboard becomes the source of truth for application-managed configuration, not a replacement for the infrastructure required to start the application.
+
+---
+
+10. MIGRATE ALL EXISTING API KEYS AND TOKENS
+
+Perform a complete audit of all existing integrations.
+
+Inspect:
+
+- OpenAI.
+- Anthropic.
+- Google AI.
+- Gemini.
+- Ollama.
+- Email providers.
+- SMTP.
+- Resend.
+- SendGrid.
+- Storage providers.
+- S3-compatible services.
+- Payment providers.
+- Stripe.
+- OAuth providers.
+- Social authentication.
+- Webhook integrations.
+- Monitoring services.
+- External APIs.
+- Plugin credentials.
+- Theme credentials.
+
+Identify actual integrations present in the repository.
+
+Do not assume that every example above is implemented.
+
+For each existing integration:
+
+1. Identify credential consumers.
+2. Identify existing configuration storage.
+3. Create or reuse its dashboard settings.
+4. Encrypt sensitive credentials.
+5. Update backend consumers.
+6. Validate the integration.
+7. Test the integration.
+8. Remove obsolete environment variable dependencies after successful migration.
+
+Create a reusable integration configuration contract.
+
+---
+
+11. PLUGIN SDK INTEGRATION
+
+The plugin SDK must support declarative configuration requirements.
+
+Example:
+
+{
+    id: "ai-provider",
+    name: "AI Provider",
+    configuration: {
+        scope: "project",
+        variables: [
+            {
+                key: "API_KEY",
+                type: "secret",
+                required: true
+            },
+            {
+                key: "MODEL",
+                type: "string",
+                required: true
+            }
+        ]
+    }
+}
+
+The actual implementation must follow the existing SDK conventions.
+
+Every plugin must be able to:
+
+- Declare required variables.
+- Declare optional variables.
+- Define variable types.
+- Define validation rules.
+- Define descriptions.
+- Define categories.
+- Request authorized configuration access.
+- Validate configuration.
+- Display integration status.
+- Detect missing credentials.
+- Consume authorized server-side values.
+
+Implement plugin permissions for configuration access.
+
+A plugin must only access explicitly authorized configuration.
+
+Do not allow plugins to retrieve arbitrary environment variables.
+
+Do not expose secret values to plugin frontend code.
+
+---
+
+12. THEME SDK INTEGRATION
+
+Themes must support configuration declarations.
+
+Examples:
+
+- Theme API credentials.
+- External content services.
+- Maps integration.
+- Analytics integration.
+- Social integrations.
+- External image services.
+
+Themes must be able to request configuration through the project dashboard.
+
+Themes must not access:
+
+- Studio master secrets.
+- Other project secrets.
+- Unauthorized plugin credentials.
+- Infrastructure bootstrap credentials.
+
+Provide secure theme configuration validation and runtime resolution.
+
+---
+
+13. COMPLETE INTEGRATION MANAGER
+
+Create a unified integration manager.
+
+Location:
+
+- Studio → Settings → Integrations.
+- Project → Settings → Integrations.
+
+Each integration must support:
+
+- Configuration.
+- Credential management.
+- Connection testing.
+- Validation.
+- Enable/disable.
+- Credential rotation.
+- Error diagnostics.
+- Connection status.
+- Last successful connection.
+- Last update.
+- Required permissions.
+
+Build reusable integration adapters.
+
+Avoid implementing provider-specific credential handling independently in every plugin.
+
+---
+
+14. CONFIGURATION VALIDATION AND DIAGNOSTICS
+
+Build a configuration validation engine.
+
+Validate:
+
+- Required values.
+- Missing credentials.
+- Invalid types.
+- Invalid URLs.
+- Invalid JSON.
+- Invalid formats.
+- Incompatible configuration.
+- Missing integration permissions.
+- Environment profile consistency.
+- Configuration dependencies.
+
+Provide:
+
+- Validation reports.
+- Configuration warnings.
+- Error messages without secret disclosure.
+- Integration health.
+- Configuration completeness indicators.
+
+Never expose secret values in diagnostic reports.
+
+---
+
+15. CONFIGURATION VERSIONING AND ROLLBACK
+
+Implement complete configuration history.
+
+Track:
+
+- Configuration changes.
+- Changed variable.
+- Owner.
+- Project.
+- Plugin instance.
+- Environment profile.
+- User performing the change.
+- Timestamp.
+- Previous version identifier.
+- New version identifier.
+- Activation status.
+- Rollback status.
+
+Never write plaintext previous secrets into audit history.
+
+Implement:
+
+- Version comparison.
+- Rollback.
+- Secret rotation history.
+- Configuration snapshots.
+- Production activation history.
+
+---
+
+16. SECURITY AND ACCESS CONTROL
+
+Integrate with the existing ValdevraCMS authentication and authorization infrastructure.
+
+Implement granular permissions:
+
+- View configuration metadata.
+- View public configuration.
+- Create variables.
+- Update variables.
+- Delete variables.
+- Manage secrets.
+- Manage integrations.
+- Manage Studio configuration.
+- Manage project configuration.
+- Manage plugin configuration.
+- Manage production configuration.
+- Export configuration.
+- Import configuration.
+- Activate environments.
+- Rotate credentials.
+
+Use the existing permission and capability architecture.
+
+Implement:
+
+- CSRF protection.
+- Input validation.
+- Authorization checks.
+- Rate limiting.
+- Encryption.
+- Secure session handling.
+- Audit logging.
+- Access monitoring.
+- Secret masking.
+- Secure backups.
+- Secure recovery.
+- Protection against injection attacks.
+
+Production changes and secret exports must require additional authorization where appropriate.
+
+---
+
+17. FRONTEND DASHBOARD IMPLEMENTATION
+
+Build the complete interface using the existing Valdevra Studio design system.
+
+Do not create a separate UI framework.
+
+Required sections:
+
+1. Environment Overview.
+2. Environment Variables.
+3. Secret Manager.
+4. Environment Profiles.
+5. Integration Manager.
+6. Configuration History.
+7. Configuration Validation.
+8. Configuration Permissions.
+9. Configuration Diagnostics.
+10. Configuration Import/Export.
+
+Required interface components:
+
+- Variable table.
+- Search.
+- Filtering.
+- Sorting.
+- Pagination.
+- Variable editor.
+- Secret editor.
+- Environment selector.
+- Profile comparison.
+- Integration cards.
+- Connection status.
+- Validation indicators.
+- History timeline.
+- Confirmation dialogs.
+- Secure replacement dialogs.
+- Responsive layouts.
+
+The interface must be complete and functional.
+
+No placeholder buttons.
+
+No fake integration statuses.
+
+No static demonstration data in production.
+
+Every interface action must connect to real backend functionality.
+
+---
+
+18. CONFIGURATION IMPORT AND EXPORT
+
+Support secure configuration import and export.
+
+Supported formats:
+
+- JSON.
+- YAML, if supported by the existing dependency architecture.
+- Structured configuration packages.
+
+Requirements:
+
+- Schema validation.
+- Duplicate detection.
+- Scope validation.
+- Environment validation.
+- Secure secret handling.
+- Import preview.
+- Change comparison.
+- Explicit confirmation.
+- Audit logging.
+
+Exports containing secrets must require elevated authorization.
+
+Never include plaintext secrets in ordinary exports.
+
+Support secret references and secure secret transfer mechanisms.
+
+---
+
+19. MIGRATION AND BACKWARDS COMPATIBILITY
+
+Do not immediately delete existing environment configuration mechanisms.
+
+Implement migration in controlled stages.
+
+Stage 1: Discovery
+
+Identify every variable and consumer.
+
+Stage 2: Classification
+
+Determine ownership and configuration type.
+
+Stage 3: Dashboard registration
+
+Create the required dashboard configuration definitions.
+
+Stage 4: Secure migration
+
+Move eligible credentials into encrypted configuration storage.
+
+Stage 5: Consumer migration
+
+Update all backend consumers to use the configuration resolution engine.
+
+Stage 6: Verification
+
+Run tests and validate integrations.
+
+Stage 7: Deprecation
+
+Remove obsolete application-level ".env" dependencies only when no consumers remain.
+
+Stage 8: Final cleanup
+
+Update:
+
+- Documentation.
+- Environment examples.
+- Deployment templates.
+- Plugin SDK documentation.
+- Theme SDK documentation.
+- Developer instructions.
+- Testing infrastructure.
+
+Preserve the minimum infrastructure bootstrap configuration.
+
+Provide migration reports and rollback mechanisms.
+
+---
+
+20. TESTING AND QUALITY ASSURANCE
+
+Build comprehensive automated tests.
+
+Configuration scope tests
+
+- Studio settings are isolated.
+- Project settings are isolated.
+- Plugin instance settings are isolated.
+- Theme settings are isolated.
+- Cross-project access is rejected.
+- Unauthorized configuration access is rejected.
+
+Secret security tests
+
+- Encryption at rest works.
+- Decryption authorization works.
+- Plaintext secrets are not logged.
+- Secrets are not returned to frontend applications.
+- Secret replacement works.
+- Secret rotation works.
+- Unauthorized export is rejected.
+
+Runtime tests
+
+- Configuration resolves correctly.
+- Environment profiles work.
+- Cache invalidation works.
+- Runtime refresh works.
+- Missing configuration is handled.
+- Invalid configuration is rejected.
+
+Integration tests
+
+- Existing AI integrations work.
+- Existing database integrations work.
+- Existing authentication works.
+- Existing email integrations work.
+- Existing plugins continue working.
+- Existing themes continue working.
+
+Migration tests
+
+- Existing configuration is preserved.
+- Migration is repeatable or safely resumable.
+- Rollback works.
+- No required infrastructure configuration is removed.
+
+Run:
+
+- Unit tests.
+- Integration tests.
+- Security tests.
+- Database tests.
+- Build tests.
+- Type checks.
+- Linting.
+- End-to-end tests.
+
+Do not declare success when tests are failing.
+
+---
+
+21. IMPLEMENTATION PHASES
+
+Implement in the following order.
+
+Phase 1 — Repository Audit
+
+Inspect both repositories and document the existing architecture.
+
+Phase 2 — Configuration Architecture
+
+Define ownership, scope, data models and configuration resolution.
+
+Phase 3 — Secure Storage
+
+Implement encrypted configuration storage using existing database abstractions.
+
+Phase 4 — Configuration Engine
+
+Implement the central resolution service.
+
+Phase 5 — Studio Dashboard
+
+Implement Studio-wide environment settings.
+
+Phase 6 — Project Dashboard
+
+Implement isolated project environment settings.
+
+Phase 7 — Environment Profiles
+
+Implement development, testing, staging and production.
+
+Phase 8 — Plugin SDK
+
+Integrate declarative plugin configuration.
+
+Phase 9 — Theme SDK
+
+Integrate project-scoped theme configuration.
+
+Phase 10 — Integration Manager
+
+Migrate and integrate existing providers.
+
+Phase 11 — Migration
+
+Migrate existing environment variables and update consumers.
+
+Phase 12 — Security and Testing
+
+Complete security verification and automated testing.
+
+Phase 13 — Documentation
+
+Update technical documentation and developer guides.
+
+Phase 14 — Final Verification
+
+Verify both repositories and all integration points.
+
+Do not skip phases.
+
+Do not leave incomplete functionality.
+
+---
+
+22. STRICT DEVELOPMENT RULES
+
+1. Always inspect the latest repositories before implementation.
+2. Use actual repository code as the source of truth.
+3. Preserve existing architecture.
+4. Reuse existing packages.
+5. Extend "@valdevra-cms/config" when appropriate.
+6. Extend Valdevra.js configuration capabilities only when necessary.
+7. Do not duplicate configuration engines.
+8. Do not introduce unnecessary dependencies.
+9. Do not replace PostgreSQL or Firebase infrastructure.
+10. Do not create a separate administration application.
+11. Do not expose secrets to frontend applications.
+12. Do not require manual ".env" editing for ordinary application configuration.
+13. Do not delete infrastructure bootstrap credentials.
+14. Do not invent SDK methods.
+15. Do not leave fake functionality.
+16. Do not use mock implementations as completed features.
+17. Maintain backwards compatibility.
+18. Keep plugins and themes independently configurable.
+19. Follow existing code quality standards.
+20. Verify every major implementation against the actual repository.
+
+---
+
+23. FINAL ACCEPTANCE CRITERIA
+
+The project is complete only when all of the following are true:
+
+Valdevra Studio
+
+- Has a complete environment manager.
+- Has a complete secret manager.
+- Has a complete integration manager.
+- Manages all Studio application credentials.
+- Supports environment profiles.
+- Supports configuration history.
+- Supports secure secret rotation.
+
+Individual Projects
+
+- Have independent configuration managers.
+- Have independent API keys and tokens.
+- Have independent integrations.
+- Have independent environment profiles.
+- Cannot access other project credentials.
+- Can securely resolve configuration at runtime.
+
+Plugins and Themes
+
+- Can declare configuration requirements.
+- Can request authorized configuration access.
+- Can validate their configuration.
+- Cannot access unauthorized secrets.
+- Do not require backend ".env" editing.
+
+Backend and Framework
+
+- Use centralized configuration resolution.
+- Support secure configuration caching.
+- Support configuration versioning.
+- Preserve protected bootstrap functionality.
+- Do not expose private configuration.
+- Do not rely on manually maintained application ".env" files.
+
+Security
+
+- Sensitive values are encrypted.
+- Authorization is enforced.
+- Secrets never leak into logs.
+- Production configuration is protected.
+- Project isolation is tested.
+- Backup and recovery are supported.
+
+Quality
+
+- Builds pass.
+- Tests pass.
+- Migrations pass.
+- Existing integrations work.
+- Documentation is updated.
+- No critical implementation placeholders remain.
+
+---
+
+24. FINAL ARCHITECTURAL VISION
+
+Valdevra Studio must become the central dashboard-first environment and configuration management platform for its entire ecosystem.
+
+The architecture must follow this principle:
+
+VALDEVRA STUDIO DASHBOARD
+
+- Manages Studio-wide environment variables.
+- Manages Studio-wide API credentials.
+- Manages Studio-wide secrets.
+- Manages global integrations.
+
+VALDEVRA PROJECT DASHBOARDS
+
+- Manage independent project environment variables.
+- Manage project API keys and tokens.
+- Manage project secrets.
+- Manage project integrations.
+- Manage development, testing, staging and production profiles.
+
+VALDEVRA PLUGINS AND THEMES
+
+- Declare their configuration requirements.
+- Request authorized configuration scopes.
+- Consume credentials securely through the configuration engine.
+
+VALDEVRA BACKEND AND FRAMEWORK
+
+- Resolve configuration.
+- Enforce authorization.
+- Encrypt and decrypt secrets.
+- Validate configuration.
+- Manage runtime access.
+- Protect infrastructure credentials.
+
+The backend is not the environment management interface.
+
+The dashboard is the management interface.
+
+The backend is the secure configuration execution layer.
+
+The result must be a complete, secure, scalable, multi-project configuration management architecture, natively integrated into ValdevraCMS and Valdevra.js, without replacing the existing platform or compromising its modular architecture.

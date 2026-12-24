@@ -8,6 +8,7 @@ import { ExternalApiSettingsCard } from './ExternalApiSettingsCard';
 import { SchemaForm, inspectZodObject } from './SchemaForm';
 import { VerticalSchemaWorkspace } from './ExtensionSettingsStudio';
 import { buildPluginSettingsSections } from './extensionSettingsSections';
+import { StudioEnvSettingsPanel } from './StudioEnvSettingsPanel';
 
 interface SettingsBackupViewProps {
   initialSection?: SystemSettingsSectionId;
@@ -15,6 +16,7 @@ interface SettingsBackupViewProps {
 
 const SETTINGS_TABS: readonly { id: SystemSettingsSectionId; label: string }[] = [
   { id: 'general', label: 'General' },
+  { id: 'environment', label: 'Environment' },
   { id: 'plugins', label: 'Plugin Configs' },
   { id: 'api', label: 'External APIs' },
   { id: 'backup', label: 'Backup & Restore' },
@@ -208,6 +210,9 @@ export function SettingsBackupView({ initialSection = 'general' }: SettingsBacku
           />
         </div>
       ) : null}
+
+      {/* Studio Global Environment Settings */}
+      {activeSection === 'environment' ? <StudioEnvSettingsPanel /> : null}
 
       {/* Auto-Generated Plugin Settings */}
       {activeSection === 'plugins' ? (

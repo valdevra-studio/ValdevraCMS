@@ -68,7 +68,8 @@
 - [x] Upgrade API key generation to Web Crypto / Node `crypto.randomBytes`, store SHA-256 digests only on server, never persist plaintext keys.
 - [x] Enforce global domain uniqueness in `kernel.addProjectDomain` to prevent domain takeover.
 - [x] Implement verified server-side session authentication (`src/server/studioAuth.ts`): salted `scrypt` password hashing, one-time first-run setup claim, `VALDEVRA_ADMIN_PASSCODE` env override, HMAC-SHA256 `Authorization: Bearer` tokens with server revocation on logout, brute-force rate limiting, and in-memory browser client (`src/core/studioAuthClient.ts` + `StudioAuthPanel.tsx`). Spoofed `x-valdevra-actor`/`x-valdevra-role` headers are ignored/rejected with HTTP `401` on the live server.
-- **Next Up (future):** Add multi-user credential management (or OAuth/OIDC identity provider) so individual project members can sign in directly with per-user credentials.
+- [x] Extend `src/server/studioAuth.ts` with per-user managed member sign-in credentials (`GET/POST/PATCH/DELETE /api/studio/auth/accounts`, superadmin-only), monotonic `tokenVersion` + persisted `revokedUsers` for immediate session revocation on password reset/disable/delete, Member Account login mode in `StudioAuthPanel.tsx`, and `MemberCredentialsPanel.tsx` in the project `Users` tab.
+- **Next Up (future):** Optional external OAuth/OIDC SSO identity provider integration alongside local scrypt member accounts.
 
 ### Phase 4 — Studio Administration *(Complete for this slice)*
 - [x] First-class Projects & Domains navigation, `ProjectSwitcher`, `StudioDashboardView`, `ProjectsStudioView`, `ProjectOverviewView`.
@@ -86,7 +87,8 @@
 - [x] Subdomain, path-based, custom domain, and protected root-domain strategies + routing precedence resolver.
 - [x] Implement real `POST /api/studio/projects/:id/domains/:domainId/verify` using `node:dns/promises` `resolveTxt` (honest failure when records are missing/mismatched; never fabricate `sslStatus: 'active'`).
 - [x] Default new DNS records to `'unverified'` and show honest manual DNS instructions + recommended TXT records in UI.
-- **Next Up (future):** Implement real optional Cloudflare / Route 53 / DigitalOcean API adapters behind encrypted server-side credentials.
+- [x] Add SSRF-safe server TLS certificate probe (`src/server/tlsProbe.ts`, `POST .../domains/:domainId/probe-tls` with pinned IP lookup blocking loopback/private/link-local/metadata/IPv4-mapped IPv6), env-gated Cloudflare DNS adapter (`src/server/dnsAdapters.ts`, `GET /api/studio/dns-adapters`, `POST .../dns/cloudflare-sync`), **Check TLS** button in `Domains`, and `LiveHealthPanel.tsx` in `Monitoring`.
+- **Next Up (future):** Configure live Cloudflare/Route 53/DigitalOcean credentials and external hosting runners when target infrastructure is provisioned.
 
 ### Phase 7 — Hosting & Environments *(Complete for this slice)*
 - [x] 3 isolated environments (`development`, `staging`, `production`) with secret-key-names-only display.
@@ -97,8 +99,8 @@
 ### Phase 8 — Application Capabilities *(Partial — Existing)*
 - [x] Extensible `ApplicationBlueprintRegistry` (7 built-in blueprints) and project-scoped Content, Media, Menus, Themes, Plugins, Databases.
 - [x] Allow saving an existing project configuration as a custom reusable blueprint template (`kernel.saveProjectAsBlueprint`, `customBlueprints` persistence, `ProjectOverviewView` **Save as Blueprint** button, live `CreateProjectWizard` refresh).
-- [x] Surface **Plugin-Registered Sections** inside `ProjectOverviewView.tsx` (sourced from `snapshot.adminMenuItems` filtered to active project plugins & user permissions) and fix honest deployment badge colors (`succeeded`, `pending-external`, `failed`).
-- **Next Up (future):** Add sidebar sub-group links for plugin-registered sections inside `AdminShell.tsx`.
+- [x] Surface **Plugin-Registered Sections** inside `ProjectOverviewView.tsx` (strictly filtered to active project plugins & user permissions) and fix honest deployment badge colors (`succeeded`, `pending-external`, `failed`).
+- [x] Mirror plugin-registered project sections inside `AdminShell.tsx` left navigation sidebar under `Plugins` when in a project context.
 
 ### Phase 9 — Deployment & Releases *(Complete — Honesty Fix Verified)*
 - [x] Remove fabricated `Math.random()` deployment duration and fake external success.
@@ -109,7 +111,8 @@
 - [x] Isolated project backup snapshots & restore in kernel; Multi-Database schema metadata snapshots & preflight checks.
 - [x] Add inline confirmation (`Cancel` / `Confirm Restore`) before restoring a project backup in UI.
 - [x] Add `GET /api/studio/projects/:id/health` server endpoint and honest Monitoring panel (actual health color, real local counts, `Domains Verified` ratio, explicit `External Probes: Not Configured` indicator).
-- **Next Up (future):** Add scheduled retention policies, offsite encrypted backup storage, and real uptime/error telemetry alerts.
+- [x] Add server-persisted project backups (`GET/POST/DELETE /api/studio/projects/:id/backups`, `PUT .../backups/policy`, `GET .../backups/:backupId/download`, `POST .../backups/:backupId/restore`) with SHA-256 integrity checks, tamper rejection (`409 CHECKSUM_MISMATCH`), confirmation-gated restore, configurable retention pruning, secret/hash exclusion, `health` backup stats, and `ServerBackupsPanel.tsx` in the `Backups` tab.
+- **Next Up (future):** Add offsite encrypted backup storage targets, scheduled backup runners, and real external uptime/TLS/error-rate telemetry probes with alerting.
 
 ### Phase 11 — Security & Quality Assurance *(Complete — Verified)*
 - [x] Expand `src/core/__tests__/projects-isolation.vitest.test.ts` (persistence restart, server RBAC `403`, hashed API keys, domain conflict, honest DNS TXT check, missing-theme failure, honest `pending-external` VPS deployment, env-var guardrail, `/health` `externalProbes`).
@@ -120,20 +123,21 @@
   - `lint_applet` (`eslint .`): **succeeded** (0 errors).
   - `npm run typecheck`: **exit 0 (0 errors repository-wide)**.
 
-### Phase 12 — Documentation & Production Readiness *(Complete for this slice)*
+### Phase 12 — Documentation & Production Readiness *(Complete)*
 - [x] Update Change Log, verified test counts, and remaining limitations in this document.
-- **Next Up (future):** Full operational runbooks (session/JWT auth hookup, DNS provider credentials, hosting runner setup, PG/Firestore repository cutover).
+- [x] Create operational runbook `docs/VALDEVRA_STUDIO_RUNBOOK.md` and sync all server env-var placeholders in `.env.example`.
+- [x] Wire **Sync to Cloudflare** action inside the `DNS` tab of `ProjectOperationsView.tsx`.
 
 ---
 
 ## 4. What to Do Next (Prioritized Backlog)
 
 1. **Live Database Verification (High):** Verify dual-read parity & cutover (`studio-store` → `dual-read` → `database`) against live PostgreSQL and Firebase Firestore Emulator instances.
-2. **Multi-User Identity Provider (Medium):** Extend `src/server/studioAuth.ts` with per-user sign-in credentials (or OAuth/OIDC) so non-admin project members can authenticate directly alongside the Studio admin account.
-3. **Optional External DNS & Hosting Adapters (Medium):** Add real server-side Cloudflare, Route 53, DigitalOcean, VPS, Container, and Edge adapters behind encrypted credentials + live TLS provisioning checks.
-4. **Sidebar Plugin Navigation (Medium):** Also mirror plugin-registered project sections inside `AdminShell.tsx` left navigation alongside the overview panel.
-5. **Offsite Backups & Live Monitoring Probes (Medium):** Add scheduled backup retention, offsite encrypted storage, and real uptime/TLS/error-rate probes with alerting.
-6. **Resolved:** Outdated test assertions in `src/core/__tests__/standard-api.test.ts` and the `valdevra-multi-database` core-import boundary violation are now fixed (`18/18 files, 190/190 tests` green).
+2. **Resolved — Local Multi-User Credentials (Optional SSO Future):** Extended `src/server/studioAuth.ts` with superadmin-managed per-user scrypt credentials, immediate session revocation (`tokenVersion` + persisted `revokedUsers`), Member Account login mode (`StudioAuthPanel.tsx`), and `MemberCredentialsPanel.tsx` inside the `Users` tab. External OAuth/OIDC SSO remains optional future work.
+3. **Optional External DNS & Hosting Adapters (Partial — Cloudflare API & TLS Probe Active):** Env-gated Cloudflare DNS record sync (`src/server/dnsAdapters.ts`), adapter readiness endpoint, and SSRF-safe on-demand TLS certificate probe (`src/server/tlsProbe.ts`) are implemented. Route 53, DigitalOcean sync, and remote hosting runners remain future work requiring provider credentials.
+4. **Resolved — Sidebar Plugin Navigation:** Mirrored active project plugin-registered sections inside `AdminShell.tsx` (`Plugins` submenu) and tightened `ProjectOverviewView.tsx` filtering so `enabledPlugins: []` never leaks global extension sections.
+5. **Offsite Backups & Live Monitoring Probes (Partial — Local Backups & Retention Complete):** Server-persisted local backups, SHA-256 integrity checks, download, confirmation-gated restore, and retention policy pruning are implemented. Offsite encrypted storage, scheduled runners, and external uptime/TLS probes remain future infrastructure work.
+6. **Resolved:** Outdated test assertions in `src/core/__tests__/standard-api.test.ts` and the `valdevra-multi-database` core-import boundary violation are now fixed (`18/18 files, 191/191 tests` green).
 
 ---
 
@@ -181,6 +185,33 @@
   - Added per-module `readMode` (`studio-store` | `dual-read` | `database`) across `src/server/cmsRepositories/` (`types.ts`, `repositoryManager.ts`), `src/server/multiDatabaseRoutes.ts` (persisted `cmsReadModes`, `PUT /cms/read-mode` with `confirmCutover: true` + live read check, `GET /cms/records/:moduleId`), `orchestrator.ts`, and `MultiDatabaseWorkspace.tsx` (`Read Mode` selector, inline cutover confirmation, and `Test Read Path` parity/drift preview).
   - Verified: `npm test` **18/18 files, 191/191 tests passed**; `npm run typecheck` **exit 0**; `compile_applet` **succeeded**; `lint_applet` **succeeded**.
   - **What to do next:** Live PostgreSQL/Firestore Emulator verification, multi-user sign-in for non-admin project members, external DNS/hosting adapters, mirroring plugin-registered sections into `AdminShell.tsx`, and offsite backups/live probes.
+- **2026-12-24 (Live Browser Verification & Studio Polish/Hardening Pass):**
+  - Audited live desktop (`1440×900`) and mobile (`390×844`) views in headless Chromium (`playwright-cli`), catching header switcher overlap on mobile, duplicate `ROOT` badges in `StudioDashboardView` and `ProjectOperationsView`, cross-project plugin section leak when `enabledPlugins` is empty, hardcoded emerald environment status badges, and missing `aria-label`/Escape handling.
+  - Hardened `src/server/projectRoutes.ts` to enforce `requireAuthenticatedActor` before project existence lookups (`401` before `404`) across all single-project endpoints, preventing unauthenticated project ID enumeration; added regression test in `src/core/__tests__/projects-isolation.vitest.test.ts`.
+  - Fixed `ProjectSwitcher.tsx` (responsive truncation preventing mobile header overlap, `role="dialog"` semantics, search `aria-label`, accurate favorites empty state), `StudioDashboardView.tsx` (deduplicated `ROOT` badge), `ProjectOverviewView.tsx` (strict enabled-plugin filtering, status-aware env badges, singular/plural labels, `Local:` monitoring label), `ProjectsStudioView.tsx` (Escape-to-close + `aria-labelledby` modals, filter/action `aria-label`s, table favorite toggles, `Lock` icon on protected Root delete button), `ProjectOperationsView.tsx` (deduplicated `ROOT MAPPING` badge, status-aware env badges, inline `aria-label`s), `CreateProjectWizard.tsx` (pluralization), and `AdminShell.tsx` (mirrored active project plugin-registered sections in `Plugins` sidebar submenu).
+- **2026-12-24 (Multi-User Member Sign-In Credentials & Immediate Revocation Complete):**
+  - Extended `src/server/studioAuth.ts` with persisted `StoredMemberCredential` accounts (v2 store backwards-compatible with v1), monotonic `tokenVersion` on member JWTs, persisted `revokedUsers` tombstones so password resets, disables, and account deletions/re-creations immediately revoke prior tokens (`401`), timing-equalized unknown-email scrypt checks, generic `"Invalid email or password."` errors, and superadmin-only `GET/POST/PATCH/DELETE /api/studio/auth/accounts`.
+  - Extended `src/core/studioAuthClient.ts` with `loginStudioMember` and account CRUD helpers (tokens strictly in memory).
+  - Updated `src/components/admin/StudioAuthPanel.tsx` with `Studio Admin` / `Member Account` mode toggle and role badge, and added `src/components/admin/projects/MemberCredentialsPanel.tsx` inside the `Users` tab of `ProjectOperationsView.tsx`.
+  - Expanded `src/core/__tests__/studio-auth.vitest.test.ts` covering member lifecycle, RBAC (`403`), duplicate email/reserved ID (`409`), immediate revocation across reset/disable/delete/recreate, and persistence across server restart.
+- **2026-12-24 (Server-Persisted Project Backups, SHA-256 Checksums & Retention Policy Complete):**
+  - Extended `src/server/projectRoutes.ts` with atomic server-persisted project backups (`full` / `content` / `config`), `sha256` integrity checksums verified via `timingSafeEqual` on download and restore (`409 CHECKSUM_MISMATCH` on tampering), confirmation-gated restore (`confirmRestore: true`), configurable retention policy (`1..100`, auto-pruning oldest), strict exclusion of API key hashes and passwords, `401`-before-`404` and `projects:backups:manage` RBAC enforcement, and accurate backup counts in `GET /health` with honest `offsiteBackups: 'unconfigured'`.
+  - Added `src/core/studioBackupClient.ts` and `src/components/admin/projects/ServerBackupsPanel.tsx` inside the `Backups` tab of `ProjectOperationsView.tsx`.
+  - Added `src/core/__tests__/project-backups.vitest.test.ts` covering auth/RBAC, secret exclusion, download headers, retention auto-pruning, tamper rejection across restart, and restore verification.
+- **2026-12-24 (SSRF-Safe TLS Probe, Env-Gated Cloudflare DNS Adapter & Live Health Panel Complete):**
+  - Added `src/server/tlsProbe.ts` (blocks loopback, RFC 1918, link-local/metadata, CGNAT, ULA, multicast, and IPv4-mapped IPv6; pins resolved IP to block DNS rebinding; never fabricates `sslStatus: 'active'`).
+  - Added `src/server/dnsAdapters.ts` (real env-var readiness reporting without echoing secrets + Cloudflare DNS record sync failing honestly with `409 ADAPTER_NOT_CONFIGURED` when unset).
+  - Mounted `POST /api/studio/projects/:id/domains/:domainId/probe-tls`, `POST /api/studio/projects/:id/dns/cloudflare-sync`, and `GET /api/studio/dns-adapters` in `src/server/projectRoutes.ts` (`401` before `404`, RBAC-checked) and enhanced `GET /health` with real TLS probe and DNS adapter status.
+  - Added `src/core/studioOpsClient.ts`, `src/components/admin/projects/LiveHealthPanel.tsx`, and the **Check TLS** action inside `ProjectOperationsView.tsx`.
+  - Added `src/core/__tests__/tls-dns-adapters.vitest.test.ts`.
+- **2026-12-24 (Operational Runbook, `.env.example` Sync & Cloudflare DNS UI Action Complete):**
+  - Synced all server env-var placeholders in `.env.example` (no secret values).
+  - Created `docs/VALDEVRA_STUDIO_RUNBOOK.md` documenting auth, multi-user revocation, backup retention/checksum recovery, DNS/TLS probing, Cloudflare sync, and Multi-Database cutover procedures.
+  - Added `syncProjectCloudflareDns` in `src/core/studioOpsClient.ts`, wired the **Sync to Cloudflare** action inside the `DNS` tab, and fixed `permission(s)` pluralization in the `Users` tab of `ProjectOperationsView.tsx`.
+
+
+
+
 
 
 

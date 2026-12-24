@@ -24,6 +24,7 @@ export type DocsChapterRouteId = (typeof DOCS_CHAPTER_IDS)[number];
 
 export const SYSTEM_SETTINGS_SECTIONS = [
   'general',
+  'environment',
   'plugins',
   'api',
   'backup',

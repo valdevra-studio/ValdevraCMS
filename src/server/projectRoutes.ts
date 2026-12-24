@@ -33,6 +33,9 @@ import {
 } from '../../packages/cms/projects/src/index.ts';
 import type { StudioAuthService } from './studioAuth.ts';
 import type { ProjectCmsSnapshot } from './cmsRepositories/types.ts';
+import { probeDomainTls, type TlsProbeResult } from './tlsProbe.ts';
+import { getDnsAdapterStatus, getDnsAdapterStatuses, pushCloudflareDnsRecord } from './dnsAdapters.ts';
+import { getActiveRuntimeEnvService, type RuntimeEnvConfigService } from './runtimeEnvConfig.ts';
 
 interface IsolatedContentEntry {
   id: string;
@@ -57,6 +60,29 @@ interface StoredApiKeyRecord extends ValdevraProjectApiKey {
   tokenHash: string;
 }
 
+export type ServerBackupScope = 'full' | 'content' | 'config';
+
+export interface StoredProjectBackup {
+  id: string;
+  projectId: string;
+  label: string;
+  scope: ServerBackupScope;
+  sizeBytes: number;
+  sha256: string;
+  entryCount: number;
+  memberCount: number;
+  dnsRecordCount: number;
+  createdBy: string;
+  createdAt: string;
+  snapshotJson: string;
+}
+
+export interface ProjectBackupPolicy {
+  retentionCount: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
 interface PersistedStudioState {
   version: 1;
   primaryRootDomain: string;
@@ -68,6 +94,8 @@ interface PersistedStudioState {
   projectMembers: ValdevraProjectMember[];
   projectDnsRecords: Record<string, ValdevraProjectDnsRecord[]>;
   projectApiKeys: Record<string, StoredApiKeyRecord[]>;
+  projectBackups?: Record<string, StoredProjectBackup[]>;
+  projectBackupPolicies?: Record<string, ProjectBackupPolicy>;
 }
 
 export interface StudioProjectStoreOptions {
@@ -76,8 +104,14 @@ export interface StudioProjectStoreOptions {
   persistencePath?: string | null;
   /** Override DNS TXT lookup for automated testing. */
   resolveTxtFn?: (hostname: string) => Promise<string[][]>;
+  /** Override TLS certificate probe for automated testing. */
+  probeTlsFn?: (hostname: string) => Promise<TlsProbeResult>;
+  /** Override fetch for Cloudflare DNS API sync tests. */
+  dnsFetchFn?: typeof fetch;
   /** Verified server-side session authentication service. When provided, Bearer auth is strictly enforced. */
   authService?: StudioAuthService;
+  /** Optional runtime environment config service for Studio/Project dashboard settings. */
+  envConfigService?: RuntimeEnvConfigService;
   /** Allow x-valdevra-actor/role headers only when no authService is wired (legacy unit tests). */
   allowLegacyHeaderActor?: boolean;
   getKernel?: () => {
@@ -112,6 +146,10 @@ const VALID_ISOLATION = new Set<ProjectIsolationStrategy>([
 const VALID_HOSTING = new Set<HostingProviderId>(['valdevra-cloud', 'vps', 'container', 'edge']);
 const VALID_DNS = new Set<DnsProviderId>(['manual', 'cloudflare', 'route53', 'digitalocean']);
 const VALID_ROLES = new Set<ProjectRoleId>(['owner', 'admin', 'developer', 'editor', 'contributor', 'viewer']);
+const VALID_BACKUP_SCOPES = new Set<ServerBackupScope>(['full', 'content', 'config']);
+const DEFAULT_RETENTION_COUNT = 10;
+const MIN_RETENTION_COUNT = 1;
+const MAX_RETENTION_COUNT = 100;
 const SAFE_PROJECT_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/;
 const DEFAULT_PERSISTENCE_PATH = path.resolve(process.cwd(), '.valdevra-data', 'studio-projects.json');
 const SUPERADMIN_ACTOR_ID = 'user-superadmin';
@@ -148,9 +186,27 @@ function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+function computeSha256Hex(payload: string): string {
+  return crypto.createHash('sha256').update(payload, 'utf8').digest('hex');
+}
+
 function stripApiKeyHash(record: StoredApiKeyRecord): ValdevraProjectApiKey {
   const { tokenHash: _unused, ...pub } = record;
   return pub;
+}
+
+function stripBackupSnapshot(record: StoredProjectBackup): Omit<StoredProjectBackup, 'snapshotJson'> {
+  const { snapshotJson: _unused, ...pub } = record;
+  return pub;
+}
+
+function verifyBackupIntegrity(backup: StoredProjectBackup): boolean {
+  if (typeof backup.snapshotJson !== 'string' || typeof backup.sha256 !== 'string') return false;
+  const actual = computeSha256Hex(backup.snapshotJson);
+  const a = Buffer.from(actual, 'hex');
+  const b = Buffer.from(backup.sha256, 'hex');
+  if (a.length !== 32 || b.length !== 32) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 function loadPersistedState(filePath: string): PersistedStudioState | null {
@@ -170,6 +226,8 @@ function loadPersistedState(filePath: string): PersistedStudioState | null {
       projectMembers: Array.isArray(parsed.projectMembers) ? parsed.projectMembers : [],
       projectDnsRecords: isObjectRecord(parsed.projectDnsRecords) ? (parsed.projectDnsRecords as Record<string, ValdevraProjectDnsRecord[]>) : {},
       projectApiKeys: isObjectRecord(parsed.projectApiKeys) ? (parsed.projectApiKeys as Record<string, StoredApiKeyRecord[]>) : {},
+      projectBackups: isObjectRecord(parsed.projectBackups) ? (parsed.projectBackups as Record<string, StoredProjectBackup[]>) : {},
+      projectBackupPolicies: isObjectRecord(parsed.projectBackupPolicies) ? (parsed.projectBackupPolicies as Record<string, ProjectBackupPolicy>) : {},
     };
   } catch {
     return null;
@@ -185,9 +243,17 @@ function writePersistedState(filePath: string, state: PersistedStudioState): voi
 }
 
 export function mountStudioProjectRoutes(app: Express, options: StudioProjectStoreOptions = {}) {
-  const primaryRootDomain =
-    normalizeHostname(options.primaryRootDomain || process.env.VALDEVRA_ROOT_DOMAIN) ||
-    DEFAULT_PRIMARY_DOMAIN;
+  const getPrimaryRootDomain = (): string => {
+    const envSvc = options.envConfigService ?? getActiveRuntimeEnvService();
+    return (
+      normalizeHostname(
+        options.primaryRootDomain ||
+          process.env.VALDEVRA_ROOT_DOMAIN ||
+          envSvc?.getEffectiveStudioVar('VALDEVRA_ROOT_DOMAIN')
+      ) || DEFAULT_PRIMARY_DOMAIN
+    );
+  };
+  const initialRootDomain = getPrimaryRootDomain();
 
   const persistencePath =
     options.persistencePath === null
@@ -195,13 +261,14 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       : options.persistencePath || DEFAULT_PERSISTENCE_PATH;
 
   const resolveTxt = options.resolveTxtFn ?? ((hostname: string) => dns.resolveTxt(hostname));
+  const probeTls = options.probeTlsFn ?? ((hostname: string) => probeDomainTls(hostname));
 
   const loaded = persistencePath ? loadPersistedState(persistencePath) : null;
 
   const ensured = ensureDefaultRootProject({
     projects: loaded?.projects ?? [],
     rootProjectId: loaded?.rootProjectId,
-    primaryRootDomain,
+    primaryRootDomain: initialRootDomain,
     ownerId: SUPERADMIN_ACTOR_ID,
   });
 
@@ -225,6 +292,30 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   const projectApiKeyMap = new Map<string, StoredApiKeyRecord[]>(
     Object.entries(loaded?.projectApiKeys ?? {})
   );
+  const projectBackupMap = new Map<string, StoredProjectBackup[]>(
+    Object.entries(loaded?.projectBackups ?? {})
+  );
+  const projectBackupPolicyMap = new Map<string, ProjectBackupPolicy>(
+    Object.entries(loaded?.projectBackupPolicies ?? {})
+  );
+
+  const getBackupPolicy = (projectId: string): ProjectBackupPolicy => {
+    return (
+      projectBackupPolicyMap.get(projectId) ?? {
+        retentionCount: DEFAULT_RETENTION_COUNT,
+        updatedAt: new Date(0).toISOString(),
+        updatedBy: 'system',
+      }
+    );
+  };
+
+  const applyRetentionPolicy = (projectId: string, retentionCount: number): number => {
+    const existing = projectBackupMap.get(projectId) ?? [];
+    if (existing.length <= retentionCount) return 0;
+    const prunedCount = existing.length - retentionCount;
+    projectBackupMap.set(projectId, existing.slice(0, retentionCount));
+    return prunedCount;
+  };
 
   // Ensure Root Project always has owner membership
   if (!projectMembers.some((m) => m.projectId === rootProjectId && m.userId === SUPERADMIN_ACTOR_ID)) {
@@ -276,7 +367,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     try {
       writePersistedState(persistencePath, {
         version: 1,
-        primaryRootDomain,
+        primaryRootDomain: getPrimaryRootDomain(),
         rootProjectId,
         projects,
         auditLog,
@@ -285,6 +376,8 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
         projectMembers,
         projectDnsRecords: Object.fromEntries(projectDnsMap.entries()),
         projectApiKeys: Object.fromEntries(projectApiKeyMap.entries()),
+        projectBackups: Object.fromEntries(projectBackupMap.entries()),
+        projectBackupPolicies: Object.fromEntries(projectBackupPolicyMap.entries()),
       });
     } catch (err) {
       options.logger?.warn('Failed to persist Studio projects state', {
@@ -365,7 +458,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
           projectMembers.some((m) => m.projectId === p.id && m.userId === actorId)
         );
     res.json({
-      primaryRootDomain,
+      primaryRootDomain: getPrimaryRootDomain(),
       rootProjectId,
       persistenceMode: persistencePath ? 'disk-json' : 'memory',
       projects: visibleProjects.map((p) => {
@@ -389,6 +482,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     const project = projects.find((p) => p.id === id);
     if (!project) {
       res.status(404).json({ error: 'Project not found.' });
@@ -443,7 +537,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       dnsProvider: VALID_DNS.has(rawDns) ? rawDns : 'manual',
     };
 
-    const result = createProjectRecord(input, projects, primaryRootDomain);
+    const result = createProjectRecord(input, projects, getPrimaryRootDomain());
     if (!result.ok) {
       res.status(400).json({ error: result.error });
       return;
@@ -488,6 +582,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     const existing = projects.find((p) => p.id === id);
     if (!existing) {
       res.status(404).json({ error: 'Project not found.' });
@@ -582,6 +677,8 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     projectMetaMap.delete(id);
     projectDnsMap.delete(id);
     projectApiKeyMap.delete(id);
+    projectBackupMap.delete(id);
+    projectBackupPolicyMap.delete(id);
     projectMembers = projectMembers.filter((m) => m.projectId !== id);
     const ev = createProjectAuditEvent({
       action: 'project-deleted',
@@ -658,7 +755,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       projects,
       currentRootProjectId: rootProjectId,
       targetProjectId: id,
-      primaryRootDomain,
+      primaryRootDomain: getPrimaryRootDomain(),
       actorId,
       actorCanManageRoot: canManageRoot,
       targetHasValidTheme: targetMeta ? Boolean(targetMeta.activeThemeId) : true,
@@ -687,6 +784,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project or domain identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     const project = projects.find((p) => p.id === id);
     if (!project) {
       res.status(404).json({ error: 'Project not found.' });
@@ -771,9 +869,148 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       checkedAt,
       error: verificationError,
       message: matched
-        ? 'Domain ownership verified via live DNS TXT record. SSL certificate provisioning must still be configured on your hosting proxy/provider.'
+        ? 'Domain ownership verified via live DNS TXT record. Run Check TLS to probe the certificate on port 443.'
         : verificationError,
     });
+  };
+
+  const probeDomainTlsHandler = async (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const domainId = safeId(req.params.domainId);
+    if (!id || !domainId) {
+      res.status(400).json({ error: 'Invalid project or domain identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    const project = projects.find((p) => p.id === id);
+    if (!project) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:domains:manage');
+    if (!auth.ok) return;
+    const domain = project.domains.find((d) => d.id === domainId);
+    if (!domain) {
+      res.status(404).json({ error: 'Domain mapping not found.' });
+      return;
+    }
+
+    if (domain.strategy === 'path' || domain.isRootMapping) {
+      res.json({
+        hostname: domain.hostname,
+        reachable: false,
+        authorized: false,
+        sslStatus: domain.sslStatus,
+        checkedAt: new Date().toISOString(),
+        error: 'Path/root mappings inherit TLS termination from the primary Studio origin proxy.',
+      });
+      return;
+    }
+
+    const result = await probeTls(domain.hostname);
+    projects = projects.map((p) => {
+      if (p.id !== id) return p;
+      return {
+        ...p,
+        domains: p.domains.map((d) =>
+          d.id === domainId
+            ? {
+                ...d,
+                sslStatus: result.sslStatus,
+                lastTlsCheckAt: result.checkedAt,
+                tlsExpiresAt: result.validTo,
+                tlsDaysRemaining: result.daysRemaining,
+                tlsIssuer: result.issuer,
+                tlsError: result.error,
+              }
+            : d
+        ),
+        updatedAt: result.checkedAt,
+      };
+    });
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-domain-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: result.sslStatus === 'active'
+          ? `TLS probe verified certificate for "${domain.hostname}" (${result.daysRemaining ?? '?'} days remaining).`
+          : `TLS probe reported "${result.sslStatus}" for "${domain.hostname}".`,
+        details: result.error,
+      })
+    );
+    persistNow();
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(result.blocked ? 403 : 200).json(result);
+  };
+
+  const listDnsAdaptersHandler = (req: Request, res: Response) => {
+    if (!requireAuthenticatedActor(req, res)) return;
+    const projectId = typeof req.query.projectId === 'string' ? safeId(req.query.projectId) ?? undefined : undefined;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ adapters: getDnsAdapterStatuses(projectId) });
+  };
+
+  const syncCloudflareDnsHandler = async (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid project identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:dns:manage');
+    if (!auth.ok) return;
+
+    const rawType = sanitizeText(req.body?.type, 10).toUpperCase();
+    const validTypes = new Set(['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'NS', 'CAA', 'SRV']);
+    const name = sanitizeText(req.body?.name, 253);
+    const value = sanitizeText(req.body?.value, 1024);
+    if (!validTypes.has(rawType) || !name || !value) {
+      res.status(400).json({ error: 'Valid DNS record type, name, and value are required.' });
+      return;
+    }
+    const result = await pushCloudflareDnsRecord({
+      projectId: id,
+      type: rawType as ValdevraProjectDnsRecord['type'],
+      name,
+      content: value,
+      ttl: typeof req.body?.ttl === 'number' ? Math.max(60, Math.min(86400, Math.floor(req.body.ttl))) : 1,
+      proxied: Boolean(req.body?.proxied),
+      fetchFn: options.dnsFetchFn,
+    });
+    if (!result.ok) {
+      const status = result.code === 'ADAPTER_NOT_CONFIGURED' ? 409 : 502;
+      res.status(status).json(result);
+      return;
+    }
+    const record: ValdevraProjectDnsRecord = {
+      id: `dns-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
+      projectId: id,
+      domainId: safeId(req.body?.domainId) ?? 'default',
+      type: rawType as ValdevraProjectDnsRecord['type'],
+      name,
+      value,
+      ttl: typeof req.body?.ttl === 'number' ? req.body.ttl : 1,
+      proxied: result.proxied,
+      status: 'pending',
+      updatedAt: new Date().toISOString(),
+    };
+    const existing = projectDnsMap.get(id) ?? [];
+    projectDnsMap.set(id, [record, ...existing]);
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-domain-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Synced ${record.type} record "${record.name}" to Cloudflare (pending propagation).`,
+      })
+    );
+    persistNow();
+    res.status(201).json({ record, providerRecordId: result.recordId });
   };
 
   const upsertMemberHandler = (req: Request, res: Response) => {
@@ -782,6 +1019,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     if (!projects.some((p) => p.id === id)) {
       res.status(404).json({ error: 'Project not found.' });
       return;
@@ -857,6 +1095,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     if (!projects.some((p) => p.id === id)) {
       res.status(404).json({ error: 'Project not found.' });
       return;
@@ -926,6 +1165,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     const project = projects.find((p) => p.id === id);
     if (!project) {
       res.status(404).json({ error: 'Project not found.' });
@@ -936,6 +1176,11 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     const meta = projectMetaMap.get(id);
     const verifiedDomains = project.domains.filter((d) => d.verified).length;
     const pendingDomains = project.domains.length - verifiedDomains;
+    const backups = projectBackupMap.get(id) ?? [];
+    const policy = getBackupPolicy(id);
+    const dnsStatus = getDnsAdapterStatus(project.dnsProvider, id);
+    const probedDomains = project.domains.filter((d) => Boolean(d.lastTlsCheckAt));
+    const activeTlsDomains = probedDomains.filter((d) => d.sslStatus === 'active').length;
     res.json({
       projectId: id,
       checkedAt: new Date().toISOString(),
@@ -949,14 +1194,340 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
         verifiedDomains,
         pendingDomains,
         activeApiKeys: (projectApiKeyMap.get(id) ?? []).filter((k) => !k.revokedAt).length,
+        backupCount: backups.length,
+        lastBackupAt: backups[0]?.createdAt ?? null,
+        backupRetentionCount: policy.retentionCount,
+        tlsProbedDomains: probedDomains.length,
+        tlsActiveDomains: activeTlsDomains,
       },
       externalProbes: {
         hosting: project.hostingProvider === 'valdevra-cloud' ? 'local-runtime' : 'unconfigured',
-        dnsProvider: project.dnsProvider === 'manual' ? 'manual-dns' : 'unconfigured',
-        sslMonitoring: 'unconfigured',
-        note: 'External hosting, DNS API automation, and live TLS certificate probes are not configured in this environment.',
+        dnsProvider: dnsStatus.mode === 'manual' ? 'manual-dns' : dnsStatus.configured ? 'api-configured' : 'unconfigured',
+        sslMonitoring: probedDomains.length > 0 ? 'on-demand-probe' : 'unconfigured',
+        offsiteBackups: 'unconfigured',
+        note: 'On-demand server TLS probing and local disk backup retention are active. Automated external uptime probes, remote hosting runners, and offsite encrypted storage require external provider infrastructure.',
       },
     });
+  };
+
+  const listBackupsHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid project identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    if (!authorizeProject(req, res, id, 'projects:read').ok) return;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      backups: (projectBackupMap.get(id) ?? []).map(stripBackupSnapshot),
+      policy: getBackupPolicy(id),
+      storageMode: persistencePath ? 'disk-json' : 'memory',
+      offsiteConfigured: false,
+    });
+  };
+
+  const createBackupHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid project identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    const project = projects.find((p) => p.id === id);
+    if (!project) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:backups:manage');
+    if (!auth.ok) return;
+
+    const rawScope = sanitizeText(req.body?.scope, 24) as ServerBackupScope;
+    const scope: ServerBackupScope = VALID_BACKUP_SCOPES.has(rawScope) ? rawScope : 'full';
+    const label =
+      sanitizeText(req.body?.label, 120) ||
+      `${project.name} (${scope}) — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
+    const content = projectContentMap.get(id) ?? [];
+    const meta = projectMetaMap.get(id) ?? null;
+    const members = projectMembers.filter((m) => m.projectId === id);
+    const dnsRecords = projectDnsMap.get(id) ?? [];
+
+    // API key hashes, plaintext tokens, and user password hashes are strictly excluded from snapshots.
+    const snapshotPayload = {
+      format: 'valdevra-project-backup',
+      version: 1,
+      projectId: id,
+      scope,
+      capturedAt: new Date().toISOString(),
+      capturedBy: auth.actorId,
+      ...(scope === 'full' || scope === 'content' ? { content } : {}),
+      ...(scope === 'full' || scope === 'config'
+        ? {
+            meta,
+            members,
+            dnsRecords,
+          }
+        : {}),
+    };
+    const snapshotJson = JSON.stringify(snapshotPayload);
+    const backup: StoredProjectBackup = {
+      id: `pbk-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
+      projectId: id,
+      label,
+      scope,
+      sizeBytes: Buffer.byteLength(snapshotJson, 'utf8'),
+      sha256: computeSha256Hex(snapshotJson),
+      entryCount: scope === 'full' || scope === 'content' ? content.length : 0,
+      memberCount: scope === 'full' || scope === 'config' ? members.length : 0,
+      dnsRecordCount: scope === 'full' || scope === 'config' ? dnsRecords.length : 0,
+      createdBy: auth.actorId,
+      createdAt: snapshotPayload.capturedAt,
+      snapshotJson,
+    };
+
+    const existing = projectBackupMap.get(id) ?? [];
+    projectBackupMap.set(id, [backup, ...existing]);
+    const policy = getBackupPolicy(id);
+    const prunedCount = applyRetentionPolicy(id, policy.retentionCount);
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-backup',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Created server backup "${backup.label}" (${backup.scope}, ${backup.entryCount} entries)${
+          prunedCount > 0 ? `; pruned ${prunedCount} oldest snapshot(s) per retention policy` : ''
+        }.`,
+      })
+    );
+    persistNow();
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(201).json({
+      backup: stripBackupSnapshot(backup),
+      prunedCount,
+      policy,
+    });
+  };
+
+  const updateBackupPolicyHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid project identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:backups:manage');
+    if (!auth.ok) return;
+
+    const rawCount = Number(req.body?.retentionCount);
+    if (!Number.isInteger(rawCount) || rawCount < MIN_RETENTION_COUNT || rawCount > MAX_RETENTION_COUNT) {
+      res.status(400).json({
+        code: 'INVALID_RETENTION',
+        error: `Retention count must be a whole number between ${MIN_RETENTION_COUNT} and ${MAX_RETENTION_COUNT}.`,
+      });
+      return;
+    }
+    const policy: ProjectBackupPolicy = {
+      retentionCount: rawCount,
+      updatedAt: new Date().toISOString(),
+      updatedBy: auth.actorId,
+    };
+    projectBackupPolicyMap.set(id, policy);
+    const prunedCount = applyRetentionPolicy(id, rawCount);
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-backup',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Updated backup retention policy to keep last ${rawCount} snapshot(s)${
+          prunedCount > 0 ? `; pruned ${prunedCount} oldest` : ''
+        }.`,
+      })
+    );
+    persistNow();
+    res.json({ policy, prunedCount });
+  };
+
+  const downloadBackupHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const backupId = safeId(req.params.backupId);
+    if (!id || !backupId) {
+      res.status(400).json({ error: 'Invalid project or backup identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    if (!authorizeProject(req, res, id, 'projects:backups:manage').ok) return;
+
+    const backup = (projectBackupMap.get(id) ?? []).find((b) => b.id === backupId);
+    if (!backup) {
+      res.status(404).json({ error: 'Backup snapshot not found.' });
+      return;
+    }
+    if (!verifyBackupIntegrity(backup)) {
+      res.status(409).json({
+        code: 'CHECKSUM_MISMATCH',
+        error: 'Backup integrity check failed. Snapshot checksum does not match stored content.',
+      });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="valdevra-backup-${id}-${backupId}.json"`);
+    res.setHeader('X-Valdevra-Checksum-Sha256', backup.sha256);
+    res.send(backup.snapshotJson);
+  };
+
+  const restoreBackupHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const backupId = safeId(req.params.backupId);
+    if (!id || !backupId) {
+      res.status(400).json({ error: 'Invalid project or backup identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:backups:manage');
+    if (!auth.ok) return;
+
+    if (req.body?.confirmRestore !== true) {
+      res.status(400).json({
+        code: 'CONFIRMATION_REQUIRED',
+        error: 'Restoring a backup replaces project state and requires confirmRestore: true.',
+      });
+      return;
+    }
+    const backup = (projectBackupMap.get(id) ?? []).find((b) => b.id === backupId);
+    if (!backup) {
+      res.status(404).json({ error: 'Backup snapshot not found.' });
+      return;
+    }
+    if (!verifyBackupIntegrity(backup)) {
+      res.status(409).json({
+        code: 'CHECKSUM_MISMATCH',
+        error: 'Restore aborted: backup SHA-256 integrity checksum mismatch.',
+      });
+      return;
+    }
+
+    let parsed: {
+      content?: IsolatedContentEntry[];
+      meta?: StoredProjectMeta | null;
+      members?: ValdevraProjectMember[];
+      dnsRecords?: ValdevraProjectDnsRecord[];
+    };
+    try {
+      parsed = JSON.parse(backup.snapshotJson) as typeof parsed;
+    } catch {
+      res.status(409).json({ code: 'CORRUPT_SNAPSHOT', error: 'Restore aborted: snapshot JSON could not be parsed.' });
+      return;
+    }
+
+    let restoredEntries = 0;
+    let restoredMembers = 0;
+    let restoredDns = 0;
+    if ((backup.scope === 'full' || backup.scope === 'content') && Array.isArray(parsed.content)) {
+      const safeEntries = parsed.content.filter((e) => e && typeof e.id === 'string' && e.projectId === id);
+      projectContentMap.set(id, safeEntries);
+      restoredEntries = safeEntries.length;
+    }
+    if (backup.scope === 'full' || backup.scope === 'config') {
+      if (parsed.meta && typeof parsed.meta === 'object') {
+        projectMetaMap.set(id, parsed.meta);
+      }
+      if (Array.isArray(parsed.members)) {
+        const safeMembers = parsed.members.filter((m) => m && m.projectId === id && typeof m.userId === 'string');
+        // Always guarantee Root Project keeps its superadmin owner membership.
+        if (
+          id === rootProjectId &&
+          !safeMembers.some((m) => m.userId === SUPERADMIN_ACTOR_ID && m.roleId === 'owner')
+        ) {
+          safeMembers.push({
+            id: `pmem-${rootProjectId}-owner`,
+            projectId: rootProjectId,
+            userId: SUPERADMIN_ACTOR_ID,
+            roleId: 'owner',
+            addedAt: new Date().toISOString(),
+          });
+        }
+        projectMembers = [...projectMembers.filter((m) => m.projectId !== id), ...safeMembers];
+        restoredMembers = safeMembers.length;
+      }
+      if (Array.isArray(parsed.dnsRecords)) {
+        const safeDns = parsed.dnsRecords.filter((d) => d && d.projectId === id);
+        projectDnsMap.set(id, safeDns);
+        restoredDns = safeDns.length;
+      }
+    }
+
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-backup',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Restored server backup "${backup.label}" (${backup.scope}).`,
+      })
+    );
+    persistNow();
+    res.json({
+      ok: true,
+      restoredBackupId: backupId,
+      scope: backup.scope,
+      restoredCounts: {
+        entries: restoredEntries,
+        members: restoredMembers,
+        dnsRecords: restoredDns,
+      },
+    });
+  };
+
+  const deleteBackupHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const backupId = safeId(req.params.backupId);
+    if (!id || !backupId) {
+      res.status(400).json({ error: 'Invalid project or backup identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:backups:manage');
+    if (!auth.ok) return;
+    const existing = projectBackupMap.get(id) ?? [];
+    const target = existing.find((b) => b.id === backupId);
+    if (!target) {
+      res.status(404).json({ error: 'Backup snapshot not found.' });
+      return;
+    }
+    projectBackupMap.set(
+      id,
+      existing.filter((b) => b.id !== backupId)
+    );
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-backup',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Deleted server backup "${target.label}".`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, deletedBackupId: backupId });
   };
 
   const listBlueprintsHandler = (_req: Request, res: Response) => {
@@ -965,21 +1536,22 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
 
   const resolveRouteHandler = (req: Request, res: Response) => {
     const rawPath = typeof req.query.path === 'string' ? req.query.path : '/';
+    const activePrimaryDomain = getPrimaryRootDomain();
     const rawHost =
       typeof req.query.host === 'string'
         ? req.query.host
         : typeof req.headers.host === 'string'
           ? req.headers.host
-          : primaryRootDomain;
+          : activePrimaryDomain;
     const resolution = resolveProjectRequest({
       pathname: rawPath,
       hostname: rawHost,
-      primaryRootDomain,
+      primaryRootDomain: activePrimaryDomain,
       projects,
       rootProjectId,
     });
     res.json({
-      primaryRootDomain,
+      primaryRootDomain: activePrimaryDomain,
       rootProjectId,
       resolution,
     });
@@ -1014,6 +1586,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     const project = projects.find((p) => p.id === id);
     if (!project) {
       res.status(404).json({ error: 'Project not found.' });
@@ -1033,6 +1606,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
+    if (!requireAuthenticatedActor(req, res)) return;
     const project = projects.find((p) => p.id === id);
     if (!project) {
       res.status(404).json({ error: 'Project not found.' });
@@ -1078,11 +1652,20 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   app.get('/api/studio/projects/:id/content', getProjectContentHandler);
   app.post('/api/studio/projects/:id/content', jsonBody, createProjectContentHandler);
   app.post('/api/studio/projects/:id/domains/:domainId/verify', verifyDomainHandler);
+  app.post('/api/studio/projects/:id/domains/:domainId/probe-tls', probeDomainTlsHandler);
+  app.post('/api/studio/projects/:id/dns/cloudflare-sync', jsonBody, syncCloudflareDnsHandler);
+  app.get('/api/studio/dns-adapters', listDnsAdaptersHandler);
   app.post('/api/studio/projects/:id/members', jsonBody, upsertMemberHandler);
   app.delete('/api/studio/projects/:id/members/:userId', removeMemberHandler);
   app.post('/api/studio/projects/:id/api-keys', jsonBody, createApiKeyHandler);
   app.delete('/api/studio/projects/:id/api-keys/:keyId', revokeApiKeyHandler);
   app.get('/api/studio/projects/:id/health', projectHealthHandler);
+  app.get('/api/studio/projects/:id/backups', listBackupsHandler);
+  app.post('/api/studio/projects/:id/backups', jsonBody, createBackupHandler);
+  app.put('/api/studio/projects/:id/backups/policy', jsonBody, updateBackupPolicyHandler);
+  app.get('/api/studio/projects/:id/backups/:backupId/download', downloadBackupHandler);
+  app.post('/api/studio/projects/:id/backups/:backupId/restore', jsonBody, restoreBackupHandler);
+  app.delete('/api/studio/projects/:id/backups/:backupId', deleteBackupHandler);
   app.get('/api/studio/blueprints', listBlueprintsHandler);
   app.get('/api/studio/resolve', resolveRouteHandler);
   app.get('/api/studio/audit', listAuditHandler);
@@ -1099,11 +1682,20 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       'GET /api/studio/projects/:id/content',
       'POST /api/studio/projects/:id/content',
       'POST /api/studio/projects/:id/domains/:domainId/verify',
+      'POST /api/studio/projects/:id/domains/:domainId/probe-tls',
+      'POST /api/studio/projects/:id/dns/cloudflare-sync',
+      'GET /api/studio/dns-adapters',
       'POST /api/studio/projects/:id/members',
       'DELETE /api/studio/projects/:id/members/:userId',
       'POST /api/studio/projects/:id/api-keys',
       'DELETE /api/studio/projects/:id/api-keys/:keyId',
       'GET /api/studio/projects/:id/health',
+      'GET /api/studio/projects/:id/backups',
+      'POST /api/studio/projects/:id/backups',
+      'PUT /api/studio/projects/:id/backups/policy',
+      'GET /api/studio/projects/:id/backups/:backupId/download',
+      'POST /api/studio/projects/:id/backups/:backupId/restore',
+      'DELETE /api/studio/projects/:id/backups/:backupId',
       'GET /api/studio/blueprints',
       'GET /api/studio/resolve',
       'GET /api/studio/audit',

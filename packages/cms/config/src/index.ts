@@ -214,3 +214,6 @@ export class ExternalApiRegistry {
     return false;
   }
 }
+
+export * from './environment.js';
+

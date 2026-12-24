@@ -28,6 +28,11 @@ import {
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes, type ProjectOpsSectionId } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { MemberCredentialsPanel } from './MemberCredentialsPanel';
+import { ServerBackupsPanel } from './ServerBackupsPanel';
+import { LiveHealthPanel } from './LiveHealthPanel';
+import { ProjectEnvConfigPanel } from './ProjectEnvConfigPanel';
+import { probeProjectDomainTls, syncProjectCloudflareDns } from '@/src/core/studioOpsClient';
 
 interface ProjectOperationsViewProps {
   projectId: string;
@@ -178,10 +183,11 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                           <Lock className="h-2.5 w-2.5" />
                           Root Mapping
                         </span>
-                      ) : null}
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] uppercase">
-                        {dom.strategy}
-                      </span>
+                      ) : (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] uppercase">
+                          {dom.strategy}
+                        </span>
+                      )}
                       <span
                         className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
                           dom.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
@@ -215,9 +221,36 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                         Check DNS TXT
                       </button>
                     ) : null}
+                    {dom.strategy !== 'path' && !dom.isRootMapping ? (
+                      <button
+                        type="button"
+                        aria-label={`Check TLS certificate for ${dom.hostname}`}
+                        onClick={async () => {
+                          const res = await probeProjectDomainTls(project.id, dom.id);
+                          if (!res.ok) {
+                            notifyLocal('warn', res.error);
+                            return;
+                          }
+                          const r = res.result;
+                          if (r.sslStatus === 'active') {
+                            notifyLocal(
+                              'ok',
+                              `TLS active for ${r.hostname}${r.daysRemaining !== undefined ? ` (${r.daysRemaining} days left)` : ''}${r.issuer ? ` · ${r.issuer}` : ''}.`
+                            );
+                          } else {
+                            notifyLocal('warn', r.error || `TLS status for ${r.hostname}: ${r.sslStatus}.`);
+                          }
+                        }}
+                        className="rounded-lg border px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer"
+                        style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                      >
+                        Check TLS
+                      </button>
+                    ) : null}
                     {!dom.isRootMapping ? (
                       <button
                         type="button"
+                        aria-label={`Remove domain ${dom.hostname}`}
                         onClick={async () => {
                           const res = await kernel.removeProjectDomain(project.id, dom.id);
                           notifyLocal(res.ok ? 'ok' : 'err', res.ok ? 'Domain removed.' : res.error ?? 'Blocked.');
@@ -285,6 +318,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold">DNS Management</h2>
               <select
+                aria-label="DNS provider"
                 value={project.dnsProvider}
                 onChange={async (e) => {
                   const nextProvider = e.target.value as DnsProviderId;
@@ -312,6 +346,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             )}
             <div className="flex flex-wrap items-end gap-2">
               <select
+                aria-label="DNS record type"
                 value={dnsType}
                 onChange={(e) => setDnsType(e.target.value as DnsRecordType)}
                 className="rounded-lg border px-2.5 py-2 text-xs font-mono"
@@ -323,6 +358,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               </select>
               <input
                 type="text"
+                aria-label="DNS record name"
                 value={dnsName}
                 onChange={(e) => setDnsName(e.target.value)}
                 placeholder="@ or www"
@@ -331,6 +367,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               />
               <input
                 type="text"
+                aria-label="DNS record value"
                 value={dnsValue}
                 onChange={(e) => setDnsValue(e.target.value)}
                 placeholder="Value / Target"
@@ -355,6 +392,33 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               >
                 Add Record
               </button>
+              {project.dnsProvider === 'cloudflare' ? (
+                <button
+                  type="button"
+                  disabled={!dnsValue.trim()}
+                  onClick={async () => {
+                    const primaryDomId = project.domains[0]?.id ?? 'default';
+                    const res = await syncProjectCloudflareDns(project.id, {
+                      domainId: primaryDomId,
+                      type: dnsType,
+                      name: dnsName,
+                      value: dnsValue,
+                    });
+                    if (!res.ok) {
+                      notifyLocal('warn', res.error);
+                      return;
+                    }
+                    setDnsValue('');
+                    notifyLocal(
+                      'ok',
+                      `Synced ${dnsType} record "${dnsName}" to Cloudflare (ID: ${res.providerRecordId}).`
+                    );
+                  }}
+                  className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-45 cursor-pointer"
+                >
+                  Sync to Cloudflare
+                </button>
+              ) : null}
             </div>
             <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               {dnsRecords.length === 0 ? (
@@ -379,6 +443,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     </div>
                     <button
                       type="button"
+                      aria-label={`Remove DNS record ${rec.type} ${rec.name}`}
                       onClick={() => void kernel.removeProjectDnsRecord(project.id, rec.id)}
                       className="text-rose-600 p-1 hover:bg-rose-50 rounded cursor-pointer"
                     >
@@ -400,6 +465,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
+                  aria-label="Hosting provider"
                   value={project.hostingProvider}
                   onChange={async (e) => {
                     const nextHosting = e.target.value as HostingProviderId;
@@ -416,6 +482,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   ))}
                 </select>
                 <select
+                  aria-label="Deployment environment"
                   value={deployEnv}
                   onChange={(e) => setDeployEnv(e.target.value as ProjectEnvironmentName)}
                   className="rounded-lg border px-2.5 py-1.5 text-xs capitalize"
@@ -512,7 +579,15 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               </button>
             </div>
             <p className="text-xs opacity-70">
-              Secret values are never sent to or stored in client state. Only secret key names are displayed here; the editor below accepts non-secret public configuration variables only.
+              Secret values are never sent to or stored in client state. Only secret key names are displayed here; the editor below accepts non-secret public configuration variables only. Manage server-scoped integration IDs and secret readiness in{' '}
+              <button
+                type="button"
+                onClick={() => router.push(cmsRoutes.projectSection(project.id, 'settings'))}
+                className="font-semibold underline cursor-pointer"
+              >
+                Project Settings
+              </button>
+              .
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               {project.environments.map((env) => (
@@ -523,7 +598,17 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold capitalize">{env.name}</span>
-                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                        env.status === 'healthy'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : env.status === 'degraded'
+                            ? 'bg-amber-100 text-amber-800'
+                            : env.status === 'deploying'
+                              ? 'bg-indigo-100 text-indigo-800'
+                              : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
                       {env.status}
                     </span>
                   </div>
@@ -565,6 +650,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             </div>
             <div className="flex flex-wrap items-end gap-2 border-t pt-4" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               <select
+                aria-label="Target environment"
                 value={envTarget}
                 onChange={(e) => setEnvTarget(e.target.value as ProjectEnvironmentName)}
                 className="rounded-lg border px-2.5 py-2 text-xs capitalize"
@@ -576,6 +662,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               </select>
               <input
                 type="text"
+                aria-label="Public environment variable key"
                 value={envVarKey}
                 onChange={(e) => setEnvVarKey(e.target.value)}
                 placeholder="PUBLIC_SITE_MODE"
@@ -584,6 +671,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               />
               <input
                 type="text"
+                aria-label="Public environment variable value"
                 value={envVarValue}
                 onChange={(e) => setEnvVarValue(e.target.value)}
                 placeholder="Value"
@@ -618,6 +706,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             <div className="flex flex-wrap gap-2">
               <input
                 type="text"
+                aria-label="API key name"
                 value={apiKeyName}
                 onChange={(e) => setApiKeyName(e.target.value)}
                 placeholder="e.g. Frontend Read Token"
@@ -676,6 +765,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             <div className="flex flex-wrap gap-2">
               <input
                 type="text"
+                aria-label="Backup label"
                 value={backupLabel}
                 onChange={(e) => setBackupLabel(e.target.value)}
                 placeholder="Backup label (optional)"
@@ -743,6 +833,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 ))
               )}
             </div>
+            <ServerBackupsPanel projectId={project.id} />
           </div>
         ) : null}
 
@@ -790,6 +881,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 </li>
               ))}
             </ul>
+            <LiveHealthPanel projectId={project.id} />
           </div>
         ) : null}
 
@@ -798,6 +890,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             <h2 className="text-base font-bold">Project Members & Roles</h2>
             <div className="flex flex-wrap gap-2">
               <select
+                aria-label="Select user to assign"
                 value={selectedUserId}
                 onChange={(e) => setSelectedUserId(e.target.value)}
                 className="flex-1 min-w-[180px] rounded-lg border px-3 py-2 text-xs"
@@ -809,6 +902,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 ))}
               </select>
               <select
+                aria-label="Project role"
                 value={selectedRoleId}
                 onChange={(e) => setSelectedRoleId(e.target.value as ProjectRoleId)}
                 className="rounded-lg border px-3 py-2 text-xs capitalize"
@@ -832,7 +926,8 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               </button>
             </div>
             <p className="text-[11px] opacity-70">
-              Selected role <strong>{selectedRoleId}</strong> grants {PROJECT_ROLE_PERMISSIONS[selectedRoleId].length} project permission(s).
+              Selected role <strong>{selectedRoleId}</strong> grants {PROJECT_ROLE_PERMISSIONS[selectedRoleId].length}{' '}
+              project {PROJECT_ROLE_PERMISSIONS[selectedRoleId].length === 1 ? 'permission' : 'permissions'}.
             </p>
             <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               {members.map((m) => {
@@ -853,6 +948,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                       {m.roleId !== 'owner' ? (
                         <button
                           type="button"
+                          aria-label={`Remove ${user?.name ?? m.userId} from project`}
                           onClick={() => void kernel.removeProjectMember(project.id, m.userId)}
                           className="text-rose-600 p-1 hover:bg-rose-50 rounded cursor-pointer"
                         >
@@ -864,6 +960,9 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 );
               })}
             </div>
+            <MemberCredentialsPanel
+              users={snapshot.users.map((u) => ({ id: u.id, name: u.name, email: u.email }))}
+            />
           </div>
         ) : null}
 
@@ -932,6 +1031,8 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             >
               Save Changes
             </button>
+
+            <ProjectEnvConfigPanel projectId={project.id} />
 
             <div className="border-t pt-5 space-y-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               <h3 className="text-sm font-bold">Root Domain Assignment & Lifecycle</h3>

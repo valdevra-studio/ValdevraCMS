@@ -363,7 +363,7 @@ export function CreateProjectWizard() {
                       </div>
                       <p className="mt-0.5 line-clamp-2 opacity-70">{pl.manifest.description}</p>
                       <p className="mt-1 font-mono text-[10px] opacity-55">
-                        v{pl.manifest.version}{permCount > 0 ? ` · ${permCount} permission(s)` : ''}
+                        v{pl.manifest.version}{permCount > 0 ? ` · ${permCount} ${permCount === 1 ? 'permission' : 'permissions'}` : ''}
                       </p>
                     </div>
                   </label>

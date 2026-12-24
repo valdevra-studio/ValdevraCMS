@@ -245,10 +245,11 @@ export function StudioDashboardView() {
                         <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-800">
                           Root
                         </span>
-                      ) : null}
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium uppercase text-slate-600">
-                        {project.domainStrategy}
-                      </span>
+                      ) : (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium uppercase text-slate-600">
+                          {project.domainStrategy}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-0.5 font-mono text-[11px] opacity-65">
                       {url} · {bucket?.entries.length ?? 0} entries · {bucket?.enabledPlugins.length ?? 0} plugins

@@ -22,6 +22,14 @@ import {
 } from '../valdevra/ai/evals/guardrails.ts';
 import { createTextMessage } from '../valdevra/ai/types.ts';
 import type { AiModelAdapter } from '../valdevra/ai/models.ts';
+import { resolveEffectiveStudioVar } from './runtimeEnvConfig.ts';
+
+function readProviderEnvValue(envRef: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (envRef === 'OLLAMA_BASE_URL') {
+    return resolveEffectiveStudioVar('OLLAMA_BASE_URL', env);
+  }
+  return env[envRef]?.trim();
+}
 
 export type ProviderKind = 'openai' | 'gemini' | 'anthropic' | 'ollama';
 
@@ -102,7 +110,7 @@ function createServerProviderAdapter(
 ): { adapter: AiModelAdapter; model: string } | { error: string; status: number } {
   const meta = KNOWN_PROVIDERS.find((p) => p.type === providerType);
   if (!meta) return { error: 'Unsupported provider type.', status: 400 };
-  const secretOrUrl = env[meta.envSecretRef]?.trim();
+  const secretOrUrl = readProviderEnvValue(meta.envSecretRef, env);
   if (!secretOrUrl) {
     return {
       error: `${meta.name} is not configured on the server. Set ${meta.envSecretRef} in server environment variables.`,
@@ -173,7 +181,7 @@ function isPermittedEnvRef(envRef: string): boolean {
 function getProviderAvailabilityList(env: NodeJS.ProcessEnv): ProviderAvailability[] {
   return KNOWN_PROVIDERS.map((p) => ({
     ...p,
-    configured: Boolean(env[p.envSecretRef]?.trim()),
+    configured: Boolean(readProviderEnvValue(p.envSecretRef, env)),
   }));
 }
 
@@ -225,7 +233,7 @@ export async function probeServerProvider(
     };
   }
 
-  const rawValue = env[envSecretRef]?.trim();
+  const rawValue = readProviderEnvValue(envSecretRef, env);
   if (!rawValue) {
     return {
       providerType,

@@ -8,6 +8,7 @@ import {
   type CmsSettingsRecord,
   type ProjectCmsRepository,
 } from './types.ts';
+import { resolveEffectiveStudioVar } from '../runtimeEnvConfig.ts';
 
 const SAFE_LOOPBACK_HOST_PORT = /^(127\.0\.0\.1|localhost|\[::1\]):(\d{2,5})$/;
 const SAFE_SEGMENT = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -53,7 +54,7 @@ function decodeFields(fields: Record<string, FirestoreValue> | undefined): Recor
 
 function resolveBaseUrl(options: { useEmulator?: boolean; emulatorHost?: string }): string {
   if (options.useEmulator) {
-    const rawHost = String(options.emulatorHost || process.env.FIRESTORE_EMULATOR_HOST || '').trim();
+    const rawHost = String(options.emulatorHost || resolveEffectiveStudioVar('FIRESTORE_EMULATOR_HOST') || '').trim();
     const match = SAFE_LOOPBACK_HOST_PORT.exec(rawHost);
     if (!match) {
       throw new ValdevraDatabaseError(

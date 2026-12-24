@@ -216,4 +216,271 @@ describe('Studio Server Authentication & Verified Actor Propagation', () => {
       await stopTestServer(server);
     }
   });
+
+  it('supports superadmin-managed member sign-in credentials with RBAC, immediate revocation on reset/disable/delete, and persistence across restart', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'valdevra-member-auth-'));
+    const authFile = path.join(tmpDir, 'studio-auth.json');
+    const projectsFile = path.join(tmpDir, 'studio-projects.json');
+    const sharedSecret = 'test-signing-secret-at-least-32-chars-long!!';
+    const prevSecret = process.env.VALDEVRA_SESSION_SECRET;
+    process.env.VALDEVRA_SESSION_SECRET = sharedSecret;
+
+    const createApp = () => {
+      const app = express();
+      const auth = createStudioAuthService({ persistencePath: authFile, maxFailedAttempts: 10 });
+      auth.mountRoutes(app);
+      const studioRoutes = mountStudioProjectRoutes(app, {
+        authService: auth,
+        persistencePath: projectsFile,
+      });
+      return { app, auth, studioRoutes };
+    };
+
+    let server1: Server | null = null;
+    let server2: Server | null = null;
+    try {
+      const s1 = createApp();
+      const started1 = await startTestServer(s1.app);
+      server1 = started1.server;
+      const baseUrl1 = started1.baseUrl;
+
+      // Claim admin account
+      const setupRes = await fetch(`${baseUrl1}/api/studio/auth/setup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: 'super-admin-password-123' }),
+      });
+      expect(setupRes.status).toBe(201);
+      const adminToken = ((await setupRes.json()) as { token: string }).token;
+      const adminHeaders = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+
+      // Unauthenticated cannot list accounts
+      expect((await fetch(`${baseUrl1}/api/studio/auth/accounts`)).status).toBe(401);
+
+      // Reserved superadmin ID is blocked
+      const reservedRes = await fetch(`${baseUrl1}/api/studio/auth/accounts`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          userId: 'user-superadmin',
+          email: 'root@example.com',
+          password: 'member-password-123',
+        }),
+      });
+      expect(reservedRes.status).toBe(409);
+
+      // Create member account
+      const memberPassword = 'initial-member-password!';
+      const createRes = await fetch(`${baseUrl1}/api/studio/auth/accounts`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          userId: 'user-editor-1',
+          email: 'Editor@Example.com',
+          displayName: 'Alex Editor',
+          password: memberPassword,
+        }),
+      });
+      expect(createRes.status).toBe(201);
+      const createdBody = (await createRes.json()) as { account: Record<string, unknown> };
+      expect(createdBody.account.email).toBe('editor@example.com');
+      expect(createdBody.account.displayName).toBe('Alex Editor');
+      expect(createdBody.account.disabled).toBe(false);
+      expect(createdBody.account).not.toHaveProperty('saltHex');
+      expect(createdBody.account).not.toHaveProperty('hashHex');
+      expect(createdBody.account).not.toHaveProperty('password');
+
+      // Plaintext password never written to disk
+      const diskRaw = fs.readFileSync(authFile, 'utf-8');
+      expect(diskRaw).not.toContain(memberPassword);
+      expect(diskRaw).toContain('editor@example.com');
+
+      // Duplicate email rejected with 409
+      const dupRes = await fetch(`${baseUrl1}/api/studio/auth/accounts`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          userId: 'user-editor-2',
+          email: 'editor@example.com',
+          password: 'another-valid-password!',
+        }),
+      });
+      expect(dupRes.status).toBe(409);
+
+      // Assign editor role to default root project
+      const assignRes = await fetch(`${baseUrl1}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}/members`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ userId: 'user-editor-1', roleId: 'editor' }),
+      });
+      expect(assignRes.status).toBe(200);
+
+      // Wrong password and unknown email produce identical generic 401
+      const wrongPassRes = await fetch(`${baseUrl1}/api/studio/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'editor@example.com', password: 'wrong-password-123' }),
+      });
+      const unknownEmailRes = await fetch(`${baseUrl1}/api/studio/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'nobody@example.com', password: 'wrong-password-123' }),
+      });
+      expect(wrongPassRes.status).toBe(401);
+      expect(unknownEmailRes.status).toBe(401);
+      expect((await wrongPassRes.json()).error).toBe('Invalid email or password.');
+      expect((await unknownEmailRes.json()).error).toBe('Invalid email or password.');
+
+      // Member logs in with case-insensitive email
+      const memberLoginRes = await fetch(`${baseUrl1}/api/studio/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'EDITOR@example.com', password: memberPassword }),
+      });
+      expect(memberLoginRes.status).toBe(200);
+      const memberLogin = (await memberLoginRes.json()) as {
+        token: string;
+        user: { id: string; role: string; email: string; displayName: string };
+      };
+      expect(memberLogin.user).toEqual({
+        id: 'user-editor-1',
+        role: 'member',
+        email: 'editor@example.com',
+        displayName: 'Alex Editor',
+      });
+      const memberHeaders = { Authorization: `Bearer ${memberLogin.token}`, 'Content-Type': 'application/json' };
+
+      // Session reports member identity
+      const sessRes = await (
+        await fetch(`${baseUrl1}/api/studio/auth/session`, { headers: memberHeaders })
+      ).json();
+      expect(sessRes.authenticated).toBe(true);
+      expect(sessRes.user.email).toBe('editor@example.com');
+
+      // Member can read assigned project but gets 403 on superadmin account management
+      expect(
+        (await fetch(`${baseUrl1}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}`, { headers: memberHeaders })).status
+      ).toBe(200);
+      expect((await fetch(`${baseUrl1}/api/studio/auth/accounts`, { headers: memberHeaders })).status).toBe(403);
+
+      // Password reset revokes old token immediately; new password works immediately
+      const newMemberPassword = 'rotated-member-password!';
+      const resetRes = await fetch(`${baseUrl1}/api/studio/auth/accounts/user-editor-1`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ password: newMemberPassword }),
+      });
+      expect(resetRes.status).toBe(200);
+      expect(
+        (await fetch(`${baseUrl1}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}`, { headers: memberHeaders })).status
+      ).toBe(401);
+
+      const reloginRes = await fetch(`${baseUrl1}/api/studio/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'editor@example.com', password: newMemberPassword }),
+      });
+      expect(reloginRes.status).toBe(200);
+      const token2 = ((await reloginRes.json()) as { token: string }).token;
+      const headers2 = { Authorization: `Bearer ${token2}`, 'Content-Type': 'application/json' };
+      expect(
+        (await fetch(`${baseUrl1}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}`, { headers: headers2 })).status
+      ).toBe(200);
+
+      // Disabling account revokes active token and blocks sign-in immediately
+      const disableRes = await fetch(`${baseUrl1}/api/studio/auth/accounts/user-editor-1`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ disabled: true }),
+      });
+      expect(disableRes.status).toBe(200);
+      expect(
+        (await fetch(`${baseUrl1}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}`, { headers: headers2 })).status
+      ).toBe(401);
+      expect(
+        (
+          await fetch(`${baseUrl1}/api/studio/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'editor@example.com', password: newMemberPassword }),
+          })
+        ).status
+      ).toBe(401);
+
+      // Re-enable, restart server instance, confirm persistence & token revocation after DELETE
+      expect(
+        (
+          await fetch(`${baseUrl1}/api/studio/auth/accounts/user-editor-1`, {
+            method: 'PATCH',
+            headers: adminHeaders,
+            body: JSON.stringify({ disabled: false }),
+          })
+        ).status
+      ).toBe(200);
+
+      await stopTestServer(server1);
+      server1 = null;
+
+      const s2 = createApp();
+      const started2 = await startTestServer(s2.app);
+      server2 = started2.server;
+      const baseUrl2 = started2.baseUrl;
+
+      const persistedLogin = await fetch(`${baseUrl2}/api/studio/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'editor@example.com', password: newMemberPassword }),
+      });
+      expect(persistedLogin.status).toBe(200);
+      const token3 = ((await persistedLogin.json()) as { token: string }).token;
+      const headers3 = { Authorization: `Bearer ${token3}`, 'Content-Type': 'application/json' };
+      expect(
+        (await fetch(`${baseUrl2}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}`, { headers: headers3 })).status
+      ).toBe(200);
+
+      // Delete account revokes token3 immediately
+      const delRes = await fetch(`${baseUrl2}/api/studio/auth/accounts/user-editor-1`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      });
+      expect(delRes.status).toBe(200);
+      expect(
+        (await fetch(`${baseUrl2}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}`, { headers: headers3 })).status
+      ).toBe(401);
+      expect(
+        (
+          await fetch(`${baseUrl2}/api/studio/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'editor@example.com', password: newMemberPassword }),
+          })
+        ).status
+      ).toBe(401);
+
+      // Re-creating the same userId must NOT resurrect deleted token3
+      const recreateRes = await fetch(`${baseUrl2}/api/studio/auth/accounts`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          userId: 'user-editor-1',
+          email: 'editor@example.com',
+          displayName: 'Alex Recreated',
+          password: 'brand-new-password-456',
+        }),
+      });
+      expect(recreateRes.status).toBe(201);
+      expect(
+        (await fetch(`${baseUrl2}/api/studio/projects/${DEFAULT_ROOT_PROJECT_ID}`, { headers: headers3 })).status
+      ).toBe(401);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.VALDEVRA_SESSION_SECRET;
+      } else {
+        process.env.VALDEVRA_SESSION_SECRET = prevSecret;
+      }
+      if (server1) await stopTestServer(server1);
+      if (server2) await stopTestServer(server2);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
