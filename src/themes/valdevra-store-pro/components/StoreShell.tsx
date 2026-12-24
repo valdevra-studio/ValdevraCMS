@@ -4,7 +4,6 @@ import {
   Menu,
   Search,
   ShoppingBag,
-  SlidersHorizontal,
   X,
 } from '@/src/valdevra/iconsReact';
 import {
@@ -20,9 +19,14 @@ import {
   dispatchOpenCart,
   resolveStoreCustomizer,
 } from './helpers';
+import {
+  ProjectDashboardButton,
+  useThemeProjectContext,
+} from '../../shared/projectDashboard';
 
 export function StoreShell(props: ValdevraThemeShellProps) {
   const { siteSettings, menus, locale, onChangeLocale, children } = props;
+  const projectCtx = useThemeProjectContext();
   const customizer = resolveStoreCustomizer(props.customizer);
   const palette = buildStorePalette(customizer);
   const slotContext = buildThemeSlotContext(props);
@@ -238,17 +242,10 @@ export function StoreShell(props: ValdevraThemeShellProps) {
               ) : null}
             </button>
 
-            <Link
-              href="/admin"
-              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-opacity hover:opacity-100 opacity-90 whitespace-nowrap"
-              style={{
-                borderColor: palette.border,
-                color: palette.text,
-              }}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              Studio
-            </Link>
+            <ProjectDashboardButton
+              className="hidden sm:inline-flex"
+              onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+            />
 
             <button
               type="button"
@@ -283,8 +280,8 @@ export function StoreShell(props: ValdevraThemeShellProps) {
             Enable <strong>Valdevra Commerce Pro</strong> inside{' '}
             <button
               type="button"
-              onClick={() => navigateValdevra('/admin/themes/valdevra-store-pro')}
-              className="underline font-semibold"
+              onClick={() => projectCtx.navigateToProject('/admin/themes/valdevra-store-pro')}
+              className="underline font-semibold cursor-pointer"
               style={{ color: palette.accent }}
             >
               Theme Settings → Plugins
@@ -320,14 +317,11 @@ export function StoreShell(props: ValdevraThemeShellProps) {
                   {item.label}
                 </a>
               ))}
-              <Link
-                href="/admin"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md px-3 py-2 text-sm font-semibold"
-                style={{ color: palette.accent }}
-              >
-                Admin Studio
-              </Link>
+              <ProjectDashboardButton
+                fullWidth
+                className="mt-1"
+                onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+              />
             </nav>
             {onLocaleChange ? (
               <div className="pt-2 border-t flex items-center justify-between" style={{ borderColor: palette.border }}>
@@ -439,7 +433,11 @@ export function StoreShell(props: ValdevraThemeShellProps) {
                 </li>
                 <li>
                   <Link
-                    href="/admin/themes/valdevra-store-pro"
+                    href={projectCtx.resolveAdminHref('/admin/themes/valdevra-store-pro')}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      projectCtx.navigateToProject('/admin/themes/valdevra-store-pro');
+                    }}
                     className="hover:underline"
                     style={{ color: palette.textSubtle }}
                   >
@@ -448,7 +446,11 @@ export function StoreShell(props: ValdevraThemeShellProps) {
                 </li>
                 <li>
                   <Link
-                    href="/admin/content"
+                    href={projectCtx.resolveAdminHref('/admin/content')}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      projectCtx.navigateToProject('/admin/content');
+                    }}
                     className="hover:underline"
                     style={{ color: palette.textSubtle }}
                   >

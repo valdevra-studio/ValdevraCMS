@@ -189,8 +189,8 @@ export function PluginsManagerView() {
         role="status"
         className={`rounded-lg border px-3.5 py-2 text-xs ${
           activeProjectId
-            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-            : 'border-slate-200 bg-slate-50 text-slate-700'
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100'
+            : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200'
         }`}
       >
         {activeProjectId ? (
@@ -646,20 +646,28 @@ export function PluginsManagerView() {
 
                         <button
                           type="button"
-                          disabled={!canManage}
+                          disabled={!canManage || enabled}
+                          title={
+                            enabled
+                              ? 'Deactivate this plugin before removing it'
+                              : activeProjectId
+                                ? 'Remove from this project (remains in catalog)'
+                                : 'Remove from your account (remains in catalog)'
+                          }
                           aria-label={
                             activeProjectId
                               ? `Remove ${plugin.manifest.name} from project`
                               : `Remove ${plugin.manifest.name} from account`
                           }
-                          onClick={() =>
+                          onClick={() => {
+                            if (enabled) return;
                             void (activeProjectId
                               ? kernel.uninstallPluginFromProject(activeProjectId, id)
                               : isExternal
                                 ? kernel.removeExternalPackage('plugin', id)
-                                : kernel.removePluginFromAccount(id))
-                          }
-                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 whitespace-nowrap disabled:opacity-40"
+                                : kernel.removePluginFromAccount(id));
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           {activeProjectId ? 'Remove from Project' : isExternal ? 'Uninstall' : 'Remove'}

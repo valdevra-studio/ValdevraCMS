@@ -14,6 +14,7 @@ import {
   resolveCineCustomizer,
   resolveThemeGradient,
 } from '../utils';
+import { ProjectDashboardButton } from '../../shared/projectDashboard';
 
 function buildShellSlotContext(props: ValdevraThemeShellProps): ValdevraSlotContext {
   return {
@@ -166,16 +167,15 @@ export function CineShell(props: ValdevraThemeShellProps) {
 
           {/* Zone 3: Single primary CTA action + mobile drawer button */}
           <div className="flex items-center gap-2 shrink-0">
-            <Link
-              href="/admin"
-              className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white transition-transform duration-150 hover:-translate-y-0.5 whitespace-nowrap shrink-0"
-              style={{
-                backgroundImage: grad.css,
-                borderRadius: 'var(--valdevra-radius-button)',
-              }}
-            >
-              {cfg.heroActionLabel || 'Admin Studio'}
-            </Link>
+            <ProjectDashboardButton
+              className="hidden sm:inline-flex"
+              labelOverride={
+                cfg.heroActionLabel && cfg.heroActionLabel !== 'Admin Studio'
+                  ? cfg.heroActionLabel
+                  : undefined
+              }
+              onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+            />
             <button
               type="button"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -234,16 +234,15 @@ export function CineShell(props: ValdevraThemeShellProps) {
               </Link>
             ))}
             <div className="pt-2 border-t" style={{ borderColor: 'var(--valdevra-border)' }}>
-              <Link
-                href="/admin"
-                className="inline-flex w-full items-center justify-center px-4 py-2.5 text-xs font-semibold text-white"
-                style={{
-                  backgroundImage: grad.css,
-                  borderRadius: 'var(--valdevra-radius-button)',
-                }}
-              >
-                {cfg.heroActionLabel || 'Admin Studio'}
-              </Link>
+              <ProjectDashboardButton
+                fullWidth
+                labelOverride={
+                  cfg.heroActionLabel && cfg.heroActionLabel !== 'Admin Studio'
+                    ? cfg.heroActionLabel
+                    : undefined
+                }
+                onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+              />
             </div>
           </nav>
         ) : null}

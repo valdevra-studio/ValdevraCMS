@@ -370,7 +370,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
           STUDIO_SCOPE_FORBIDDEN — Project Context Required
         </div>
         <p className="mt-2 text-sm">
-          MULTI-DATABASE cannot be installed or configured in the global Studio context. Open an
+          Multi-Database cannot be installed or configured in the global Studio context. Open an
           individual project (including Default Project) to manage databases.
         </p>
       </div>
@@ -388,7 +388,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
             </div>
             <div>
               <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-                MULTI-DATABASE
+                Multi-Database
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Project-scoped orchestration ·{' '}

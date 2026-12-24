@@ -87,7 +87,16 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
   const resolveTheme = (themeId: string): ValdevraTheme | undefined =>
     kernel.getThemeById(themeId) ?? kernel.getCatalogThemeEntry(themeId)?.theme;
 
-  const userThemes = userThemeIds
+  const scopedThemeIds = activeProjectId
+    ? Array.from(
+        new Set([
+          ...(kernel.getProjectIsolationReport(activeProjectId)?.installedThemes ?? []),
+          'valdevra-core-theme',
+        ])
+      )
+    : userThemeIds;
+
+  const userThemes = scopedThemeIds
     .map((id) => resolveTheme(id))
     .filter((t): t is ValdevraTheme => Boolean(t));
 
@@ -122,8 +131,8 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
           role="status"
           className={`rounded-lg border px-3.5 py-2 text-xs ${
             activeProjectId
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-slate-200 bg-slate-50 text-slate-700'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100'
+              : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200'
           }`}
         >
           {activeProjectId ? (

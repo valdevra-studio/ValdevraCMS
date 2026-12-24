@@ -1265,6 +1265,19 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       >
                         <Settings className="h-4 w-4" aria-hidden="true" />
                       </button>
+
+                      {isInstalled && !isDashActive && !dt.manifest.isCoreFallback && entry.id !== DEFAULT_DASHBOARD_THEME_ID ? (
+                        <button
+                          type="button"
+                          disabled={!canManage}
+                          aria-label={`Remove ${dt.manifest.name} from account`}
+                          onClick={() => void kernel.removeDashboardThemeFromAccount(entry.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Remove
+                        </button>
+                      ) : null}
                     </div>
                     <span className="text-[11px] text-slate-500">
                       {dt.manifest.dependencies.length} optional plugin
@@ -1418,6 +1431,18 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         >
                           <Settings className="h-4 w-4" aria-hidden="true" />
                         </button>
+                        {inAccount && !isLinked && !isActive && !entry.isCore ? (
+                          <button
+                            type="button"
+                            disabled={!canManage}
+                            aria-label={`Remove ${plugin.manifest.name} from account`}
+                            onClick={() => void kernel.removePluginFromAccount(id)}
+                            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Remove
+                          </button>
+                        ) : null}
                       </div>
                       </div>
                     </div>

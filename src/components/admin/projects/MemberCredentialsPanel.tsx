@@ -305,7 +305,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
             </div>
           </form>
 
-          <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {loading ? (
               <p className="py-3 text-xs opacity-65">Loading member sign-in accounts…</p>
             ) : visibleAccounts.length === 0 ? (

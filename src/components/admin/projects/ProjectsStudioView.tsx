@@ -234,14 +234,14 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
 
       {/* Root Protection Banner */}
       {rootProject ? (
-        <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-emerald-950 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
             <div className="text-xs">
               <p className="font-bold">
                 {rootProject.name} serves {primaryRootDomain}/
               </p>
-              <p className="mt-0.5 text-emerald-900/80">
+              <p className="mt-0.5 text-emerald-900/80 dark:text-emerald-200/80">
                 The active Root Project is protected from deletion and archiving. To replace it, select{' '}
                 <span className="font-semibold">Set as Root Project</span> on any other active project.
               </p>
@@ -337,7 +337,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
               >
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat}
+                    {cat === 'All' ? 'All categories' : cat}
                   </option>
                 ))}
               </select>
@@ -404,7 +404,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                 <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {allDomainRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center opacity-60">
@@ -417,7 +417,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                     <td className="px-4 py-3 font-mono font-semibold">
                       {dom.hostname}{dom.pathPrefix ?? ''}
                       {dom.isRootMapping ? (
-                        <span className="ml-2 inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 font-sans text-[9px] font-bold uppercase text-emerald-800">
+                        <span className="ml-2 inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 font-sans text-[9px] font-bold uppercase text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
                           <Lock className="h-2.5 w-2.5" />
                           Root
                         </span>
@@ -428,7 +428,9 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                     <td className="px-4 py-3">
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                          dom.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                          dom.verified
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                         }`}
                       >
                         {dom.verified ? 'Verified' : 'Unverified'}
@@ -447,7 +449,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                               setActionError(null);
                               setRootModalTarget(project);
                             }}
-                            className="rounded border border-emerald-300 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
+                            className="rounded border border-emerald-300 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-950/60 cursor-pointer"
                           >
                             Set Root
                           </button>
@@ -638,7 +640,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                 <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {filtered.map((project) => {
                 const bucket = snapshot.projectData?.[project.id];
                 const publicUrl = buildProjectPublicUrl(project, primaryRootDomain);

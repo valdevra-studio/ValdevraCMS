@@ -175,9 +175,45 @@ export function resolveProjectBackTarget(
     return { label: 'Core Catalog', href: cmsRoutes.projectCatalog(projectId, 'core') };
   }
   if (fromParam === 'dashboard') {
-    return { label: 'Project Overview', href: cmsRoutes.project(projectId) };
+    return { label: 'Project Dashboard', href: cmsRoutes.project(projectId) };
   }
-  return resolveBackTarget(fromParam, fallback);
+  if (fromParam === 'dashboard-themes') {
+    return { label: 'Project Dashboard Themes', href: cmsRoutes.projectDashboardThemes(projectId) };
+  }
+  if (fromParam === 'dashboard-theme') {
+    return { label: 'Project Dashboard Theme', href: cmsRoutes.projectDashboardTheme(projectId) };
+  }
+  if (fromParam === 'catalog-dashboard-plugins') {
+    return {
+      label: 'Dashboard Plugin Catalog',
+      href: cmsRoutes.projectCatalog(projectId, 'dashboard-plugins'),
+    };
+  }
+  if (fromParam === 'catalog-website-widgets') {
+    return {
+      label: 'Website Widgets',
+      href: cmsRoutes.projectCatalog(projectId, 'website-widgets'),
+    };
+  }
+  if (fromParam === 'catalog-dashboard-widgets') {
+    return {
+      label: 'Dashboard Widgets',
+      href: cmsRoutes.projectCatalog(projectId, 'dashboard-widgets'),
+    };
+  }
+  if (fromParam === 'catalog-master-plugins') {
+    return {
+      label: 'Master Plugins',
+      href: cmsRoutes.projectCatalog(projectId, 'master-plugins'),
+    };
+  }
+  if (fromParam === 'settings') {
+    return { label: 'Project Settings', href: cmsRoutes.projectSection(projectId, 'settings') };
+  }
+  if (fromParam === 'core') {
+    return { label: 'Project Core Pro', href: cmsRoutes.projectCore(projectId) };
+  }
+  return fallback;
 }
 
 /**

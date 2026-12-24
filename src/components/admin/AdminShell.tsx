@@ -38,7 +38,7 @@ import { API_VERSION, ValdevraErrorBoundary, ValdevraLink, ValdevraSlot } from '
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/widgetsCatalog';
 import { MASTER_PLUGIN_CATALOG } from '@/src/catalog/masterPluginsCatalog';
-import { getAccessibleForeground } from '@/src/core/colorContrast';
+import { getAccessibleForeground, getContrastRatio } from '@/src/core/colorContrast';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
@@ -311,7 +311,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
 
   const isDarkDash = effectiveAppearance === 'dark';
   const c = effectiveDashTheme.tokens.colors;
-  const effectiveAccent = dashConfig.accentColor || c.accent;
+  const rawAccent = dashConfig.accentColor || c.accent;
+  const darkSurfaceContrast =
+    isDarkDash && effectiveDashTheme.manifest.appearance === 'light'
+      ? getContrastRatio(rawAccent, '#111827')
+      : null;
+  const effectiveAccent =
+    darkSurfaceContrast !== null && darkSurfaceContrast < 2.0 ? '#f1f5f9' : rawAccent;
   const accessibleAccentText = getAccessibleForeground(effectiveAccent, c.accentText);
 
   // Sync sidebar palette cleanly when appearance overrides invert theme native mode
@@ -395,7 +401,6 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           items: [
             { id: 'proj-overview', label: 'Project Overview', path: cmsRoutes.project(routeProjectId), icon: LayoutDashboard },
             { id: 'proj-content', label: 'Content Studio', path: cmsRoutes.projectContent(routeProjectId), icon: Files, badge: String(bucket?.entries.length ?? 0) },
-            { id: 'proj-back-studio', label: 'Back to Studio', path: cmsRoutes.projects(), icon: Layers },
           ],
         };
       }
@@ -414,7 +419,15 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         return {
           title: 'Themes',
           items: [
-            { id: 'proj-themes-list', label: 'Project Themes', path: cmsRoutes.projectThemes(routeProjectId), icon: Palette, badge: String(userThemeCount) },
+            {
+              id: 'proj-themes-list',
+              label: 'Project Themes',
+              path: cmsRoutes.projectThemes(routeProjectId),
+              icon: Palette,
+              badge: String(
+                kernel.getProjectIsolationReport(routeProjectId)?.installedThemes.length ?? userThemeCount
+              ),
+            },
             { id: 'proj-themes-catalog', label: 'Theme Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'themes'), icon: Store },
           ],
         };
@@ -477,7 +490,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             { id: 'proj-deployments', label: 'Deployments', path: cmsRoutes.projectSection(routeProjectId, 'deployments'), icon: Server },
             { id: 'proj-environments', label: 'Environments', path: cmsRoutes.projectSection(routeProjectId, 'environments'), icon: Activity },
             { id: 'proj-apis', label: 'API Keys', path: cmsRoutes.projectSection(routeProjectId, 'apis'), icon: Code2 },
-            { id: 'proj-databases', label: 'MULTI-DATABASE', path: cmsRoutes.projectDatabases(routeProjectId), icon: Database },
+            { id: 'proj-databases', label: 'Multi-Database', path: cmsRoutes.projectDatabases(routeProjectId), icon: Database },
             { id: 'proj-backups', label: 'Backups', path: cmsRoutes.projectSection(routeProjectId, 'backups'), icon: FolderOpen },
             { id: 'proj-monitoring', label: 'Monitoring', path: cmsRoutes.projectSection(routeProjectId, 'monitoring'), icon: Activity },
           ],
@@ -688,6 +701,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     if (itemPath === '/admin/api/theme-api') {
       return pathname === '/admin/api/theme-api';
     }
+    if (itemPath === cmsRoutes.projects()) {
+      return pathname === itemPath || pathname === `${itemPath}/`;
+    }
     if (routeProjectId && itemPath === cmsRoutes.project(routeProjectId)) {
       return pathname === itemPath;
     }
@@ -758,6 +774,24 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             ) : null}
           </div>
         </div>
+
+        {routeProjectId ? (
+          <div className="border-b px-2.5 py-2" style={{ borderColor: navBorder }}>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPrimary('projects');
+                setExpandedPrimary('projects');
+                navigateTo(cmsRoutes.projects());
+              }}
+              className="flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
+              style={{ borderColor: navBorder, color: navText }}
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Back to Valdevra Studio</span>
+            </button>
+          </div>
+        ) : null}
 
         <nav aria-label="Primary sections" className="p-2.5 space-y-1">
           {PRIMARY_ITEMS.map((item) => {
@@ -937,6 +971,24 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
               ) : null}
             </div>
           </div>
+
+          {routeProjectId ? (
+            <div className="border-b px-2.5 py-2" style={{ borderColor: navBorder }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedPrimary('projects');
+                  setExpandedPrimary('projects');
+                  navigateTo(cmsRoutes.projects());
+                }}
+                className="flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
+                style={{ borderColor: navBorder, color: navText }}
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Back to Valdevra Studio</span>
+              </button>
+            </div>
+          ) : null}
 
           <nav aria-label="Primary sections" className="p-2.5 space-y-1">
             {PRIMARY_ITEMS.map((item) => {

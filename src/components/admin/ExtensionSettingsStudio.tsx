@@ -52,6 +52,8 @@ import {
 } from './ThemePluginHubPanel';
 import { SocialMasterModuleSinglePanel } from './SocialMasterModuleTabsPanel';
 import { ThemePresetsPanel } from './ThemePresetsPanel';
+import { ThemeProjectDashboardSettingsPanel } from './ThemeProjectDashboardSettingsPanel';
+import { PROJECT_DASHBOARD_SETTINGS_KEY } from '@/src/themes/shared/projectDashboardLogic';
 import type { SocialMasterController } from '@/src/plugins/valdevra-social-master/core/socialController';
 import {
   buildPluginSettingsSections,
@@ -841,8 +843,15 @@ export function ThemeSettingsStudio({
   onRunSdkCheck,
   onClose,
 }: ThemeSettingsStudioProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const [storeDemoBusy, setStoreDemoBusy] = useState(false);
+  const activeProject = useMemo(
+    () =>
+      activeProjectId
+        ? (snapshot?.projects ?? []).find((p) => p.id === activeProjectId)
+        : undefined,
+    [activeProjectId, snapshot?.projects]
+  );
 
   const defaultVals = useMemo(
     () => (theme.customizerDefaults ?? {}) as Record<string, unknown>,
@@ -930,15 +939,27 @@ export function ThemeSettingsStudio({
     [theme.manifest.id, fields, kernel, linkedPluginsMeta, socialModulesMeta]
   );
 
+  const preserveProjectDashboard = (next: Record<string, unknown>): Record<string, unknown> => {
+    if (PROJECT_DASHBOARD_SETTINGS_KEY in next) return next;
+    if (values[PROJECT_DASHBOARD_SETTINGS_KEY] !== undefined) {
+      return {
+        ...next,
+        [PROJECT_DASHBOARD_SETTINGS_KEY]: values[PROJECT_DASHBOARD_SETTINGS_KEY],
+      };
+    }
+    return next;
+  };
+
   const applyImmediate = async (
     next: Record<string, unknown>,
     message?: { title: string; description?: string }
   ) => {
     if (!canManage) return;
+    const payload = preserveProjectDashboard(next);
     if (onQuickApply) {
-      await onQuickApply(next, message);
+      await onQuickApply(payload, message);
     } else {
-      await onSave(next);
+      await onSave(payload);
     }
   };
 
@@ -976,6 +997,19 @@ export function ThemeSettingsStudio({
           moduleId={section.socialModuleId}
           canManage={canManage}
           onJumpToMaster={() => selectSection('linked-plugin:valdevra-social-master')}
+        />
+      );
+    }
+
+    if (section.specialPanel === 'project-dashboard') {
+      return (
+        <ThemeProjectDashboardSettingsPanel
+          theme={theme}
+          values={mergedVals}
+          projectId={activeProjectId ?? snapshot?.rootProjectId ?? 'project-default'}
+          projectName={activeProject?.name}
+          canManage={canManage}
+          onApply={applyImmediate}
         />
       );
     }
@@ -1553,7 +1587,9 @@ export function ThemeSettingsStudio({
         defaults={defaultVals}
         submitLabel="Save Settings"
         disabled={!canManage}
-        onSubmit={onSave}
+        onSubmit={async (next) => {
+        await onSave(preserveProjectDashboard(next));
+      }}
         onResetDefaults={() =>
           applyImmediate(
             { ...defaultVals },

@@ -42,37 +42,33 @@ export function buildDefaultEnvironments(
   rootDomain: string
 ): ValdevraProjectEnvironment[] {
   const host = normalizeHostname(primaryDomain) || (isRoot ? rootDomain : `${slug}.${rootDomain}`);
-  const now = new Date().toISOString();
   return [
     {
       name: 'development',
       domain: `dev-${slug}.${rootDomain}`,
-      status: 'healthy',
+      status: 'inactive',
       databaseTarget: `tenant_${slug.replace(/-/g, '_')}_dev`,
       storageBucket: `valdevra-projects/${slug}/dev`,
       publicVars: { APP_ENV: 'development', PROJECT_SLUG: slug },
       secretKeys: ['SESSION_SECRET'],
-      lastDeployedAt: now,
     },
     {
       name: 'staging',
       domain: `staging-${slug}.${rootDomain}`,
-      status: 'healthy',
+      status: 'inactive',
       databaseTarget: `tenant_${slug.replace(/-/g, '_')}_staging`,
       storageBucket: `valdevra-projects/${slug}/staging`,
       publicVars: { APP_ENV: 'staging', PROJECT_SLUG: slug },
       secretKeys: ['SESSION_SECRET', 'WEBHOOK_SECRET'],
-      lastDeployedAt: now,
     },
     {
       name: 'production',
       domain: host,
-      status: 'healthy',
+      status: 'inactive',
       databaseTarget: `tenant_${slug.replace(/-/g, '_')}_prod`,
       storageBucket: `valdevra-projects/${slug}/prod`,
       publicVars: { APP_ENV: 'production', PROJECT_SLUG: slug },
       secretKeys: ['SESSION_SECRET', 'WEBHOOK_SECRET', 'API_SIGNING_KEY'],
-      lastDeployedAt: now,
     },
   ];
 }
@@ -92,8 +88,8 @@ export function createDefaultRootProject(options?: {
     strategy: 'root',
     isPrimary: true,
     isRootMapping: true,
-    verified: true,
-    sslStatus: 'active',
+    verified: false,
+    sslStatus: 'pending',
     dnsProvider: 'manual',
     verificationToken: `valdevra-verify-root-default`,
     createdAt: now,
@@ -455,8 +451,8 @@ export function reassignRootProject(input: {
           strategy: 'root',
           isPrimary: true,
           isRootMapping: true,
-          verified: true,
-          sslStatus: 'active',
+          verified: previousRoot?.domains.find((d) => d.isRootMapping)?.verified ?? false,
+          sslStatus: previousRoot?.domains.find((d) => d.isRootMapping)?.sslStatus ?? 'pending',
           dnsProvider: p.dnsProvider,
           verificationToken: `valdevra-root-${p.slug}`,
           createdAt: now,
@@ -493,8 +489,8 @@ export function reassignRootProject(input: {
           pathPrefix: fallbackPath,
           isPrimary: true,
           isRootMapping: false,
-          verified: true,
-          sslStatus: 'active',
+          verified: previousRoot.domains.find((d) => d.isRootMapping)?.verified ?? false,
+          sslStatus: previousRoot.domains.find((d) => d.isRootMapping)?.sslStatus ?? 'pending',
           dnsProvider: p.dnsProvider,
           verificationToken: `valdevra-verify-${p.slug}`,
           createdAt: now,

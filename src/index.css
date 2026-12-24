@@ -97,81 +97,81 @@ body {
   color: var(--dash-text);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-white,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-white\/95 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-white:not([class*="dark:bg-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-white\/95:not([class*="dark:bg-"]) {
   background-color: var(--dash-surface);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-50,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-50\/85 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-50:not([class*="dark:bg-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-50\/85:not([class*="dark:bg-"]) {
   background-color: var(--dash-surface-muted);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-100,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-200\/70 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-100:not([class*="dark:bg-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-200\/70:not([class*="dark:bg-"]) {
   background-color: var(--dash-surface-hover);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-900 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-slate-900:not([class*="dark:bg-"]) {
   background-color: var(--dash-accent);
   color: var(--dash-accent-text);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-800:hover {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-800:not([class*="dark:hover:bg-"]):hover {
   filter: brightness(1.08);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-50:hover,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-100:hover,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-200:hover {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-50:not([class*="dark:hover:bg-"]):hover,
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-100:not([class*="dark:hover:bg-"]):hover,
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .hover\:bg-slate-200:not([class*="dark:hover:bg-"]):hover {
   background-color: var(--dash-surface-hover);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-900,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-800 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-900:not([class*="dark:text-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-800:not([class*="dark:text-"]) {
   color: var(--dash-text);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-700,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-600 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-700:not([class*="dark:text-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-600:not([class*="dark:text-"]) {
   color: #cbd5e1;
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-500,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-400 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-500:not([class*="dark:text-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-slate-400:not([class*="dark:text-"]) {
   color: var(--dash-text-muted);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-blue-700 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-blue-700:not([class*="dark:text-"]) {
   color: #60a5fa;
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-emerald-700,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-emerald-800 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-emerald-700:not([class*="dark:text-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-emerald-800:not([class*="dark:text-"]) {
   color: #34d399;
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-amber-700,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-amber-900,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-amber-950 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-amber-700:not([class*="dark:text-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-amber-900:not([class*="dark:text-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-amber-950:not([class*="dark:text-"]) {
   color: #fcd34d;
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-red-700,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-red-800 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-red-700:not([class*="dark:text-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .text-red-800:not([class*="dark:text-"]) {
   color: #fca5a5;
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-amber-50,
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-amber-50\/85 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-amber-50:not([class*="dark:bg-"]),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-amber-50\/85:not([class*="dark:bg-"]) {
   background-color: rgba(120, 53, 15, 0.32);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-emerald-50 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-emerald-50:not([class*="dark:bg-"]) {
   background-color: rgba(6, 78, 59, 0.35);
 }
 
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-red-50 {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .bg-red-50:not([class*="dark:bg-"]) {
   background-color: rgba(127, 29, 29, 0.35);
 }
 
@@ -200,7 +200,9 @@ body {
 }
 
 [data-valdevra-surface="admin"][data-dashboard-mode="dark"] .divide-slate-100 > :not(:first-child),
-[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .divide-slate-200 > :not(:first-child) {
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .divide-slate-200 > :not(:first-child),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .divide-slate-100 > :not(:last-child),
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] .divide-slate-200 > :not(:last-child) {
   border-color: var(--dash-border);
 }
 

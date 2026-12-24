@@ -229,7 +229,7 @@ export function StudioDashboardView() {
               View all
             </button>
           </div>
-          <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {projects.slice(0, 6).map((project) => {
               const bucket = snapshot.projectData?.[project.id];
               const url = buildProjectPublicUrl(project, primaryRootDomain);

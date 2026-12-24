@@ -46,6 +46,7 @@ export interface ExtensionSettingsSection {
     | 'linked-plugin-settings'
     | 'social-module-settings'
     | 'theme-tokens'
+    | 'project-dashboard'
     | 'plugin-manifest';
   /** Present when this section hosts settings for a plugin activated from inside a theme. */
   linkedPluginId?: string;
@@ -1777,6 +1778,18 @@ export function buildThemeSettingsSections(
       });
     }
   }
+
+  sections.push({
+    id: 'project-dashboard',
+    label: 'Project Dashboard',
+    shortSubtitle: 'Redirect & button',
+    description:
+      'Configure the unified Project Dashboard button shown on this theme. Redirects are locked strictly to the owning project and never leave to Studio or another project.',
+    icon: 'layout',
+    group: 'System',
+    fieldKeys: [],
+    specialPanel: 'project-dashboard',
+  });
 
   if (includeTokens) {
     sections.push({

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ValdevraLink as Link } from '@cmsvaldevra/sdk';
-import { ArrowUpRight, Globe, Menu, Search, X } from '@/src/valdevra/iconsReact';
+import { Globe, Menu, Search, X } from '@/src/valdevra/iconsReact';
 import {
   ThemeBlockRenderer,
   ValdevraSlot,
@@ -11,6 +11,7 @@ import {
   type ValdevraThemeTemplateProps,
   type ValdevraThemeTemplates,
 } from '@cmsvaldevra/sdk';
+import { ProjectDashboardButton } from '../../shared/projectDashboard';
 
 function MinimalShell(props: ValdevraThemeShellProps) {
   const { siteSettings, menus, onNavigate, customizer, children } = props;
@@ -81,23 +82,10 @@ function MinimalShell(props: ValdevraThemeShellProps) {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Link
-              href="/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                onNavigate('/admin');
-              }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--valdevra-accent)',
-                color: 'var(--valdevra-accent-text)',
-                borderRadius: 'var(--valdevra-radius-button)',
-              }}
-            >
-              Admin Studio
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <ProjectDashboardButton
+              className="hidden sm:inline-flex"
+              onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+            />
             <button
               type="button"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -148,23 +136,11 @@ function MinimalShell(props: ValdevraThemeShellProps) {
                 {item.label}
               </a>
             ))}
-            <Link
-              href="/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                onNavigate('/admin');
-              }}
-              className="mt-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold"
-              style={{
-                backgroundColor: 'var(--valdevra-accent)',
-                color: 'var(--valdevra-accent-text)',
-                borderRadius: 'var(--valdevra-radius-button)',
-              }}
-            >
-              Admin Studio
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <ProjectDashboardButton
+              fullWidth
+              className="mt-1"
+              onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+            />
           </nav>
         ) : null}
         <ValdevraSlot

@@ -423,14 +423,25 @@ export function AdminRouter() {
       }
       case 'project-databases': {
         const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
-        breadcrumb = `${proj?.name ?? route.projectId} / MULTI-DATABASE`;
+        breadcrumb = `${proj?.name ?? route.projectId} / Multi-Database`;
         boundaryKey = `/admin/projects/${route.projectId}/databases`;
         content = <MultiDatabaseWorkspace key={route.projectId} projectId={route.projectId} />;
         break;
       }
       case 'project-section': {
         const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
-        breadcrumb = `${proj?.name ?? route.projectId} / ${route.section}`;
+        const sectionLabelMap: Record<string, string> = {
+          domains: 'Domains',
+          dns: 'DNS Records',
+          deployments: 'Deployments',
+          environments: 'Environments',
+          apis: 'API Keys',
+          backups: 'Backups',
+          monitoring: 'Monitoring',
+          users: 'Users & Roles',
+          settings: 'Settings',
+        };
+        breadcrumb = `${proj?.name ?? route.projectId} / ${sectionLabelMap[route.section] ?? route.section}`;
         boundaryKey = `/admin/projects/${route.projectId}/ops`;
         content = <ProjectOperationsView key={route.projectId} projectId={route.projectId} section={route.section} />;
         break;

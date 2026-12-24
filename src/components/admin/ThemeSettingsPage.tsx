@@ -118,14 +118,19 @@ export function ThemeSettingsPage({
   }
 
   const canManage = kernel.can('settings:write');
+  const projectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
   const inAccount = kernel.getUserThemeIds().includes(theme.manifest.id);
-  const isActive = snapshot.activeThemeId === theme.manifest.id;
-  const themeValues = snapshot.themeCustomizers[theme.manifest.id] ?? {};
+  const isActive = activeProjectId
+    ? projectBucket?.activeThemeId === theme.manifest.id
+    : snapshot.activeThemeId === theme.manifest.id;
+  const themeValues = activeProjectId
+    ? (projectBucket?.themeCustomizers?.[theme.manifest.id] ?? {})
+    : (snapshot.themeCustomizers[theme.manifest.id] ?? {});
   const recipe = getThemeRecipe(theme.manifest.id);
   const depStatus = resolveThemeDependencyStatus(
     theme.manifest.id,
-    snapshot.enabledPlugins,
-    snapshot.themeLinkedPlugins?.[theme.manifest.id] ?? []
+    projectBucket?.enabledPlugins ?? snapshot.enabledPlugins,
+    (projectBucket?.themeLinkedPlugins ?? snapshot.themeLinkedPlugins)?.[theme.manifest.id] ?? []
   );
 
   const handleSectionChange = (nextSectionId: string) => {
@@ -283,7 +288,11 @@ export function ThemeSettingsPage({
                 type="button"
                 disabled={!canManage}
                 onClick={async () => {
-                  await activateThemeWithDependencies(kernel, theme.manifest.id);
+                  await activateThemeWithDependencies(
+                    kernel,
+                    theme.manifest.id,
+                    activeProjectId ? { projectId: activeProjectId } : undefined
+                  );
                 }}
                 className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
@@ -448,17 +457,29 @@ export function ThemeSettingsPage({
         initialSectionId={sectionId}
         onSectionChange={handleSectionChange}
         onSave={async (next) => {
-          await kernel.updateThemeCustomizer(theme.manifest.id, next);
+          if (activeProjectId) {
+            await kernel.configureThemeInProject(activeProjectId, theme.manifest.id, next);
+          } else {
+            await kernel.updateThemeCustomizer(theme.manifest.id, next);
+          }
           kernel.notify({ title: `${theme.manifest.name} settings saved`, variant: 'success' });
         }}
         onQuickApply={async (next, msg) => {
-          await kernel.updateThemeCustomizer(theme.manifest.id, next);
+          if (activeProjectId) {
+            await kernel.configureThemeInProject(activeProjectId, theme.manifest.id, next);
+          } else {
+            await kernel.updateThemeCustomizer(theme.manifest.id, next);
+          }
           if (msg) {
             kernel.notify({ title: msg.title, description: msg.description, variant: 'success' });
           }
         }}
         onActivate={async () => {
-          await activateThemeWithDependencies(kernel, theme.manifest.id);
+          await activateThemeWithDependencies(
+            kernel,
+            theme.manifest.id,
+            activeProjectId ? { projectId: activeProjectId } : undefined
+          );
         }}
         onAddToAccount={async () => {
           await kernel.addThemeToAccount(theme.manifest.id);

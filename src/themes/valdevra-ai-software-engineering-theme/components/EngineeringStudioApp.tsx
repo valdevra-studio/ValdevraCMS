@@ -24,12 +24,15 @@ import {
   Wrench,
   X,
 } from '@/src/valdevra/iconsReact';
-import { navigateValdevra } from '@cmsvaldevra/sdk';
 import {
   aiEngThemeCustomizerDefaults,
   type AiEngThemeCustomizer,
 } from '../customizer';
 import { useEngineeringBridge } from './useEngineeringBridge';
+import {
+  ProjectDashboardButton,
+  useThemeProjectContext,
+} from '../../shared/projectDashboard';
 
 export type StudioSectionId = AiEngThemeCustomizer['defaultSection'];
 
@@ -70,6 +73,7 @@ const NAV_SPECS: NavSpec[] = [
 ];
 
 export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer }) {
+  const projectCtx = useThemeProjectContext();
   const { service, snap, hasCap } = useEngineeringBridge();
   const [section, setSection] = useState<StudioSectionId>(config.defaultSection);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -118,6 +122,31 @@ export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer 
           input: 'bg-slate-950 border-slate-800 text-slate-100',
           sidebar: 'bg-[#0B1120] border-slate-800',
         };
+  const cssVars = (
+    isLight
+      ? {
+          '--valdevra-surface': '#FFFFFF',
+          '--valdevra-text': '#0F172A',
+          '--valdevra-border': '#CBD5E1',
+          '--valdevra-accent': config.accentColor,
+          '--valdevra-accent-text': '#FFFFFF',
+        }
+      : config.colorMode === 'obsidian'
+        ? {
+            '--valdevra-surface': '#111113',
+            '--valdevra-text': '#F4F4F5',
+            '--valdevra-border': '#27272A',
+            '--valdevra-accent': config.accentColor,
+            '--valdevra-accent-text': '#FFFFFF',
+          }
+        : {
+            '--valdevra-surface': '#111827',
+            '--valdevra-text': '#F1F5F9',
+            '--valdevra-border': '#1E293B',
+            '--valdevra-accent': config.accentColor,
+            '--valdevra-accent-text': '#FFFFFF',
+          }
+  ) as React.CSSProperties;
 
   const visibleNav = useMemo(
     () => NAV_SPECS.filter((item) => !item.capability || !snap || hasCap(item.capability)),
@@ -173,7 +202,7 @@ export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer 
 
   if (!service || !snap) {
     return (
-      <div className={`min-h-screen ${palette.bg} flex items-center justify-center p-6`}>
+      <div style={cssVars} className={`min-h-screen ${palette.bg} flex items-center justify-center p-6`}>
         <div className={`max-w-lg w-full rounded-xl border ${palette.surface} p-8 space-y-4`}>
           <p className={`text-xs ${palette.subtleText}`}>
             Project theme installed · Data preserved
@@ -185,19 +214,13 @@ export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer 
           <div className="flex flex-wrap gap-2 pt-2">
             <button
               type="button"
-              onClick={() => navigateValdevra('/admin/plugins')}
+              onClick={() => projectCtx.navigateToProject('/admin/plugins')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
             >
               <span>Activate Master Plugin</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              onClick={() => navigateValdevra('/admin')}
-              className={`rounded-lg border ${palette.surface} px-4 py-2 text-xs font-medium cursor-pointer`}
-            >
-              Back to Valdevra Studio
-            </button>
+            <ProjectDashboardButton forceVisible />
           </div>
         </div>
       </div>
@@ -239,7 +262,7 @@ export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer 
   );
 
   return (
-    <div className={`min-h-screen flex ${palette.bg}`}>
+    <div style={cssVars} className={`min-h-screen flex ${palette.bg}`}>
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:flex lg:w-60 lg:flex-col lg:shrink-0 border-r ${palette.sidebar}`}>
         <div className={`px-4 py-4 border-b ${palette.sidebar}`}>
@@ -247,15 +270,9 @@ export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer 
           <p className={`text-[11px] font-mono mt-0.5 truncate ${palette.subtleText}`}>{ws.projectId}</p>
         </div>
         <div className="flex-1 overflow-y-auto">{navList}</div>
-        <div className={`p-3 border-t ${palette.sidebar} text-[11px] ${palette.subtleText} space-y-1.5`}>
+        <div className={`p-3 border-t ${palette.sidebar} text-[11px] ${palette.subtleText} space-y-2`}>
           <p className="font-mono">{snap.capabilities.filter((c) => c.available).length}/{snap.capabilities.length} modules live</p>
-          <button
-            type="button"
-            onClick={() => navigateValdevra('/admin')}
-            className="underline hover:text-current cursor-pointer"
-          >
-            Return to Valdevra Studio
-          </button>
+          <ProjectDashboardButton compact fullWidth />
         </div>
       </aside>
 

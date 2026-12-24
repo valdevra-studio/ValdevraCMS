@@ -273,7 +273,7 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
             </div>
           </div>
 
-          <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {visibleBackups.length === 0 ? (
               <p className="py-3 text-xs opacity-65">No server-persisted snapshots created yet.</p>
             ) : (

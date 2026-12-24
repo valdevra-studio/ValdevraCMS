@@ -10,6 +10,7 @@ import {
   type ValdevraThemeTemplateProps,
   type ValdevraThemeTemplates,
 } from '@cmsvaldevra/sdk';
+import { ProjectDashboardButton } from '../../shared/projectDashboard';
 
 function CoreShell(props: ValdevraThemeShellProps) {
   const { siteSettings, menus, onNavigate, customizer, children } = props;
@@ -72,22 +73,10 @@ function CoreShell(props: ValdevraThemeShellProps) {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Link
-              href="/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                onNavigate('/admin');
-              }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--valdevra-accent)',
-                color: 'var(--valdevra-accent-text)',
-                borderRadius: 'var(--valdevra-radius-button)',
-              }}
-            >
-              Admin Console
-            </Link>
+            <ProjectDashboardButton
+              className="hidden sm:inline-flex"
+              onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+            />
             <button
               type="button"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -138,22 +127,11 @@ function CoreShell(props: ValdevraThemeShellProps) {
                 {item.label}
               </a>
             ))}
-            <Link
-              href="/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                onNavigate('/admin');
-              }}
-              className="mt-1 inline-flex items-center justify-center px-4 py-2 text-xs font-semibold"
-              style={{
-                backgroundColor: 'var(--valdevra-accent)',
-                color: 'var(--valdevra-accent-text)',
-                borderRadius: 'var(--valdevra-radius-button)',
-              }}
-            >
-              Admin Console
-            </Link>
+            <ProjectDashboardButton
+              fullWidth
+              className="mt-1"
+              onClickBeforeNavigate={() => setMobileMenuOpen(false)}
+            />
           </nav>
         ) : null}
         <ValdevraSlot

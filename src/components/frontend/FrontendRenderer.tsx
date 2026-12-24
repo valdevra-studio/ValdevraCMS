@@ -20,6 +20,15 @@ import { sanitizeHtml, sanitizeMetaText, sanitizeUrl } from '@/src/core/security
 import { activateThemeWithDependencies } from '@/src/core/themeActivation';
 import { resolveProjectRequest } from '@valdevra-cms/projects';
 import { valdevraCoreTheme } from '@/src/themes/valdevra-core-theme';
+import {
+  ProjectDashboardButton,
+  ThemeProjectProvider,
+} from '@/src/themes/shared/projectDashboard';
+import {
+  getProjectDashboardRoot,
+  resolveThemeProjectHref,
+  scopeMenusToProject,
+} from '@/src/themes/shared/projectDashboardLogic';
 
 export function FrontendRenderer() {
   const pathname = useValdevraPathname() || '/';
@@ -70,7 +79,16 @@ export function FrontendRenderer() {
   const scopedSiteSettings = projectBucket?.siteSettings ?? snapshot?.siteSettings;
   const scopedEntries = projectBucket?.entries ?? snapshot?.entries ?? [];
   const scopedMedia = projectBucket?.media ?? snapshot?.media ?? [];
-  const scopedMenus = projectBucket?.menus ?? snapshot?.menus ?? [];
+  const projectMenus = projectBucket?.menus;
+  const fallbackMenus = snapshot?.menus;
+  const scopedMenus = useMemo(
+    () => scopeMenusToProject(projectMenus ?? fallbackMenus ?? [], resolvedProjectId),
+    [projectMenus, fallbackMenus, resolvedProjectId]
+  );
+  const resolvedProject = useMemo(
+    () => (snapshot?.projects ?? []).find((p) => p.id === resolvedProjectId),
+    [snapshot?.projects, resolvedProjectId]
+  );
   const scopedContentTypes = projectBucket?.contentTypes ?? snapshot?.contentTypes ?? [];
   const scopedThemeId = projectBucket?.activeThemeId ?? snapshot?.activeThemeId ?? 'valdevra-core-theme';
   const scopedThemeCustomizers = projectBucket?.themeCustomizers ?? snapshot?.themeCustomizers ?? {};
@@ -214,58 +232,58 @@ export function FrontendRenderer() {
   const tokenStyles = kernel.getFrontendTokenStyles(activeTheme.manifest.id);
   const customizer = scopedThemeCustomizers[activeTheme.manifest.id] ?? {};
   const isPreviewThemeActive = scopedThemeId === activeTheme.manifest.id;
-  const previewBackProjectId = queryParams.fromProjectId?.trim() || resolvedProjectId;
-  const previewBackTarget = resolveProjectBackTarget(queryParams.from, previewBackProjectId, {
-    label: 'Project Themes',
-    href: cmsRoutes.projectThemes(resolvedProjectId),
+  const projectDashboardRoot = getProjectDashboardRoot(resolvedProjectId);
+  const rawPreviewBackTarget = resolveProjectBackTarget(queryParams.from, resolvedProjectId, {
+    label: 'Project Dashboard',
+    href: projectDashboardRoot,
   });
+  const previewBackTarget = {
+    label: rawPreviewBackTarget.label,
+    href: resolveThemeProjectHref(resolvedProjectId, rawPreviewBackTarget.href),
+  };
   const effectiveSiteSettings = scopedSiteSettings ?? snapshot.siteSettings;
 
   if (effectiveSiteSettings.maintenanceMode) {
     return (
-      <div
-        data-valdevra-surface="frontend"
-        style={{
-          ...tokenStyles,
-          backgroundColor: 'var(--valdevra-bg)',
-          color: 'var(--valdevra-text)',
-          fontFamily: 'var(--valdevra-font-body)',
-        }}
-        className="min-h-screen flex items-center justify-center px-6 py-16"
+      <ThemeProjectProvider
+        projectId={resolvedProjectId}
+        projectName={resolvedProject?.name}
+        customizer={customizer}
+        onNavigate={(href) => router.push(resolveThemeProjectHref(resolvedProjectId, href))}
       >
         <div
-          className="max-w-lg w-full border p-8 space-y-4 text-center"
+          data-valdevra-surface="frontend"
           style={{
-            borderColor: 'var(--valdevra-border)',
-            backgroundColor: 'var(--valdevra-surface)',
-            borderRadius: 'var(--valdevra-radius-card)',
+            ...tokenStyles,
+            backgroundColor: 'var(--valdevra-bg)',
+            color: 'var(--valdevra-text)',
+            fontFamily: 'var(--valdevra-font-body)',
           }}
+          className="min-h-screen flex items-center justify-center px-6 py-16"
         >
-          <p className="font-mono text-xs uppercase tracking-widest" style={{ color: 'var(--valdevra-accent)' }}>
-            Scheduled Maintenance
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
-            {effectiveSiteSettings.siteTitle}
-          </h1>
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
-            {effectiveSiteSettings.tagline} — Our editorial workspace is currently undergoing scheduled updates and will return shortly.
-          </p>
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin')}
-              className="inline-flex items-center justify-center px-4 py-2 text-xs font-semibold"
-              style={{
-                backgroundColor: 'var(--valdevra-accent)',
-                color: 'var(--valdevra-accent-text)',
-                borderRadius: 'var(--valdevra-radius-button)',
-              }}
-            >
-              Admin Console
-            </button>
+          <div
+            className="max-w-lg w-full border p-8 space-y-4 text-center"
+            style={{
+              borderColor: 'var(--valdevra-border)',
+              backgroundColor: 'var(--valdevra-surface)',
+              borderRadius: 'var(--valdevra-radius-card)',
+            }}
+          >
+            <p className="font-mono text-xs uppercase tracking-widest" style={{ color: 'var(--valdevra-accent)' }}>
+              Scheduled Maintenance
+            </p>
+            <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: 'var(--valdevra-font-display)' }}>
+              {effectiveSiteSettings.siteTitle}
+            </h1>
+            <p className="text-sm leading-relaxed" style={{ color: 'var(--valdevra-text-muted)' }}>
+              {effectiveSiteSettings.tagline} — Our editorial workspace is currently undergoing scheduled updates and will return shortly.
+            </p>
+            <div className="pt-2 flex justify-center">
+              <ProjectDashboardButton forceVisible />
+            </div>
           </div>
         </div>
-      </div>
+      </ThemeProjectProvider>
     );
   }
 
@@ -290,10 +308,18 @@ export function FrontendRenderer() {
     searchQuery: queryParams.q,
     onNavigate: (href) => {
       if (
+        href === '/admin' ||
+        href.startsWith('/admin/') ||
+        href.startsWith('/admin?') ||
+        href.startsWith('/admin#')
+      ) {
+        router.push(resolveThemeProjectHref(resolvedProjectId, href));
+        return;
+      }
+      if (
         previewProjectObj &&
         href.startsWith('/') &&
-        !href.startsWith('//') &&
-        !href.startsWith('/admin')
+        !href.startsWith('//')
       ) {
         const hasQuery = href.includes('?');
         const hasPreviewParam = /[?&]previewProject=/.test(href);
@@ -309,7 +335,6 @@ export function FrontendRenderer() {
         !previewProjectObj &&
         href.startsWith('/') &&
         !href.startsWith('//') &&
-        !href.startsWith('/admin') &&
         href !== pathPrefix &&
         !href.startsWith(`${pathPrefix}/`)
       ) {
@@ -379,54 +404,56 @@ export function FrontendRenderer() {
   const FallbackShell = fallbackTheme.templates.Shell;
 
   return (
-    <div data-valdevra-surface="frontend" data-vwf-renderer="valdevra-react" dir={frontendDir} style={tokenStyles}>
-      <ValdevraErrorBoundary
-        key={`${activeTheme.manifest.id}:${resolvedProjectId}:${resolvedProjectPath}`}
-        sourceLabel={`Theme "${activeTheme.manifest.id}"`}
-        onError={(err) => {
-          kernel.metrics.increment('cms.ui.errors');
-          kernel.addLog('error', activeTheme.manifest.id, 'Theme template crashed; falling back.', err.message);
-        }}
-        fallback={
-          <ValdevraErrorBoundary
-            sourceLabel="Core Fallback Theme"
-            fallback={
-              <main className="mx-auto max-w-2xl px-6 py-16 text-center space-y-3">
-                <h1 className="text-2xl font-bold">{effectiveSiteSettings.siteTitle}</h1>
-                <p className="text-sm text-slate-600">{effectiveSiteSettings.tagline}</p>
-                <button
-                  type="button"
-                  onClick={() => router.push('/admin')}
-                  className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
-                >
-                  Open Admin Studio
-                </button>
-              </main>
-            }
-          >
-            <FallbackShell {...templateProps} theme={fallbackTheme}>
-              <fallbackTheme.templates.Home {...templateProps} theme={fallbackTheme} />
-            </FallbackShell>
-          </ValdevraErrorBoundary>
-        }
-      >
-        <Shell {...templateProps}>{pageNode}</Shell>
-      </ValdevraErrorBoundary>
+    <ThemeProjectProvider
+      projectId={resolvedProjectId}
+      projectName={resolvedProject?.name}
+      customizer={customizer}
+      onNavigate={(href) => router.push(resolveThemeProjectHref(resolvedProjectId, href))}
+    >
+      <div data-valdevra-surface="frontend" data-vwf-renderer="valdevra-react" dir={frontendDir} style={tokenStyles}>
+        <ValdevraErrorBoundary
+          key={`${activeTheme.manifest.id}:${resolvedProjectId}:${resolvedProjectPath}`}
+          sourceLabel={`Theme "${activeTheme.manifest.id}"`}
+          onError={(err) => {
+            kernel.metrics.increment('cms.ui.errors');
+            kernel.addLog('error', activeTheme.manifest.id, 'Theme template crashed; falling back.', err.message);
+          }}
+          fallback={
+            <ValdevraErrorBoundary
+              sourceLabel="Core Fallback Theme"
+              fallback={
+                <main className="mx-auto max-w-2xl px-6 py-16 text-center space-y-3">
+                  <h1 className="text-2xl font-bold">{effectiveSiteSettings.siteTitle}</h1>
+                  <p className="text-sm text-slate-600">{effectiveSiteSettings.tagline}</p>
+                  <div className="flex justify-center">
+                    <ProjectDashboardButton forceVisible />
+                  </div>
+                </main>
+              }
+            >
+              <FallbackShell {...templateProps} theme={fallbackTheme}>
+                <fallbackTheme.templates.Home {...templateProps} theme={fallbackTheme} />
+              </FallbackShell>
+            </ValdevraErrorBoundary>
+          }
+        >
+          <Shell {...templateProps}>{pageNode}</Shell>
+        </ValdevraErrorBoundary>
 
       {isPreviewMode ? (
         <div
           role="region"
           aria-label="Theme preview toolbar"
           data-testid="theme-preview-bar"
-          className="fixed bottom-4 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-950/95 px-4 py-2.5 text-white shadow-2xl backdrop-blur-sm"
+          className="fixed bottom-4 left-1/2 z-50 flex w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-950/95 px-3.5 py-2.5 text-white shadow-2xl backdrop-blur-sm overflow-hidden"
         >
-          <div className="min-w-0 text-xs">
+          <div className="min-w-0 max-w-full text-xs">
             <span className="font-semibold text-white">{activeTheme.manifest.name}</span>
             <span className="ml-2 text-slate-300">
               {isPreviewThemeActive ? 'Active theme' : 'Preview mode (not active)'}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
             {!isPreviewThemeActive && kernel.can('settings:write') ? (
               <button
                 type="button"
@@ -476,6 +503,7 @@ export function FrontendRenderer() {
           </div>
         </div>
       ) : null}
-    </div>
+      </div>
+    </ThemeProjectProvider>
   );
 }

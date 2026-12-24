@@ -222,6 +222,21 @@
   - Implemented env-gated DigitalOcean DNS record syncing (`pushDigitalOceanDnsRecord` in `src/server/dnsAdapters.ts` with `10s` timeout and zero secret leakage, `POST /api/studio/projects/:id/dns/digitalocean-sync` in `src/server/projectRoutes.ts` with auth-before-404, RBAC, and clamped TTL, `syncProjectDigitalOceanDns` in `src/core/studioOpsClient.ts`, and **Sync to DigitalOcean** button in `ProjectOperationsView.tsx`).
   - Included `studioRoutes.routes.length` in `server.ts` startup `mountedEndpoints` log count.
   - Verified: `npm run typecheck` **exit 0**; `npx vitest run` **22/22 files, 201/201 tests passed**; `compile_applet` **succeeded**; `lint_applet` **succeeded (0 errors)**; live dark-mode browser check clean.
+- **2026-12-24 (Studio Verification, Account Library Parity & Dark-Mode Polish Complete):**
+  - Ran full verification baseline across the repository: `npm test` (**25/25 files, 232/232 tests passed**), `node:test` suites (`projects.test.ts`, `config.test.ts`, `socialLogic.test.ts`: **19/19 passed**), `npm run typecheck` (**exit 0**), `compile_applet`, and `lint_applet` (**0 errors**).
+  - Live headless Chromium audit (`playwright-cli`) across Studio Projects, Project Overview, Themes, Plugins, Catalog, Environments, Databases, Domains, Create Wizard (desktop `1440×900`, mobile `390×844`, light & dark modes) caught and fixed:
+    - Added persistent **`Back to Valdevra Studio`** button at the top of project sidebars (`AdminShell.tsx`) so returning to Studio never disappears when switching sidebar sections, and synced the `Project Themes` badge count with project-owned themes.
+    - Scoped `ThemesManagerView.tsx` to the active project's owned themes (`isolationReport.installedThemes`) so counts match `Project Overview` (`5` instead of leaking global account count `7`).
+    - Added **`Remove`** (`kernel.removeDashboardThemeFromAccount`) on inactive, non-fallback installed Dashboard Themes in `CatalogView.tsx` (Catalog stays immutable).
+    - Disabled `Remove` / `Remove from Project` on active plugins in `PluginsManagerView.tsx` so plugins must be deactivated before removal.
+    - Fixed dark-mode contrast defects on `ProjectsStudioView.tsx` Root Protection Banner, `ProjectOperationsView.tsx` environment status badges/secret-key chips/Save button, and `ThemesManagerView.tsx`/`PluginsManagerView.tsx` Project Scope banners; clarified `"All categories"` filter label and `ProjectOverviewView.tsx` pluralization.
+- **2026-12-24 (Seeded Status Honesty, Dashboard Plugins Removal & Full Dark-Mode Audit Complete):**
+  - Updated `packages/cms/projects/src/registry.ts` so default/new environments start as `'inactive'` (instead of fabricated `'healthy'`), default root domain starts as `verified: false` / `sslStatus: 'pending'`, and root reassignment preserves real verification/SSL state instead of blindly marking `verified: true` / `sslStatus: 'active'`.
+  - Added **`Remove`** (`kernel.removePluginFromAccount`) for inactive, unlinked, non-core Dashboard Plugins directly inside `CatalogView.tsx` (Catalog stays immutable).
+  - Finished dark-mode contrast polish across `ProjectOperationsView.tsx` (`Domains`, `DNS`, `Deployments`, `Monitoring`, `Users`, and feedback banners), `ProjectsStudioView.tsx` (Central Domain Registry badges), and `ProjectOverviewView.tsx` (environment and deployment pills).
+- **2026-12-24 (Studio Polish & Dark-Mode Utility/Accent Contrast Fix Complete):**
+  - Normalized `MULTI-DATABASE` labels to `Multi-Database` across `AdminRouter.tsx`, `AdminShell.tsx`, `ProjectOverviewView.tsx`, and `MultiDatabaseWorkspace.tsx`; added title-case section headings and breadcrumb labels in `ProjectOperationsView.tsx` and `AdminRouter.tsx`; removed duplicate `Back to Valdevra Studio` submenu link in `AdminShell.tsx`; expanded the mobile `Description` textarea to `rows={3}`.
+  - Fixed unlayered dark-mode fallback rules in `src/index.css` (`:not([class*="dark:bg-"])`, `:not([class*="dark:hover:bg-"])`, `:not([class*="dark:text-"])`) so Tailwind `dark:` utilities on primary buttons, tabs, and status panels are never overridden, and updated `AdminShell.tsx` to lift low-contrast near-black accents (`< 2.0:1`) to `#f1f5f9` when dark mode overrides a light dashboard theme.
 
 
 

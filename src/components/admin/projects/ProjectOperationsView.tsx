@@ -55,6 +55,18 @@ const SECTION_TABS: { id: ProjectOpsSectionId; label: string; icon: React.Compon
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
+const SECTION_TITLES: Record<ProjectOpsSectionId, string> = {
+  domains: 'Domains',
+  dns: 'DNS Records',
+  deployments: 'Deployments',
+  environments: 'Environments',
+  apis: 'API Keys',
+  backups: 'Backups',
+  monitoring: 'Monitoring',
+  users: 'Users & Roles',
+  settings: 'Settings',
+};
+
 export function ProjectOperationsView({ projectId, section }: ProjectOperationsViewProps) {
   const router = useValdevraRouter();
   const { kernel, snapshot } = useValdevraStore();
@@ -88,7 +100,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
 
   if (!project) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm">
+      <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm dark:border-slate-800 dark:bg-slate-900">
         Project not found.
       </div>
     );
@@ -114,7 +126,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
         <p className="font-mono text-[11px] font-semibold uppercase tracking-widest opacity-60">
           {project.name} · Operations
         </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight capitalize">{section}</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">{SECTION_TITLES[section] ?? section}</h1>
       </div>
 
       {/* Section Tabs */}
@@ -131,7 +143,9 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 router.push(cmsRoutes.projectSection(project.id, tab.id));
               }}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
-                active ? 'border-slate-900 bg-slate-900 text-white' : 'hover:opacity-90'
+                active
+                  ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-950'
+                  : 'hover:opacity-90'
               }`}
               style={
                 !active
@@ -153,10 +167,10 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
         <div
           className={`rounded-lg border px-3.5 py-2.5 text-xs ${
             feedback.kind === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100'
               : feedback.kind === 'warn'
-                ? 'border-amber-200 bg-amber-50 text-amber-950'
-                : 'border-rose-200 bg-rose-50 text-rose-900'
+                ? 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-100'
+                : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-100'
           }`}
         >
           {feedback.text}
@@ -184,28 +198,30 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold">{dom.hostname}{dom.pathPrefix ?? ''}</span>
                       {dom.isRootMapping ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-800">
+                        <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
                           <Lock className="h-2.5 w-2.5" />
                           Root Mapping
                         </span>
                       ) : (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] uppercase">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                           {dom.strategy}
                         </span>
                       )}
                       <span
                         className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                          dom.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                          dom.verified
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                         }`}
                       >
-                        {dom.verified ? 'Verified' : 'Pending'}
+                        {dom.verified ? 'Verified' : 'Unverified'}
                       </span>
                     </div>
                     <p className="font-mono text-[10px] opacity-60">
                       TXT host: _valdevra-verify.{dom.hostname} · Value: {dom.verificationToken} · SSL: {dom.sslStatus}
                     </p>
                     {dom.verificationError ? (
-                      <p className="text-[11px] text-amber-800">{dom.verificationError}</p>
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300">{dom.verificationError}</p>
                     ) : null}
                     {dom.lastCheckedAt ? (
                       <p className="text-[10px] opacity-55">
@@ -260,7 +276,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                           const res = await kernel.removeProjectDomain(project.id, dom.id);
                           notifyLocal(res.ok ? 'ok' : 'err', res.ok ? 'Domain removed.' : res.error ?? 'Blocked.');
                         }}
-                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -309,7 +325,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     notifyLocal('err', res.error ?? 'Could not add domain.');
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Domain
@@ -335,13 +351,13 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               >
                 {DNS_ADAPTER_REGISTRY.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.name}{d.id === 'manual' ? ' (Manual)' : ' (External — Unconfigured)'}
+                    {d.name}{d.id === 'manual' ? '' : ' (External — Unconfigured)'}
                   </option>
                 ))}
               </select>
             </div>
             {project.dnsProvider !== 'manual' ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-100">
                 External DNS API adapter <strong>{project.dnsProvider}</strong> is not configured with credentials in this environment. Records added here are tracked manually and marked <strong>unverified</strong>.
               </p>
             ) : (
@@ -393,7 +409,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   setDnsValue('');
                   notifyLocal('warn', 'Manual DNS record saved as unverified. Apply it at your DNS registrar.');
                 }}
-                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white disabled:opacity-45 cursor-pointer"
               >
                 Add Record
               </button>
@@ -419,7 +435,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                       `Synced ${dnsType} record "${dnsName}" to Cloudflare (ID: ${res.providerRecordId}).`
                     );
                   }}
-                  className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-45 cursor-pointer"
+                  className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-45 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200 dark:hover:bg-indigo-950 cursor-pointer"
                 >
                   Sync to Cloudflare
                 </button>
@@ -453,7 +469,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 </button>
               ) : null}
             </div>
-            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {dnsRecords.length === 0 ? (
                 <p className="py-4 text-xs opacity-65">No custom DNS records configured yet.</p>
               ) : (
@@ -467,8 +483,8 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                       <span
                         className={`rounded px-1.5 py-0.5 font-sans text-[9px] font-bold uppercase ${
                           rec.status === 'propagated'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                         }`}
                       >
                         {rec.status}
@@ -545,7 +561,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               </div>
             </div>
             {project.hostingProvider !== 'valdevra-cloud' ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-100">
                 External hosting target <strong>{project.hostingProvider}</strong> is not configured with deployment credentials or runners. Preflight validates local theme/plugin readiness only and records status <strong>pending-external</strong>.
               </p>
             ) : null}
@@ -564,10 +580,10 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     <span
                       className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                         dep.status === 'succeeded'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                           : dep.status === 'failed'
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                       }`}
                     >
                       {dep.status} · {dep.durationMs}ms
@@ -608,7 +624,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
                 style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
               >
-                Open MULTI-DATABASE
+                Open Multi-Database
               </button>
             </div>
             <p className="text-xs opacity-70">
@@ -634,12 +650,12 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
                         env.status === 'healthy'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                           : env.status === 'degraded'
-                            ? 'bg-amber-100 text-amber-800'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                             : env.status === 'deploying'
-                              ? 'bg-indigo-100 text-indigo-800'
-                              : 'bg-slate-100 text-slate-700'
+                              ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                       }`}
                     >
                       {env.status}
@@ -672,7 +688,10 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     <p className="font-semibold text-[10px] uppercase opacity-60">Secret Keys (Server Only)</p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {env.secretKeys.map((k) => (
-                        <span key={k} className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px]">
+                        <span
+                          key={k}
+                          className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-800 dark:bg-slate-800 dark:text-slate-100"
+                        >
                           {k}
                         </span>
                       ))}
@@ -724,7 +743,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     notifyLocal('err', res.error ?? 'Could not save variable.');
                   }
                 }}
-                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white disabled:opacity-45 cursor-pointer"
               >
                 Save Public Var
               </button>
@@ -748,23 +767,24 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               />
               <button
                 type="button"
+                disabled={!apiKeyName.trim()}
                 onClick={async () => {
-                  const res = await kernel.createProjectApiKey(project.id, apiKeyName);
+                  const res = await kernel.createProjectApiKey(project.id, apiKeyName.trim());
                   setApiKeyName('');
                   setRevealedToken(res.plainToken);
                 }}
-                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white disabled:opacity-45 cursor-pointer"
               >
                 Create Key
               </button>
             </div>
             {revealedToken ? (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100">
                 <p className="font-bold">Copy this key now — it will not be shown again:</p>
                 <code className="mt-1 block break-all font-mono">{revealedToken}</code>
               </div>
             ) : null}
-            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {apiKeys.length === 0 ? (
                 <p className="py-4 text-xs opacity-65">No API keys created for this project.</p>
               ) : (
@@ -775,12 +795,12 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                       <p className="font-mono text-[10px] opacity-65">{k.prefix}</p>
                     </div>
                     {k.revokedAt ? (
-                      <span className="text-[10px] font-bold uppercase text-rose-600">Revoked</span>
+                      <span className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400">Revoked</span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => void kernel.revokeProjectApiKey(project.id, k.id)}
-                        className="rounded border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        className="rounded border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50 cursor-pointer"
                       >
                         Revoke
                       </button>
@@ -812,12 +832,12 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   setBackupLabel('');
                   if (bk) notifyLocal('ok', `Created backup "${bk.label}".`);
                 }}
-                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white cursor-pointer"
               >
                 Create Backup
               </button>
             </div>
-            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {backups.length === 0 ? (
                 <p className="py-4 text-xs opacity-65">No backups created yet.</p>
               ) : (
@@ -879,10 +899,10 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 <p
                   className={`mt-1 font-bold uppercase ${
                     project.health === 'healthy'
-                      ? 'text-emerald-700'
+                      ? 'text-emerald-700 dark:text-emerald-400'
                       : project.health === 'warning'
-                        ? 'text-amber-700'
-                        : 'text-rose-700'
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-rose-700 dark:text-rose-400'
                   }`}
                 >
                   {project.health}
@@ -896,17 +916,17 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               </div>
               <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
                 <span className="opacity-60">External Probes</span>
-                <p className="mt-1 font-semibold text-amber-800">Not Configured</p>
+                <p className="mt-1 font-semibold text-amber-800 dark:text-amber-300">Not Configured</p>
               </div>
               <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
                 <span className="opacity-60">Audit Events</span>
                 <p className="mt-1 font-bold">{auditEvents.length}</p>
               </div>
             </div>
-            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
               Monitoring displays real local project metrics and audit events only. External uptime checks, live TLS certificate expiration monitors, and remote hosting telemetry require external provider integration.
             </p>
-            <ul className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+            <ul className="divide-y divide-slate-200 dark:divide-slate-800">
               {auditEvents.map((ev) => (
                 <li key={ev.id} className="py-2.5 text-xs">
                   <p className="font-medium">{ev.summary}</p>
@@ -953,7 +973,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   setSelectedUserId('');
                   notifyLocal('ok', 'Project member updated.');
                 }}
-                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white disabled:opacity-45 cursor-pointer"
               >
                 Assign Role
               </button>
@@ -962,7 +982,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
               Selected role <strong>{selectedRoleId}</strong> grants {PROJECT_ROLE_PERMISSIONS[selectedRoleId].length}{' '}
               project {PROJECT_ROLE_PERMISSIONS[selectedRoleId].length === 1 ? 'permission' : 'permissions'}.
             </p>
-            <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {members.map((m) => {
                 const user = snapshot.users.find((u) => u.id === m.userId);
                 const permCount = PROJECT_ROLE_PERMISSIONS[m.roleId]?.length ?? 0;
@@ -975,7 +995,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                         {m.roleId}
                       </span>
                       {m.roleId !== 'owner' ? (
@@ -983,7 +1003,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                           type="button"
                           aria-label={`Remove ${user?.name ?? m.userId} from project`}
                           onClick={() => void kernel.removeProjectMember(project.id, m.userId)}
-                          className="text-rose-600 p-1 hover:bg-rose-50 rounded cursor-pointer"
+                          className="text-rose-600 p-1 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 rounded cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1035,10 +1055,10 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             <label className="block text-xs space-y-1">
               <span className="font-semibold">Description</span>
               <textarea
-                rows={2}
+                rows={3}
                 value={effectiveDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2 text-xs"
+                className="w-full rounded-lg border px-3 py-2 text-xs leading-relaxed"
                 style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
               />
             </label>
@@ -1060,7 +1080,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 }
                 notifyLocal(res.ok ? 'ok' : 'err', res.ok ? 'Settings saved.' : res.error ?? 'Failed.');
               }}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white cursor-pointer"
             >
               Save Changes
             </button>
@@ -1070,8 +1090,8 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
             <div className="border-t pt-5 space-y-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               <h3 className="text-sm font-bold">Root Domain Assignment & Lifecycle</h3>
               {project.isRootProject ? (
-                <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-950">
-                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-100">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <p>
                     This project is the <strong>active protected Root Project</strong> serving{' '}
                     <code className="font-mono">{snapshot.primaryRootDomain}/</code>. It cannot be archived or deleted
@@ -1116,13 +1136,13 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     Delete Project
                   </button>
                   {deleteConfirmOpen ? (
-                    <div className="mt-2 w-full rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 space-y-2.5 text-xs">
-                      <p className="text-rose-900">
+                    <div className="mt-2 w-full rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 space-y-2.5 text-xs dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-100">
+                      <p className="text-rose-900 dark:text-rose-100">
                         This removes <strong>{project.name}</strong> and its live isolated content, media,
                         menus, deployments, and cache namespace. Choose a data retention policy and type{' '}
                         <code className="font-mono font-bold">{project.slug}</code> to confirm.
                       </p>
-                      <label className="block space-y-1 text-rose-900">
+                      <label className="block space-y-1 text-rose-900 dark:text-rose-100">
                         <span className="font-semibold">Data retention policy</span>
                         <select
                           aria-label="Deletion data retention policy"
@@ -1132,7 +1152,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                               e.target.value === 'purge' ? 'purge' : 'archive-backup'
                             )
                           }
-                          className="w-full rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-xs"
+                          className="w-full rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-xs dark:border-rose-800 dark:bg-slate-950 dark:text-slate-100"
                         >
                           <option value="archive-backup">Archive final backup before deleting live resources</option>
                           <option value="purge">Purge all project data and backups permanently</option>
@@ -1144,7 +1164,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                           value={deleteConfirmSlug}
                           onChange={(e) => setDeleteConfirmSlug(e.target.value)}
                           placeholder={project.slug}
-                          className="min-w-[180px] flex-1 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-mono text-xs"
+                          className="min-w-[180px] flex-1 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-rose-800 dark:bg-slate-950 dark:text-slate-100"
                         />
                         <button
                           type="button"
@@ -1152,7 +1172,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                             setDeleteConfirmOpen(false);
                             setDeleteConfirmSlug('');
                           }}
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 cursor-pointer"
                         >
                           Cancel
                         </button>

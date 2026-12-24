@@ -78,7 +78,7 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
     { label: 'Navigation Menus', desc: plural(menuCount, 'menu'), icon: Navigation, href: cmsRoutes.projectMenus(project.id) },
     { label: 'Themes', desc: bucket?.activeThemeId ?? 'valdevra-core-theme', icon: Palette, href: cmsRoutes.projectThemes(project.id) },
     { label: 'Plugins', desc: `${bucket?.enabledPlugins.length ?? 0} enabled`, icon: Puzzle, href: cmsRoutes.projectPlugins(project.id) },
-    { label: 'MULTI-DATABASE', desc: 'Providers, routing & backups', icon: Database, href: cmsRoutes.projectDatabases(project.id) },
+    { label: 'Multi-Database', desc: 'Providers, routing & backups', icon: Database, href: cmsRoutes.projectDatabases(project.id) },
     { label: 'Domains', desc: `${project.domains.length} mapped`, icon: Globe, href: cmsRoutes.projectSection(project.id, 'domains') },
     { label: 'DNS Records', desc: plural(dnsCount, 'record'), icon: Globe, href: cmsRoutes.projectSection(project.id, 'dns') },
     { label: 'Environments', desc: `${project.environments.length} isolated`, icon: Activity, href: cmsRoutes.projectSection(project.id, 'environments') },
@@ -321,12 +321,16 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
             <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
               <p className="text-[10px] uppercase tracking-wider opacity-60">Plugin Configs</p>
               <p className="mt-0.5 font-semibold">{isolationReport.configuredPluginCount}</p>
-              <p className="text-[10px] opacity-60">{isolationReport.storagePluginCount} storage bucket(s)</p>
+              <p className="text-[10px] opacity-60">
+                {isolationReport.storagePluginCount} storage bucket{isolationReport.storagePluginCount === 1 ? '' : 's'}
+              </p>
             </div>
             <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
               <p className="text-[10px] uppercase tracking-wider opacity-60">Environments</p>
               <p className="mt-0.5 font-semibold">{isolationReport.environmentCount}</p>
-              <p className="text-[10px] opacity-60">{isolationReport.publicVarCount} public var(s)</p>
+              <p className="text-[10px] opacity-60">
+                {isolationReport.publicVarCount} public var{isolationReport.publicVarCount === 1 ? '' : 's'}
+              </p>
             </div>
             <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
               <p className="text-[10px] uppercase tracking-wider opacity-60">Secrets</p>
@@ -417,12 +421,12 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
                 <span
                   className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                     env.status === 'healthy'
-                      ? 'bg-emerald-100 text-emerald-800'
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                       : env.status === 'degraded'
-                        ? 'bg-amber-100 text-amber-800'
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                         : env.status === 'deploying'
-                          ? 'bg-indigo-100 text-indigo-800'
-                          : 'bg-slate-100 text-slate-700'
+                          ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300'
+                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
                   {env.status}
@@ -473,12 +477,12 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
                   <span
                     className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                       dep.status === 'succeeded'
-                        ? 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                         : dep.status === 'pending-external'
-                          ? 'bg-amber-100 text-amber-800'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                           : dep.status === 'failed'
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-slate-100 text-slate-700'
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+                            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
                     {dep.status}

@@ -476,14 +476,14 @@ export function CreateProjectWizard() {
                 >
                   {DNS_ADAPTER_REGISTRY.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.name}{d.id === 'manual' ? ' (Manual)' : ' (External — Unconfigured)'}
+                      {d.name}{d.id === 'manual' ? '' : ' (External — Unconfigured)'}
                     </option>
                   ))}
                 </select>
               </label>
             </div>
             {(hostingProvider !== 'valdevra-cloud' || dnsProvider !== 'manual') ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-100">
                 External hosting and automated DNS API providers require credentials configured outside this Studio. Releases targeting unconfigured external providers will be recorded as pending external deployment.
               </p>
             ) : null}
