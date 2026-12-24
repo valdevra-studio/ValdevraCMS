@@ -349,10 +349,19 @@ describe('MULTI-DATABASE routing & portability engine', () => {
     expect(fallbackRes.resolvedVia).toBe('explicit-rule');
   });
 
-  it('warns explicitly on relational-to-document gaps and Redis non-primary positioning', () => {
+  it('exposes strictly PostgreSQL and Firestore in official catalog and warns on relational-to-document gaps', () => {
+    expect(OFFICIAL_DATABASE_PROVIDER_CATALOG.map((m) => m.id)).toEqual([
+      POSTGRES_PROVIDER_ID,
+      FIRESTORE_PROVIDER_ID,
+    ]);
+    expect(getProviderManifestById('valdevra-db-mysql')).toBeUndefined();
+    expect(getProviderManifestById('valdevra-db-mariadb')).toBeUndefined();
+    expect(getProviderManifestById('valdevra-db-sqlite')).toBeUndefined();
+    expect(getProviderManifestById('valdevra-db-mongodb')).toBeUndefined();
+    expect(getProviderManifestById('valdevra-db-redis')).toBeUndefined();
+
     const pg = getProviderManifestById(POSTGRES_PROVIDER_ID)!;
     const fs = getProviderManifestById(FIRESTORE_PROVIDER_ID)!;
-    const redis = getProviderManifestById('valdevra-db-redis')!;
 
     const pgToFs = analyzeDatabasePortability(pg, fs);
     expect(pgToFs.mode).toBe('relational-to-document');
@@ -360,9 +369,17 @@ describe('MULTI-DATABASE routing & portability engine', () => {
     expect(pgToFs.warnings.some((w) => w.area.includes('Joins'))).toBe(true);
     expect(pgToFs.warnings.some((w) => w.area.includes('SQL'))).toBe(true);
 
-    const pgToRedis = analyzeDatabasePortability(pg, redis);
-    expect(pgToRedis.compatibilityScore).toBeLessThanOrEqual(25);
-    expect(pgToRedis.warnings.some((w) => w.area.includes('Non-Primary'))).toBe(true);
+    // Synthetic key-value contract fixture verifies non-primary engine guard without shipping a placeholder provider
+    const syntheticKv = {
+      ...fs,
+      id: 'valdevra-db-custom-kv-fixture',
+      name: 'Synthetic Key-Value Fixture',
+      engineKind: 'key-value' as const,
+      releaseStatus: 'third-party' as const,
+    };
+    const pgToKv = analyzeDatabasePortability(pg, syntheticKv);
+    expect(pgToKv.compatibilityScore).toBeLessThanOrEqual(25);
+    expect(pgToKv.warnings.some((w) => w.area.includes('Non-Primary'))).toBe(true);
   });
 });
 
@@ -507,12 +524,12 @@ describe('MULTI-DATABASE Express API integration & isolation', () => {
     expect(res.status).toBe(404);
   });
 
-  it('blocks installing planned providers and rejects plaintext secrets', async () => {
-    const planned = await fetch(
+  it('rejects unknown non-scope providers and plaintext secrets', async () => {
+    const removedProvider = await fetch(
       `${baseUrl}/api/studio/projects/project-default/databases/providers/valdevra-db-mysql/install`,
       { method: 'POST' }
     );
-    expect(planned.status).toBe(400);
+    expect(removedProvider.status).toBe(404);
 
     await fetch(
       `${baseUrl}/api/studio/projects/project-default/databases/providers/${thirdParty.id}/install`,
@@ -626,6 +643,10 @@ describe('MULTI-DATABASE Express API integration & isolation', () => {
       }
     );
     expect(confirmedRestore.status).toBe(200);
+    const confirmedRestoreBody = await confirmedRestore.json();
+    expect(confirmedRestoreBody.restored).toBe(false);
+    expect(confirmedRestoreBody.preflightVerified).toBe(true);
+    expect(confirmedRestoreBody.executionMode).toBe('preflight-only');
 
     // PATCH primary guards: cannot switch active primary to read-only or read-replica
     const patchRo = await fetch(
@@ -752,6 +773,24 @@ describe('MULTI-DATABASE Express API integration & isolation', () => {
       (r) => r.moduleId === 'cms:members'
     );
     expect(membersRule?.requiredCapabilities).toEqual(['crud', 'transactions']);
+
+    // Routing warns when assigning a connection whose provider lacks requiredCapabilities (e.g. realtimeSubscriptions)
+    const capWarnRouteRes = await fetch(
+      `${baseUrl}/api/studio/projects/project-default/databases/routing`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          routingRules: [
+            { moduleId: 'realtime', connectionId: connId, fallbackPolicy: 'fail-closed', requiredCapabilities: [] },
+          ],
+        }),
+      }
+    );
+    expect(capWarnRouteRes.status).toBe(200);
+    const capWarnBody = await capWarnRouteRes.json();
+    expect(Array.isArray(capWarnBody.warnings)).toBe(true);
+    expect(capWarnBody.warnings.some((w: string) => w.includes('realtimeSubscriptions'))).toBe(true);
 
     // Query rejects blank SQL/query text and oversized params arrays
     const emptyQueryRes = await fetch(
@@ -1446,8 +1485,188 @@ describe('MULTI-DATABASE restart persistence, caching, outbox & Firestore emulat
       });
       expect(backup.verified).toBe(true);
       expect(backup.integrityHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(backup.note).toMatch(/metadata snapshot/i);
     } finally {
       await new Promise<void>((resolve) => emulator.close(() => resolve()));
+    }
+  });
+
+  it('executes idempotent Firestore backfill-field migration and reports metadata-only descriptors honestly', async () => {
+    const patches: Array<{ url: string; body: unknown }> = [];
+    const emulator = http.createServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'GET' && req.url?.includes('/documents/posts')) {
+        res.end(
+          JSON.stringify({
+            documents: [
+              {
+                name: 'projects/demo-project/databases/(default)/documents/posts/p1',
+                fields: { title: { stringValue: 'Already Has Version' }, schemaVersion: { integerValue: '1' } },
+              },
+              {
+                name: 'projects/demo-project/databases/(default)/documents/posts/p2',
+                fields: { title: { stringValue: 'Needs Backfill' } },
+              },
+            ],
+          })
+        );
+        return;
+      }
+      if (req.method === 'PATCH') {
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk.toString('utf8');
+        });
+        req.on('end', () => {
+          patches.push({ url: req.url ?? '', body: JSON.parse(body) });
+          res.end(JSON.stringify({ ok: true }));
+        });
+        return;
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: 'not found' }));
+    });
+    await new Promise<void>((resolve) => emulator.listen(0, '127.0.0.1', () => resolve()));
+    const port = (emulator.address() as { port: number }).port;
+    try {
+      const handle = await firestoreDatabaseProvider.createConnection({
+        id: 'fs-mig',
+        projectId: 'project-default',
+        name: 'Firestore Mig',
+        providerId: FIRESTORE_PROVIDER_ID,
+        environment: 'development',
+        role: 'primary',
+        readOnly: false,
+        options: {
+          gcpProjectId: 'demo-project',
+          databaseId: '(default)',
+          useEmulator: true,
+          emulatorHost: `127.0.0.1:${port}`,
+        },
+      });
+
+      const freeform = await firestoreDatabaseProvider.applyMigration!(handle, {
+        version: '001',
+        name: 'doc-note',
+        scope: 'project',
+        upStatement: '// freeform metadata descriptor',
+        checksum: 'abc',
+      });
+      expect(freeform.applied).toBe(false);
+      expect(freeform.note).toMatch(/metadata only/i);
+
+      const transform = JSON.stringify({
+        collection: 'posts',
+        operation: 'backfill-field',
+        defaults: { schemaVersion: 2, archived: false },
+      });
+      const dryRun = await firestoreDatabaseProvider.applyMigration!(
+        handle,
+        { version: '002', name: 'backfill', scope: 'project', upStatement: transform, checksum: 'def' },
+        { dryRun: true }
+      );
+      expect(dryRun.applied).toBe(false);
+      expect(dryRun.note).toMatch(/2 document\(s\) missing field/i);
+      expect(patches).toHaveLength(0);
+
+      const applied = await firestoreDatabaseProvider.applyMigration!(handle, {
+        version: '002',
+        name: 'backfill',
+        scope: 'project',
+        upStatement: transform,
+        checksum: 'def',
+      });
+      expect(applied.applied).toBe(true);
+      expect(patches).toHaveLength(2);
+      // p1 already had schemaVersion so only archived should be patched
+      expect(patches[0].url).toContain('updateMask.fieldPaths=archived');
+      expect(patches[0].url).not.toContain('schemaVersion');
+      // p2 lacked both fields
+      expect(patches[1].url).toContain('updateMask.fieldPaths=schemaVersion');
+      expect(patches[1].url).toContain('updateMask.fieldPaths=archived');
+
+      // Prototype keys rejected inside JSON transform
+      await expect(
+        firestoreDatabaseProvider.applyMigration!(
+          handle,
+          {
+            version: '003',
+            name: 'proto',
+            scope: 'project',
+            upStatement: '{"operation":"backfill-field","collection":"posts","defaults":{"__proto__":"x"}}',
+            checksum: 'bad',
+          },
+          { dryRun: true }
+        )
+      ).rejects.toMatchObject({ code: 'DATA_VALIDATION_FAILURE' });
+    } finally {
+      await new Promise<void>((resolve) => emulator.close(() => resolve()));
+    }
+  });
+
+  it('isolates 3 projects: A (PG+Firestore), B (PG only), C (Firestore only)', async () => {
+    const app = express();
+    app.use(express.json());
+    mountMultiDatabaseRoutes(app, {
+      getProjects: () => [
+        { id: 'proj-a', name: 'Project A', slug: 'proj-a' },
+        { id: 'proj-b', name: 'Project B', slug: 'proj-b' },
+        { id: 'proj-c', name: 'Project C', slug: 'proj-c' },
+      ],
+      persistencePath: false,
+    });
+    const srv = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port = (srv.address() as { port: number }).port;
+    const api = (p: string) => `http://127.0.0.1:${port}/api/studio/projects/${p}/databases`;
+    try {
+      await fetch(`${api('proj-a')}/providers/${POSTGRES_PROVIDER_ID}/install`, { method: 'POST' });
+      await fetch(`${api('proj-a')}/providers/${FIRESTORE_PROVIDER_ID}/install`, { method: 'POST' });
+      await fetch(`${api('proj-b')}/providers/${POSTGRES_PROVIDER_ID}/install`, { method: 'POST' });
+      await fetch(`${api('proj-c')}/providers/${FIRESTORE_PROVIDER_ID}/install`, { method: 'POST' });
+
+      // Disabling PG in Project B must NOT affect Project A or Project C
+      await fetch(`${api('proj-b')}/providers/${POSTGRES_PROVIDER_ID}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      });
+
+      const a = await (await fetch(`${api('proj-a')}/overview`)).json();
+      const b = await (await fetch(`${api('proj-b')}/overview`)).json();
+      const c = await (await fetch(`${api('proj-c')}/overview`)).json();
+
+      expect(a.installedProviders.map((p: { providerId: string }) => p.providerId).sort()).toEqual([
+        FIRESTORE_PROVIDER_ID,
+        POSTGRES_PROVIDER_ID,
+      ]);
+      expect(a.installedProviders.every((p: { enabled: boolean }) => p.enabled)).toBe(true);
+
+      expect(b.installedProviders).toHaveLength(1);
+      expect(b.installedProviders[0].providerId).toBe(POSTGRES_PROVIDER_ID);
+      expect(b.installedProviders[0].enabled).toBe(false);
+
+      expect(c.installedProviders).toHaveLength(1);
+      expect(c.installedProviders[0].providerId).toBe(FIRESTORE_PROVIDER_ID);
+      expect(c.installedProviders[0].enabled).toBe(true);
+
+      // Project C cannot create a PostgreSQL connection because PG is not installed there
+      const crossConn = await fetch(`${api('proj-c')}/connections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'cross-pg',
+          providerId: POSTGRES_PROVIDER_ID,
+          environment: 'development',
+          role: 'primary',
+          readOnly: false,
+          options: { host: 'localhost', database: 'db', port: 5432, sslMode: 'disable' },
+        }),
+      });
+      expect(crossConn.status).toBe(503);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
   });
 

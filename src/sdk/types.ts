@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { API_VERSION } from '@valdevra-cms/shared';
 import type {
+  ValdevraApplicationBlueprint,
   ValdevraProject,
   ValdevraProjectApiKey,
   ValdevraProjectAuditEvent,
@@ -1183,6 +1184,7 @@ export interface ValdevraPersistedState {
   projectBackups?: Record<string, ValdevraProjectBackup[]>;
   projectApiKeys?: Record<string, ValdevraProjectApiKey[]>;
   projectDnsRecords?: Record<string, ValdevraProjectDnsRecord[]>;
+  customBlueprints?: ValdevraApplicationBlueprint[];
 }
 
 export interface IValdevraDataAdapter {

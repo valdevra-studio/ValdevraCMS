@@ -17,6 +17,7 @@ import {
 import {
   DNS_ADAPTER_REGISTRY,
   HOSTING_ADAPTER_REGISTRY,
+  PROJECT_ROLE_PERMISSIONS,
   type DnsProviderId,
   type DnsRecordType,
   type HostingProviderId,
@@ -59,12 +60,16 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
   const [backupLabel, setBackupLabel] = useState('');
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedRoleId, setSelectedRoleId] = useState<ProjectRoleId>('editor');
+  const [envTarget, setEnvTarget] = useState<ProjectEnvironmentName>('development');
+  const [envVarKey, setEnvVarKey] = useState('');
+  const [envVarValue, setEnvVarValue] = useState('');
+  const [restoreConfirmId, setRestoreConfirmId] = useState<string | null>(null);
   const project = (snapshot?.projects ?? []).find((p) => p.id === projectId);
   const [editName, setEditName] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteConfirmSlug, setDeleteConfirmSlug] = useState('');
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err' | 'warn'; text: string } | null>(null);
 
   if (!kernel || !snapshot) return null;
 
@@ -89,7 +94,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
   );
   const canManageRoot = kernel.can('settings:write') || kernel.can('auth:manage');
 
-  const notifyLocal = (kind: 'ok' | 'err', text: string) => {
+  const notifyLocal = (kind: 'ok' | 'err' | 'warn', text: string) => {
     setFeedback({ kind, text });
   };
 
@@ -139,7 +144,9 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
           className={`rounded-lg border px-3.5 py-2.5 text-xs ${
             feedback.kind === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900'
+              : feedback.kind === 'warn'
+                ? 'border-amber-200 bg-amber-50 text-amber-950'
+                : 'border-rose-200 bg-rose-50 text-rose-900'
           }`}
         >
           {feedback.text}
@@ -184,17 +191,28 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                       </span>
                     </div>
                     <p className="font-mono text-[10px] opacity-60">
-                      TXT verify: {dom.verificationToken} · SSL: {dom.sslStatus}
+                      TXT host: _valdevra-verify.{dom.hostname} · Value: {dom.verificationToken} · SSL: {dom.sslStatus}
                     </p>
+                    {dom.verificationError ? (
+                      <p className="text-[11px] text-amber-800">{dom.verificationError}</p>
+                    ) : null}
+                    {dom.lastCheckedAt ? (
+                      <p className="text-[10px] opacity-55">
+                        Last checked: {new Date(dom.lastCheckedAt).toLocaleString()}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-2">
                     {!dom.verified ? (
                       <button
                         type="button"
-                        onClick={() => void kernel.verifyProjectDomain(project.id, dom.id)}
+                        onClick={async () => {
+                          const res = await kernel.verifyProjectDomain(project.id, dom.id);
+                          notifyLocal(res.verified ? 'ok' : 'warn', res.message);
+                        }}
                         className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
                       >
-                        Verify DNS
+                        Check DNS TXT
                       </button>
                     ) : null}
                     {!dom.isRootMapping ? (
@@ -277,10 +295,21 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
               >
                 {DNS_ADAPTER_REGISTRY.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
+                  <option key={d.id} value={d.id}>
+                    {d.name}{d.id === 'manual' ? ' (Manual)' : ' (External — Unconfigured)'}
+                  </option>
                 ))}
               </select>
             </div>
+            {project.dnsProvider !== 'manual' ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                External DNS API adapter <strong>{project.dnsProvider}</strong> is not configured with credentials in this environment. Records added here are tracked manually and marked <strong>unverified</strong>.
+              </p>
+            ) : (
+              <p className="text-xs opacity-70">
+                Manual DNS workflow: configure records with your domain registrar, then run <strong>Check DNS TXT</strong> on the Domains tab to perform a live lookup.
+              </p>
+            )}
             <div className="flex flex-wrap items-end gap-2">
               <select
                 value={dnsType}
@@ -320,7 +349,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                     value: dnsValue,
                   });
                   setDnsValue('');
-                  notifyLocal('ok', 'DNS record saved.');
+                  notifyLocal('warn', 'Manual DNS record saved as unverified. Apply it at your DNS registrar.');
                 }}
                 className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
               >
@@ -332,12 +361,21 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 <p className="py-4 text-xs opacity-65">No custom DNS records configured yet.</p>
               ) : (
                 dnsRecords.map((rec) => (
-                  <div key={rec.id} className="flex items-center justify-between py-2.5 text-xs">
-                    <div className="font-mono">
-                      <span className="font-bold mr-2">{rec.type}</span>
+                  <div key={rec.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 font-mono">
+                      <span className="font-bold">{rec.type}</span>
                       <span>{rec.name}</span>
-                      <span className="mx-2 opacity-40">→</span>
+                      <span className="opacity-40">→</span>
                       <span className="opacity-80">{rec.value}</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-sans text-[9px] font-bold uppercase ${
+                          rec.status === 'propagated'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {rec.status}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -372,7 +410,9 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 >
                   {HOSTING_ADAPTER_REGISTRY.map((h) => (
-                    <option key={h.id} value={h.id}>{h.name}</option>
+                    <option key={h.id} value={h.id}>
+                      {h.name}{h.id === 'valdevra-cloud' ? ' (Local Runtime)' : ' (External — Unconfigured)'}
+                    </option>
                   ))}
                 </select>
                 <select
@@ -388,15 +428,27 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 <button
                   type="button"
                   onClick={async () => {
-                    await kernel.triggerProjectDeployment(project.id, deployEnv);
-                    notifyLocal('ok', `Deployment to ${deployEnv} succeeded.`);
+                    const dep = await kernel.triggerProjectDeployment(project.id, deployEnv);
+                    if (!dep) return;
+                    if (dep.status === 'succeeded') {
+                      notifyLocal('ok', `Validated release v${dep.version} for local ${deployEnv} runtime.`);
+                    } else if (dep.status === 'pending-external') {
+                      notifyLocal('warn', `Release v${dep.version} recorded as pending-external. Provider "${dep.provider}" is not configured.`);
+                    } else {
+                      notifyLocal('err', `Release v${dep.version} failed validation checks.`);
+                    }
                   }}
                   className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
                 >
-                  Deploy Now
+                  {project.hostingProvider === 'valdevra-cloud' ? 'Validate & Record Release' : 'Run Preflight'}
                 </button>
               </div>
             </div>
+            {project.hostingProvider !== 'valdevra-cloud' ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                External hosting target <strong>{project.hostingProvider}</strong> is not configured with deployment credentials or runners. Preflight validates local theme/plugin readiness only and records status <strong>pending-external</strong>.
+              </p>
+            ) : null}
             <div className="space-y-3">
               {deployments.map((dep) => (
                 <div
@@ -407,16 +459,36 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-bold">
                       v{dep.version} · <span className="capitalize">{dep.environment}</span>
+                      <span className="ml-2 font-mono text-[10px] font-normal opacity-60">{dep.provider}</span>
                     </div>
-                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        dep.status === 'succeeded'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : dep.status === 'failed'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
                       {dep.status} · {dep.durationMs}ms
                     </span>
                   </div>
                   <div className="grid gap-1 sm:grid-cols-2">
                     {dep.steps.map((s) => (
-                      <div key={s.label} className="flex items-center gap-1.5 opacity-80">
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                        <span>{s.label}</span>
+                      <div key={s.label} className="flex items-start gap-1.5 opacity-80">
+                        <CheckCircle2
+                          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                            s.status === 'ok'
+                              ? 'text-emerald-600'
+                              : s.status === 'error'
+                                ? 'text-rose-600'
+                                : 'text-amber-600'
+                          }`}
+                        />
+                        <div>
+                          <span>{s.label}</span>
+                          {s.detail ? <p className="text-[10px] opacity-70">{s.detail}</p> : null}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -428,9 +500,19 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
 
         {section === 'environments' ? (
           <div className="space-y-4">
-            <h2 className="text-base font-bold">Isolated Environments</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold">Isolated Environments</h2>
+              <button
+                type="button"
+                onClick={() => router.push(cmsRoutes.projectDatabases(project.id))}
+                className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              >
+                Open MULTI-DATABASE
+              </button>
+            </div>
             <p className="text-xs opacity-70">
-              Secret values are never sent to or stored in client state. Only secret key names are displayed here.
+              Secret values are never sent to or stored in client state. Only secret key names are displayed here; the editor below accepts non-secret public configuration variables only.
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               {project.environments.map((env) => (
@@ -448,8 +530,28 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   <p className="font-mono text-[10px] opacity-70">{env.domain}</p>
                   <p className="text-[11px] opacity-75">DB Target: <span className="font-mono">{env.databaseTarget}</span></p>
                   <p className="text-[11px] opacity-75">Storage: <span className="font-mono">{env.storageBucket}</span></p>
+                  <div className="pt-1 space-y-1">
+                    <p className="font-semibold text-[10px] uppercase opacity-60">Public Variables</p>
+                    {Object.entries(env.publicVars).map(([k, v]) => (
+                      <div key={k} className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                        <span className="truncate"><span className="font-bold">{k}</span>={v}</span>
+                        {k !== 'APP_ENV' && k !== 'PROJECT_SLUG' ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await kernel.updateProjectEnvVar(project.id, env.name, k, null);
+                              notifyLocal('ok', `Removed ${k} from ${env.name}.`);
+                            }}
+                            className="text-rose-600 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                   <div className="pt-1">
-                    <p className="font-semibold text-[10px] uppercase opacity-60">Secret Keys</p>
+                    <p className="font-semibold text-[10px] uppercase opacity-60">Secret Keys (Server Only)</p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {env.secretKeys.map((k) => (
                         <span key={k} className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px]">
@@ -460,6 +562,51 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="flex flex-wrap items-end gap-2 border-t pt-4" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              <select
+                value={envTarget}
+                onChange={(e) => setEnvTarget(e.target.value as ProjectEnvironmentName)}
+                className="rounded-lg border px-2.5 py-2 text-xs capitalize"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              >
+                <option value="development">development</option>
+                <option value="staging">staging</option>
+                <option value="production">production</option>
+              </select>
+              <input
+                type="text"
+                value={envVarKey}
+                onChange={(e) => setEnvVarKey(e.target.value)}
+                placeholder="PUBLIC_SITE_MODE"
+                className="w-48 rounded-lg border px-3 py-2 font-mono text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              />
+              <input
+                type="text"
+                value={envVarValue}
+                onChange={(e) => setEnvVarValue(e.target.value)}
+                placeholder="Value"
+                className="flex-1 min-w-[160px] rounded-lg border px-3 py-2 font-mono text-xs"
+                style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+              />
+              <button
+                type="button"
+                disabled={!envVarKey.trim()}
+                onClick={async () => {
+                  const res = await kernel.updateProjectEnvVar(project.id, envTarget, envVarKey, envVarValue);
+                  if (res.ok) {
+                    setEnvVarKey('');
+                    setEnvVarValue('');
+                    notifyLocal('ok', `Saved public variable on ${envTarget}.`);
+                  } else {
+                    notifyLocal('err', res.error ?? 'Could not save variable.');
+                  }
+                }}
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45 cursor-pointer"
+              >
+                Save Public Var
+              </button>
             </div>
           </div>
         ) : null}
@@ -559,18 +706,39 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                         {b.entryCount} entries · {b.mediaCount} media · {Math.max(1, Math.round(b.sizeBytes / 1024))} KB
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const ok = await kernel.restoreProjectBackup(project.id, b.id);
-                        notifyLocal(ok ? 'ok' : 'err', ok ? `Restored "${b.label}".` : 'Restore failed.');
-                      }}
-                      className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
-                      style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      Restore
-                    </button>
+                    {restoreConfirmId === b.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setRestoreConfirmId(null)}
+                          className="rounded border px-2 py-1 text-[11px] cursor-pointer"
+                          style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await kernel.restoreProjectBackup(project.id, b.id);
+                            setRestoreConfirmId(null);
+                            notifyLocal(ok ? 'ok' : 'err', ok ? `Restored "${b.label}".` : 'Restore failed.');
+                          }}
+                          className="rounded bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                        >
+                          Confirm Restore
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setRestoreConfirmId(b.id)}
+                        className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                        style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Restore
+                      </button>
+                    )}
                   </div>
                 ))
               )}
@@ -581,20 +749,39 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
         {section === 'monitoring' ? (
           <div className="space-y-4">
             <h2 className="text-base font-bold">Monitoring & Project Audit Log</h2>
-            <div className="grid gap-3 sm:grid-cols-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-4 text-xs">
               <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
-                <span className="opacity-60">Health Status</span>
-                <p className="mt-1 font-bold uppercase text-emerald-700">{project.health}</p>
+                <span className="opacity-60">Local Health</span>
+                <p
+                  className={`mt-1 font-bold uppercase ${
+                    project.health === 'healthy'
+                      ? 'text-emerald-700'
+                      : project.health === 'warning'
+                        ? 'text-amber-700'
+                        : 'text-rose-700'
+                  }`}
+                >
+                  {project.health}
+                </p>
               </div>
               <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
-                <span className="opacity-60">Isolation Strategy</span>
-                <p className="mt-1 font-semibold">{project.isolationStrategy}</p>
+                <span className="opacity-60">Domains Verified</span>
+                <p className="mt-1 font-bold">
+                  {project.domains.filter((d) => d.verified).length} / {project.domains.length}
+                </p>
+              </div>
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+                <span className="opacity-60">External Probes</span>
+                <p className="mt-1 font-semibold text-amber-800">Not Configured</p>
               </div>
               <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
                 <span className="opacity-60">Audit Events</span>
                 <p className="mt-1 font-bold">{auditEvents.length}</p>
               </div>
             </div>
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              Monitoring displays real local project metrics and audit events only. External uptime checks, live TLS certificate expiration monitors, and remote hosting telemetry require external provider integration.
+            </p>
             <ul className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               {auditEvents.map((ev) => (
                 <li key={ev.id} className="py-2.5 text-xs">
@@ -644,14 +831,20 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                 Assign Role
               </button>
             </div>
+            <p className="text-[11px] opacity-70">
+              Selected role <strong>{selectedRoleId}</strong> grants {PROJECT_ROLE_PERMISSIONS[selectedRoleId].length} project permission(s).
+            </p>
             <div className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               {members.map((m) => {
                 const user = snapshot.users.find((u) => u.id === m.userId);
+                const permCount = PROJECT_ROLE_PERMISSIONS[m.roleId]?.length ?? 0;
                 return (
                   <div key={m.id} className="flex items-center justify-between py-2.5 text-xs">
                     <div>
                       <p className="font-semibold">{user?.name ?? m.userId}</p>
-                      <p className="opacity-60">{user?.email ?? ''}</p>
+                      <p className="opacity-60">
+                        {user?.email ?? ''}{user?.email ? ' · ' : ''}{permCount} permissions
+                      </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase">

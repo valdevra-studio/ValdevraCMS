@@ -26,7 +26,7 @@ export const valdevraMultiDatabaseManifest: ValdevraPluginManifest = {
   apiVersion: API_VERSION,
   author: 'Studio Valdevra',
   description:
-    'Project-scoped enterprise database orchestration master plugin with independent provider plugins (PostgreSQL, Firestore, and planned engines), deterministic routing, migrations, backups, observability, and portability analysis.',
+    'Project-scoped enterprise database orchestration master plugin with independent PostgreSQL and Firebase Firestore provider plugins, deterministic routing, migrations, backup snapshots, observability, and portability analysis.',
   permissions: [
     'routes:admin',
     'ui:menus',

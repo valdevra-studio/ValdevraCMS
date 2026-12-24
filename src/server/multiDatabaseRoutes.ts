@@ -1,7 +1,9 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Express, NextFunction, Request, Response } from 'express';
+import type { ProjectPermission } from '../../packages/cms/projects/src/index.ts';
 import {
   DATABASE_CONTRACT_VERSION,
   DatabaseCircuitBreaker,
@@ -42,6 +44,21 @@ import {
 } from '../plugins/valdevra-multi-database/core/routingEngine.ts';
 import { postgresDatabaseProvider } from './dbProviders/postgresProvider.ts';
 import { firestoreDatabaseProvider } from './dbProviders/firestoreProvider.ts';
+import { PostgresCmsRepository } from './cmsRepositories/postgresCmsRepository.ts';
+import { FirestoreCmsRepository } from './cmsRepositories/firestoreCmsRepository.ts';
+import {
+  inspectProjectCmsRouting,
+  readProjectCmsModule,
+  runProjectCmsSync,
+} from './cmsRepositories/repositoryManager.ts';
+import {
+  CMS_READ_MODES,
+  CMS_REPOSITORY_MODULE_IDS,
+  type CmsReadMode,
+  type CmsRepositoryModuleId,
+  type ProjectCmsRepository,
+  type ProjectCmsSnapshot,
+} from './cmsRepositories/types.ts';
 
 export interface MultiDatabaseProjectSummary {
   id: string;
@@ -63,6 +80,23 @@ export interface MultiDatabaseRoutesOptions {
    * Pass `false` to disable disk persistence (e.g., isolated unit tests).
    */
   persistencePath?: string | false;
+  /**
+   * Optional verified authentication/RBAC gate wired from Studio projects store.
+   * When omitted (legacy isolated tests), requests record actor as 'system'.
+   */
+  authorizeProjectPermission?: (
+    req: Request,
+    res: Response,
+    projectId: string,
+    permission: ProjectPermission
+  ) => { ok: true; actorId: string } | { ok: false };
+  /** Provides current project-scoped Studio CMS records for Phase 6 dry-run/apply sync. */
+  getProjectCmsSnapshot?: (projectId: string) => ProjectCmsSnapshot | null;
+  /** Optional custom repository factory (used by automated tests without live DB servers). */
+  createCmsRepository?: (
+    projectId: string,
+    conn: ProjectDatabaseConnectionRecord
+  ) => Promise<ProjectCmsRepository>;
 }
 
 interface InternalProjectDbState {
@@ -74,6 +108,7 @@ interface InternalProjectDbState {
   migrations: DatabaseMigrationRecord[];
   backups: DatabaseBackupRecord[];
   auditLog: DatabaseAuditEntry[];
+  cmsReadModes: Partial<Record<CmsRepositoryModuleId, CmsReadMode>>;
   breakers: Map<string, DatabaseCircuitBreaker>;
   activeMigrationLocks: Set<string>;
   metrics: {
@@ -234,6 +269,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
           migrations: s.migrations.slice(0, 200),
           backups: s.backups.slice(0, 200),
           auditLog: s.auditLog.slice(0, 200),
+          cmsReadModes: s.cmsReadModes,
           metrics: s.metrics,
           settings: s.settings,
         })),
@@ -262,6 +298,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
           migrations?: DatabaseMigrationRecord[];
           backups?: DatabaseBackupRecord[];
           auditLog?: DatabaseAuditEntry[];
+          cmsReadModes?: Partial<Record<CmsRepositoryModuleId, CmsReadMode>>;
           metrics?: InternalProjectDbState['metrics'];
           settings?: InternalProjectDbState['settings'];
         }>;
@@ -285,6 +322,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
           migrations: Array.isArray(proj.migrations) ? proj.migrations : [],
           backups: Array.isArray(proj.backups) ? proj.backups : [],
           auditLog: Array.isArray(proj.auditLog) ? proj.auditLog : [],
+          cmsReadModes: proj.cmsReadModes && typeof proj.cmsReadModes === 'object' ? proj.cmsReadModes : {},
           breakers,
           activeMigrationLocks: new Set(),
           metrics: proj.metrics ?? {
@@ -337,6 +375,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         migrations: [],
         backups: [],
         auditLog: [],
+        cmsReadModes: {},
         breakers: new Map(),
         activeMigrationLocks: new Set(),
         metrics: {
@@ -467,9 +506,36 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
   });
 
   const base = '/api/studio/projects/:projectId/databases';
+  const actorStorage = new AsyncLocalStorage<string>();
+  const currentActor = (): string => actorStorage.getStore() ?? 'system';
+
+  if (options.authorizeProjectPermission) {
+    app.use(base, (req: Request, res: Response, next: NextFunction) => {
+      const projectId = String(req.params.projectId ?? '').trim();
+      const subPath = req.path || '';
+      const method = req.method.toUpperCase();
+      let requiredPermission: ProjectPermission = 'projects:settings:write';
+      if (method === 'GET' || method === 'HEAD') {
+        requiredPermission = 'projects:settings:read';
+      } else if (subPath.includes('/backups')) {
+        requiredPermission = 'projects:backups:manage';
+      }
+      const auth = options.authorizeProjectPermission!(req, res, projectId, requiredPermission);
+      if (!auth.ok) return;
+      actorStorage.run(auth.actorId, () => next());
+    });
+  }
 
   // Ensure JSON parser for POST/PUT/PATCH routes in case mounted before global parser
   const parseJson = (req: Request, res: Response, next: NextFunction) => {
+    const savedActor = actorStorage.getStore();
+    const continueWithActor = () => {
+      if (savedActor !== undefined) {
+        actorStorage.run(savedActor, () => next());
+      } else {
+        next();
+      }
+    };
     if (req.body && typeof req.body === 'object') {
       if (hasForbiddenKeys(req.body)) {
         res.status(400).json({
@@ -478,7 +544,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         });
         return;
       }
-      next();
+      continueWithActor();
       return;
     }
     let body = '';
@@ -506,12 +572,12 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       if (responded) return;
       if (!body.trim()) {
         req.body = {};
-        next();
+        continueWithActor();
         return;
       }
       try {
         req.body = parseSafeJson(body);
-        next();
+        continueWithActor();
       } catch (err) {
         if (err instanceof ValdevraDatabaseError) {
           fail(400, { code: err.code, error: err.message });
@@ -540,7 +606,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     if (manifest.releaseStatus === 'planned') {
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'provider.install.blocked',
         targetType: 'provider',
         targetId: providerId,
@@ -571,7 +637,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       compatibilityStatus: 'compatible',
     });
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: 'provider.installed',
       targetType: 'provider',
       targetId: providerId,
@@ -594,7 +660,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     const enabled = Boolean((req.body as { enabled?: unknown })?.enabled);
     existing.enabled = enabled;
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: enabled ? 'provider.enabled' : 'provider.disabled',
       targetType: 'provider',
       targetId: providerId,
@@ -612,7 +678,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     const activeConns = Array.from(state.connections.values()).filter((c) => c.providerId === providerId);
     if (activeConns.length > 0) {
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'provider.uninstall.blocked',
         targetType: 'provider',
         targetId: providerId,
@@ -627,7 +693,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     state.installedProviders.delete(providerId);
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: 'provider.uninstalled',
       targetType: 'provider',
       targetId: providerId,
@@ -702,7 +768,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       state.connections.set(connId, candidate);
       state.breakers.set(connId, new DatabaseCircuitBreaker(5, 30_000));
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.created',
         targetType: 'connection',
         targetId: connId,
@@ -813,7 +879,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       conn.updatedAt = new Date().toISOString();
 
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.updated',
         targetType: 'connection',
         targetId: conn.id,
@@ -843,6 +909,15 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       res.status(404).json({ code: 'DATA_VALIDATION_FAILURE', error: 'Connection not found.' });
       return;
     }
+    const lockKey = `${project.id}:${connId}`;
+    if (state.activeMigrationLocks.has(lockKey)) {
+      res.status(409).json({
+        code: 'CONFLICT',
+        error: `Cannot remove connection "${conn.name}" while a migration lock is active.`,
+      });
+      return;
+    }
+    const wasPrimary = conn.isPrimary;
     state.connections.delete(connId);
     state.breakers.delete(connId);
     for (const rule of state.routingRules) {
@@ -856,12 +931,14 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       }
     }
     pushAudit(state, {
-      actor: 'admin',
-      action: 'connection.deleted',
+      actor: currentActor(),
+      action: wasPrimary ? 'connection.primary_deleted' : 'connection.deleted',
       targetType: 'connection',
       targetId: connId,
       status: 'ok',
-      detail: `Removed connection "${conn.name}" from project registry (external database untouched).`,
+      detail: wasPrimary
+        ? `Removed active primary connection "${conn.name}" from project registry (external database untouched). Assign a new primary connection.`
+        : `Removed connection "${conn.name}" from project registry (external database untouched).`,
     });
     res.json(buildOverview(project));
   });
@@ -900,7 +977,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       state.breakers.set(conn.id, new DatabaseCircuitBreaker(5, 30_000));
       conn.circuitState = 'closed';
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.secret_rotated',
         targetType: 'connection',
         targetId: conn.id,
@@ -1005,11 +1082,19 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
 
     let handle = null;
     try {
+      const resolvedSecret = resolveEnvSecret(conn.secretRef);
       handle = await provider.createConnection(
         toConnectionConfig(conn),
-        resolveEnvSecret(conn.secretRef)
+        resolvedSecret
       );
-      const health = await provider.healthCheck(handle);
+      const rawHealth = await provider.healthCheck(handle);
+      const missingSecretNote =
+        conn.secretRef && !resolvedSecret
+          ? ` (Warning: env var "${conn.secretRef}" is not set on this server.)`
+          : '';
+      const health: DatabaseHealth = missingSecretNote
+        ? { ...rawHealth, message: `${rawHealth.message ?? ''}${missingSecretNote}`.trim() }
+        : rawHealth;
       conn.health = health;
       conn.lastTestedAt = health.checkedAt;
       if (health.status === 'healthy') {
@@ -1019,7 +1104,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       }
       conn.circuitState = breaker.getState().state;
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.tested',
         targetType: 'connection',
         targetId: conn.id,
@@ -1040,7 +1125,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       conn.health = health;
       conn.lastTestedAt = health.checkedAt;
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.tested',
         targetType: 'connection',
         targetId: conn.id,
@@ -1101,7 +1186,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     conn.circuitState = 'closed';
     conn.updatedAt = new Date().toISOString();
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: 'connection.circuit_reset',
       targetType: 'connection',
       targetId: conn.id,
@@ -1124,7 +1209,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       assertProviderEnabled(state, conn);
     } catch (err) {
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.set_primary.blocked',
         targetType: 'connection',
         targetId: conn.id,
@@ -1136,7 +1221,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     if (conn.health.status !== 'healthy') {
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.set_primary.blocked',
         targetType: 'connection',
         targetId: conn.id,
@@ -1160,7 +1245,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       c.isPrimary = c.id === conn.id;
     }
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: 'connection.set_primary',
       targetType: 'connection',
       targetId: conn.id,
@@ -1215,7 +1300,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       };
       state.settings = next;
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'settings.updated',
         targetType: 'settings',
         targetId: project.id,
@@ -1295,15 +1380,41 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
             }
           : { ...canonical, requiredCapabilities: [...canonical.requiredCapabilities] };
       });
+      const routingWarnings: string[] = [];
+      for (const rule of state.routingRules) {
+        if (rule.connectionId) {
+          const targetConn = state.connections.get(rule.connectionId);
+          if (targetConn) {
+            const targetManifest = getManifest(targetConn.providerId);
+            if (targetManifest) {
+              for (const cap of rule.requiredCapabilities) {
+                if (!targetManifest.capabilities[cap]) {
+                  routingWarnings.push(
+                    `Module "${rule.moduleId}" requires "${cap}", which "${targetManifest.name}" does not support.`
+                  );
+                }
+              }
+            }
+            if (targetConn.readOnly && rule.moduleId !== 'analytics') {
+              routingWarnings.push(
+                `Module "${rule.moduleId}" points to read-only connection "${targetConn.name}"; write operations will be blocked.`
+              );
+            }
+          }
+        }
+      }
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'routing.updated',
         targetType: 'routing',
         targetId: project.id,
         status: 'ok',
-        detail: `Updated ${updatedByModule.size} deterministic module routing rule(s).`,
+        detail: `Updated ${updatedByModule.size} deterministic module routing rule(s)${routingWarnings.length > 0 ? ` (${routingWarnings.length} warning(s))` : ''}.`,
       });
-      res.json(buildOverview(project));
+      res.json({
+        ...buildOverview(project),
+        warnings: routingWarnings,
+      });
     } catch (err) {
       sendError(res, err);
     }
@@ -1412,7 +1523,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         (def) => updatedByModule.get(def.moduleId) ?? existingByModule.get(def.moduleId) ?? def
       );
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'ownership.updated',
         targetType: 'ownership',
         targetId: project.id,
@@ -1464,7 +1575,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         conn.circuitState = breaker.getState().state;
       }
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'connection.explore_failed',
         targetType: 'connection',
         targetId: conn.id,
@@ -1544,7 +1655,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       state.metrics.totalQueryLatencyMs += result.durationMs;
       state.metrics.lastQueryAt = new Date().toISOString();
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'query.executed',
         targetType: 'query',
         targetId: conn.id,
@@ -1560,7 +1671,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         conn.circuitState = breaker.getState().state;
       }
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'query.failed',
         targetType: 'query',
         targetId: conn.id,
@@ -1636,7 +1747,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
             ? ` Checksum drift detected (applied: ${alreadyApplied.checksum}, incoming: ${checksum}).`
             : '';
         pushAudit(state, {
-          actor: 'admin',
+          actor: currentActor(),
           action: 'migration.duplicate.blocked',
           targetType: 'migration',
           targetId: alreadyApplied.id,
@@ -1678,14 +1789,14 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         state.migrations.length = 200;
       }
       pushAudit(state, {
-        actor: 'admin',
-        action: dryRun ? 'migration.dry_run' : 'migration.applied',
+        actor: currentActor(),
+        action: dryRun ? 'migration.dry_run' : outcome.applied ? 'migration.applied' : 'migration.descriptor_recorded',
         targetType: 'migration',
         targetId: recId,
         status: 'ok',
         detail: outcome.note ?? `Migration ${record.version} processed on "${conn.name}".`,
       });
-      res.json({ record, note: outcome.note, overview: buildOverview(project) });
+      res.json({ record, applied: outcome.applied, note: outcome.note, overview: buildOverview(project) });
     } catch (err) {
       const normalized = normalizeDatabaseError(err, conn.providerId);
       if (isInfraFailure(normalized)) {
@@ -1711,7 +1822,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         state.migrations.length = 200;
       }
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'migration.failed',
         targetType: 'migration',
         targetId: recId,
@@ -1788,13 +1899,14 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         createdAt: new Date().toISOString(),
         createdBy: 'admin',
         retentionDays: state.settings.backupRetentionDays,
+        note: snap.note,
       };
       state.backups.unshift(backup);
       if (state.backups.length > 200) {
         state.backups.length = 200;
       }
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'backup.created',
         targetType: 'backup',
         targetId: backupId,
@@ -1831,7 +1943,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
         state.backups.length = 200;
       }
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'backup.failed',
         targetType: 'backup',
         targetId: backupId,
@@ -1870,7 +1982,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       assertProviderEnabled(state, target);
     } catch (err) {
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'backup.restore.blocked',
         targetType: 'backup',
         targetId: backup.id,
@@ -1882,7 +1994,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     if (target.readOnly) {
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'backup.restore.blocked',
         targetType: 'backup',
         targetId: backup.id,
@@ -1897,7 +2009,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     if (backup.providerId !== target.providerId) {
       pushAudit(state, {
-        actor: 'admin',
+        actor: currentActor(),
         action: 'backup.restore.blocked',
         targetType: 'backup',
         targetId: backup.id,
@@ -1914,7 +2026,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       const expectedToken = `CONFIRM_RESTORE:${project.id}`;
       if (String(body.confirmProductionOverwrite ?? '') !== expectedToken) {
         pushAudit(state, {
-          actor: 'admin',
+          actor: currentActor(),
           action: 'backup.restore.blocked',
           targetType: 'backup',
           targetId: backup.id,
@@ -1929,7 +2041,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       }
     }
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: 'backup.restore.validated',
       targetType: 'backup',
       targetId: backup.id,
@@ -1937,9 +2049,10 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       detail: `Restore plan validated from backup "${backup.label}" to "${target.name}". Execute destructive restore via provider CLI/snapshot tooling.`,
     });
     res.json({
-      restored: true,
+      restored: false,
       preflightVerified: true,
-      message: `Restore preflight verified for "${backup.label}" onto "${target.name}".`,
+      executionMode: 'preflight-only',
+      message: `Restore preflight verified for "${backup.label}" onto "${target.name}". No database records were overwritten; execute destructive restore via provider CLI or managed snapshot tooling.`,
       overview: buildOverview(project),
     });
   });
@@ -1956,7 +2069,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     const [removed] = state.backups.splice(idx, 1);
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: 'backup.deleted',
       targetType: 'backup',
       targetId: backupId,
@@ -1982,7 +2095,7 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
     const analysis = analyzeDatabasePortability(source, target);
     pushAudit(state, {
-      actor: 'admin',
+      actor: currentActor(),
       action: 'portability.analyzed',
       targetType: 'portability',
       targetId: `${source.id}->${target.id}`,
@@ -2004,6 +2117,288 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
       return true;
     });
     res.json({ auditLog });
+  });
+
+  const buildCmsRepository = async (
+    projectId: string,
+    conn: ProjectDatabaseConnectionRecord,
+    poolsToClose: Array<{ end: () => Promise<void> }>
+  ): Promise<ProjectCmsRepository> => {
+    if (options.createCmsRepository) {
+      return options.createCmsRepository(projectId, conn);
+    }
+    if (conn.providerId === 'valdevra-db-firestore') {
+      return new FirestoreCmsRepository({
+        projectId,
+        gcpProjectId: String(conn.options.gcpProjectId ?? '').trim(),
+        databaseId: String(conn.options.databaseId ?? '(default)').trim(),
+        useEmulator: Boolean(conn.options.useEmulator),
+        emulatorHost: String(conn.options.emulatorHost ?? '').trim() || undefined,
+        accessToken: resolveEnvSecret(conn.secretRef),
+        readOnly: conn.readOnly,
+      });
+    }
+    if (conn.providerId === 'valdevra-db-postgres') {
+      const pgModule = await import('pg');
+      const secret = resolveEnvSecret(conn.secretRef);
+      const sslMode = String(conn.options.sslMode ?? 'require');
+      const ssl =
+        sslMode === 'disable'
+          ? false
+          : { rejectUnauthorized: sslMode === 'verify-full' || sslMode === 'require' };
+      const pool =
+        secret && /^postgres(ql)?:\/\//i.test(secret.trim())
+          ? new pgModule.Pool({
+              connectionString: secret.trim(),
+              ssl,
+              max: 4,
+              connectionTimeoutMillis: 5_000,
+              application_name: 'valdevracms-cms-repo',
+            })
+          : new pgModule.Pool({
+              host: String(conn.options.host ?? '').trim(),
+              port: Number(conn.options.port ?? 5432) || 5432,
+              database: String(conn.options.database ?? '').trim(),
+              user: String(conn.options.user ?? '').trim(),
+              password: secret,
+              ssl,
+              max: 4,
+              connectionTimeoutMillis: 5_000,
+              application_name: 'valdevracms-cms-repo',
+            });
+      poolsToClose.push(pool);
+      return new PostgresCmsRepository({
+        projectId,
+        executor: {
+          query: (text, values) => pool.query(text, values),
+        },
+        readOnly: conn.readOnly,
+      });
+    }
+    throw new ValdevraDatabaseError(
+      'UNSUPPORTED_CAPABILITY',
+      `CMS repository adapter is not available for provider "${conn.providerId}".`
+    );
+  };
+
+  app.get(`${base}/cms/status`, (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const manifests = new Map(getAllManifests().map((m) => [m.id, m]));
+    const modules = inspectProjectCmsRouting({
+      rules: state.routingRules,
+      connections: Array.from(state.connections.values()),
+      manifests,
+      readModes: state.cmsReadModes,
+    });
+    const snapshot = options.getProjectCmsSnapshot?.(project.id) ?? null;
+    res.json({
+      projectId: project.id,
+      studioPersistenceIndependent: true,
+      sourceCounts: snapshot
+        ? {
+            content: snapshot.content.length,
+            settings: snapshot.settings ? 1 : 0,
+            members: snapshot.members.length,
+            media: snapshot.media.length,
+          }
+        : null,
+      modules,
+    });
+  });
+
+  app.put(`${base}/cms/read-mode`, parseJson, async (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const body = req.body as { moduleId?: unknown; readMode?: unknown; confirmCutover?: unknown };
+    const moduleId = String(body.moduleId ?? '') as CmsRepositoryModuleId;
+    const readMode = String(body.readMode ?? '') as CmsReadMode;
+
+    if (!CMS_REPOSITORY_MODULE_IDS.includes(moduleId)) {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: `Unsupported CMS module "${moduleId}". Allowed: ${CMS_REPOSITORY_MODULE_IDS.join(', ')}.`,
+      });
+      return;
+    }
+    if (!CMS_READ_MODES.includes(readMode)) {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: `Unsupported read mode "${readMode}". Allowed: ${CMS_READ_MODES.join(', ')}.`,
+      });
+      return;
+    }
+    if (readMode === 'database' && body.confirmCutover !== true) {
+      res.status(400).json({
+        code: 'CONFIRMATION_REQUIRED',
+        error: 'Pass confirmCutover: true to cut over live reads to the routed database.',
+      });
+      return;
+    }
+
+    const manifests = new Map(getAllManifests().map((m) => [m.id, m]));
+    const poolsToClose: Array<{ end: () => Promise<void> }> = [];
+    try {
+      if (readMode === 'dual-read' || readMode === 'database') {
+        try {
+          resolveModuleConnection({
+            moduleId,
+            operation: 'read',
+            rules: state.routingRules,
+            connections: Array.from(state.connections.values()),
+            manifests,
+          });
+        } catch (err) {
+          res.status(409).json({
+            code: 'CONFLICT',
+            error: err instanceof Error ? err.message : 'No read-capable database connection is routed for this module.',
+          });
+          return;
+        }
+        if (readMode === 'database') {
+          const snapshot: ProjectCmsSnapshot =
+            options.getProjectCmsSnapshot?.(project.id) ?? {
+              projectId: project.id,
+              content: [],
+              settings: null,
+              members: [],
+              media: [],
+            };
+          await readProjectCmsModule({
+            moduleId,
+            configuredMode: 'database',
+            snapshot,
+            rules: state.routingRules,
+            connections: Array.from(state.connections.values()),
+            manifests,
+            createRepository: (conn) => buildCmsRepository(project.id, conn, poolsToClose),
+          });
+        }
+      }
+
+      const previousMode = state.cmsReadModes[moduleId] ?? 'studio-store';
+      state.cmsReadModes[moduleId] = readMode;
+      persistState();
+      pushAudit(state, {
+        actor: currentActor(),
+        action: 'cms.read_mode.updated',
+        targetType: 'routing',
+        targetId: moduleId,
+        status: 'ok',
+        detail: `Changed CMS read mode for ${moduleId} from ${previousMode} to ${readMode}.`,
+      });
+      res.json({
+        projectId: project.id,
+        moduleId,
+        previousMode,
+        readMode,
+      });
+    } catch (err) {
+      res.status(409).json({
+        code: 'CONFLICT',
+        error: err instanceof Error ? err.message : 'Failed to verify routed database read path before cutover.',
+      });
+    } finally {
+      for (const pool of poolsToClose) {
+        await pool.end().catch(() => undefined);
+      }
+    }
+  });
+
+  app.get(`${base}/cms/records/:moduleId`, async (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const moduleId = String(req.params.moduleId ?? '') as CmsRepositoryModuleId;
+    if (!CMS_REPOSITORY_MODULE_IDS.includes(moduleId)) {
+      res.status(400).json({
+        code: 'DATA_VALIDATION_FAILURE',
+        error: `Unsupported CMS module "${moduleId}". Allowed: ${CMS_REPOSITORY_MODULE_IDS.join(', ')}.`,
+      });
+      return;
+    }
+    const configuredMode: CmsReadMode = state.cmsReadModes[moduleId] ?? 'studio-store';
+    const snapshot: ProjectCmsSnapshot =
+      options.getProjectCmsSnapshot?.(project.id) ?? {
+        projectId: project.id,
+        content: [],
+        settings: null,
+        members: [],
+        media: [],
+      };
+    const manifests = new Map(getAllManifests().map((m) => [m.id, m]));
+    const poolsToClose: Array<{ end: () => Promise<void> }> = [];
+    try {
+      const result = await readProjectCmsModule({
+        moduleId,
+        configuredMode,
+        snapshot,
+        rules: state.routingRules,
+        connections: Array.from(state.connections.values()),
+        manifests,
+        createRepository: (conn) => buildCmsRepository(project.id, conn, poolsToClose),
+      });
+      res.json(result);
+    } catch (err) {
+      sendError(res, err);
+    } finally {
+      for (const pool of poolsToClose) {
+        await pool.end().catch(() => undefined);
+      }
+    }
+  });
+
+  app.post(`${base}/cms/sync`, parseJson, async (req: Request, res: Response) => {
+    const project = resolveProject(req, res);
+    if (!project) return;
+    const state = ensureProjectState(project.id);
+    const body = req.body as { mode?: unknown; confirmApply?: unknown };
+    const mode = body.mode === 'apply' ? 'apply' : 'dry-run';
+    if (mode === 'apply' && body.confirmApply !== true) {
+      res.status(400).json({
+        code: 'CONFIRMATION_REQUIRED',
+        error: 'Pass confirmApply: true to execute a live CMS repository sync. Run dry-run first to inspect changes.',
+      });
+      return;
+    }
+    const snapshot: ProjectCmsSnapshot =
+      options.getProjectCmsSnapshot?.(project.id) ?? {
+        projectId: project.id,
+        content: [],
+        settings: null,
+        members: [],
+        media: [],
+      };
+    const manifests = new Map(getAllManifests().map((m) => [m.id, m]));
+    const poolsToClose: Array<{ end: () => Promise<void> }> = [];
+
+    try {
+      const report = await runProjectCmsSync({
+        mode,
+        snapshot,
+        rules: state.routingRules,
+        connections: Array.from(state.connections.values()),
+        manifests,
+        createRepository: (conn) => buildCmsRepository(project.id, conn, poolsToClose),
+      });
+      pushAudit(state, {
+        actor: currentActor(),
+        action: mode === 'apply' ? 'cms.sync.applied' : 'cms.sync.dry_run',
+        targetType: 'routing',
+        targetId: project.id,
+        status: report.overallStatus === 'partial' ? 'error' : report.overallStatus === 'blocked' ? 'blocked' : 'ok',
+        detail: `CMS repository ${mode} completed (${report.overallStatus}, dualReadVerified=${String(report.dualReadVerified)}).`,
+      });
+      res.json(report);
+    } catch (err) {
+      sendError(res, err);
+    } finally {
+      for (const pool of poolsToClose) {
+        await pool.end().catch(() => undefined);
+      }
+    }
   });
 
   return {

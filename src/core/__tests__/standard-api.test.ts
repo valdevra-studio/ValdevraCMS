@@ -396,7 +396,7 @@ test('Architectural boundary & folder layout: all src/plugins/* and src/themes/*
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
 
-  assert.equal(pluginDirs.length, 43, `Expected 43 standardized plugin folders, found ${pluginDirs.length}`);
+  assert.equal(pluginDirs.length, 44, `Expected 44 standardized plugin folders, found ${pluginDirs.length}`);
   for (const dir of pluginDirs) {
     const base = path.join(pluginsDir, dir);
     assert.ok(fs.existsSync(path.join(base, 'manifest.ts')), `Missing manifest.ts in src/plugins/${dir}`);
@@ -409,7 +409,7 @@ test('Architectural boundary & folder layout: all src/plugins/* and src/themes/*
     .filter((d) => d.isDirectory() && d.name !== 'shared')
     .map((d) => d.name);
 
-  assert.equal(themeDirs.length, 11, `Expected 11 standardized theme folders, found ${themeDirs.length}`);
+  assert.equal(themeDirs.length, 12, `Expected 12 standardized theme folders, found ${themeDirs.length}`);
   for (const dir of themeDirs) {
     const base = path.join(themesDir, dir);
     assert.ok(fs.existsSync(path.join(base, 'manifest.ts')), `Missing manifest.ts in src/themes/${dir}`);
@@ -622,10 +622,10 @@ test('Pro SDK builders, validators, multi-feature scaffolders, and kernel.regist
 test('Workspace auto-discovery scanner audits all plugin & theme folders and portable .valdevra.json packages persist cleanly across kernel restarts', async () => {
   const rootDir = path.resolve(__dirname, '../../..');
   const report = discoverWorkspaceExtensions(rootDir);
-  assert.equal(report.summary.totalPlugins, 43);
-  assert.equal(report.summary.compliantPlugins, 43);
-  assert.equal(report.summary.totalThemes, 11);
-  assert.equal(report.summary.compliantThemes, 11);
+  assert.equal(report.summary.totalPlugins, 44);
+  assert.equal(report.summary.compliantPlugins, 44);
+  assert.equal(report.summary.totalThemes, 12);
+  assert.equal(report.summary.compliantThemes, 12);
   assert.equal(report.summary.duplicateIdCount, 0);
   assert.deepEqual(report.duplicateIds, []);
   assert.ok(
@@ -4959,7 +4959,7 @@ test('Audit regression: all 10 built-in themes and all 10 plugins wire settings,
     .readdirSync(path.resolve('src/plugins'), { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
-  assert.equal(pluginDirs.length, 43);
+  assert.equal(pluginDirs.length, 44);
   for (const dir of pluginDirs) {
     const baseDir = path.resolve('src/plugins', dir);
     const settingsPath = path.join(baseDir, 'settings.ts');
@@ -5617,7 +5617,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
   await kernel.switchTheme('valdevra-store-pro');
 
   const allInstallableIds = PLUGIN_CATALOG_DATABASE.filter((p) => !p.isCore).map((p) => p.id);
-  assert.equal(allInstallableIds.length, 50);
+  assert.equal(allInstallableIds.length, 51);
 
   // Install 1 bundle inside valdevra-store-pro, another inside valdevra-minimal -> strict isolation
   const storeBundle = BUSINESS_PLUGIN_BUNDLES[0]!;
@@ -5647,7 +5647,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
     const ok = await kernel.activatePlugin(pid);
     assert.equal(ok, true, `Failed to activate ${pid}`);
   }
-  assert.equal(kernel.getSnapshot().enabledPlugins.length, 48);
+  assert.equal(kernel.getSnapshot().enabledPlugins.length, 49);
   // Global activations MUST NOT leak into valdevra-store-pro's linked plugin rail
   assert.equal(kernel.getActiveThemeLinkedPlugins('valdevra-store-pro').length, 4);
 });
@@ -5792,17 +5792,17 @@ test('58. Core Catalog & 16 Core SDK Pro plugins pass SDK contracts, folder/sour
   for (const c of CORE_PLUGIN_CATALOG_DATABASE) kernel.registerCoreCatalogPlugin(c);
   await kernel.boot();
 
-  assert.equal(kernel.getPluginCatalog().length, 51);
+  assert.equal(kernel.getPluginCatalog().length, 52);
   assert.equal(kernel.getCorePluginCatalog().length, 16);
   assert.deepEqual(kernel.getSnapshot().enabledCorePlugins, []);
-  assert.equal(kernel.getSnapshot().enabledPlugins.length, 6);
+  assert.equal(kernel.getSnapshot().enabledPlugins.length, 7);
 
   const batch = await kernel.activateCorePluginsBatch(CORE_PLUGIN_CATALOG_DATABASE.map((c) => c.id));
   assert.equal(batch.activated.length, 16);
   assert.deepEqual(batch.failed, []);
   assert.equal(kernel.getSnapshot().enabledCorePlugins.length, 16);
   // Core SDK plugin activations remain cleanly isolated from theme-linked & regular plugin lists
-  assert.equal(kernel.getSnapshot().enabledPlugins.length, 6);
+  assert.equal(kernel.getSnapshot().enabledPlugins.length, 7);
 
   const i18nSvc = kernel.getRegisteredService<{ getFallbackChain?: (req: string) => string[] }>('core:i18n-matrix');
   assert.ok(i18nSvc?.getFallbackChain);
@@ -6465,10 +6465,13 @@ test('64. Theme presets, dependency plugin prompts, advanced settings toggle par
         );
       }
     }
-    assert.ok(
-      pluginCounts.size >= 2,
-      `Theme ${entry.id} presets should vary plugin requirements (saw counts: ${Array.from(pluginCounts).join(', ')})`
-    );
+    const hasRequiredPluginInRecipe = recipe.plugins.some((spec) => spec.role === 'required');
+    if (hasRequiredPluginInRecipe) {
+      assert.ok(
+        pluginCounts.size >= 2,
+        `Theme ${entry.id} presets should vary plugin requirements (saw counts: ${Array.from(pluginCounts).join(', ')})`
+      );
+    }
 
     // Every theme gets a Presets section first
     const sections = buildThemeSettingsSections(

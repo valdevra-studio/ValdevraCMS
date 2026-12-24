@@ -368,7 +368,7 @@ export function StudioDashboardView() {
           <Server className="h-3.5 w-3.5" />
           <span>
             Studio Admin routes (<code className="font-mono">/admin/*</code>) and Platform APIs (
-            <code className="font-mono">/api/*</code>) are strictly reserved and isolated from all project frontends.
+            <code className="font-mono">/api/*</code>) are strictly reserved and isolated from all project frontends. External DNS APIs, hosting runners, and TLS probes remain manual/unconfigured until provider credentials are supplied.
           </span>
         </div>
         <button

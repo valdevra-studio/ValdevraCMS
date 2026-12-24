@@ -9,6 +9,7 @@ import { createCmsValdevraServerRuntime } from './src/server/valdevraServer.ts';
 import { mountServerAiRoutes } from './src/server/aiRoutes.ts';
 import { mountStudioProjectRoutes } from './src/server/projectRoutes.ts';
 import { mountMultiDatabaseRoutes } from './src/server/multiDatabaseRoutes.ts';
+import { createStudioAuthService } from './src/server/studioAuth.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,12 +45,19 @@ async function startServer() {
     httpRequestsServed += 1;
     next();
   });
+  const studioAuth = createStudioAuthService({
+    logger: runtime.logger,
+  });
+  const authRoutes = studioAuth.mountRoutes(app);
   const studioRoutes = mountStudioProjectRoutes(app, {
     getKernel: runtime.getKernel,
+    authService: studioAuth,
     logger: runtime.logger,
   });
   mountMultiDatabaseRoutes(app, {
     getProjects: () => studioRoutes.getProjects(),
+    authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
+    getProjectCmsSnapshot: studioRoutes.getProjectCmsSnapshot,
     logger: runtime.logger,
   });
   const aiRoutes = mountServerAiRoutes(app, {
@@ -232,7 +240,7 @@ async function startServer() {
       {
         port: PORT,
         mode: IS_PROD ? 'production' : 'development',
-        mountedEndpoints: mountedCount + aiRoutes.routes.length,
+        mountedEndpoints: mountedCount + aiRoutes.routes.length + authRoutes.length,
         aiRoutes: aiRoutes.routes.length,
       }
     );

@@ -23,6 +23,7 @@ export function ProjectSwitcher({ currentProjectId }: ProjectSwitcherProps) {
   const { snapshot } = useValdevraStore();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -53,20 +54,21 @@ export function ProjectSwitcher({ currentProjectId }: ProjectSwitcherProps) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q
-      ? projects.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.slug.toLowerCase().includes(q) ||
-            p.primaryDomain.toLowerCase().includes(q)
-        )
-      : projects;
+    const list = projects.filter((p) => {
+      if (favoritesOnly && !p.favorite) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        p.primaryDomain.toLowerCase().includes(q)
+      );
+    });
     return [...list].sort((a, b) => {
       if (a.isRootProject !== b.isRootProject) return a.isRootProject ? -1 : 1;
       if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
       return (b.lastAccessedAt ?? '').localeCompare(a.lastAccessedAt ?? '');
     });
-  }, [projects, query]);
+  }, [favoritesOnly, projects, query]);
 
   const goTo = (href: string) => {
     setOpen(false);
@@ -136,6 +138,21 @@ export function ProjectSwitcher({ currentProjectId }: ProjectSwitcherProps) {
                   color: 'var(--dash-text, #0f172a)',
                 }}
               />
+            </div>
+            <div className="flex items-center justify-between gap-2 px-0.5 pt-2">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider opacity-55">
+                {currentProject ? `Studio → ${currentProject.slug}` : 'Platform Studio'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFavoritesOnly((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                  favoritesOnly ? 'bg-amber-100 text-amber-800' : 'opacity-65 hover:opacity-100'
+                }`}
+              >
+                <Star className="h-2.5 w-2.5" fill={favoritesOnly ? 'currentColor' : 'none'} />
+                Favorites
+              </button>
             </div>
           </div>
 

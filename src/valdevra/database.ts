@@ -332,6 +332,7 @@ export interface DatabaseBackupRecord {
   createdAt: string;
   createdBy: string;
   retentionDays: number;
+  note?: string;
   error?: string;
 }
 
@@ -388,6 +389,7 @@ export interface DatabaseProvider {
     sizeBytes: number | null;
     recordCount: number | null;
     payloadJson?: string;
+    note?: string;
   }>;
 }
 

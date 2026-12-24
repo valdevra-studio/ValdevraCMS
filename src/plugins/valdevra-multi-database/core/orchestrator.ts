@@ -18,6 +18,7 @@ import type {
   ProjectDatabaseSettings,
   ProjectMultiDatabaseOverview,
 } from './contracts';
+import { getStudioAuthHeaders } from '@/src/valdevra/authBridge';
 
 export interface CreateConnectionInput {
   name: string;
@@ -54,6 +55,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...getStudioAuthHeaders(),
       ...(init?.headers ?? {}),
     },
   });
@@ -207,7 +209,7 @@ export const multiDatabaseApi = {
   updateRouting(
     projectId: string,
     routingRules: ModuleRoutingRule[]
-  ): Promise<ProjectMultiDatabaseOverview> {
+  ): Promise<ProjectMultiDatabaseOverview & { warnings?: string[] }> {
     return requestJson(`${projectDbBase(projectId)}/routing`, {
       method: 'PUT',
       body: JSON.stringify({ routingRules }),
@@ -272,7 +274,12 @@ export const multiDatabaseApi = {
       step: DatabaseMigrationStep;
       dryRun?: boolean;
     }
-  ): Promise<{ record: DatabaseMigrationRecord; note?: string; overview: ProjectMultiDatabaseOverview }> {
+  ): Promise<{
+    record: DatabaseMigrationRecord;
+    applied?: boolean;
+    note?: string;
+    overview: ProjectMultiDatabaseOverview;
+  }> {
     return requestJson(`${projectDbBase(projectId)}/migrations/run`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -297,7 +304,13 @@ export const multiDatabaseApi = {
     projectId: string,
     backupId: string,
     payload: { targetConnectionId: string; confirmProductionOverwrite?: string }
-  ): Promise<{ restored: boolean; preflightVerified?: boolean; message: string; overview: ProjectMultiDatabaseOverview }> {
+  ): Promise<{
+    restored: boolean;
+    preflightVerified?: boolean;
+    executionMode?: 'preflight-only';
+    message: string;
+    overview: ProjectMultiDatabaseOverview;
+  }> {
     return requestJson(
       `${projectDbBase(projectId)}/backups/${encodeURIComponent(backupId)}/restore`,
       { method: 'POST', body: JSON.stringify(payload) }
@@ -331,4 +344,99 @@ export const multiDatabaseApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return requestJson(`${projectDbBase(projectId)}/audit${suffix}`);
   },
+
+  getCmsStatus(projectId: string): Promise<CmsStatusResponse> {
+    return requestJson<CmsStatusResponse>(`${projectDbBase(projectId)}/cms/status`);
+  },
+
+  runCmsSync(
+    projectId: string,
+    payload: { mode: 'dry-run' | 'apply'; confirmApply?: boolean }
+  ): Promise<CmsSyncReportResponse> {
+    return requestJson<CmsSyncReportResponse>(`${projectDbBase(projectId)}/cms/sync`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  setCmsReadMode(
+    projectId: string,
+    payload: { moduleId: string; readMode: CmsReadMode; confirmCutover?: boolean }
+  ): Promise<{ projectId: string; moduleId: string; previousMode: CmsReadMode; readMode: CmsReadMode }> {
+    return requestJson(`${projectDbBase(projectId)}/cms/read-mode`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  readCmsModuleRecords(projectId: string, moduleId: string): Promise<CmsModuleReadResponse> {
+    return requestJson<CmsModuleReadResponse>(
+      `${projectDbBase(projectId)}/cms/records/${encodeURIComponent(moduleId)}`
+    );
+  },
 };
+
+export type CmsReadMode = 'studio-store' | 'dual-read' | 'database';
+
+export interface CmsModuleReadResponse {
+  projectId: string;
+  moduleId: string;
+  configuredMode: CmsReadMode;
+  servedFrom: 'studio-store' | 'database';
+  connectionId: string | null;
+  providerId: string | null;
+  parity: boolean | null;
+  driftCount: number | null;
+  fallbackReason: string | null;
+  records: unknown[];
+}
+
+export interface CmsStatusModule {
+  moduleId: string;
+  persistence: 'routed-database' | 'legacy-studio-json';
+  readMode: CmsReadMode;
+  providerId: string | null;
+  connectionId: string | null;
+  connectionName: string | null;
+  readOnly: boolean | null;
+  resolvedVia: string | null;
+  note: string;
+}
+
+export interface CmsStatusResponse {
+  projectId: string;
+  studioPersistenceIndependent: boolean;
+  sourceCounts: {
+    content: number;
+    settings: number;
+    members: number;
+    media: number;
+  } | null;
+  modules: CmsStatusModule[];
+}
+
+export interface CmsSyncModuleSummary {
+  moduleId: string;
+  providerId: string | null;
+  connectionId: string | null;
+  connectionName: string | null;
+  status: 'planned' | 'applied' | 'skipped-unassigned' | 'skipped-readonly' | 'error';
+  sourceCount: number;
+  targetCountBefore: number;
+  targetCountAfter: number | null;
+  toCreate: number;
+  toUpdate: number;
+  unchanged: number;
+  dualReadVerified: boolean;
+  message: string;
+}
+
+export interface CmsSyncReportResponse {
+  projectId: string;
+  mode: 'dry-run' | 'apply';
+  executedAt: string;
+  overallStatus: 'ready' | 'applied' | 'partial' | 'blocked';
+  dualReadVerified: boolean;
+  modules: CmsSyncModuleSummary[];
+  notes: string[];
+}

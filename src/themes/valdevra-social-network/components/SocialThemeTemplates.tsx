@@ -65,7 +65,12 @@ export function SocialNetworkSingle(props: ValdevraThemeTemplateProps) {
         Back to feed
       </button>
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">{props.entry.title}</h1>
-      <BlockRenderer blocks={props.entry.blocks} sanitizeUrl={props.sanitizeUrl} />
+      <BlockRenderer
+        blocks={props.entry.blocks}
+        definitions={props.blocks}
+        sanitizeHtml={props.sanitizeHtml}
+        sanitizeUrl={props.sanitizeUrl}
+      />
     </div>
   );
 }

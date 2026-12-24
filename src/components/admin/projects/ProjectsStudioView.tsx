@@ -25,6 +25,7 @@ import {
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { StudioAuthPanel } from '../StudioAuthPanel';
 
 interface ProjectsStudioViewProps {
   mode?: 'projects' | 'domains';
@@ -40,6 +41,8 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('all');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [sortBy, setSortBy] = useState<'recent' | 'name' | 'created'>('recent');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [domainStrategyFilter, setDomainStrategyFilter] = useState<'all' | 'root' | 'subdomain' | 'path' | 'custom'>('all');
   const [rootModalTarget, setRootModalTarget] = useState<ValdevraProject | null>(null);
   const [deleteModalTarget, setDeleteModalTarget] = useState<ValdevraProject | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -60,6 +63,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
     const q = search.trim().toLowerCase();
     return projects
       .filter((p) => {
+        if (favoritesOnly && !p.favorite) return false;
         if (statusFilter !== 'all' && p.status !== statusFilter) return false;
         if (categoryFilter !== 'All' && p.category !== categoryFilter) return false;
         if (q) {
@@ -78,7 +82,26 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
         if (sortBy === 'created') return b.createdAt.localeCompare(a.createdAt);
         return (b.lastAccessedAt ?? b.updatedAt).localeCompare(a.lastAccessedAt ?? a.updatedAt);
       });
-  }, [categoryFilter, projects, search, sortBy, statusFilter]);
+  }, [categoryFilter, favoritesOnly, projects, search, sortBy, statusFilter]);
+
+  const allDomainRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const rows = projects.flatMap((project) =>
+      project.domains.map((dom) => ({ project, dom }))
+    );
+    return rows.filter(({ project, dom }) => {
+      if (domainStrategyFilter !== 'all' && dom.strategy !== domainStrategyFilter) return false;
+      if (q) {
+        return (
+          dom.hostname.toLowerCase().includes(q) ||
+          (dom.pathPrefix ?? '').toLowerCase().includes(q) ||
+          project.name.toLowerCase().includes(q) ||
+          project.slug.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [domainStrategyFilter, projects, search]);
 
   if (!kernel || !snapshot) return null;
 
@@ -191,6 +214,9 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
         </div>
       </div>
 
+      {/* Server Authentication */}
+      <StudioAuthPanel compact />
+
       {/* Root Protection Banner */}
       {rootProject ? (
         <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-emerald-950 sm:flex-row sm:items-center sm:justify-between">
@@ -239,73 +265,189 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
               }}
             />
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'archived')}
-            className="rounded-lg border px-2.5 py-1.5 text-xs"
-            style={{
-              borderColor: 'var(--dash-border, #cbd5e1)',
-              backgroundColor: 'var(--dash-card-bg, #f8fafc)',
-            }}
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="archived">Archived</option>
-          </select>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="rounded-lg border px-2.5 py-1.5 text-xs"
-            style={{
-              borderColor: 'var(--dash-border, #cbd5e1)',
-              backgroundColor: 'var(--dash-card-bg, #f8fafc)',
-            }}
-          >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'recent' | 'name' | 'created')}
-            className="rounded-lg border px-2.5 py-1.5 text-xs"
-            style={{
-              borderColor: 'var(--dash-border, #cbd5e1)',
-              backgroundColor: 'var(--dash-card-bg, #f8fafc)',
-            }}
-          >
-            <option value="recent">Sort: Recent</option>
-            <option value="name">Sort: Name</option>
-            <option value="created">Sort: Created</option>
-          </select>
+          {mode === 'domains' ? (
+            <select
+              value={domainStrategyFilter}
+              onChange={(e) => setDomainStrategyFilter(e.target.value as 'all' | 'root' | 'subdomain' | 'path' | 'custom')}
+              className="rounded-lg border px-2.5 py-1.5 text-xs"
+              style={{
+                borderColor: 'var(--dash-border, #cbd5e1)',
+                backgroundColor: 'var(--dash-card-bg, #f8fafc)',
+              }}
+            >
+              <option value="all">All strategies</option>
+              <option value="root">Root</option>
+              <option value="subdomain">Subdomain</option>
+              <option value="path">Path</option>
+              <option value="custom">Custom</option>
+            </select>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setFavoritesOnly((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                  favoritesOnly ? 'border-amber-300 bg-amber-50 text-amber-800' : 'opacity-75 hover:opacity-100'
+                }`}
+                style={!favoritesOnly ? { borderColor: 'var(--dash-border, #cbd5e1)' } : undefined}
+              >
+                <Star className="h-3 w-3" fill={favoritesOnly ? 'currentColor' : 'none'} />
+                Favorites
+              </button>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'archived')}
+                className="rounded-lg border px-2.5 py-1.5 text-xs"
+                style={{
+                  borderColor: 'var(--dash-border, #cbd5e1)',
+                  backgroundColor: 'var(--dash-card-bg, #f8fafc)',
+                }}
+              >
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="archived">Archived</option>
+              </select>
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="rounded-lg border px-2.5 py-1.5 text-xs"
+                style={{
+                  borderColor: 'var(--dash-border, #cbd5e1)',
+                  backgroundColor: 'var(--dash-card-bg, #f8fafc)',
+                }}
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'recent' | 'name' | 'created')}
+                className="rounded-lg border px-2.5 py-1.5 text-xs"
+                style={{
+                  borderColor: 'var(--dash-border, #cbd5e1)',
+                  backgroundColor: 'var(--dash-card-bg, #f8fafc)',
+                }}
+              >
+                <option value="recent">Sort: Recent</option>
+                <option value="name">Sort: Name</option>
+                <option value="created">Sort: Created</option>
+              </select>
+            </>
+          )}
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border p-0.5" style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}>
-          {([
-            { id: 'grid', icon: LayoutGrid, label: 'Grid' },
-            { id: 'list', icon: List, label: 'List' },
-            { id: 'compact', icon: Rows3, label: 'Compact' },
-          ] as const).map(({ id, icon: Icon, label }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setViewMode(id)}
-              title={label}
-              aria-label={`${label} view`}
-              className={`rounded-md p-1.5 cursor-pointer ${
-                viewMode === id ? 'bg-slate-900 text-white' : 'opacity-65 hover:opacity-100'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-            </button>
-          ))}
-        </div>
+        {mode !== 'domains' ? (
+          <div className="flex items-center gap-1 rounded-lg border p-0.5" style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}>
+            {([
+              { id: 'grid', icon: LayoutGrid, label: 'Grid' },
+              { id: 'list', icon: List, label: 'List' },
+              { id: 'compact', icon: Rows3, label: 'Compact' },
+            ] as const).map(({ id, icon: Icon, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setViewMode(id)}
+                title={label}
+                aria-label={`${label} view`}
+                className={`rounded-md p-1.5 cursor-pointer ${
+                  viewMode === id ? 'bg-slate-900 text-white' : 'opacity-65 hover:opacity-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
-      {/* Empty State */}
-      {filtered.length === 0 ? (
+      {/* Central Domain Registry Table when mode === 'domains' */}
+      {mode === 'domains' ? (
+        <div
+          className="overflow-x-auto rounded-xl border"
+          style={{
+            borderColor: 'var(--dash-border, #e2e8f0)',
+            backgroundColor: 'var(--dash-surface-bg, #ffffff)',
+          }}
+        >
+          <table className="w-full text-left text-xs">
+            <thead className="border-b uppercase tracking-wider text-[10px] opacity-65" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              <tr>
+                <th className="px-4 py-2.5">Domain / Path</th>
+                <th className="px-4 py-2.5">Project</th>
+                <th className="px-4 py-2.5">Strategy</th>
+                <th className="px-4 py-2.5">Ownership</th>
+                <th className="px-4 py-2.5">SSL</th>
+                <th className="px-4 py-2.5">DNS Provider</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
+              {allDomainRows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center opacity-60">
+                    No matching domain mappings.
+                  </td>
+                </tr>
+              ) : (
+                allDomainRows.map(({ project, dom }) => (
+                  <tr key={`${project.id}:${dom.id}`}>
+                    <td className="px-4 py-3 font-mono font-semibold">
+                      {dom.hostname}{dom.pathPrefix ?? ''}
+                      {dom.isRootMapping ? (
+                        <span className="ml-2 inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 font-sans text-[9px] font-bold uppercase text-emerald-800">
+                          <Lock className="h-2.5 w-2.5" />
+                          Root
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 font-medium">{project.name}</td>
+                    <td className="px-4 py-3 capitalize">{dom.strategy}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                          dom.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {dom.verified ? 'Verified' : 'Unverified'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 capitalize">{dom.sslStatus}</td>
+                    <td className="px-4 py-3">
+                      {dom.dnsProvider === 'manual' ? 'Manual DNS' : `${dom.dnsProvider} (Unconfigured)`}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {!project.isRootProject && project.status === 'active' && canManageRoot ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionError(null);
+                              setRootModalTarget(project);
+                            }}
+                            className="rounded border border-emerald-300 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
+                          >
+                            Set Root
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => router.push(cmsRoutes.projectSection(project.id, 'domains'))}
+                          className="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                        >
+                          Manage
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : filtered.length === 0 ? (
         <div
           className="rounded-xl border p-10 text-center space-y-2"
           style={{
@@ -505,6 +647,39 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                           >
                             Set Root
                           </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => router.push(resolveProjectPreviewHref(project))}
+                          title="Preview"
+                          className="rounded border px-2 py-1 text-[11px] font-medium hover:opacity-90 cursor-pointer"
+                          style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                        </button>
+                        {!project.isRootProject ? (
+                          <>
+                            <button
+                              type="button"
+                              title={project.status === 'archived' ? 'Restore project' : 'Archive project'}
+                              onClick={() => void kernel.archiveProject(project.id)}
+                              className="rounded p-1.5 opacity-65 hover:bg-slate-100 hover:opacity-100 cursor-pointer"
+                            >
+                              <Archive className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Delete project"
+                              onClick={() => {
+                                setActionError(null);
+                                setDeleteConfirmText('');
+                                setDeleteModalTarget(project);
+                              }}
+                              className="rounded p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </>
                         ) : null}
                         <button
                           type="button"

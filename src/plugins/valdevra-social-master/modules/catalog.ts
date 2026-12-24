@@ -5,7 +5,7 @@ import { SOCIAL_CONTRACT_VERSION, type SocialModuleManifest } from '../core/cont
  * Each module declares its own manifest, permissions, owned tables, events,
  * capabilities, complete configSchema, and optional/peer integrations with zero circular coupling.
  */
-export const SOCIAL_MODULES_CATALOG: readonly SocialModuleManifest[] = Object.freeze([
+export const SOCIAL_MODULES_CATALOG: readonly SocialModuleManifest[] = Object.freeze<SocialModuleManifest[]>([
   // ── Core & Identity ──────────────────────────────────────────────────────
   {
     id: 'social-identity',

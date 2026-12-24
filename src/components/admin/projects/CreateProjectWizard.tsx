@@ -43,9 +43,10 @@ export function CreateProjectWizard() {
   const [slug, setSlug] = useState('');
   const [slugEdited, setSlugEdited] = useState(false);
   const [description, setDescription] = useState('');
-  const [blueprintId, setBlueprintId] = useState('marketing-website');
-  const [themeId, setThemeId] = useState('valdevra-core-theme');
+  const [blueprintId, setBlueprintId] = useState('corporate-website');
+  const [themeId, setThemeId] = useState('valdevra-editorial-pro');
   const [selectedPlugins, setSelectedPlugins] = useState<string[]>([]);
+  const [pluginSearch, setPluginSearch] = useState('');
   const [domainStrategy, setDomainStrategy] = useState<ProjectDomainStrategy>('path');
   const [customHostname, setCustomHostname] = useState('');
   const [isolationStrategy, setIsolationStrategy] =
@@ -55,13 +56,32 @@ export function CreateProjectWizard() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const blueprints = useMemo(() => defaultBlueprintRegistry.list(), []);
+  const customBlueprints = snapshot?.customBlueprints;
+  const blueprints = useMemo(() => {
+    void customBlueprints;
+    return defaultBlueprintRegistry.list();
+  }, [customBlueprints]);
   const activeBlueprint = defaultBlueprintRegistry.get(blueprintId) ?? blueprints[0];
+  const requiredPluginIds = useMemo(
+    () => new Set(activeBlueprint?.requiredPluginIds ?? []),
+    [activeBlueprint]
+  );
   const themes = useMemo(() => (kernel ? kernel.getAllThemes() : []), [kernel]);
   const plugins = useMemo(
     () => (kernel ? kernel.getAllPlugins().filter((p) => !p.manifest.isCoreModule) : []),
     [kernel]
   );
+  const filteredPlugins = useMemo(() => {
+    const q = pluginSearch.trim().toLowerCase();
+    return q
+      ? plugins.filter(
+          (p) =>
+            p.manifest.name.toLowerCase().includes(q) ||
+            p.manifest.id.toLowerCase().includes(q) ||
+            p.manifest.description.toLowerCase().includes(q)
+        )
+      : plugins;
+  }, [pluginSearch, plugins]);
 
   if (!kernel || !snapshot) return null;
 
@@ -97,7 +117,7 @@ export function CreateProjectWizard() {
         category: activeBlueprint?.category,
         blueprintId,
         themeId,
-        pluginIds: selectedPlugins,
+        pluginIds: Array.from(new Set([...Array.from(requiredPluginIds), ...selectedPlugins])),
         domainStrategy,
         hostname:
           domainStrategy === 'subdomain'
@@ -254,6 +274,9 @@ export function CreateProjectWizard() {
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs opacity-75">{bp.description}</p>
+                  <p className="mt-2 font-mono text-[10px] opacity-60">
+                    {bp.defaultPages.length} starter page(s) · {bp.defaultIsolation} · v{bp.version}
+                  </p>
                 </button>
               ))}
             </div>
@@ -299,32 +322,56 @@ export function CreateProjectWizard() {
               <h2 className="text-base font-bold">4. Initial Plugins from Catalog</h2>
             </div>
             <p className="text-xs opacity-70">
-              Plugins enabled here apply strictly to this project. Additional plugins can be installed anytime from the project catalog.
+              Plugins enabled here apply strictly to this project. Required blueprint plugins are included automatically.
             </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {plugins.slice(0, 12).map((pl) => {
-                const checked = selectedPlugins.includes(pl.manifest.id);
+            <input
+              type="text"
+              value={pluginSearch}
+              onChange={(e) => setPluginSearch(e.target.value)}
+              placeholder={`Search all ${plugins.length} catalog plugins...`}
+              className="w-full rounded-lg border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-indigo-500/30"
+              style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+            />
+            <div className="grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+              {filteredPlugins.map((pl) => {
+                const isRequired = requiredPluginIds.has(pl.manifest.id);
+                const checked = isRequired || selectedPlugins.includes(pl.manifest.id);
+                const permCount = pl.manifest.permissions?.length ?? 0;
                 return (
                   <label
                     key={pl.manifest.id}
-                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs ${
-                      checked ? 'border-indigo-600 bg-indigo-50/60' : ''
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
+                      isRequired ? 'cursor-default border-emerald-300 bg-emerald-50/50' : checked ? 'cursor-pointer border-indigo-600 bg-indigo-50/60' : 'cursor-pointer'
                     }`}
-                    style={!checked ? { borderColor: 'var(--dash-border, #e2e8f0)' } : undefined}
+                    style={!checked && !isRequired ? { borderColor: 'var(--dash-border, #e2e8f0)' } : undefined}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
-                      onChange={() => togglePlugin(pl.manifest.id)}
+                      disabled={isRequired}
+                      onChange={() => !isRequired && togglePlugin(pl.manifest.id)}
                       className="mt-0.5"
                     />
                     <div className="min-w-0">
-                      <p className="font-semibold">{pl.manifest.name}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-semibold">{pl.manifest.name}</p>
+                        {isRequired ? (
+                          <span className="rounded bg-emerald-100 px-1 py-0.5 text-[9px] font-bold uppercase text-emerald-800">
+                            Required
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="mt-0.5 line-clamp-2 opacity-70">{pl.manifest.description}</p>
+                      <p className="mt-1 font-mono text-[10px] opacity-55">
+                        v{pl.manifest.version}{permCount > 0 ? ` · ${permCount} permission(s)` : ''}
+                      </p>
                     </div>
                   </label>
                 );
               })}
+              {filteredPlugins.length === 0 ? (
+                <p className="col-span-2 py-4 text-center text-xs opacity-60">No plugins match &ldquo;{pluginSearch}&rdquo;.</p>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -414,7 +461,7 @@ export function CreateProjectWizard() {
                 >
                   {HOSTING_ADAPTER_REGISTRY.map((h) => (
                     <option key={h.id} value={h.id}>
-                      {h.name}
+                      {h.name}{h.id === 'valdevra-cloud' ? ' (Local Runtime)' : ' (External — Unconfigured)'}
                     </option>
                   ))}
                 </select>
@@ -429,12 +476,17 @@ export function CreateProjectWizard() {
                 >
                   {DNS_ADAPTER_REGISTRY.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.name}
+                      {d.name}{d.id === 'manual' ? ' (Manual)' : ' (External — Unconfigured)'}
                     </option>
                   ))}
                 </select>
               </label>
             </div>
+            {(hostingProvider !== 'valdevra-cloud' || dnsProvider !== 'manual') ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                External hosting and automated DNS API providers require credentials configured outside this Studio. Releases targeting unconfigured external providers will be recorded as pending external deployment.
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -463,7 +515,9 @@ export function CreateProjectWizard() {
               </div>
               <div>
                 <dt className="opacity-60">Plugins Selected</dt>
-                <dd className="font-semibold">{selectedPlugins.length}</dd>
+                <dd className="font-semibold">
+                  {new Set([...Array.from(requiredPluginIds), ...selectedPlugins]).size} (includes {requiredPluginIds.size} required)
+                </dd>
               </div>
               <div>
                 <dt className="opacity-60">Routing</dt>

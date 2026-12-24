@@ -34,7 +34,15 @@ import type {
   ProjectDatabaseSettings,
   ProjectMultiDatabaseOverview,
 } from '../core/contracts';
-import { multiDatabaseApi } from '../core/orchestrator';
+import {
+  multiDatabaseApi,
+  type CmsModuleReadResponse,
+  type CmsReadMode,
+  type CmsStatusResponse,
+  type CmsSyncReportResponse,
+} from '../core/orchestrator';
+import { StudioAuthPanel } from '@/src/components/admin/StudioAuthPanel';
+import { ValdevraDatabaseError } from '@/src/valdevra/database';
 
 type WorkspaceTab =
   | 'overview'
@@ -139,7 +147,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   );
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
   const [confirmDeleteConnId, setConfirmDeleteConnId] = useState<string | null>(null);
-  const [providerFilter, setProviderFilter] = useState<'all' | 'ready' | 'installed' | 'planned'>('all');
+  const [providerFilter, setProviderFilter] = useState<'all' | 'ready' | 'installed'>('all');
   const [auditStatusFilter, setAuditStatusFilter] = useState<'all' | DatabaseAuditEntry['status']>('all');
   const [auditTargetFilter, setAuditTargetFilter] = useState<'all' | DatabaseAuditEntry['targetType']>('all');
   const [settingsDraft, setSettingsDraft] = useState<ProjectDatabaseSettings | null>(null);
@@ -195,12 +203,26 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   const [rotateConnId, setRotateConnId] = useState<string | null>(null);
   const [rotateRefInput, setRotateRefInput] = useState('');
 
+  const [authRequired, setAuthRequired] = useState(false);
+  const [cmsStatus, setCmsStatus] = useState<CmsStatusResponse | null>(null);
+  const [cmsSyncReport, setCmsSyncReport] = useState<CmsSyncReportResponse | null>(null);
+  const [cmsApplyConfirmed, setCmsApplyConfirmed] = useState(false);
+  const [pendingCutoverModule, setPendingCutoverModule] = useState<string | null>(null);
+  const [cmsReadPreview, setCmsReadPreview] = useState<CmsModuleReadResponse | null>(null);
+
   const loadOverview = useCallback(async () => {
     try {
       const data = await multiDatabaseApi.getOverview(projectId);
       setOverview(data);
+      setAuthRequired(false);
+      setBanner((prev) => (prev?.kind === 'error' ? null : prev));
       setLoading(false);
     } catch (err) {
+      if (err instanceof ValdevraDatabaseError && err.status === 401) {
+        setAuthRequired(true);
+        setLoading(false);
+        return;
+      }
       setBanner({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Unable to load project database overview.',
@@ -216,10 +238,16 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
       .then((data) => {
         if (!active) return;
         setOverview(data);
+        setAuthRequired(false);
         setLoading(false);
       })
       .catch((err) => {
         if (!active) return;
+        if (err instanceof ValdevraDatabaseError && err.status === 401) {
+          setAuthRequired(true);
+          setLoading(false);
+          return;
+        }
         setBanner({
           kind: 'error',
           text: err instanceof Error ? err.message : 'Unable to load project database overview.',
@@ -288,7 +316,6 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
       const inst = installedMap.get(manifest.id);
       if (providerFilter === 'ready') return manifest.releaseStatus !== 'planned';
       if (providerFilter === 'installed') return Boolean(inst?.installed);
-      if (providerFilter === 'planned') return manifest.releaseStatus === 'planned';
       return true;
     });
   }, [overview, installedMap, providerFilter]);
@@ -396,6 +423,18 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
         </div>
       </div>
 
+      {/* Studio Server Authentication */}
+      {authRequired ? (
+        <StudioAuthPanel
+          title="Sign in to manage project databases"
+          onAuthenticated={() => {
+            setAuthRequired(false);
+            setLoading(true);
+            void loadOverview();
+          }}
+        />
+      ) : null}
+
       {/* Feedback Banner */}
       {banner && (
         <div
@@ -461,8 +500,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                     {overview.installedProviders.length}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    {overview.providerCatalog.filter((p) => p.releaseStatus === 'official-ready').length} official ready ·{' '}
-                    {overview.providerCatalog.filter((p) => p.releaseStatus === 'planned').length} planned
+                    {overview.providerCatalog.filter((p) => p.releaseStatus === 'official-ready').length} official provider(s) available
                   </div>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -647,7 +685,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                   Showing {filteredProviders.length} of {overview.providerCatalog.length} provider(s).
                 </p>
                 <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-900">
-                  {(['all', 'ready', 'installed', 'planned'] as const).map((filter) => (
+                  {(['all', 'ready', 'installed'] as const).map((filter) => (
                     <button
                       key={filter}
                       type="button"
@@ -736,6 +774,32 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                         {manifest.capabilities.connectionPooling && (
                           <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                             Pooling
+                          </span>
+                        )}
+                        {manifest.capabilities.readReplicas && (
+                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            Read Replicas
+                          </span>
+                        )}
+                        <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                          Pagination: {manifest.capabilities.pagination}
+                        </span>
+                        <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                          Migrations: {manifest.capabilities.migrationMode}
+                        </span>
+                        {!manifest.capabilities.parameterizedSql && (
+                          <span className="rounded border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                            No SQL
+                          </span>
+                        )}
+                        {!manifest.capabilities.realtimeSubscriptions && (
+                          <span className="rounded border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                            No Realtime
+                          </span>
+                        )}
+                        {!manifest.capabilities.restore && (
+                          <span className="rounded border border-amber-200 px-2 py-0.5 text-[11px] text-amber-700 dark:border-amber-800 dark:text-amber-300">
+                            External Restore Only
                           </span>
                         )}
                       </div>
@@ -1106,6 +1170,44 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                       </label>
                     </div>
                   )}
+
+                  {/* Inline Pre-Save Validation Hints */}
+                  {(() => {
+                    const hints: string[] = [];
+                    const trimmedSecretRef = connSecretRef.trim();
+                    const secretRefPattern = /^(VALDEVRA_|DATABASE_|POSTGRES_|PG|FIRESTORE_|GCP_)[A-Z0-9_]{1,120}$/;
+                    if (connProviderId === 'valdevra-db-postgres') {
+                      if (String(connOptions.sslMode ?? 'require') === 'disable' && connEnv === 'production') {
+                        hints.push('Warning: SSL is disabled on a production PostgreSQL connection.');
+                      }
+                      if (!trimmedSecretRef) {
+                        hints.push('Tip: Supply a server env-var name (e.g., VALDEVRA_DB_POSTGRES_URL) instead of storing credentials in forms.');
+                      } else if (!secretRefPattern.test(trimmedSecretRef)) {
+                        hints.push('Env var name should start with VALDEVRA_, DATABASE_, POSTGRES_, or PG (uppercase).');
+                      }
+                    } else if (connProviderId === 'valdevra-db-firestore') {
+                      const emuHost = String(connOptions.emulatorHost ?? '').trim();
+                      const loopbackPattern = /^(127\.0\.0\.1|localhost|\[::1\]):(\d{2,5})$/;
+                      if (emuHost && !loopbackPattern.test(emuHost)) {
+                        hints.push('Emulator host must use a loopback address with port (e.g., 127.0.0.1:8080).');
+                      } else if (emuHost && connEnv === 'production') {
+                        hints.push('Warning: Firestore emulator is enabled on a production connection.');
+                      } else if (!emuHost && !trimmedSecretRef) {
+                        hints.push('Tip: Live Firestore REST calls require a token env-var name (e.g., VALDEVRA_FIRESTORE_ACCESS_TOKEN).');
+                      }
+                    }
+                    if (hints.length === 0) return null;
+                    return (
+                      <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                        {hints.map((hint) => (
+                          <div key={hint} className="flex items-start gap-1.5">
+                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                            <span>{hint}</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
@@ -1573,6 +1675,34 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                               </label>
                             </div>
                           )}
+                          {/* Inline Edit Validation Hints */}
+                          {(() => {
+                            const hints: string[] = [];
+                            if (conn.providerId === 'valdevra-db-postgres') {
+                              if (String(editDraft.options.sslMode ?? 'require') === 'disable' && editDraft.environment === 'production') {
+                                hints.push('Warning: SSL is disabled on a production PostgreSQL connection.');
+                              }
+                            } else if (conn.providerId === 'valdevra-db-firestore') {
+                              const emuHost = String(editDraft.options.emulatorHost ?? '').trim();
+                              const loopbackPattern = /^(127\.0\.0\.1|localhost|\[::1\]):(\d{2,5})$/;
+                              if (emuHost && !loopbackPattern.test(emuHost)) {
+                                hints.push('Emulator host must use a loopback address with port (e.g., 127.0.0.1:8080).');
+                              } else if (emuHost && editDraft.environment === 'production') {
+                                hints.push('Warning: Firestore emulator is enabled on a production connection.');
+                              }
+                            }
+                            if (hints.length === 0) return null;
+                            return (
+                              <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                                {hints.map((hint) => (
+                                  <div key={hint} className="flex items-start gap-1.5">
+                                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                                    <span>{hint}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[11px] text-amber-700 dark:text-amber-300">
                               Changing connection options resets health status to unknown until re-tested.
@@ -1689,7 +1819,14 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                           const next = await multiDatabaseApi.updateRouting(projectId, routingRules);
                           setOverview(next);
                           setRoutingDraft(null);
-                          setBanner({ kind: 'ok', text: 'Saved module routing rules.' });
+                          if (next.warnings && next.warnings.length > 0) {
+                            setBanner({
+                              kind: 'warn',
+                              text: `Saved module routing rules with warnings: ${next.warnings.join(' ')}`,
+                            });
+                          } else {
+                            setBanner({ kind: 'ok', text: 'Saved module routing rules.' });
+                          }
                         })
                       }
                       className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
@@ -1934,6 +2071,317 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                     </div>
                   ))}
                 </div>
+              </div>
+
+              {/* Phase 6 CMS Persistence Sync */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        CMS Repository Sync (Dry-Run & Verified Apply)
+                      </h2>
+                      <span className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        Studio Persistence Independent
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Preview differences between this project&apos;s Studio JSON store and its routed PostgreSQL or Firestore repository before applying writes.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyKey === 'cms-status'}
+                      onClick={() =>
+                        void runAction('cms-status', async () => {
+                          const res = await multiDatabaseApi.getCmsStatus(projectId);
+                          setCmsStatus(res);
+                          setBanner({ kind: 'ok', text: 'Refreshed CMS repository routing status.' });
+                        })
+                      }
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      {busyKey === 'cms-status' ? 'Checking…' : 'Check Status'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyKey === 'cms-dry-run'}
+                      onClick={() =>
+                        void runAction('cms-dry-run', async () => {
+                          const report = await multiDatabaseApi.runCmsSync(projectId, { mode: 'dry-run' });
+                          setCmsSyncReport(report);
+                          setCmsApplyConfirmed(false);
+                          setBanner({
+                            kind: report.overallStatus === 'blocked' ? 'warn' : 'ok',
+                            text: `Dry-run completed (${report.overallStatus}). Zero records were written.`,
+                          });
+                        })
+                      }
+                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                    >
+                      {busyKey === 'cms-dry-run' ? 'Running…' : 'Run Dry-Run Diff'}
+                    </button>
+                  </div>
+                </div>
+
+                {cmsStatus && (
+                  <div className="mt-4 space-y-3">
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      {cmsStatus.modules.map((mod) => (
+                        <div
+                          key={mod.moduleId}
+                          className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-800/50 space-y-2"
+                        >
+                          <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                            {mod.moduleId}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                mod.persistence === 'routed-database'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              {mod.persistence === 'routed-database' ? mod.connectionName ?? mod.providerId : 'Legacy JSON'}
+                            </span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                mod.readMode === 'database'
+                                  ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                  : mod.readMode === 'dual-read'
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                    : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              {mod.readMode}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500">{mod.note}</p>
+                          <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-200/80 dark:border-slate-700">
+                            <label className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
+                              Read Mode
+                              <select
+                                value={mod.readMode}
+                                disabled={busyKey === `cms-mode-${mod.moduleId}`}
+                                onChange={(e) => {
+                                  const next = e.target.value as CmsReadMode;
+                                  if (next === 'database') {
+                                    setPendingCutoverModule(mod.moduleId);
+                                    return;
+                                  }
+                                  void runAction(`cms-mode-${mod.moduleId}`, async () => {
+                                    await multiDatabaseApi.setCmsReadMode(projectId, {
+                                      moduleId: mod.moduleId,
+                                      readMode: next,
+                                    });
+                                    const refreshed = await multiDatabaseApi.getCmsStatus(projectId);
+                                    setCmsStatus(refreshed);
+                                    setPendingCutoverModule(null);
+                                    setBanner({
+                                      kind: 'ok',
+                                      text: `Set read mode for ${mod.moduleId} to "${next}".`,
+                                    });
+                                  });
+                                }}
+                                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-normal text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                              >
+                                <option value="studio-store">Studio Store (Default)</option>
+                                <option value="dual-read">Dual-Read (Verify Parity)</option>
+                                <option value="database">Database Cutover</option>
+                              </select>
+                            </label>
+                            {pendingCutoverModule === mod.moduleId && (
+                              <div className="rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200 space-y-1.5">
+                                <p>
+                                  Cut over live reads for <span className="font-mono font-semibold">{mod.moduleId}</span> to its routed database? Server will verify a live read first.
+                                </p>
+                                <div className="flex gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingCutoverModule(null)}
+                                    className="rounded border border-amber-300 bg-white px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-slate-900 dark:text-amber-200"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busyKey === `cms-mode-${mod.moduleId}`}
+                                    onClick={() =>
+                                      void runAction(`cms-mode-${mod.moduleId}`, async () => {
+                                        await multiDatabaseApi.setCmsReadMode(projectId, {
+                                          moduleId: mod.moduleId,
+                                          readMode: 'database',
+                                          confirmCutover: true,
+                                        });
+                                        const refreshed = await multiDatabaseApi.getCmsStatus(projectId);
+                                        setCmsStatus(refreshed);
+                                        setPendingCutoverModule(null);
+                                        setBanner({
+                                          kind: 'ok',
+                                          text: `Cut over ${mod.moduleId} reads to its routed database after live read verification.`,
+                                        });
+                                      })
+                                    }
+                                    className="rounded bg-amber-700 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-amber-800"
+                                  >
+                                    Confirm Cutover
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busyKey === `cms-read-${mod.moduleId}`}
+                              onClick={() =>
+                                void runAction(`cms-read-${mod.moduleId}`, async () => {
+                                  const result = await multiDatabaseApi.readCmsModuleRecords(projectId, mod.moduleId);
+                                  setCmsReadPreview(result);
+                                })
+                              }
+                              className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                              {busyKey === `cms-read-${mod.moduleId}` ? 'Reading…' : 'Test Read Path'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {cmsReadPreview && (
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-700 dark:bg-slate-800/40 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+                            <span className="font-mono">{cmsReadPreview.moduleId}</span>
+                            <span>·</span>
+                            <span>Configured: {cmsReadPreview.configuredMode}</span>
+                            <span>·</span>
+                            <span>Served from: {cmsReadPreview.servedFrom}</span>
+                            <span>·</span>
+                            <span>Records: {cmsReadPreview.records.length}</span>
+                            {cmsReadPreview.configuredMode === 'dual-read' && (
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  cmsReadPreview.parity
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                                }`}
+                              >
+                                {cmsReadPreview.parity
+                                  ? 'Parity Match'
+                                  : `Drift: ${cmsReadPreview.driftCount ?? 'unknown'}`}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setCmsReadPreview(null)}
+                            className="text-[11px] text-slate-500 hover:underline"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                        {cmsReadPreview.fallbackReason && (
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                            Fallback reason: {cmsReadPreview.fallbackReason}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {cmsSyncReport && (
+                  <div className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+                        <span>Mode: {cmsSyncReport.mode}</span>
+                        <span>·</span>
+                        <span>Status: {cmsSyncReport.overallStatus}</span>
+                        {cmsSyncReport.mode === 'apply' && (
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                              cmsSyncReport.dualReadVerified
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            }`}
+                          >
+                            {cmsSyncReport.dualReadVerified ? 'Dual-Read Verified' : 'Verification Incomplete'}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-slate-500">{cmsSyncReport.executedAt}</span>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-700">
+                          <tr>
+                            <th className="py-1.5 pr-3">Module</th>
+                            <th className="py-1.5 pr-3">Target</th>
+                            <th className="py-1.5 pr-3">Status</th>
+                            <th className="py-1.5 pr-3">Source</th>
+                            <th className="py-1.5 pr-3">Create / Update / Same</th>
+                            <th className="py-1.5">Detail</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                          {cmsSyncReport.modules.map((m) => (
+                            <tr key={m.moduleId}>
+                              <td className="py-2 pr-3 font-mono font-medium">{m.moduleId}</td>
+                              <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">
+                                {m.connectionName ?? '—'}
+                              </td>
+                              <td className="py-2 pr-3">{m.status}</td>
+                              <td className="py-2 pr-3">{m.sourceCount}</td>
+                              <td className="py-2 pr-3 font-mono">
+                                {m.toCreate} / {m.toUpdate} / {m.unchanged}
+                              </td>
+                              <td className="py-2 text-[11px] text-slate-500">{m.message}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {cmsSyncReport.mode === 'dry-run' && cmsSyncReport.overallStatus === 'ready' && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+                        <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                          <input
+                            type="checkbox"
+                            checked={cmsApplyConfirmed}
+                            onChange={(e) => setCmsApplyConfirmed(e.target.checked)}
+                          />
+                          I confirm writing these project CMS records to the routed database(s)
+                        </label>
+                        <button
+                          type="button"
+                          disabled={!cmsApplyConfirmed || busyKey === 'cms-apply'}
+                          onClick={() =>
+                            void runAction('cms-apply', async () => {
+                              const applied = await multiDatabaseApi.runCmsSync(projectId, {
+                                mode: 'apply',
+                                confirmApply: true,
+                              });
+                              setCmsSyncReport(applied);
+                              setCmsApplyConfirmed(false);
+                              setBanner({
+                                kind: applied.dualReadVerified ? 'ok' : 'warn',
+                                text: applied.dualReadVerified
+                                  ? 'CMS sync applied and dual-read verified.'
+                                  : `CMS sync finished with status "${applied.overallStatus}". Review module details.`,
+                              });
+                            })
+                          }
+                          className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {busyKey === 'cms-apply' ? 'Applying…' : 'Apply Sync'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2375,7 +2823,11 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                           },
                         });
                         setOverview(res.overview);
-                        setBanner({ kind: 'ok', text: res.note ?? 'Migration processed.' });
+                        const isDescriptorOnly = !migDryRun && res.applied === false;
+                        setBanner({
+                          kind: isDescriptorOnly ? 'warn' : 'ok',
+                          text: res.note ?? 'Migration processed.',
+                        });
                       })
                     }
                     className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
@@ -2534,6 +2986,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                             {b.providerId} · {b.verified ? 'Verified' : 'Unverified'} · hash:{' '}
                             {b.integrityHash?.slice(0, 16) ?? 'none'} · retention {b.retentionDays}d
                           </div>
+                          {b.note && <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">{b.note}</div>}
                           {b.error && <div className="mt-0.5 text-rose-600">{b.error}</div>}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -2572,12 +3025,15 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
                                   confirmProductionOverwrite: confirmTokens[b.id],
                                 });
                                 setOverview(res.overview);
-                                setBanner({ kind: 'ok', text: res.message });
+                                setBanner({
+                                  kind: res.restored ? 'ok' : 'warn',
+                                  text: res.message,
+                                });
                               })
                             }
                             className="rounded border border-slate-200 px-2.5 py-1 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700"
                           >
-                            Verify Restore
+                            Verify Restore Preflight
                           </button>
                           {confirmDeleteBackupId === b.id ? (
                             <div className="inline-flex items-center gap-1">

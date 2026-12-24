@@ -187,6 +187,8 @@ export interface ValdevraProjectDomain {
   sslStatus: 'active' | 'pending' | 'none';
   dnsProvider: DnsProviderId;
   verificationToken: string;
+  lastCheckedAt?: string;
+  verificationError?: string;
   createdAt: string;
 }
 
@@ -241,7 +243,8 @@ export interface ValdevraProjectDeployment {
   projectId: string;
   environment: ProjectEnvironmentName;
   version: string;
-  status: 'succeeded' | 'failed' | 'rolled-back';
+  status: 'succeeded' | 'failed' | 'rolled-back' | 'pending-external';
+  executionMode?: 'local-runtime' | 'external-unconfigured';
   triggeredBy: string;
   provider: HostingProviderId;
   durationMs: number;
@@ -280,7 +283,8 @@ export interface ValdevraProjectAuditEvent {
     | 'project-deployment'
     | 'project-backup'
     | 'project-member-updated'
-    | 'project-api-key-updated';
+    | 'project-api-key-updated'
+    | 'project-blueprint-saved';
   projectId: string;
   targetProjectId?: string;
   actorId: string;

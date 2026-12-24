@@ -23,7 +23,7 @@ export interface InstalledProviderState {
   version: string;
   contractVersion: string;
   installedAt: string;
-  compatibilityStatus: 'compatible' | 'incompatible' | 'planned';
+  compatibilityStatus: 'compatible' | 'incompatible';
   compatibilityNote?: string;
 }
 

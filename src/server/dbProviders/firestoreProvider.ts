@@ -363,7 +363,9 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
     step: DatabaseMigrationStep,
     options?: { dryRun?: boolean }
   ): Promise<{ applied: boolean; durationMs: number; note?: string }> {
-    if (!step.upStatement || !step.upStatement.trim()) {
+    const handle = connection as FirestoreHandle;
+    const raw = step.upStatement?.trim() ?? '';
+    if (!raw) {
       throw new ValdevraDatabaseError(
         'DATA_VALIDATION_FAILURE',
         'Firestore migration descriptor must not be empty.',
@@ -371,19 +373,117 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
       );
     }
     const started = Date.now();
-    if (options?.dryRun) {
+    const dryRun = Boolean(options?.dryRun);
+    if (!dryRun) {
+      assertWritableConnection(handle);
+    }
+
+    // Parse optional executable JSON backfill-field transform
+    const parsedTransform = parseFirestoreBackfillTransform(raw);
+    if (!parsedTransform) {
       return {
         applied: false,
         durationMs: Date.now() - started,
-        note: `Dry-run validated document migration descriptor ${step.version} (${step.name}). SQL DDL is not applicable on Firestore.`,
+        note: dryRun
+          ? `Dry-run validated metadata descriptor ${step.version} (${step.name}). SQL DDL is not applicable on Firestore.`
+          : `Validated descriptor ${step.version} as metadata only — no Firestore documents were modified. Supply a JSON backfill-field transform to execute directly.`,
       };
     }
-    assertWritableConnection(connection);
-    return {
-      applied: true,
-      durationMs: Date.now() - started,
-      note: `Recorded document-oriented migration ${step.version} metadata descriptor. Execute collection transforms via idempotent batch scripts.`,
-    };
+
+    const { collection, defaults } = parsedTransform;
+    const defaultKeys = Object.keys(defaults);
+    const listUrl = `${handle.baseUrl}/projects/${encodeURIComponent(handle.gcpProjectId)}/databases/${encodeURIComponent(handle.databaseId)}/documents/${encodeURIComponent(collection)}?pageSize=100`;
+    try {
+      const listController = new AbortController();
+      const listTimer = setTimeout(() => listController.abort(), 8_000);
+      const listRes = await fetch(listUrl, {
+        method: 'GET',
+        headers: authHeaders(handle),
+        signal: listController.signal,
+      }).finally(() => clearTimeout(listTimer));
+
+      if (!listRes.ok) {
+        const errCode =
+          listRes.status === 401 || listRes.status === 403
+            ? 'AUTHENTICATION_FAILURE'
+            : listRes.status === 429
+              ? 'RATE_LIMIT'
+              : 'CONNECTION_FAILURE';
+        throw new ValdevraDatabaseError(
+          errCode,
+          `Firestore migration read failed for collection "${collection}" (HTTP ${listRes.status}).`,
+          { providerId: this.id }
+        );
+      }
+
+      const data = (await listRes.json()) as {
+        documents?: Array<{ name: string; fields?: Record<string, unknown> }>;
+        nextPageToken?: string;
+      };
+      const docs = Array.isArray(data.documents) ? data.documents : [];
+      const pendingUpdates: Array<{ name: string; missingFields: Record<string, unknown> }> = [];
+      for (const doc of docs) {
+        const existingFields = doc.fields && typeof doc.fields === 'object' ? doc.fields : {};
+        const missingFields: Record<string, unknown> = {};
+        for (const key of defaultKeys) {
+          if (!Object.prototype.hasOwnProperty.call(existingFields, key)) {
+            missingFields[key] = encodeFirestoreValue(defaults[key]);
+          }
+        }
+        if (Object.keys(missingFields).length > 0) {
+          pendingUpdates.push({ name: doc.name, missingFields });
+        }
+      }
+
+      const pageNote = data.nextPageToken ? ' (bounded to first 100 documents)' : '';
+      if (dryRun) {
+        return {
+          applied: false,
+          durationMs: Date.now() - started,
+          note: `Dry-run inspected ${docs.length} document(s) in "${collection}"${pageNote}: ${pendingUpdates.length} document(s) missing field(s) [${defaultKeys.join(', ')}]. No writes executed.`,
+        };
+      }
+
+      let updatedCount = 0;
+      for (const item of pendingUpdates) {
+        const fieldKeys = Object.keys(item.missingFields);
+        const maskQuery = fieldKeys
+          .map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`)
+          .join('&');
+        const patchUrl = `${handle.baseUrl}/${item.name}?${maskQuery}`;
+        const patchController = new AbortController();
+        const patchTimer = setTimeout(() => patchController.abort(), 8_000);
+        const patchRes = await fetch(patchUrl, {
+          method: 'PATCH',
+          headers: { ...authHeaders(handle), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fields: item.missingFields }),
+          signal: patchController.signal,
+        }).finally(() => clearTimeout(patchTimer));
+
+        if (!patchRes.ok) {
+          const errCode =
+            patchRes.status === 401 || patchRes.status === 403
+              ? 'AUTHENTICATION_FAILURE'
+              : patchRes.status === 429
+                ? 'RATE_LIMIT'
+                : 'MIGRATION_FAILURE';
+          throw new ValdevraDatabaseError(
+            errCode,
+            `Firestore backfill patch failed after updating ${updatedCount} document(s) (HTTP ${patchRes.status}).`,
+            { providerId: this.id }
+          );
+        }
+        updatedCount += 1;
+      }
+
+      return {
+        applied: true,
+        durationMs: Date.now() - started,
+        note: `Applied idempotent backfill-field migration ${step.version} on "${collection}"${pageNote}: updated ${updatedCount} of ${docs.length} inspected document(s).`,
+      };
+    } catch (err) {
+      throw normalizeDatabaseError(err, this.id);
+    }
   }
 
   async createBackup(
@@ -395,6 +495,7 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
     sizeBytes: number | null;
     recordCount: number | null;
     payloadJson?: string;
+    note?: string;
   }> {
     const schema = await this.inspectSchema(connection);
     const payload = JSON.stringify({
@@ -406,14 +507,106 @@ export class FirestoreDatabaseProvider implements DatabaseProvider {
       collections: schema.collections ?? [],
     });
     const hash = crypto.createHash('sha256').update(payload).digest('hex');
+    const colCount = (schema.collections ?? []).length;
+    const scopeNote =
+      meta.scope === 'collections' || meta.scope === 'schema'
+        ? `Collection discovery & sample field metadata snapshot captured (${colCount} collection(s)).`
+        : `Collection metadata snapshot captured for requested scope "${meta.scope}" (${colCount} collection(s)). Full document dumps require managed Firestore export.`;
     return {
       verified: true,
       integrityHash: hash,
       sizeBytes: Buffer.byteLength(payload, 'utf8'),
-      recordCount: (schema.collections ?? []).length,
+      recordCount: colCount,
       payloadJson: payload,
+      note: scopeNote,
     };
   }
+}
+
+const SAFE_FIELD_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
+const FORBIDDEN_TRANSFORM_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+type FirestoreScalar = string | number | boolean | null;
+
+function encodeFirestoreValue(value: FirestoreScalar): Record<string, unknown> {
+  if (value === null) return { nullValue: null };
+  if (typeof value === 'boolean') return { booleanValue: value };
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  }
+  return { stringValue: value };
+}
+
+function parseFirestoreBackfillTransform(
+  raw: string
+): { collection: string; defaults: Record<string, FirestoreScalar> } | null {
+  if (!raw.startsWith('{')) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw, (key, value) => {
+      if (FORBIDDEN_TRANSFORM_KEYS.has(key)) {
+        throw new ValdevraDatabaseError(
+          'DATA_VALIDATION_FAILURE',
+          `Forbidden JSON property "${key}" in Firestore migration transform.`,
+          { providerId: FIRESTORE_PROVIDER_ID }
+        );
+      }
+      return value;
+    });
+  } catch (err) {
+    if (err instanceof ValdevraDatabaseError) throw err;
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const obj = parsed as Record<string, unknown>;
+  if (obj.operation !== 'backfill-field') return null;
+  const collection = typeof obj.collection === 'string' ? obj.collection.trim() : '';
+  if (!SAFE_COLLECTION_PATTERN.test(collection)) {
+    throw new ValdevraDatabaseError(
+      'DATA_VALIDATION_FAILURE',
+      'Firestore backfill-field transform requires a valid collection name.',
+      { providerId: FIRESTORE_PROVIDER_ID }
+    );
+  }
+  if (!obj.defaults || typeof obj.defaults !== 'object' || Array.isArray(obj.defaults)) {
+    throw new ValdevraDatabaseError(
+      'DATA_VALIDATION_FAILURE',
+      'Firestore backfill-field transform requires a "defaults" object.',
+      { providerId: FIRESTORE_PROVIDER_ID }
+    );
+  }
+  const entries = Object.entries(obj.defaults as Record<string, unknown>);
+  if (entries.length === 0 || entries.length > 20) {
+    throw new ValdevraDatabaseError(
+      'DATA_VALIDATION_FAILURE',
+      'Firestore backfill-field "defaults" must contain between 1 and 20 fields.',
+      { providerId: FIRESTORE_PROVIDER_ID }
+    );
+  }
+  const defaults: Record<string, FirestoreScalar> = {};
+  for (const [key, val] of entries) {
+    if (!SAFE_FIELD_NAME_PATTERN.test(key)) {
+      throw new ValdevraDatabaseError(
+        'DATA_VALIDATION_FAILURE',
+        `Invalid Firestore field name "${key}" in backfill-field defaults.`,
+        { providerId: FIRESTORE_PROVIDER_ID }
+      );
+    }
+    if (
+      val !== null &&
+      typeof val !== 'string' &&
+      typeof val !== 'boolean' &&
+      (typeof val !== 'number' || !Number.isFinite(val))
+    ) {
+      throw new ValdevraDatabaseError(
+        'DATA_VALIDATION_FAILURE',
+        `Firestore backfill-field value for "${key}" must be a string, finite number, boolean, or null.`,
+        { providerId: FIRESTORE_PROVIDER_ID }
+      );
+    }
+    defaults[key] = val as FirestoreScalar;
+  }
+  return { collection, defaults };
 }
 
 export const firestoreDatabaseProvider = new FirestoreDatabaseProvider();

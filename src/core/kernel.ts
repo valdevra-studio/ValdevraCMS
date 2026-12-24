@@ -1,3 +1,4 @@
+import { getStudioAuthHeaders } from './studioAuthClient';
 import {
   VALDEVRA_SDK_VERSION,
   createMemoryCacheAdapter,
@@ -157,6 +158,7 @@ import {
   type HostingProviderId,
   type ProjectEnvironmentName,
   type ProjectLifecycleResult,
+  type ValdevraApplicationBlueprint,
   type ProjectRoleId,
   type ProjectRouteResolution,
   type RootReassignmentResult,
@@ -401,6 +403,7 @@ export interface KernelSnapshot {
   projectBackups: Record<string, ValdevraProjectBackup[]>;
   projectApiKeys: Record<string, ValdevraProjectApiKey[]>;
   projectDnsRecords: Record<string, ValdevraProjectDnsRecord[]>;
+  customBlueprints: ValdevraApplicationBlueprint[];
   revision: number;
 }
 
@@ -7110,6 +7113,7 @@ export class ValdevraKernel {
       projectBackups: this.state.projectBackups ?? {},
       projectApiKeys: this.state.projectApiKeys ?? {},
       projectDnsRecords: this.state.projectDnsRecords ?? {},
+      customBlueprints: this.state.customBlueprints ?? [],
       revision: this.revision,
     };
   }
@@ -7223,6 +7227,11 @@ export class ValdevraKernel {
         roleId: 'owner',
         addedAt: new Date().toISOString(),
       });
+    }
+
+    // Register persisted custom application blueprints
+    for (const bp of this.state.customBlueprints ?? []) {
+      defaultBlueprintRegistry.register(bp);
     }
 
     // Ensure every project has an isolated content bucket
@@ -7435,6 +7444,7 @@ export class ValdevraKernel {
       return { ok: false, error: created.error };
     }
 
+    const initStartedAt = Date.now();
     const { project, members, auditEvent } = created;
     this.state.projects = [...(this.state.projects ?? []), project];
     this.state.projectData = this.state.projectData ?? {};
@@ -7442,6 +7452,9 @@ export class ValdevraKernel {
       themeId: input.themeId,
       pluginIds: input.pluginIds,
     });
+    const bucket = this.state.projectData[project.id]!;
+    const isLocalRuntime = project.hostingProvider === 'valdevra-cloud';
+    const initDurationMs = Math.max(1, Date.now() - initStartedAt);
     this.state.projectMembers = [...(this.state.projectMembers ?? []), ...members];
     this.state.projectDeployments = this.state.projectDeployments ?? {};
     this.state.projectDeployments[project.id] = [
@@ -7450,15 +7463,22 @@ export class ValdevraKernel {
         projectId: project.id,
         environment: 'production',
         version: '1.0.0',
-        status: 'succeeded',
+        status: isLocalRuntime ? 'succeeded' : 'pending-external',
+        executionMode: isLocalRuntime ? 'local-runtime' : 'external-unconfigured',
         triggeredBy: ownerId,
         provider: project.hostingProvider,
-        durationMs: 1180,
+        durationMs: initDurationMs,
         steps: [
           { label: 'Validate blueprint & slug', status: 'ok' },
           { label: 'Create isolated project bucket', status: 'ok' },
-          { label: 'Apply theme & initial plugins', status: 'ok' },
-          { label: 'Register project routing rule', status: 'ok' },
+          { label: `Apply theme (${bucket.activeThemeId}) & ${bucket.enabledPlugins.length} plugin(s)`, status: 'ok' },
+          isLocalRuntime
+            ? { label: 'Register local project routing rule', status: 'ok' }
+            : {
+                label: `External target (${project.hostingProvider}) requires provider configuration`,
+                status: 'skipped',
+                detail: 'Local project bucket initialized; remote hosting deployment has not been executed.',
+              },
         ],
         createdAt: project.createdAt,
       },
@@ -7468,7 +7488,7 @@ export class ValdevraKernel {
     await this.persist('STATE_UPDATED', `project:create:${project.id}`);
     this.notify({
       title: `Created "${project.name}"`,
-      description: `Isolated project initialized with ${this.state.projectData[project.id]!.entries.length} starter page(s).`,
+      description: `Isolated project initialized with ${bucket.entries.length} starter page(s).`,
       variant: 'success',
     });
     this.emit();
@@ -7665,7 +7685,27 @@ export class ValdevraKernel {
     if (input.strategy !== 'path' && (!host || !host.includes('.'))) {
       return { ok: false, code: 'INVALID_STATE', error: 'Enter a valid hostname (e.g. app.example.com).' };
     }
+    if (input.strategy !== 'path') {
+      const conflictProject = (this.state.projects ?? []).find((p) =>
+        p.domains.some(
+          (d) => d.strategy !== 'path' && normalizeHostname(d.hostname) === host
+        )
+      );
+      if (conflictProject) {
+        return {
+          ok: false,
+          code: 'DOMAIN_CONFLICT',
+          error: `Domain "${host}" is already mapped to project "${conflictProject.name}".`,
+        };
+      }
+    }
     const now = new Date().toISOString();
+    const randSuffix =
+      typeof globalThis.crypto?.getRandomValues === 'function'
+        ? Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('')
+        : Date.now().toString(36);
     const dom: ValdevraProjectDomain = {
       id: `dom-${projectId}-${Date.now().toString(36)}`,
       projectId,
@@ -7677,7 +7717,7 @@ export class ValdevraKernel {
       verified: input.strategy === 'path',
       sslStatus: input.strategy === 'path' ? 'active' : 'pending',
       dnsProvider: input.dnsProvider ?? target.dnsProvider,
-      verificationToken: `valdevra-verify-${target.slug}-${Math.random().toString(36).slice(2, 8)}`,
+      verificationToken: `valdevra-verify-${target.slug}-${randSuffix}`,
       createdAt: now,
     };
     this.state.projects = (this.state.projects ?? []).map((p) =>
@@ -7696,20 +7736,78 @@ export class ValdevraKernel {
     return { ok: true };
   }
 
-  async verifyProjectDomain(projectId: string, domainId: string): Promise<void> {
+  async verifyProjectDomain(
+    projectId: string,
+    domainId: string
+  ): Promise<{ verified: boolean; message: string; method: 'platform-origin' | 'dns-txt-lookup' | 'unavailable' }> {
     this.ensureProjectsInitialized();
+    const project = this.getProjectById(projectId);
+    const dom = project?.domains.find((d) => d.id === domainId);
+    if (!project || !dom) {
+      return { verified: false, method: 'unavailable', message: 'Domain mapping not found.' };
+    }
+    const checkedAt = new Date().toISOString();
+    if (dom.strategy === 'path' || dom.isRootMapping) {
+      return {
+        verified: dom.verified,
+        method: 'platform-origin',
+        message: 'Path/root routing uses the primary Studio origin; external TXT verification is not required.',
+      };
+    }
+
+    let verified = false;
+    let verificationError: string | undefined;
+    let method: 'dns-txt-lookup' | 'unavailable' = 'unavailable';
+
+    if (typeof fetch === 'function') {
+      try {
+        const res = await fetch(
+          `/api/studio/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(domainId)}/verify`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json', ...getStudioAuthHeaders() } }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { verified?: boolean; error?: string; message?: string };
+          method = 'dns-txt-lookup';
+          verified = Boolean(data.verified);
+          verificationError = verified ? undefined : data.error || data.message || 'TXT record did not match.';
+        } else {
+          verificationError = `Live DNS verification endpoint returned HTTP ${res.status}. Add TXT record "${dom.verificationToken}" at _valdevra-verify.${dom.hostname} and retry once connected.`;
+        }
+      } catch {
+        verificationError = `Live DNS verification is unavailable in this environment. Add TXT record "${dom.verificationToken}" at _valdevra-verify.${dom.hostname} manually.`;
+      }
+    } else {
+      verificationError = `Live DNS verification requires a network server. Expected TXT "${dom.verificationToken}" at _valdevra-verify.${dom.hostname}.`;
+    }
+
     this.state.projects = (this.state.projects ?? []).map((p) => {
       if (p.id !== projectId) return p;
       return {
         ...p,
         domains: p.domains.map((d) =>
-          d.id === domainId ? { ...d, verified: true, sslStatus: 'active' as const } : d
+          d.id === domainId
+            ? {
+                ...d,
+                verified,
+                // Never fabricate active SSL certificates on DNS ownership check alone.
+                sslStatus: verified ? d.sslStatus : 'pending',
+                lastCheckedAt: checkedAt,
+                verificationError,
+              }
+            : d
         ),
-        updatedAt: new Date().toISOString(),
+        updatedAt: checkedAt,
       };
     });
     await this.persist('STATE_UPDATED', `project:domain-verify:${projectId}`);
     this.emit();
+    return {
+      verified,
+      method,
+      message: verified
+        ? 'Domain ownership verified via live DNS TXT record. Configure TLS/SSL on your hosting proxy or provider.'
+        : verificationError || 'Domain TXT record was not verified.',
+    };
   }
 
   async removeProjectDomain(projectId: string, domainId: string): Promise<ProjectLifecycleResult> {
@@ -7748,7 +7846,7 @@ export class ValdevraKernel {
       name: record.name.trim() || '@',
       value: record.value.trim(),
       ttl: record.ttl ?? 300,
-      status: 'propagated',
+      status: 'unverified',
       updatedAt: new Date().toISOString(),
     };
     this.state.projectDnsRecords = {
@@ -7812,7 +7910,15 @@ export class ValdevraKernel {
     projectId: string,
     name: string
   ): Promise<{ key: ValdevraProjectApiKey; plainToken: string }> {
-    const randomPart = Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 10);
+    const bytes = new Uint8Array(18);
+    if (typeof globalThis.crypto?.getRandomValues === 'function') {
+      globalThis.crypto.getRandomValues(bytes);
+    } else {
+      throw new Error('Secure Web Crypto API is unavailable for API key generation.');
+    }
+    const randomPart = Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
     const plainToken = `vld_${projectId.replace(/[^a-z0-9]/g, '').slice(0, 6)}_${randomPart}`;
     const key: ValdevraProjectApiKey = {
       id: `pak-${Date.now().toString(36)}`,
@@ -7852,6 +7958,46 @@ export class ValdevraKernel {
     this.emit();
   }
 
+  async updateProjectEnvVar(
+    projectId: string,
+    envName: ProjectEnvironmentName,
+    key: string,
+    value: string | null
+  ): Promise<{ ok: boolean; error?: string }> {
+    const trimmedKey = key.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(trimmedKey)) {
+      return { ok: false, error: 'Variable name must use uppercase letters, numbers, and underscores (e.g. PUBLIC_API_URL).' };
+    }
+    if (/(SECRET|PASSWORD|TOKEN|PRIVATE|CREDENTIAL|API_KEY|SIGNING_KEY)/i.test(trimmedKey)) {
+      return {
+        ok: false,
+        error: 'Secret-like variable names cannot be stored in public client environment variables. Configure secrets server-side only.',
+      };
+    }
+    const target = this.getProjectById(projectId);
+    if (!target) return { ok: false, error: 'Project not found.' };
+    this.state.projects = (this.state.projects ?? []).map((p) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        environments: p.environments.map((env) => {
+          if (env.name !== envName) return env;
+          const nextVars = { ...env.publicVars };
+          if (value === null) {
+            delete nextVars[trimmedKey];
+          } else {
+            nextVars[trimmedKey] = value.slice(0, 500);
+          }
+          return { ...env, publicVars: nextVars };
+        }),
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    await this.persist('STATE_UPDATED', `project:env:${projectId}:${envName}`);
+    this.emit();
+    return { ok: true };
+  }
+
   async triggerProjectDeployment(
     projectId: string,
     environment: ProjectEnvironmentName,
@@ -7859,28 +8005,70 @@ export class ValdevraKernel {
   ): Promise<ValdevraProjectDeployment | null> {
     const target = this.getProjectById(projectId);
     if (!target) return null;
+    const startedAt = Date.now();
     const now = new Date().toISOString();
     const existing = this.state.projectDeployments?.[projectId] ?? [];
     const nextVersion = `1.0.${existing.length}`;
     const bucket = this.state.projectData?.[projectId];
+    const effectiveProvider = provider ?? target.hostingProvider;
+    const isLocalRuntime = effectiveProvider === 'valdevra-cloud';
+    const themeCatalogIds = new Set(this.getThemeCatalog().map((t) => t.id));
+    const pluginCatalogIds = new Set(this.getPluginCatalog().map((p) => p.id));
+    const hasTheme = Boolean(
+      bucket?.activeThemeId &&
+        (this.themes.has(bucket.activeThemeId) || themeCatalogIds.has(bucket.activeThemeId))
+    );
+    const missingPlugins = (bucket?.enabledPlugins ?? []).filter(
+      (pid) => !this.plugins.has(pid) && !pluginCatalogIds.has(pid)
+    );
+    const hasBlockingError = !hasTheme;
+    const status: ValdevraProjectDeployment['status'] = hasBlockingError
+      ? 'failed'
+      : isLocalRuntime
+        ? 'succeeded'
+        : 'pending-external';
+    const executionMode: ValdevraProjectDeployment['executionMode'] = isLocalRuntime
+      ? 'local-runtime'
+      : 'external-unconfigured';
+
+    const steps: ValdevraProjectDeployment['steps'] = [
+      { label: 'Validate project context & isolation bucket', status: bucket ? 'ok' : 'error' },
+      {
+        label: `Verify active theme (${bucket?.activeThemeId ?? 'none'})`,
+        status: hasTheme ? 'ok' : 'error',
+        detail: hasTheme ? 'Theme registered in runtime.' : 'Active theme is not registered in the runtime.',
+      },
+      {
+        label: `Check ${bucket?.enabledPlugins.length ?? 0} enabled plugin(s)`,
+        status: missingPlugins.length === 0 ? 'ok' : 'skipped',
+        detail:
+          missingPlugins.length === 0
+            ? 'All enabled plugins are registered.'
+            : `Not loaded in current client runtime: ${missingPlugins.join(', ')}`,
+      },
+      isLocalRuntime
+        ? {
+            label: `Record ${environment} release v${nextVersion} for local Valdevra Runtime`,
+            status: hasBlockingError ? 'error' : 'ok',
+          }
+        : {
+            label: `Remote deploy to ${effectiveProvider} not executed`,
+            status: 'skipped',
+            detail: `External hosting adapter "${effectiveProvider}" is not configured with credentials/runner in this environment.`,
+          },
+    ];
+
     const dep: ValdevraProjectDeployment = {
       id: `dep-${Date.now().toString(36)}`,
       projectId,
       environment,
       version: nextVersion,
-      status: 'succeeded',
+      status,
+      executionMode,
       triggeredBy: this.state.activeUserId,
-      provider: provider ?? target.hostingProvider,
-      durationMs: 980 + Math.floor(Math.random() * 640),
-      steps: [
-        { label: 'Validate project permissions & isolation', status: 'ok' },
-        {
-          label: `Verify theme (${bucket?.activeThemeId ?? 'default'}) & ${bucket?.enabledPlugins.length ?? 0} plugins`,
-          status: 'ok',
-        },
-        { label: `Compile ${environment} release v${nextVersion}`, status: 'ok' },
-        { label: 'Verify endpoint health & activate release', status: 'ok' },
-      ],
+      provider: effectiveProvider,
+      durationMs: Math.max(1, Date.now() - startedAt),
+      steps,
       createdAt: now,
     };
     this.state.projectDeployments = {
@@ -7891,9 +8079,20 @@ export class ValdevraKernel {
       if (p.id !== projectId) return p;
       return {
         ...p,
-        lastDeployedAt: now,
+        lastDeployedAt: status === 'succeeded' ? now : p.lastDeployedAt,
         environments: p.environments.map((env) =>
-          env.name === environment ? { ...env, status: 'healthy' as const, lastDeployedAt: now } : env
+          env.name === environment
+            ? {
+                ...env,
+                status:
+                  status === 'succeeded'
+                    ? ('healthy' as const)
+                    : status === 'failed'
+                      ? ('degraded' as const)
+                      : env.status,
+                lastDeployedAt: status === 'succeeded' ? now : env.lastDeployedAt,
+              }
+            : env
         ),
         updatedAt: now,
       };
@@ -7903,14 +8102,27 @@ export class ValdevraKernel {
         action: 'project-deployment',
         projectId,
         actorId: this.state.activeUserId,
-        summary: `Deployed "${target.name}" v${nextVersion} to ${environment}.`,
+        summary:
+          status === 'succeeded'
+            ? `Validated "${target.name}" v${nextVersion} for local ${environment} runtime.`
+            : status === 'failed'
+              ? `Validation failed for "${target.name}" v${nextVersion} (${environment}).`
+              : `Recorded pending external release v${nextVersion} for "${target.name}" (${effectiveProvider} unconfigured).`,
       })
     );
     await this.persist('STATE_UPDATED', `project:deploy:${projectId}`);
     this.notify({
-      title: `Deployed v${nextVersion}`,
-      description: `${target.name} (${environment}) is healthy.`,
-      variant: 'success',
+      title:
+        status === 'succeeded'
+          ? `Validated v${nextVersion} (Local Runtime)`
+          : status === 'failed'
+            ? `Release v${nextVersion} failed checks`
+            : `Release v${nextVersion} pending external target`,
+      description:
+        status === 'pending-external'
+          ? `${effectiveProvider} adapter is not configured; no remote deployment was run.`
+          : `${target.name} (${environment})`,
+      variant: status === 'succeeded' ? 'success' : status === 'failed' ? 'error' : 'warning',
     });
     this.emit();
     return dep;
@@ -8037,6 +8249,70 @@ export class ValdevraKernel {
       this.emit();
     }
     return true;
+  }
+
+  async saveProjectAsBlueprint(
+    projectId: string,
+    input: { name: string; description?: string; category?: string; tags?: string[] }
+  ): Promise<{ ok: true; blueprint: ValdevraApplicationBlueprint } | { ok: false; error: string }> {
+    const project = this.getProjectById(projectId);
+    const bucket = this.state.projectData?.[projectId];
+    if (!project || !bucket) {
+      return { ok: false, error: 'Project not found.' };
+    }
+    const cleanName = input.name.trim().slice(0, 80);
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Blueprint name must be at least 2 characters.' };
+    }
+    const baseSlug = cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'custom-blueprint';
+    let id = `custom-${baseSlug}`;
+    let counter = 2;
+    while (defaultBlueprintRegistry.get(id)) {
+      id = `custom-${baseSlug}-${counter}`;
+      counter += 1;
+    }
+    const blueprint: ValdevraApplicationBlueprint = {
+      id,
+      name: cleanName,
+      category: (input.category || project.category || 'Custom').trim().slice(0, 40),
+      description: (input.description || project.description || `Saved from project "${project.name}".`).trim().slice(0, 300),
+      icon: project.icon || 'Layers',
+      recommendedThemeId: bucket.activeThemeId || 'valdevra-core-theme',
+      requiredPluginIds: ['valdevra-core-pro'],
+      optionalPluginIds: bucket.enabledPlugins.filter((pid) => pid !== 'valdevra-core-pro'),
+      version: '1.0.0',
+      defaultSiteTagline: bucket.siteSettings.tagline || `${cleanName} powered by ValdevraCMS Studio.`,
+      defaultPages:
+        bucket.entries.slice(0, 5).map((e) => ({
+          title: e.title,
+          slug: e.slug,
+          excerpt: typeof e.fields?.excerpt === 'string' ? e.fields.excerpt : '',
+          body: typeof e.fields?.body === 'string' ? e.fields.body : '',
+        })) || [],
+      defaultMenus: [
+        { location: 'header', label: 'Home', href: '/' },
+      ],
+      defaultIsolation: project.isolationStrategy,
+      requiredCapabilities: ['projects:content:read', 'projects:content:write'],
+      tags: (input.tags ?? ['custom', project.slug]).map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 8),
+    };
+    defaultBlueprintRegistry.register(blueprint);
+    this.state.customBlueprints = [blueprint, ...(this.state.customBlueprints ?? []).filter((b) => b.id !== blueprint.id)];
+    this.state.projectAuditLog = [
+      createProjectAuditEvent({
+        action: 'project-blueprint-saved',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Saved project "${project.name}" as reusable blueprint "${blueprint.name}" (${blueprint.id}).`,
+      }),
+      ...(this.state.projectAuditLog ?? []),
+    ].slice(0, 300);
+    await this.persist('STATE_UPDATED', `blueprint-saved:${blueprint.id}`);
+    this.emit();
+    return { ok: true, blueprint };
   }
 
   private async persist(

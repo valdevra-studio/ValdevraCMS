@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   Files,
   Globe,
   Image as ImageIcon,
+  Layers,
   Lock,
   Navigation,
   Palette,
@@ -30,6 +31,11 @@ interface ProjectOverviewViewProps {
 export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
   const router = useValdevraRouter();
   const { kernel, snapshot } = useValdevraStore();
+  const [bpFormOpen, setBpFormOpen] = useState(false);
+  const [bpName, setBpName] = useState('');
+  const [bpDesc, setBpDesc] = useState('');
+  const [bpMsg, setBpMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [bpSaving, setBpSaving] = useState(false);
   if (!kernel || !snapshot) return null;
 
   const project = (snapshot.projects ?? []).find((p) => p.id === projectId);
@@ -58,6 +64,7 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
   const deployments = snapshot.projectDeployments?.[project.id] ?? [];
   const members = (snapshot.projectMembers ?? []).filter((m) => m.projectId === project.id);
 
+  const apiKeyCount = (snapshot.projectApiKeys?.[project.id] ?? []).filter((k) => !k.revokedAt).length;
   const quickModules = [
     { label: 'Content Studio', desc: `${bucket?.entries.length ?? 0} entries`, icon: Files, href: cmsRoutes.projectContent(project.id) },
     { label: 'Media Library', desc: `${bucket?.media.length ?? 0} assets`, icon: ImageIcon, href: cmsRoutes.projectMedia(project.id) },
@@ -65,12 +72,26 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
     { label: 'Themes', desc: bucket?.activeThemeId ?? 'valdevra-core-theme', icon: Palette, href: cmsRoutes.projectThemes(project.id) },
     { label: 'Plugins', desc: `${bucket?.enabledPlugins.length ?? 0} enabled`, icon: Puzzle, href: cmsRoutes.projectPlugins(project.id) },
     { label: 'MULTI-DATABASE', desc: 'Providers, routing & backups', icon: Database, href: cmsRoutes.projectDatabases(project.id) },
-    { label: 'Domains & DNS', desc: `${project.domains.length} mapped`, icon: Globe, href: cmsRoutes.projectSection(project.id, 'domains') },
+    { label: 'Domains', desc: `${project.domains.length} mapped`, icon: Globe, href: cmsRoutes.projectSection(project.id, 'domains') },
+    { label: 'DNS Records', desc: `${(snapshot.projectDnsRecords?.[project.id] ?? []).length} records`, icon: Globe, href: cmsRoutes.projectSection(project.id, 'dns') },
+    { label: 'Environments', desc: `${project.environments.length} isolated`, icon: Activity, href: cmsRoutes.projectSection(project.id, 'environments') },
     { label: 'Deployments', desc: `${deployments.length} releases`, icon: Server, href: cmsRoutes.projectSection(project.id, 'deployments') },
-    { label: 'Backups', desc: 'Isolated snapshots', icon: Database, href: cmsRoutes.projectSection(project.id, 'backups') },
+    { label: 'API Keys', desc: `${apiKeyCount} active`, icon: Lock, href: cmsRoutes.projectSection(project.id, 'apis') },
+    { label: 'Backups', desc: `${(snapshot.projectBackups?.[project.id] ?? []).length} snapshots`, icon: Database, href: cmsRoutes.projectSection(project.id, 'backups') },
+    { label: 'Monitoring', desc: `Health: ${project.health}`, icon: Activity, href: cmsRoutes.projectSection(project.id, 'monitoring') },
     { label: 'Users & Roles', desc: `${members.length} members`, icon: Users, href: cmsRoutes.projectSection(project.id, 'users') },
     { label: 'Settings', desc: 'Config & root routing', icon: Settings, href: cmsRoutes.projectSection(project.id, 'settings') },
   ];
+
+  const enabledPluginSet = new Set(bucket?.enabledPlugins ?? []);
+  const pluginSections = (snapshot.adminMenuItems ?? []).filter(
+    (item) =>
+      item.group === 'Extensions' &&
+      item.registeredBy &&
+      item.registeredBy !== 'kernel' &&
+      (enabledPluginSet.size === 0 || enabledPluginSet.has(item.registeredBy)) &&
+      (!item.permission || kernel.can(item.permission))
+  );
 
   return (
     <div className="space-y-6">
@@ -127,6 +148,20 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
             </button>
             <button
               type="button"
+              onClick={() => {
+                setBpName(`${project.name} Blueprint`);
+                setBpDesc(project.description);
+                setBpMsg(null);
+                setBpFormOpen((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold hover:opacity-90 cursor-pointer"
+              style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              Save as Blueprint
+            </button>
+            <button
+              type="button"
               onClick={() => router.push(cmsRoutes.projectContent(project.id))}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
             >
@@ -135,6 +170,79 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
             </button>
           </div>
         </div>
+        {bpFormOpen && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void (async () => {
+                setBpSaving(true);
+                setBpMsg(null);
+                const res = await kernel.saveProjectAsBlueprint(project.id, {
+                  name: bpName,
+                  description: bpDesc,
+                });
+                setBpSaving(false);
+                if (!res.ok) {
+                  setBpMsg({ kind: 'err', text: res.error });
+                } else {
+                  setBpMsg({
+                    kind: 'ok',
+                    text: `Saved blueprint "${res.blueprint.name}" (${res.blueprint.id}). It is now available in the Create Project wizard.`,
+                  });
+                  setBpFormOpen(false);
+                }
+              })();
+            }}
+            className="mt-4 flex flex-col gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 sm:flex-row sm:items-end"
+          >
+            <label className="flex-1 text-xs">
+              <span className="font-semibold text-slate-700">Blueprint Name</span>
+              <input
+                required
+                value={bpName}
+                onChange={(e) => setBpName(e.target.value)}
+                placeholder="My Agency Starter"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+            </label>
+            <label className="flex-[2] text-xs">
+              <span className="font-semibold text-slate-700">Description</span>
+              <input
+                value={bpDesc}
+                onChange={(e) => setBpDesc(e.target.value)}
+                placeholder="Reusable theme, plugin & isolation preset"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setBpFormOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={bpSaving}
+                className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {bpSaving ? 'Saving…' : 'Save Blueprint'}
+              </button>
+            </div>
+          </form>
+        )}
+        {bpMsg && (
+          <div
+            className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
+              bpMsg.kind === 'ok'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-rose-200 bg-rose-50 text-rose-800'
+            }`}
+          >
+            {bpMsg.text}
+          </div>
+        )}
       </section>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -162,6 +270,50 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
           );
         })}
       </div>
+
+      {pluginSections.length > 0 && (
+        <section
+          className="rounded-xl border p-4 space-y-3"
+          style={{
+            borderColor: 'var(--dash-border, #e2e8f0)',
+            backgroundColor: 'var(--dash-surface-bg, #ffffff)',
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <Puzzle className="h-4 w-4 opacity-70" />
+              <h2 className="text-sm font-bold">Plugin-Registered Sections</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.projectPlugins(project.id))}
+              className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+            >
+              Manage Plugins
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {pluginSections.map((item) => (
+              <button
+                key={`${item.registeredBy}:${item.id}`}
+                type="button"
+                onClick={() => router.push(item.path)}
+                className="flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition hover:border-indigo-400/70 cursor-pointer"
+                style={{
+                  borderColor: 'var(--dash-border, #e2e8f0)',
+                  backgroundColor: 'var(--dash-card-bg, #f8fafc)',
+                }}
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{item.label}</p>
+                  <p className="truncate font-mono text-[10px] opacity-60">{item.registeredBy}</p>
+                </div>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Environments & Latest Deployments */}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -242,7 +394,17 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
                       {dep.provider} · {new Date(dep.createdAt).toLocaleString()}
                     </p>
                   </div>
-                  <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                  <span
+                    className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                      dep.status === 'succeeded'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : dep.status === 'pending-external'
+                          ? 'bg-amber-100 text-amber-800'
+                          : dep.status === 'failed'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
                     {dep.status}
                   </span>
                 </div>

@@ -69,6 +69,7 @@ function buildPoolConfig(
       idleTimeoutMillis: 30_000,
       statement_timeout: statementTimeoutMs,
       query_timeout: statementTimeoutMs,
+      application_name: 'valdevracms-multi-db',
     };
   }
 
@@ -89,6 +90,7 @@ function buildPoolConfig(
     idleTimeoutMillis: 30_000,
     statement_timeout: statementTimeoutMs,
     query_timeout: statementTimeoutMs,
+    application_name: 'valdevracms-multi-db',
   };
 }
 
@@ -329,6 +331,29 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
       `);
       const pkSet = new Set(pkRes.rows.map((r) => `${r.table_schema}.${r.table_name}.${r.column_name}`));
 
+      const rowEstimateMap = new Map<string, number>();
+      try {
+        const estRes = await handle.pool.query<{
+          table_schema: string;
+          table_name: string;
+          row_estimate: string | number;
+        }>(`
+          SELECT n.nspname AS table_schema, c.relname AS table_name, GREATEST(c.reltuples::bigint, 0) AS row_estimate
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.relkind = 'r'
+            AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        `);
+        for (const r of estRes.rows) {
+          const val = Number(r.row_estimate);
+          if (Number.isFinite(val) && val >= 0) {
+            rowEstimateMap.set(`${r.table_schema}.${r.table_name}`, Math.trunc(val));
+          }
+        }
+      } catch {
+        // Gracefully degrade to null rowEstimate if catalog stats are restricted
+      }
+
       const schemaMap = new Map<
         string,
         Map<
@@ -350,7 +375,13 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
         }
         let table = tables.get(row.table_name);
         if (!table) {
-          table = { name: row.table_name, rowEstimate: null, columns: [], indexes: [] };
+          const key = `${row.table_schema}.${row.table_name}`;
+          table = {
+            name: row.table_name,
+            rowEstimate: rowEstimateMap.has(key) ? rowEstimateMap.get(key)! : null,
+            columns: [],
+            indexes: [],
+          };
           tables.set(row.table_name, table);
         }
         table.columns.push({
@@ -442,6 +473,7 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
     sizeBytes: number | null;
     recordCount: number | null;
     payloadJson?: string;
+    note?: string;
   }> {
     const schema = await this.inspectSchema(connection);
     const payload = JSON.stringify({
@@ -454,12 +486,17 @@ export class PostgresDatabaseProvider implements DatabaseProvider {
     });
     const hash = crypto.createHash('sha256').update(payload).digest('hex');
     const tableCount = (schema.schemas ?? []).reduce((sum, s) => sum + s.tables.length, 0);
+    const scopeNote =
+      meta.scope === 'schema'
+        ? `Schema, column, and index metadata snapshot captured (${tableCount} table(s)).`
+        : `Schema/index metadata snapshot captured for requested scope "${meta.scope}" (${tableCount} table(s)). Full row-level dumps require pg_dump/managed snapshots.`;
     return {
       verified: true,
       integrityHash: hash,
       sizeBytes: Buffer.byteLength(payload, 'utf8'),
       recordCount: tableCount,
       payloadJson: payload,
+      note: scopeNote,
     };
   }
 }

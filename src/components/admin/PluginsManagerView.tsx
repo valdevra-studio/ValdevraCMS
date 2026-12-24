@@ -44,6 +44,20 @@ import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 type VisibilityFilter = 'visible' | 'all' | 'hidden';
 type StatusFilter = 'all' | 'active' | 'inactive';
 
+const ELEVATED_PERMISSION_LABELS: Readonly<Record<string, string>> = {
+  'auth:read': 'Read authentication & session context',
+  'content:read': 'Read project content entries',
+  'storage:write': 'Write persistent plugin storage',
+  'routes:admin': 'Register custom admin routes',
+  'routes:public': 'Expose public frontend routes',
+  'services:register': 'Register runtime services for other extensions',
+  'hooks:write': 'Mutate shared runtime hook payloads',
+};
+
+function getElevatedPermissions(permissions: readonly string[] | undefined): string[] {
+  return (permissions ?? []).filter((perm) => Object.prototype.hasOwnProperty.call(ELEVATED_PERMISSION_LABELS, perm));
+}
+
 const EMPTY_AI_MODULE_STATES: Record<string, AiModuleStateRecord> = {};
 
 function useAiActiveModuleCount(controller: AiPlatformController | undefined): number {
@@ -76,6 +90,7 @@ export function PluginsManagerView() {
     query.status === 'active' || query.status === 'inactive' ? query.status : 'all';
   const search = query.q ?? '';
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
+  const [consentTarget, setConsentTarget] = useState<ValdevraPlugin | null>(null);
 
   const updateFilters = (next: {
     visibility?: VisibilityFilter;
@@ -528,11 +543,17 @@ export function PluginsManagerView() {
                           type="button"
                           disabled={!canManage}
                           aria-label={`${enabled ? 'Deactivate' : 'Activate'} ${plugin.manifest.name}`}
-                          onClick={() =>
-                            void (enabled
-                              ? kernel.deactivatePlugin(id)
-                              : kernel.activatePlugin(id))
-                          }
+                          onClick={() => {
+                            if (enabled) {
+                              void kernel.deactivatePlugin(id);
+                              return;
+                            }
+                            if (getElevatedPermissions(plugin.manifest.permissions).length > 0) {
+                              setConsentTarget(plugin);
+                              return;
+                            }
+                            void kernel.activatePlugin(id);
+                          }}
                           className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap disabled:opacity-40 ${
                             enabled
                               ? 'border border-red-300 bg-red-50 text-red-800 hover:bg-red-100'
@@ -578,6 +599,65 @@ export function PluginsManagerView() {
           </div>
         )}
       </div>
+
+      {consentTarget ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="plugin-consent-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 id="plugin-consent-title" className="text-sm font-bold text-slate-900">
+                  Review permissions for {consentTarget.manifest.name}
+                </h2>
+                <p className="mt-1 text-xs text-slate-600">
+                  Version <span className="font-mono">{consentTarget.manifest.version}</span> requests elevated runtime access before activating
+                  {activeProjectId ? ' in this project' : ''}.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                Elevated permissions
+              </p>
+              <ul className="space-y-1.5 text-xs text-slate-800">
+                {getElevatedPermissions(consentTarget.manifest.permissions).map((perm) => (
+                  <li key={perm} className="flex flex-col">
+                    <span className="font-mono text-[11px] font-semibold text-amber-950">{perm}</span>
+                    <span className="text-[11px] text-slate-600">{ELEVATED_PERMISSION_LABELS[perm]}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConsentTarget(null)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = consentTarget.manifest.id;
+                  setConsentTarget(null);
+                  void kernel.activatePlugin(targetId);
+                }}
+                className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                Grant &amp; Activate
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

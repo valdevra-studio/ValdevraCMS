@@ -120,7 +120,7 @@ test('root project is protected until reassigned, then former root can be delete
       name: 'New Flagship',
       slug: 'new-flagship',
       ownerId: 'u1',
-      blueprintId: 'marketing-website',
+      blueprintId: 'corporate-website',
       domainStrategy: 'path',
     },
     init.projects,
