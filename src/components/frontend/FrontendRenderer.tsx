@@ -435,7 +435,9 @@ export function FrontendRenderer() {
                   setActivatingPreview(true);
                   try {
                     if (resolvedProjectId && resolvedProjectId !== snapshot.rootProjectId) {
-                      await kernel.updateProjectTheme(resolvedProjectId, activeTheme.manifest.id);
+                      await activateThemeWithDependencies(kernel, activeTheme.manifest.id, {
+                        projectId: resolvedProjectId,
+                      });
                     } else {
                       await activateThemeWithDependencies(kernel, activeTheme.manifest.id);
                     }

@@ -305,13 +305,13 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
                 key={`${item.registeredBy}:${item.id}`}
                 type="button"
                 onClick={() => router.push(item.path)}
-                className="flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition hover:border-indigo-400/70 cursor-pointer"
+                className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition hover:border-indigo-400/70 cursor-pointer"
                 style={{
                   borderColor: 'var(--dash-border, #e2e8f0)',
                   backgroundColor: 'var(--dash-card-bg, #f8fafc)',
                 }}
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{item.label}</p>
                   <p className="truncate font-mono text-[10px] opacity-60">{item.registeredBy}</p>
                 </div>

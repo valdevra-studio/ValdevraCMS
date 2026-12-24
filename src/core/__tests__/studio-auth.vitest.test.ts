@@ -158,18 +158,18 @@ describe('Studio Server Authentication & Verified Actor Propagation', () => {
       const afterLogout = await fetch(`${baseUrl}/api/studio/projects`, { headers: authHeaders });
       expect(afterLogout.status).toBe(401);
 
-      // 10. Repeated invalid logins trigger HTTP 429 rate limit
+      // 10. Repeated invalid logins trigger HTTP 429 rate limit even when client rotates spoofed X-Forwarded-For
       for (let i = 0; i < 3; i++) {
         const bad = await fetch(`${baseUrl}/api/studio/auth/login`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `203.0.113.${i + 10}` },
           body: JSON.stringify({ password: 'wrong-password' }),
         });
         expect(bad.status).toBe(401);
       }
       const rateLimited = await fetch(`${baseUrl}/api/studio/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.99' },
         body: JSON.stringify({ password: setupPassword }),
       });
       expect(rateLimited.status).toBe(429);

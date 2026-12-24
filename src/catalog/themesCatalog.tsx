@@ -11,6 +11,7 @@ import { valdevraAtelierSerifTheme } from '@/src/themes/valdevra-atelier-serif';
 import { valdevraMidnightInkTheme } from '@/src/themes/valdevra-midnight-ink';
 import { valdevraVermilionPressTheme } from '@/src/themes/valdevra-vermilion-press';
 import { valdevraSocialNetworkTheme } from '@/src/themes/valdevra-social-network';
+import { valdevraAiEngTheme } from '@/src/themes/valdevra-ai-software-engineering-theme';
 
 export {
   valdevraCoreTheme,
@@ -25,6 +26,7 @@ export {
   valdevraMidnightInkTheme,
   valdevraVermilionPressTheme,
   valdevraSocialNetworkTheme,
+  valdevraAiEngTheme,
 };
 
 const CURATED_THEME_CATALOG: ValdevraCatalogThemeEntry[] = [
@@ -58,6 +60,12 @@ const CURATED_THEME_CATALOG: ValdevraCatalogThemeEntry[] = [
     category: 'Social Network',
     tags: ['flagship', 'social', 'community', 'feed', 'messaging', 'stories', 'dark-mode', '6-slots'],
     theme: valdevraSocialNetworkTheme,
+  },
+  {
+    id: valdevraAiEngTheme.manifest.id,
+    category: 'AI Engineering Studio',
+    tags: ['flagship', 'ai-engineering', 'ide', 'project-studio', 'agents', 'codegen', 'dark-mode', '6-slots'],
+    theme: valdevraAiEngTheme,
   },
   {
     id: valdevraMinimalTheme.manifest.id,

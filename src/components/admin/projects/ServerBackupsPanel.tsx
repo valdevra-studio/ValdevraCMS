@@ -196,12 +196,12 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
       ) : (
         <div className="space-y-4">
           {error ? (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
               {error}
             </div>
           ) : null}
           {notice ? (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
               {notice}
             </div>
           ) : null}
@@ -217,7 +217,7 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
                   aria-label="Server backup scope"
                   value={scope}
                   onChange={(e) => setScope(e.target.value as ServerBackupScope)}
-                  className="block rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                  className="block rounded-lg border bg-white px-2.5 py-1.5 text-xs dark:bg-slate-900 dark:text-slate-100"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 >
                   <option value="full">Full (content + config)</option>
@@ -233,7 +233,7 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="Pre-release snapshot"
-                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 />
               </label>
@@ -241,7 +241,7 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleCreate()}
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-indigo-600 dark:hover:bg-indigo-500 cursor-pointer"
               >
                 Create Server Backup
               </button>
@@ -257,7 +257,7 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
                   aria-label="Backup retention count"
                   value={retentionInput}
                   onChange={(e) => setRetentionInput(e.target.value)}
-                  className="block w-20 rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs"
+                  className="block w-20 rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs dark:bg-slate-900 dark:text-slate-100"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 />
               </label>
@@ -265,7 +265,7 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleSavePolicy()}
-                className="rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                className="rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
               >
                 Save Policy

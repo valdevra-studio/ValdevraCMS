@@ -236,7 +236,7 @@ function saveAuthStore(
 ): void {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   const revokedObj = Object.fromEntries(revokedUsers.entries());
   const hasExtended = users.length > 0 || revokedUsers.size > 0;
   const payload = admin
@@ -255,8 +255,17 @@ function saveAuthStore(
         users,
         ...(revokedUsers.size > 0 ? { revokedUsers: revokedObj } : {}),
       };
-  fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf-8', mode: 0o600 });
-  fs.renameSync(tmpPath, filePath);
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup failure
+    }
+    throw err;
+  }
 }
 
 function base64UrlEncode(input: Buffer | string): string {
@@ -328,11 +337,10 @@ export function createStudioAuthService(options: StudioAuthOptions = {}) {
     }
   };
 
+  const MAX_TRACKED_IPS = 5000;
+
   const getClientKey = (req: Request): string => {
-    const fwd = req.headers['x-forwarded-for'];
-    if (typeof fwd === 'string' && fwd.trim()) {
-      return fwd.split(',')[0].trim();
-    }
+    // Use Express proxy-aware req.ip (never trust the spoofable leftmost X-Forwarded-For entry directly).
     return req.ip || req.socket?.remoteAddress || 'unknown';
   };
 
@@ -347,6 +355,10 @@ export function createStudioAuthService(options: StudioAuthOptions = {}) {
     const now = Date.now();
     const rec = failedAttemptsByIp.get(ip);
     if (!rec || now - rec.windowStart >= rateLimitWindowMs) {
+      if (!rec && failedAttemptsByIp.size >= MAX_TRACKED_IPS) {
+        const oldestKey = failedAttemptsByIp.keys().next().value;
+        if (oldestKey !== undefined) failedAttemptsByIp.delete(oldestKey);
+      }
       failedAttemptsByIp.set(ip, { count: 1, windowStart: now });
       return;
     }
@@ -413,7 +425,7 @@ export function createStudioAuthService(options: StudioAuthOptions = {}) {
         const account = memberAccounts.find((m) => m.userId === parsed.sub);
         if (account) {
           if (account.disabled) return null;
-          if (typeof parsed.tv === 'number' && parsed.tv !== account.tokenVersion) return null;
+          if (typeof parsed.tv !== 'number' || parsed.tv !== account.tokenVersion) return null;
           if (typeof parsed.iat === 'number' && parsed.iat < account.tokensValidAfter) return null;
           return {
             id: account.userId,

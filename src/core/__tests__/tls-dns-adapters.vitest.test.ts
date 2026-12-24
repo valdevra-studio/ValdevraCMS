@@ -7,7 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStudioAuthService } from '../../server/studioAuth';
 import { mountStudioProjectRoutes } from '../../server/projectRoutes';
 import { isBlockedProbeAddress, probeDomainTls } from '../../server/tlsProbe';
-import { getDnsAdapterStatuses, pushCloudflareDnsRecord } from '../../server/dnsAdapters';
+import {
+  getDnsAdapterStatuses,
+  pushCloudflareDnsRecord,
+  pushDigitalOceanDnsRecord,
+} from '../../server/dnsAdapters';
 
 async function startTestServer(app: express.Express): Promise<{ server: Server; baseUrl: string }> {
   return new Promise((resolve) => {
@@ -47,10 +51,16 @@ describe('SSRF-Safe TLS Probe & Server DNS Adapters', () => {
     expect(isBlockedProbeAddress('100.64.0.1')).toBe(true);
     expect(isBlockedProbeAddress('0.0.0.0')).toBe(true);
     expect(isBlockedProbeAddress('::1')).toBe(true);
+    expect(isBlockedProbeAddress('0:0:0:0:0:0:0:1')).toBe(true);
     expect(isBlockedProbeAddress('fe80::1')).toBe(true);
     expect(isBlockedProbeAddress('fc00::1')).toBe(true);
     expect(isBlockedProbeAddress('::ffff:127.0.0.1')).toBe(true);
+    expect(isBlockedProbeAddress('0:0:0:0:0:ffff:127.0.0.1')).toBe(true);
+    expect(isBlockedProbeAddress('::127.0.0.1')).toBe(true);
     expect(isBlockedProbeAddress('::ffff:169.254.169.254')).toBe(true);
+    expect(isBlockedProbeAddress('64:ff9b::127.0.0.1')).toBe(true);
+    expect(isBlockedProbeAddress('2002:7f00:0001::')).toBe(true);
+    expect(isBlockedProbeAddress('2001:0000:4136:e378:8000:63bf:3fff:fdd2')).toBe(true);
 
     expect(isBlockedProbeAddress('93.184.216.34')).toBe(false);
     expect(isBlockedProbeAddress('2606:2800:220:1:248:1893:25c8:1946')).toBe(false);
@@ -134,11 +144,19 @@ describe('SSRF-Safe TLS Probe & Server DNS Adapters', () => {
         daysRemaining: 60,
         issuer: 'Test CA',
       }),
-      dnsFetchFn: (async () =>
-        new Response(JSON.stringify({ success: true, result: { id: 'cf-rec-123', proxied: true } }), {
+      dnsFetchFn: (async (url) => {
+        const target = String(url);
+        if (target.includes('api.digitalocean.com')) {
+          return new Response(JSON.stringify({ domain_record: { id: 987654 } }), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify({ success: true, result: { id: 'cf-rec-123', proxied: true } }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
-        })) as typeof fetch,
+        });
+      }) as typeof fetch,
     });
 
     const { server, baseUrl } = await startTestServer(app);
@@ -191,12 +209,23 @@ describe('SSRF-Safe TLS Probe & Server DNS Adapters', () => {
       const syncRes = await fetch(`${baseUrl}/api/studio/projects/${projectId}/dns/cloudflare-sync`, {
         method: 'POST',
         headers: adminHeaders,
-        body: JSON.stringify({ domainId, type: 'A', name: 'tls.example.com', value: '93.184.216.34', proxied: true }),
+        body: JSON.stringify({
+          domainId,
+          type: 'A',
+          name: 'tls.example.com',
+          value: '93.184.216.34',
+          ttl: 999999,
+          proxied: true,
+        }),
       });
       expect(syncRes.status).toBe(201);
-      const syncBody = (await syncRes.json()) as { providerRecordId: string; record: { status: string } };
+      const syncBody = (await syncRes.json()) as {
+        providerRecordId: string;
+        record: { status: string; ttl: number };
+      };
       expect(syncBody.providerRecordId).toBe('cf-rec-123');
       expect(syncBody.record.status).toBe('pending');
+      expect(syncBody.record.ttl).toBe(86400);
 
       // Health endpoint reflects real probed TLS count and configured DNS adapter
       const health = (await (
@@ -209,6 +238,47 @@ describe('SSRF-Safe TLS Probe & Server DNS Adapters', () => {
       expect(health.localRuntime.tlsActiveDomains).toBe(1);
       expect(health.externalProbes.sslMonitoring).toBe('on-demand-probe');
       expect(health.externalProbes.dnsProvider).toBe('api-configured');
+
+      // DigitalOcean DNS adapter fails honestly when token is unset, succeeds cleanly when configured
+      const doUnconfigured = await pushDigitalOceanDnsRecord({
+        domain: 'tls.example.com',
+        type: 'A',
+        name: 'www.tls.example.com',
+        content: '93.184.216.34',
+      });
+      expect(doUnconfigured.ok).toBe(false);
+      if (!doUnconfigured.ok) {
+        expect(doUnconfigured.code).toBe('ADAPTER_NOT_CONFIGURED');
+      }
+      const doMissingRes = await fetch(`${baseUrl}/api/studio/projects/${projectId}/dns/digitalocean-sync`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ domainId, type: 'A', name: 'www', value: '93.184.216.34' }),
+      });
+      expect(doMissingRes.status).toBe(409);
+
+      process.env.VALDEVRA_DIGITALOCEAN_TOKEN = 'super-secret-do-token-value';
+      const doSyncRes = await fetch(`${baseUrl}/api/studio/projects/${projectId}/dns/digitalocean-sync`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          domainId,
+          domain: 'tls.example.com',
+          type: 'A',
+          name: 'www.tls.example.com',
+          value: '93.184.216.34',
+          ttl: 10,
+        }),
+      });
+      expect(doSyncRes.status).toBe(201);
+      const doBody = (await doSyncRes.json()) as {
+        providerRecordId: string;
+        record: { status: string; ttl: number };
+      };
+      expect(doBody.providerRecordId).toBe('987654');
+      expect(doBody.record.status).toBe('pending');
+      expect(doBody.record.ttl).toBe(60);
+      expect(JSON.stringify(doBody)).not.toContain('super-secret-do-token-value');
     } finally {
       await stopTestServer(server);
       fs.rmSync(tmpDir, { recursive: true, force: true });

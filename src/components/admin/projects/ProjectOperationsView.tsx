@@ -32,7 +32,11 @@ import { MemberCredentialsPanel } from './MemberCredentialsPanel';
 import { ServerBackupsPanel } from './ServerBackupsPanel';
 import { LiveHealthPanel } from './LiveHealthPanel';
 import { ProjectEnvConfigPanel } from './ProjectEnvConfigPanel';
-import { probeProjectDomainTls, syncProjectCloudflareDns } from '@/src/core/studioOpsClient';
+import {
+  probeProjectDomainTls,
+  syncProjectCloudflareDns,
+  syncProjectDigitalOceanDns,
+} from '@/src/core/studioOpsClient';
 
 interface ProjectOperationsViewProps {
   projectId: string;
@@ -417,6 +421,34 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   className="rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-45 cursor-pointer"
                 >
                   Sync to Cloudflare
+                </button>
+              ) : null}
+              {project.dnsProvider === 'digitalocean' ? (
+                <button
+                  type="button"
+                  disabled={!dnsValue.trim()}
+                  onClick={async () => {
+                    const primaryDom = project.domains[0];
+                    const res = await syncProjectDigitalOceanDns(project.id, {
+                      domainId: primaryDom?.id ?? 'default',
+                      domain: primaryDom?.hostname,
+                      type: dnsType,
+                      name: dnsName,
+                      value: dnsValue,
+                    });
+                    if (!res.ok) {
+                      notifyLocal('warn', res.error);
+                      return;
+                    }
+                    setDnsValue('');
+                    notifyLocal(
+                      'ok',
+                      `Synced ${dnsType} record "${dnsName}" to DigitalOcean (ID: ${res.providerRecordId}).`
+                    );
+                  }}
+                  className="rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-45 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-200 dark:hover:bg-sky-950 cursor-pointer"
+                >
+                  Sync to DigitalOcean
                 </button>
               ) : null}
             </div>

@@ -1,3 +1,5 @@
+import { getMasterPluginById } from './masterPluginsCatalog';
+
 /**
  * Declarative per-theme dependency plugin recipes, Business Starter Bundles,
  * and Theme Presets (with per-preset plugin requirements).
@@ -5,6 +7,14 @@
  * Works universally across all registered themes without creating circular or
  * sibling-folder imports inside src/themes/* or src/plugins/*.
  */
+
+export const STANDALONE_MASTER_PLUGIN_IDS: readonly string[] = Object.freeze([
+  'valdevra-social-master',
+  'valdevra-ai-software-engineering',
+  'valdevra-ai-agent-development-platform',
+  'valdevra-ai-software-engineering-builder',
+  'valdevra-multi-database',
+]);
 
 export interface ThemeRecommendedPluginSpec {
   id: string;
@@ -33,6 +43,13 @@ export interface ThemePluginRecipe {
   themeId: string;
   headline: string;
   summary: string;
+  /**
+   * Optional list of 1 or more Master Plugin IDs required by this theme.
+   * Accepts both standalone master orchestrator plugin IDs (e.g.
+   * `valdevra-social-master`, `valdevra-ai-software-engineering`) and suite IDs
+   * from `MASTER_PLUGIN_CATALOG` (expanded to their default-enabled members).
+   */
+  requiredMasterPlugins?: readonly string[];
   plugins: readonly ThemeRecommendedPluginSpec[];
   demoLabel: string;
   demoDescription: string;
@@ -43,6 +60,9 @@ export interface ThemePluginRecipe {
 
 export interface ThemeDependencyStatus {
   requiredIds: string[];
+  requiredMasterIds: string[];
+  expandedMasterPluginIds: string[];
+  missingMasterIds: string[];
   optionalIds: string[];
   activeLinkedIds: string[];
   globalOnlyRequiredIds: string[];
@@ -668,10 +688,11 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
     headline: 'Social Network Ecosystem Master Plugin',
     summary:
       'Pairs the pure presentation social theme with the Valdevra Social Network Master plugin (22 independent specialist modules, 10 network presets, setup wizard, messaging, stories, communities, events, and moderation).',
+    requiredMasterPlugins: ['valdevra-social-master'],
     plugins: [
       {
         id: 'valdevra-social-master',
-        role: 'optional',
+        role: 'required',
         reason: 'Provides live feed, stories, messaging, communities, events, presets, and moderation via the public social-master:core contract.',
       },
       {
@@ -700,8 +721,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Balanced 3-column social stream',
         description: 'Persistent left navigation rail, central stories and composer stream, and a right context sidebar.',
         previewColors: ['#F6F7F9', '#FFFFFF', '#0F52BA'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master', 'valdevra-seo-pro'],
+        optionalPlugins: [],
         themeCustomizer: {
           layoutTemplate: 'classic-commons',
           containerMaxWidth: '1240px',
@@ -717,8 +738,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Full-width 2-column editorial grid',
         description: 'Drops both sidebars for an expansive canvas with centered top navigation and a two-column magazine post grid.',
         previewColors: ['#FBF8F3', '#FFFDF9', '#9A3412'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master', 'valdevra-seo-pro'],
+        optionalPlugins: [],
         themeCustomizer: {
           layoutTemplate: 'bento-magazine',
           containerMaxWidth: '1360px',
@@ -734,8 +755,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Single-column hairline timeline',
         description: 'Centered distraction-free reading column with flat divider-separated notes and minimal navigation.',
         previewColors: ['#F6F7F9', '#FFFFFF', '#18181B'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           layoutTemplate: 'micro-timeline',
           containerMaxWidth: '1160px',
@@ -751,8 +772,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'High-density discussion workspace',
         description: 'Wide workspace with a directory sidebar, compact discussion rows, and right discovery rail.',
         previewColors: ['#11161F', '#18202C', '#38BDF8'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master', 'valdevra-seo-pro'],
+        optionalPlugins: [],
         themeCustomizer: {
           layoutTemplate: 'forum-workspace',
           containerMaxWidth: '1360px',
@@ -768,8 +789,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Icon dock + featured hero story',
         description: 'Compact icon-only vertical dock opening maximum room for a split hero feature story and showcase grid.',
         previewColors: ['#0A0D12', '#11161D', '#60A5FA'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master', 'valdevra-seo-pro'],
+        optionalPlugins: [],
         themeCustomizer: {
           layoutTemplate: 'media-showcase',
           containerMaxWidth: '1360px',
@@ -784,8 +805,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Clean daytime social stream',
         description: 'Crisp Snow surface with cobalt interactive accent.',
         previewColors: ['#F6F7F9', '#FFFFFF', '#0F52BA'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'snow',
           accentColor: '#0F52BA',
@@ -797,8 +818,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Sunlit editorial reading room',
         description: 'Warm archival paper tone paired with deep terracotta ink.',
         previewColors: ['#FBF8F3', '#FFFDF9', '#9A3412'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'paper',
           accentColor: '#9A3412',
@@ -810,8 +831,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Calm civic and nature palette',
         description: 'Soft mineral sage background with forest emerald highlights.',
         previewColors: ['#F4F7F5', '#FFFFFF', '#047857'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'sage',
           accentColor: '#047857',
@@ -823,8 +844,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Studio culture and creator salon',
         description: 'Mist-lilac backdrop accented with rich royal violet.',
         previewColors: ['#F7F5FA', '#FFFFFF', '#6D28D9'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'plum',
           accentColor: '#6D28D9',
@@ -836,8 +857,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Swiss monochrome broadsheet',
         description: 'Ultra-crisp carbon ink on white with zero visual noise.',
         previewColors: ['#F6F7F9', '#FFFFFF', '#18181B'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'snow',
           accentColor: '#18181B',
@@ -849,8 +870,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Cool dusk engineering stream',
         description: 'Balanced slate-blue dark mode with high-legibility sky accents.',
         previewColors: ['#11161F', '#18202C', '#38BDF8'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'slate',
           accentColor: '#38BDF8',
@@ -862,8 +883,8 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'High-contrast dark showcase',
         description: 'Deep obsidian surface built for photography and film stills.',
         previewColors: ['#0A0D12', '#11161D', '#60A5FA'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'midnight',
           accentColor: '#60A5FA',
@@ -875,11 +896,102 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
         tagline: 'Warm charcoal amber edition',
         description: 'Neutral matte graphite surface paired with warm amber signals.',
         previewColors: ['#141416', '#1C1C20', '#F59E0B'],
-        requiredPlugins: [],
-        optionalPlugins: ['valdevra-social-master'],
+        requiredPlugins: ['valdevra-social-master'],
+        optionalPlugins: ['valdevra-seo-pro'],
         themeCustomizer: {
           colorMode: 'graphite',
           accentColor: '#F59E0B',
+        },
+      },
+    ],
+  },
+
+  'valdevra-ai-software-engineering-theme': {
+    themeId: 'valdevra-ai-software-engineering-theme',
+    headline: 'AI Software Engineering Runtime & AI Platform',
+    summary:
+      'Pairs the project-installable AI Software Engineering Studio Theme with the independent Engineering Master Plugin (24 capability modules, 12 specialized agents, 10-stage app builder) and the existing AI Agent Development Platform.',
+    requiredMasterPlugins: [
+      'valdevra-ai-software-engineering',
+      'valdevra-ai-agent-development-platform',
+    ],
+    plugins: [
+      {
+        id: 'valdevra-ai-software-engineering',
+        role: 'required',
+        reason: 'Provides all 24 software engineering capabilities, 10-stage code generator, diff review, debugging, and security scans via ai-engineering:core.',
+      },
+      {
+        id: 'valdevra-ai-agent-development-platform',
+        role: 'required',
+        reason: 'Shared AI model registry, agent runtime, memory, RAG, MCP, A2A, and prompt-injection guardrails.',
+      },
+      {
+        id: 'valdevra-seo-pro',
+        role: 'optional',
+        reason: 'Optional OpenGraph and metadata support for public studio showcases.',
+      },
+    ],
+    demoLabel: 'Apply Engineering Studio Defaults',
+    demoDescription: 'Configures the high-contrast Slate engineering workspace with safe command runner enabled.',
+    demoThemeCustomizer: {
+      studioTitle: 'Engineering Studio',
+      colorMode: 'slate',
+      accentColor: '#4F46E5',
+      defaultSection: 'dashboard',
+      showTerminalPanel: true,
+      compactSidebar: false,
+    },
+    demoPluginSettings: {},
+    presets: [
+      {
+        id: 'studio-slate',
+        name: 'Slate Engineering',
+        tagline: 'Balanced dark developer workspace',
+        description: 'Cool slate sidebar and hairline panels designed for long build sessions.',
+        badge: 'Default',
+        previewColors: ['#0F172A', '#111827', '#4F46E5'],
+        requiredPlugins: [
+          'valdevra-ai-software-engineering',
+          'valdevra-ai-agent-development-platform',
+          'valdevra-seo-pro',
+        ],
+        themeCustomizer: {
+          colorMode: 'slate',
+          accentColor: '#4F46E5',
+          showTerminalPanel: true,
+        },
+      },
+      {
+        id: 'studio-obsidian',
+        name: 'Obsidian Focus',
+        tagline: 'Minimal carbon-dark coding surface',
+        description: 'Deep monochrome obsidian surfaces with compact navigation spacing.',
+        previewColors: ['#09090B', '#111113', '#4F46E5'],
+        requiredPlugins: [
+          'valdevra-ai-software-engineering',
+          'valdevra-ai-agent-development-platform',
+        ],
+        themeCustomizer: {
+          colorMode: 'obsidian',
+          accentColor: '#4F46E5',
+          compactSidebar: true,
+        },
+      },
+      {
+        id: 'studio-paper',
+        name: 'Paper Daylight',
+        tagline: 'Crisp high-contrast light studio',
+        description: 'Daytime light workspace for specification reviews, docs, and architecture.',
+        previewColors: ['#F8FAFC', '#FFFFFF', '#4F46E5'],
+        requiredPlugins: [
+          'valdevra-ai-software-engineering',
+          'valdevra-ai-agent-development-platform',
+        ],
+        themeCustomizer: {
+          colorMode: 'paper',
+          accentColor: '#4F46E5',
+          showTerminalPanel: true,
         },
       },
     ],
@@ -1126,10 +1238,10 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
     summary:
       'Pair warm serif typography with client testimonials, team profiles, consultation booking, and lead capture.',
     plugins: [
-      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading estimates for long monographs.' },
+      { id: 'valdevra-reading-time', role: 'required', reason: 'Reading estimates for long monographs.' },
       { id: 'valdevra-author-bio', role: 'optional', reason: 'Creator signature card below essays.' },
-      { id: 'valdevra-testimonials-pro', role: 'optional', reason: 'Client quotes and verified ratings.' },
-      { id: 'valdevra-contact-leads', role: 'optional', reason: 'Lead capture inquiry form.' },
+      { id: 'valdevra-testimonials-pro', role: 'required', reason: 'Client quotes and verified ratings.' },
+      { id: 'valdevra-contact-leads', role: 'required', reason: 'Lead capture inquiry form.' },
       { id: 'valdevra-booking-scheduler', role: 'optional', reason: 'Client consultation scheduling.' },
       { id: 'valdevra-team-directory', role: 'optional', reason: 'Studio staff directory grid.' },
       { id: 'valdevra-seo-pro', role: 'optional', reason: 'Search metadata and OpenGraph.' },
@@ -1208,10 +1320,10 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
     summary:
       'Enhance Midnight Ink with structured outlines, embedded videos, scorecards, and newsletter capture.',
     plugins: [
-      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading estimates and thin scroll bar.' },
-      { id: 'valdevra-table-of-contents', role: 'optional', reason: 'Sidebar outline for technical deep dives.' },
+      { id: 'valdevra-reading-time', role: 'required', reason: 'Reading estimates and thin scroll bar.' },
+      { id: 'valdevra-table-of-contents', role: 'required', reason: 'Sidebar outline for technical deep dives.' },
       { id: 'valdevra-social-share', role: 'optional', reason: 'Dark-friendly share buttons.' },
-      { id: 'valdevra-review-score', role: 'optional', reason: 'Animated rating rings and criteria bars.' },
+      { id: 'valdevra-review-score', role: 'required', reason: 'Animated rating rings and criteria bars.' },
       { id: 'valdevra-video-studio', role: 'optional', reason: 'Lite video embeds and theater mode.' },
       { id: 'valdevra-newsletter-cta', role: 'optional', reason: 'Evening dispatch signup card.' },
       { id: 'valdevra-schema-jsonld', role: 'optional', reason: 'Structured JSON-LD markup.' },
@@ -1293,15 +1405,15 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
     summary:
       'Transform Nordic Slate from a clean docs portal into a complete SaaS product and knowledge-base site.',
     plugins: [
-      { id: 'valdevra-table-of-contents', role: 'optional', reason: 'Sidebar outline for documentation pages.' },
-      { id: 'valdevra-faq-accordion', role: 'optional', reason: 'Searchable FAQ and support accordions.' },
+      { id: 'valdevra-table-of-contents', role: 'required', reason: 'Sidebar outline for documentation pages.' },
+      { id: 'valdevra-faq-accordion', role: 'required', reason: 'Searchable FAQ and support accordions.' },
       { id: 'valdevra-reading-time', role: 'optional', reason: 'Estimated read time badges.' },
       { id: 'valdevra-pricing-tables', role: 'optional', reason: 'Interactive monthly/annual plan comparison.' },
       { id: 'valdevra-testimonials-pro', role: 'optional', reason: 'Verified customer quotes.' },
       { id: 'valdevra-contact-leads', role: 'optional', reason: 'Sales and demo request form.' },
       { id: 'valdevra-trust-badges', role: 'optional', reason: 'Security and guarantee trust bar.' },
       { id: 'valdevra-cookie-consent', role: 'optional', reason: 'GDPR cookie preference banner.' },
-      { id: 'valdevra-seo-pro', role: 'optional', reason: 'SEO metadata and OpenGraph tags.' },
+      { id: 'valdevra-seo-pro', role: 'required', reason: 'SEO metadata and OpenGraph tags.' },
     ],
     demoLabel: 'Apply Nordic Slate Defaults',
     demoDescription: 'Applies compact sky-blue Nordic Slate header and 2-column grid.',
@@ -1383,14 +1495,14 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
     summary:
       'Keep Obsidian razor-minimal with zero plugins, or arm it for product launches, trailers, and live support.',
     plugins: [
-      { id: 'valdevra-video-studio', role: 'optional', reason: 'Embedded product demos and trailers.' },
+      { id: 'valdevra-video-studio', role: 'required', reason: 'Embedded product demos and trailers.' },
       { id: 'valdevra-social-share', role: 'optional', reason: 'Quick share controls.' },
-      { id: 'valdevra-announcement-bar', role: 'optional', reason: 'Top release banner.' },
+      { id: 'valdevra-announcement-bar', role: 'required', reason: 'Top release banner.' },
       { id: 'valdevra-countdown-timer', role: 'optional', reason: 'Live launch countdown.' },
       { id: 'valdevra-pricing-tables', role: 'optional', reason: 'Plan tiers and annual billing toggle.' },
       { id: 'valdevra-live-support', role: 'optional', reason: 'Floating customer support widget.' },
       { id: 'valdevra-cookie-consent', role: 'optional', reason: 'GDPR cookie preference banner.' },
-      { id: 'valdevra-seo-pro', role: 'optional', reason: 'OpenGraph and robots tags.' },
+      { id: 'valdevra-seo-pro', role: 'required', reason: 'OpenGraph and robots tags.' },
     ],
     demoLabel: 'Apply Obsidian Defaults',
     demoDescription: 'Applies pure dark canvas with sky-blue accent.',
@@ -1462,9 +1574,9 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
     summary:
       'Add directory cards, consultation booking, quote estimators, and opening hours to the Swiss grid.',
     plugins: [
-      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading estimates for essays.' },
-      { id: 'valdevra-team-directory', role: 'optional', reason: 'Filterable team directory.' },
-      { id: 'valdevra-contact-leads', role: 'optional', reason: 'Structured inquiry capture form.' },
+      { id: 'valdevra-reading-time', role: 'required', reason: 'Reading estimates for essays.' },
+      { id: 'valdevra-team-directory', role: 'required', reason: 'Filterable team directory.' },
+      { id: 'valdevra-contact-leads', role: 'required', reason: 'Structured inquiry capture form.' },
       { id: 'valdevra-booking-scheduler', role: 'optional', reason: 'Consultation appointment scheduling.' },
       { id: 'valdevra-invoice-quote', role: 'optional', reason: 'Interactive project quote estimator.' },
       { id: 'valdevra-business-hours', role: 'optional', reason: 'Office address and hours card.' },
@@ -1545,15 +1657,15 @@ export const THEME_PLUGIN_RECIPES: Readonly<Record<string, ThemePluginRecipe>> =
     summary:
       'Scale Vermilion Press from a daily briefing sheet to a sponsored review newsroom.',
     plugins: [
-      { id: 'valdevra-reading-time', role: 'optional', reason: 'Reading time and scroll progress bar.' },
-      { id: 'valdevra-author-bio', role: 'optional', reason: 'Journalist attribution card.' },
+      { id: 'valdevra-reading-time', role: 'required', reason: 'Reading time and scroll progress bar.' },
+      { id: 'valdevra-author-bio', role: 'required', reason: 'Journalist attribution card.' },
       { id: 'valdevra-social-share', role: 'optional', reason: 'Reader share controls.' },
-      { id: 'valdevra-newsletter-cta', role: 'optional', reason: 'Daily briefing subscription CTA.' },
+      { id: 'valdevra-newsletter-cta', role: 'required', reason: 'Daily briefing subscription CTA.' },
       { id: 'valdevra-review-score', role: 'optional', reason: 'Modular product scorecards.' },
       { id: 'valdevra-affiliate-pro', role: 'optional', reason: 'Partner price comparison & disclosures.' },
       { id: 'valdevra-specs-matrix', role: 'optional', reason: 'Pros & cons and specs matrix.' },
       { id: 'valdevra-announcement-bar', role: 'optional', reason: 'Breaking news or deal banner.' },
-      { id: 'valdevra-seo-pro', role: 'optional', reason: 'News SEO and OpenGraph.' },
+      { id: 'valdevra-seo-pro', role: 'required', reason: 'News SEO and OpenGraph.' },
       { id: 'valdevra-schema-jsonld', role: 'optional', reason: 'Article structured JSON-LD.' },
     ],
     demoLabel: 'Apply Vermilion Newsroom Defaults',
@@ -1753,10 +1865,93 @@ export function getThemeRecipe(themeId: string): ThemePluginRecipe | null {
   return THEME_PLUGIN_RECIPES[themeId] ?? null;
 }
 
+export function isMasterPluginId(id: string): boolean {
+  return Boolean(getMasterPluginById(id)) || STANDALONE_MASTER_PLUGIN_IDS.includes(id);
+}
+
+/**
+ * Expands 1 or more Master Plugin references (suite IDs from MASTER_PLUGIN_CATALOG
+ * and/or standalone master orchestrator plugin IDs) into ordered, deduplicated
+ * concrete plugin IDs ready for installation and activation.
+ */
+export function expandMasterPluginIds(masterIds: readonly string[]): {
+  pluginIds: string[];
+  standaloneMasterIds: string[];
+  suiteIds: string[];
+} {
+  const seen = new Set<string>();
+  const pluginIds: string[] = [];
+  const standaloneMasterIds: string[] = [];
+  const suiteIds: string[] = [];
+
+  for (const rawId of masterIds) {
+    const id = rawId.trim();
+    if (!id) continue;
+    const suite = getMasterPluginById(id);
+    if (suite) {
+      if (!suiteIds.includes(id)) suiteIds.push(id);
+      const defaultMembers = suite.members.filter((m) => m.defaultEnabled);
+      const targetMembers = defaultMembers.length > 0 ? defaultMembers : suite.members;
+      for (const member of targetMembers) {
+        if (!seen.has(member.pluginId)) {
+          seen.add(member.pluginId);
+          pluginIds.push(member.pluginId);
+        }
+      }
+    } else {
+      if (!standaloneMasterIds.includes(id)) standaloneMasterIds.push(id);
+      if (!seen.has(id)) {
+        seen.add(id);
+        pluginIds.push(id);
+      }
+    }
+  }
+
+  return { pluginIds, standaloneMasterIds, suiteIds };
+}
+
+export function getRequiredMasterPluginIdsForTheme(themeId: string): string[] {
+  const recipe = getThemeRecipe(themeId);
+  if (!recipe) return [];
+  const combined: string[] = [];
+  const seen = new Set<string>();
+  for (const id of recipe.requiredMasterPlugins ?? []) {
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      combined.push(id);
+    }
+  }
+  for (const spec of recipe.plugins) {
+    if (spec.role === 'required' && isMasterPluginId(spec.id) && !seen.has(spec.id)) {
+      seen.add(spec.id);
+      combined.push(spec.id);
+    }
+  }
+  return combined;
+}
+
 export function getRequiredPluginIdsForTheme(themeId: string): string[] {
   const recipe = getThemeRecipe(themeId);
   if (!recipe) return [];
-  return recipe.plugins.filter((p) => p.role === 'required').map((p) => p.id);
+  const requiredMasterIds = getRequiredMasterPluginIdsForTheme(themeId);
+  const { pluginIds: expandedMasterPluginIds } = expandMasterPluginIds(requiredMasterIds);
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+
+  // Activate required Master Plugins first so their core services register before dependents.
+  for (const id of expandedMasterPluginIds) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  }
+  for (const spec of recipe.plugins) {
+    if (spec.role === 'required' && !seen.has(spec.id)) {
+      seen.add(spec.id);
+      ordered.push(spec.id);
+    }
+  }
+  return ordered;
 }
 
 export function getThemePresets(themeId: string): readonly ThemePreset[] {
@@ -1773,17 +1968,38 @@ export function resolveThemeDependencyStatus(
   linkedPlugins: readonly string[]
 ): ThemeDependencyStatus {
   const recipe = getThemeRecipe(themeId);
-  const requiredIds = recipe ? recipe.plugins.filter((p) => p.role === 'required').map((p) => p.id) : [];
-  const optionalIds = recipe ? recipe.plugins.filter((p) => p.role === 'optional').map((p) => p.id) : [];
+  const requiredMasterIds = getRequiredMasterPluginIdsForTheme(themeId);
+  const { pluginIds: expandedMasterPluginIds } = expandMasterPluginIds(requiredMasterIds);
+  const requiredIds = getRequiredPluginIdsForTheme(themeId);
+  const optionalIds = recipe
+    ? recipe.plugins
+        .filter((p) => p.role === 'optional' && !requiredIds.includes(p.id))
+        .map((p) => p.id)
+    : [];
   const enabledSet = new Set(enabledPlugins);
   const activeLinkedSet = new Set(linkedPlugins.filter((id) => enabledSet.has(id)));
 
   const activeLinkedIds = requiredIds.filter((id) => activeLinkedSet.has(id));
-  const globalOnlyRequiredIds = requiredIds.filter((id) => enabledSet.has(id) && !activeLinkedSet.has(id));
+  const globalOnlyRequiredIds = requiredIds.filter(
+    (id) => enabledSet.has(id) && !activeLinkedSet.has(id)
+  );
   const missingRequiredIds = requiredIds.filter((id) => !activeLinkedSet.has(id));
+
+  const missingMasterIds = requiredMasterIds.filter((masterId) => {
+    const suite = getMasterPluginById(masterId);
+    if (suite) {
+      const defaultMembers = suite.members.filter((m) => m.defaultEnabled);
+      const targetMembers = defaultMembers.length > 0 ? defaultMembers : suite.members;
+      return targetMembers.some((m) => !activeLinkedSet.has(m.pluginId));
+    }
+    return !activeLinkedSet.has(masterId);
+  });
 
   return {
     requiredIds,
+    requiredMasterIds,
+    expandedMasterPluginIds,
+    missingMasterIds,
     optionalIds,
     activeLinkedIds,
     globalOnlyRequiredIds,

@@ -90,7 +90,7 @@ export function LiveHealthPanel({ projectId }: LiveHealthPanelProps) {
             type="button"
             disabled={loading}
             onClick={() => void refresh()}
-            className="rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            className="rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
           >
             {loading ? 'Refreshing…' : 'Refresh Health'}
@@ -105,7 +105,7 @@ export function LiveHealthPanel({ projectId }: LiveHealthPanelProps) {
           onAuthenticated={() => void refresh()}
         />
       ) : error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
           {error}
         </div>
       ) : health ? (
@@ -136,7 +136,7 @@ export function LiveHealthPanel({ projectId }: LiveHealthPanelProps) {
             </div>
             <div className="rounded-xl border p-3" style={{ borderColor: 'var(--dash-border, #e2e8f0)' }}>
               <span className="opacity-60">External Status</span>
-              <p className="mt-1 font-semibold text-amber-800">
+              <p className="mt-1 font-semibold text-amber-800 dark:text-amber-300">
                 Offsite: {health.externalProbes.offsiteBackups}
               </p>
               <p className="text-[10px] opacity-55">Hosting: {health.externalProbes.hosting}</p>

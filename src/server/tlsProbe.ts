@@ -74,25 +74,74 @@ export function isBlockedIpv4(ip: string): boolean {
   return false;
 }
 
+function expandIpv6Hextets(rawIp: string): number[] | null {
+  let ip = rawIp.toLowerCase().split('%')[0];
+  if (!ip) return null;
+  // Convert trailing dotted-quad IPv4 suffix (e.g. ::ffff:127.0.0.1) to two 16-bit hextets.
+  const lastColon = ip.lastIndexOf(':');
+  if (lastColon !== -1) {
+    const tail = ip.slice(lastColon + 1);
+    if (tail.includes('.')) {
+      if (!net.isIPv4(tail)) return null;
+      const octets = tail.split('.').map(Number);
+      const hi = ((octets[0] << 8) | octets[1]).toString(16);
+      const lo = ((octets[2] << 8) | octets[3]).toString(16);
+      ip = `${ip.slice(0, lastColon)}:${hi}:${lo}`;
+    }
+  }
+  const doubleColonParts = ip.split('::');
+  if (doubleColonParts.length > 2) return null;
+  let groups: string[];
+  if (doubleColonParts.length === 2) {
+    const left = doubleColonParts[0] ? doubleColonParts[0].split(':') : [];
+    const right = doubleColonParts[1] ? doubleColonParts[1].split(':') : [];
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    groups = [...left, ...Array<string>(missing).fill('0'), ...right];
+  } else {
+    groups = ip.split(':');
+    if (groups.length !== 8) return null;
+  }
+  const nums = groups.map((g) => {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return Number.NaN;
+    return parseInt(g, 16);
+  });
+  return nums.some((n) => Number.isNaN(n)) ? null : nums;
+}
+
 /**
  * Returns true if an IPv6 address is loopback, unspecified, link-local,
- * unique-local (fc00::/7), multicast, or an IPv4-mapped address pointing to a blocked IPv4 range.
+ * unique-local (fc00::/7), multicast, transition/NAT64/6to4/Teredo, or an
+ * IPv4-mapped/compatible address pointing to a blocked IPv4 range.
  */
 export function isBlockedIpv6(rawIp: string): boolean {
-  const ip = rawIp.toLowerCase().split('%')[0];
-  if (ip === '::' || ip === '::1') return true;
-  if (ip.startsWith('::ffff:')) {
-    const mapped = ip.slice('::ffff:'.length);
-    if (net.isIPv4(mapped)) return isBlockedIpv4(mapped);
-    return true;
+  const h = expandIpv6Hextets(rawIp);
+  if (!h) return true;
+  const allZeroPrefix6 = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0;
+  // ::/128 unspecified and ::1/128 loopback (including expanded forms)
+  if (allZeroPrefix6 && h[6] === 0 && (h[7] === 0 || h[7] === 1)) return true;
+  // IPv4-compatible (::a.b.c.d) or IPv4-mapped (::ffff:a.b.c.d) including expanded forms
+  if (allZeroPrefix6 || (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff)) {
+    const ipv4 = `${(h[6] >> 8) & 0xff}.${h[6] & 0xff}.${(h[7] >> 8) & 0xff}.${h[7] & 0xff}`;
+    return isBlockedIpv4(ipv4);
   }
-  const firstHextet = ip.split(':')[0];
-  if (!firstHextet) return false;
-  const val = parseInt(firstHextet, 16);
-  if (Number.isNaN(val)) return true;
-  if ((val & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
-  if ((val & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
-  if ((val & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+  // NAT64 well-known & local-use prefixes (64:ff9b::/96, 64:ff9b:1::/48)
+  if (h[0] === 0x0064 && h[1] === 0xff9b) return true;
+  // Teredo (2001:0000::/32)
+  if (h[0] === 0x2001 && h[1] === 0x0000) return true;
+  // 6to4 (2002::/16) — embeds IPv4 in hextets 1 and 2
+  if (h[0] === 0x2002) {
+    const ipv4 = `${(h[1] >> 8) & 0xff}.${h[1] & 0xff}.${(h[2] >> 8) & 0xff}.${h[2] & 0xff}`;
+    return isBlockedIpv4(ipv4);
+  }
+  // Documentation prefix (2001:db8::/32)
+  if (h[0] === 0x2001 && h[1] === 0x0db8) return true;
+  // Unique local (fc00::/7)
+  if ((h[0] & 0xfe00) === 0xfc00) return true;
+  // Link-local (fe80::/10)
+  if ((h[0] & 0xffc0) === 0xfe80) return true;
+  // Multicast (ff00::/8)
+  if ((h[0] & 0xff00) === 0xff00) return true;
   return false;
 }
 

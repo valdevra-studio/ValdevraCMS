@@ -334,7 +334,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     fontFamily: effectiveDashTheme.tokens.typography.bodyFont,
     '--dash-bg': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#0b0f17' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#f8fafc' : c.background),
     '--dash-surface': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#111827' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#ffffff' : c.surface),
+    '--dash-surface-bg': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#111827' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#ffffff' : c.surface),
     '--dash-surface-muted': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#161f30' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#f1f5f9' : c.surfaceMuted),
+    '--dash-card-bg': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#161f30' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#f1f5f9' : c.surfaceMuted),
     '--dash-surface-hover': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#1f293d' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#e2e8f0' : c.surfaceHover),
     '--dash-text': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#f1f5f9' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#0f172a' : c.text),
     '--dash-text-muted': isDarkDash && effectiveDashTheme.manifest.appearance === 'light' ? '#94a3b8' : (!isDarkDash && effectiveDashTheme.manifest.appearance === 'dark' ? '#475569' : c.textMuted),
@@ -1135,7 +1137,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
       data-dashboard-mode={effectiveAppearance}
       data-dashboard-density={effectiveDensity}
       data-dashboard-nav={effectiveNavStyle}
-      className="min-h-screen min-h-dvh flex overflow-x-clip"
+      className={`min-h-screen min-h-dvh flex overflow-x-clip${isDarkDash ? ' dark' : ''}`}
       style={adminCssVars}
     >
       {/* Keyboard Skip Link */}

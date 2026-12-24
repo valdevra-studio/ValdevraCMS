@@ -208,6 +208,22 @@
   - Synced all server env-var placeholders in `.env.example` (no secret values).
   - Created `docs/VALDEVRA_STUDIO_RUNBOOK.md` documenting auth, multi-user revocation, backup retention/checksum recovery, DNS/TLS probing, Cloudflare sync, and Multi-Database cutover procedures.
   - Added `syncProjectCloudflareDns` in `src/core/studioOpsClient.ts`, wired the **Sync to Cloudflare** action inside the `DNS` tab, and fixed `permission(s)` pluralization in the `Users` tab of `ProjectOperationsView.tsx`.
+- **2026-12-24 (Studio Deep Verification, Auth/TLS/Persistence Hardening & Multi-Database Sign-In UX Fix):**
+  - Audited live desktop (`1440×900`) and mobile (`390×844`) views in headless Chromium (`playwright-cli`), catching spurious unauthenticated `401` fetches and a misleading red error card below the sign-in prompt on `/admin/projects/project-default/databases`.
+  - Fixed `src/plugins/valdevra-multi-database/components/MultiDatabaseWorkspace.tsx` to check `getStudioAuthHeaders()` from `@/src/valdevra/authBridge` before fetching on mount (preserving strict plugin isolation) and hide the tabs, Refresh button, and error card until authenticated.
+  - Hardened `src/server/studioAuth.ts` (proxy-aware `req.ip` rate-limit key so spoofed `X-Forwarded-For` headers cannot bypass login throttling, bounded failed-attempt map, strict `tokenVersion` check on managed member accounts, unique temp file suffix + cleanup), `src/server/tlsProbe.ts` (canonical 8-hextet IPv6 expansion blocking expanded loopback, expanded IPv4-mapped/compatible, NAT64, Teredo, 6to4, and documentation prefixes), `src/server/dnsAdapters.ts` (`10s` outbound request timeout), and atomic persistence helpers in `projectRoutes.ts`, `runtimeEnvConfig.ts`, and `multiDatabaseRoutes.ts`.
+  - Fixed `projectRoutes.ts` to persist the clamped `ttl` on Cloudflare DNS sync records instead of the raw request value.
+  - Added dark-mode contrast classes to `LiveHealthPanel.tsx`, `ServerBackupsPanel.tsx`, and `MemberCredentialsPanel.tsx`, plus `flex-1 gap-2` spacing on `Plugin-Registered Sections` cards in `ProjectOverviewView.tsx`.
+  - Expanded regression tests in `src/core/__tests__/studio-auth.vitest.test.ts` and `src/core/__tests__/tls-dns-adapters.vitest.test.ts`.
+  - Verified: `npm run typecheck` **exit 0**; `compile_applet` **succeeded**; `lint_applet` **succeeded (0 errors)**; Studio/auth/DB/config/TLS/DNS/backup suites **8/8 files, 48/48 tests passed** (full baseline earlier in turn: **22/22 files, 201/201 tests passed**; `projects.test.ts` **5/5**; `config.test.ts` **6/6**; `socialLogic.test.ts` **8/8**).
+- **2026-12-24 (Studio Dark Mode Root Fix & DigitalOcean DNS Adapter Complete):**
+  - Caught a white-on-white dark-mode contrast defect in live Chromium screenshots (`playwright-cli`): Studio views referenced `--dash-surface-bg`/`--dash-card-bg` (unmapped aliases falling back to `#ffffff`), and `AdminShell.tsx` did not apply the `.dark` class onto `[data-valdevra-surface="admin"]` when `isDarkDash` was true.
+  - Added `--dash-surface-bg` and `--dash-card-bg` aliases in `src/index.css` and `src/components/admin/AdminShell.tsx`, and toggled the `.dark` class on `[data-valdevra-surface="admin"]` in `AdminShell.tsx` so Tailwind `dark:` variants and Studio cards adapt cohesively.
+  - Implemented env-gated DigitalOcean DNS record syncing (`pushDigitalOceanDnsRecord` in `src/server/dnsAdapters.ts` with `10s` timeout and zero secret leakage, `POST /api/studio/projects/:id/dns/digitalocean-sync` in `src/server/projectRoutes.ts` with auth-before-404, RBAC, and clamped TTL, `syncProjectDigitalOceanDns` in `src/core/studioOpsClient.ts`, and **Sync to DigitalOcean** button in `ProjectOperationsView.tsx`).
+  - Included `studioRoutes.routes.length` in `server.ts` startup `mountedEndpoints` log count.
+  - Verified: `npm run typecheck` **exit 0**; `npx vitest run` **22/22 files, 201/201 tests passed**; `compile_applet` **succeeded**; `lint_applet` **succeeded (0 errors)**; live dark-mode browser check clean.
+
+
 
 
 

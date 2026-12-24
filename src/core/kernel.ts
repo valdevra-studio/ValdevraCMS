@@ -5004,7 +5004,8 @@ export class ValdevraKernel {
 
   async installRecommendedPluginsForTheme(
     themeId: string,
-    pluginIds: readonly string[]
+    pluginIds: readonly string[],
+    options?: { silent?: boolean }
   ): Promise<{ activated: string[]; alreadyActiveLinked: string[]; failed: string[] }> {
     const activated: string[] = [];
     const alreadyActiveLinked: string[] = [];
@@ -5023,11 +5024,13 @@ export class ValdevraKernel {
     }
 
     if (activated.length > 0 || alreadyActiveLinked.length > 0) {
-      this.notify({
-        title: 'Recommended plugins ready',
-        description: `${activated.length} activated${alreadyActiveLinked.length > 0 ? `, ${alreadyActiveLinked.length} linked` : ''}${failed.length > 0 ? `, ${failed.length} skipped` : ''} inside theme settings.`,
-        variant: failed.length > 0 ? 'warning' : 'success',
-      });
+      if (!options?.silent) {
+        this.notify({
+          title: 'Recommended plugins ready',
+          description: `${activated.length} activated${alreadyActiveLinked.length > 0 ? `, ${alreadyActiveLinked.length} linked` : ''}${failed.length > 0 ? `, ${failed.length} skipped` : ''} inside theme settings.`,
+          variant: failed.length > 0 ? 'warning' : 'success',
+        });
+      }
       this.emit();
     }
 

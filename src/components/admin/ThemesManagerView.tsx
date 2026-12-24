@@ -559,6 +559,11 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                       if (presets.length > 0) {
                         parts.push(`${presets.length} preset${presets.length === 1 ? '' : 's'}`);
                       }
+                      if (deps.requiredMasterIds.length > 0) {
+                        parts.push(
+                          `${deps.requiredMasterIds.length - deps.missingMasterIds.length}/${deps.requiredMasterIds.length} master${deps.requiredMasterIds.length === 1 ? '' : 's'}`
+                        );
+                      }
                       if (deps.requiredIds.length > 0) {
                         parts.push(
                           `${deps.activeLinkedIds.length}/${deps.requiredIds.length} required linked`

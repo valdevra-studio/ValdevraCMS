@@ -201,18 +201,18 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
           onAuthenticated={() => void loadAccounts()}
         />
       ) : !isSuperAdmin ? (
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
           You are signed in as <strong>{auth.user?.displayName || auth.user?.email || auth.user?.id}</strong> ({auth.user?.role}). Only Studio superadmin accounts can create, reset, disable, or remove member sign-in credentials.
         </div>
       ) : (
         <div className="space-y-4">
           {error ? (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
               {error}
             </div>
           ) : null}
           {notice ? (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
               {notice}
             </div>
           ) : null}
@@ -230,7 +230,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                   aria-label="Pre-fill member credential from platform user"
                   value={selectedPlatformUserId}
                   onChange={(e) => handleSelectPlatformUser(e.target.value)}
-                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs dark:bg-slate-900 dark:text-slate-100"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 >
                   <option value="">Choose user (optional)…</option>
@@ -251,7 +251,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
                   placeholder="user-editor-1"
-                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 />
               </label>
@@ -264,7 +264,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="editor@company.com"
                   autoComplete="off"
-                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 />
               </label>
@@ -276,7 +276,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Alex Rivera"
-                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 />
               </label>
@@ -291,14 +291,14 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 8 characters"
                   autoComplete="new-password"
-                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
                   style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                 />
               </label>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-indigo-600 dark:hover:bg-indigo-500 cursor-pointer"
               >
                 {saving ? 'Saving…' : 'Save Member Account'}
               </button>
@@ -398,7 +398,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                     </div>
                   </div>
                   {resetUserId === acc.userId ? (
-                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-900">
                       <input
                         type="password"
                         aria-label={`New password for ${acc.email}`}
@@ -406,7 +406,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                         onChange={(e) => setResetPassword(e.target.value)}
                         placeholder="New password (8+ characters)"
                         autoComplete="new-password"
-                        className="min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                        className="min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <button
                         type="button"
@@ -414,7 +414,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                           setResetUserId(null);
                           setResetPassword('');
                         }}
-                        className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] cursor-pointer"
+                        className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
                       >
                         Cancel
                       </button>

@@ -36,7 +36,9 @@ body {
   --admin-gap: clamp(0.75rem, 0.6rem + 0.6vw, 1.5rem);
   --dash-bg: #f8fafc;
   --dash-surface: #ffffff;
+  --dash-surface-bg: var(--dash-surface);
   --dash-surface-muted: #f1f5f9;
+  --dash-card-bg: var(--dash-surface-muted);
   --dash-surface-hover: #e2e8f0;
   --dash-text: #0f172a;
   --dash-text-muted: #475569;

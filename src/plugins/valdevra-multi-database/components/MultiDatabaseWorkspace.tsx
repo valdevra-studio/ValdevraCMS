@@ -42,6 +42,7 @@ import {
   type CmsSyncReportResponse,
 } from '../core/orchestrator';
 import { StudioAuthPanel } from '@/src/components/admin/StudioAuthPanel';
+import { getStudioAuthHeaders } from '@/src/valdevra/authBridge';
 import { ValdevraDatabaseError } from '@/src/valdevra/database';
 
 type WorkspaceTab =
@@ -130,7 +131,7 @@ function healthBadgeClass(status: string): string {
 export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
   const [overview, setOverview] = useState<ProjectMultiDatabaseOverview | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(() => Boolean(getStudioAuthHeaders().Authorization));
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
 
@@ -203,7 +204,7 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   const [rotateConnId, setRotateConnId] = useState<string | null>(null);
   const [rotateRefInput, setRotateRefInput] = useState('');
 
-  const [authRequired, setAuthRequired] = useState(false);
+  const [authRequired, setAuthRequired] = useState<boolean>(() => !getStudioAuthHeaders().Authorization);
   const [cmsStatus, setCmsStatus] = useState<CmsStatusResponse | null>(null);
   const [cmsSyncReport, setCmsSyncReport] = useState<CmsSyncReportResponse | null>(null);
   const [cmsApplyConfirmed, setCmsApplyConfirmed] = useState(false);
@@ -232,6 +233,9 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
   }, [projectId]);
 
   useEffect(() => {
+    if (!getStudioAuthHeaders().Authorization) {
+      return;
+    }
     let active = true;
     multiDatabaseApi
       .getOverview(projectId)
@@ -411,15 +415,17 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
               Export Summary
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => void runAction('refresh', loadOverview)}
-            disabled={busyKey === 'refresh'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${busyKey === 'refresh' ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+          {!authRequired && (
+            <button
+              type="button"
+              onClick={() => void runAction('refresh', loadOverview)}
+              disabled={busyKey === 'refresh'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${busyKey === 'refresh' ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          )}
         </div>
       </div>
 
@@ -462,33 +468,39 @@ export function MultiDatabaseWorkspace({ projectId }: MultiDatabaseWorkspaceProp
         </div>
       )}
 
-      {/* Navigation Tabs */}
-      <div className="flex gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-900/60">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition ${
-              activeTab === tab.id
-                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
-                : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* Navigation Tabs & Workspace */}
+      {!authRequired && (
+        <>
+          <div className="flex gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-900/60">
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === tab.id
+                    ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
+                    : 'text-slate-600 hover:bg-white/60 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-          Loading project database registry...
-        </div>
-      ) : !overview ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
-          Project database state could not be loaded.
-        </div>
-      ) : (
+          {loading ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+              Loading project database registry...
+            </div>
+          ) : !overview ? (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+              Project database state could not be loaded.
+            </div>
+          ) : null}
+        </>
+      )}
+
+      {!authRequired && !loading && overview && (
         <>
           {/* OVERVIEW TAB */}
           {activeTab === 'overview' && (

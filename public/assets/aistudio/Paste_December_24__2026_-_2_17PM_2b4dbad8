@@ -1,0 +1,982 @@
+VALDEVRACMS
+ULTIMATE MASTER DEVELOPMENT PROMPT
+AI-POWERED SOFTWARE ENGINEERING BUILDER
+Complete Master Plugin Factory, Engineering Engine, Independent Sub-Plugins & Project-Level Development Studio Theme
+
+PART I — PRODUCT MISSION
+1. PRIMARY OBJECTIVE
+Build a professional AI-Powered Software Engineering Builder inside the existing ValdevraCMS ecosystem.
+The Builder is a specialized factory master plugin responsible for creating, validating, packaging, registering, installing and maintaining two complete products:
+PRODUCT A — AI-POWERED SOFTWARE ENGINEERING MASTER PLUGIN
+A complete modular software engineering engine that integrates artificial intelligence into the entire software development lifecycle.
+PRODUCT B — AI-POWERED SOFTWARE ENGINEERING THEME
+A complete project-installable development studio that transforms an individual Valdevra Studio project into an independent AI-powered software engineering platform.
+The Builder must generate both products with all their components, APIs, services, integrations, configurations, tests and documentation.
+The Builder must be capable of generating future versions, updating existing modules, validating compatibility and maintaining the complete product ecosystem.
+2. ABSOLUTE ARCHITECTURAL RULE
+Valdevra Studio remains the parent CMS and project management platform.
+The AI-Powered Software Engineering Builder must NOT transform Valdevra Studio itself.
+The generated AI Software Engineering Theme is installed inside an individual project.
+When installed, that project becomes a complete AI-powered software engineering environment.
+Example:
+VALDEVRA STUDIO | |-- Project A | |-- AI Software Engineering Theme | |-- AI Software Engineering Master Plugin | |-- Engineering Sub-Plugins | |-- Project AI Agents | |-- Project Source Code | |-- Generated Applications | |-- Project B | |-- AI Software Engineering Theme | |-- AI Software Engineering Master Plugin | |-- Independent Engineering Configuration | |-- Independent Source Code | |-- Project C |-- Other Valdevra Theme
+Projects must remain independent.
+The Builder, engineering engine and generated theme must respect the existing ValdevraCMS architecture.
+
+PART II — THREE DISTINCT DEVELOPMENT LAYERS
+3. LAYER ONE: AI-POWERED SOFTWARE ENGINEERING BUILDER
+Suggested identifier:
+valdevra-ai-software-engineering-builder
+This is the factory master plugin.
+Its responsibility is to build the complete AI Software Engineering product.
+It must provide:
+Product architecture management.
+Engineering master plugin generation.
+Engineering sub-plugin generation.
+Theme generation.
+Shared contract generation.
+SDK integration.
+Dependency management.
+Code generation.
+File generation.
+Schema generation.
+API generation.
+Test generation.
+Documentation generation.
+Package validation.
+Compatibility validation.
+Release management.
+Version management.
+Upgrade generation.
+Installation preparation.
+Rollback support.
+The Builder owns product development and lifecycle management, not the actual day-to-day engineering runtime of every generated project.
+4. LAYER TWO: AI-POWERED SOFTWARE ENGINEERING MASTER PLUGIN
+Suggested identifier:
+valdevra-ai-software-engineering
+This is the runtime engineering engine.
+It provides all software engineering capabilities to projects that install or activate it.
+It coordinates independent engineering sub-plugins and consumes the existing AI Agent Development Platform.
+It must not depend on the Builder being active.
+5. LAYER THREE: AI-POWERED SOFTWARE ENGINEERING THEME
+Suggested identifier:
+valdevra-ai-software-engineering-theme
+This is the complete project-level user interface.
+It provides the full development studio experience.
+It must be installable using the existing ValdevraCMS project theme installation system.
+It must not require changes to the main CMS dashboard.
+
+PART III — BUILDER MASTER PLUGIN ARCHITECTURE
+6. BUILDER MODULES
+Build the following modules inside the factory master plugin.
+6.1 Product Architecture Manager
+Responsibilities:
+Maintain the product architecture.
+Manage the engineering master plugin structure.
+Manage the theme structure.
+Manage engineering sub-plugins.
+Maintain dependency relationships.
+Maintain shared contracts.
+Maintain product versions.
+Validate architectural boundaries.
+Detect duplicate functionality.
+Detect missing integrations.
+Detect incompatible modules.
+6.2 Engineering Plugin Generator
+Generate the engineering master plugin.
+Create:
+Plugin manifest.
+Plugin configuration.
+Service registry.
+Lifecycle handlers.
+Permission definitions.
+API contracts.
+Event contracts.
+Internal services.
+Public interfaces.
+Sub-plugin registry.
+Integration adapters.
+Database schemas.
+Migrations.
+Tests.
+Documentation.
+6.3 Engineering Sub-Plugin Generator
+Generate independent sub-plugins from reusable templates.
+Each generated plugin must include:
+Unique identifier.
+Manifest.
+Version.
+Description.
+Capability declarations.
+Dependencies.
+Configuration schema.
+Public API.
+Services.
+Permissions.
+Events.
+Lifecycle hooks.
+Tests.
+Documentation.
+Upgrade support.
+Allow new engineering modules to be added without modifying the engineering master plugin's internal implementation.
+6.4 Theme Generator
+Generate the complete AI Software Engineering Theme.
+Include:
+Theme manifest.
+Theme configuration.
+Navigation.
+Dashboard.
+Workspace layouts.
+Component library.
+Page definitions.
+Forms.
+Dialogs.
+Panels.
+Responsive layouts.
+Accessibility.
+Theme settings.
+Service integrations.
+Project-level permissions.
+Installation hooks.
+Upgrade hooks.
+Uninstall protection.
+Theme documentation.
+6.5 Shared Contract Generator
+Maintain typed interfaces between:
+Builder.
+Engineering master plugin.
+Engineering sub-plugins.
+Theme.
+AI Agent Development Platform.
+ValdevraCMS extension SDK.
+Valdevra.js.
+Contracts must be versioned.
+Prevent internal implementation coupling.
+6.6 Code Generation Engine
+Generate production-quality source code.
+Features:
+Templates.
+File generation.
+Directory generation.
+Code composition.
+Import resolution.
+Type generation.
+Schema generation.
+API generation.
+Configuration generation.
+Incremental updates.
+Conflict detection.
+Formatting.
+Validation.
+Generated source must be real and executable.
+Never substitute mock implementations or placeholder methods for completed functionality.
+6.7 Product Integration Validator
+Validate:
+Plugin dependencies.
+Theme dependencies.
+Framework compatibility.
+SDK compatibility.
+AI platform compatibility.
+API contracts.
+Event contracts.
+Permissions.
+Service registrations.
+Database compatibility.
+Installation order.
+Upgrade compatibility.
+6.8 Automated Testing Manager
+Run:
+Unit tests.
+Integration tests.
+Plugin tests.
+Theme tests.
+Contract tests.
+Security tests.
+Installation tests.
+Upgrade tests.
+End-to-end tests.
+Generate test reports.
+6.9 Package & Release Manager
+Features:
+Versioning.
+Package generation.
+Release notes.
+Dependency locking.
+Package validation.
+Artifact generation.
+Release verification.
+Upgrade packages.
+Rollback packages.
+6.10 Product Maintenance Manager
+Maintain both generated products.
+Features:
+Product health.
+Module status.
+Compatibility status.
+Dependency updates.
+API compatibility.
+Missing functionality.
+Test failures.
+Upgrade planning.
+Version comparison.
+Regression detection.
+The Builder must update existing generated modules incrementally rather than regenerating the entire product and overwriting custom changes.
+
+PART IV — GENERATED ENGINEERING MASTER PLUGIN
+7. ENGINEERING MASTER PLUGIN CORE
+Implement:
+Engineering Core & Orchestrator.
+AI Code Generation.
+Intelligent Code Completion.
+Project Intelligence.
+AI Debugging.
+Code Explanation.
+Code Refactoring.
+AI Test Engineering.
+Documentation Generator.
+Architecture Intelligence.
+AI Code Review.
+Natural Language Engineering.
+Application Scaffolding.
+Build & Runtime Manager.
+Git & Version Control.
+Security Engineering.
+Database Engineering.
+API & Integration Builder.
+UI & Design Engineering.
+Deployment & DevOps.
+Engineering Memory.
+Engineering Observability.
+Engineering Workflow Automation.
+Engineering Quality Gates.
+Each must be independently installable when its dependencies permit.
+The engineering master plugin provides the integration layer, shared contracts and coordination.
+Do not force all engineering functionality into a single monolithic implementation.
+8. ENGINEERING SUB-PLUGIN REQUIREMENTS
+Every sub-plugin must have an independent lifecycle.
+Implement:
+Installation.
+Activation.
+Deactivation.
+Configuration.
+Permissions.
+Service registration.
+API registration.
+Event registration.
+Health checks.
+Dependency validation.
+Upgrade.
+Uninstall.
+The engineering master plugin must detect available modules and expose their functionality to the theme.
+Missing optional modules must not break the entire platform.
+Provide capability discovery.
+Example:
+engineering.code-generation
+engineering.code-review
+engineering.testing
+engineering.debugging
+engineering.architecture
+engineering.database
+engineering.deployment
+The theme must only expose enabled and authorized capabilities.
+
+PART V — AI AGENT DEVELOPMENT PLATFORM INTEGRATION
+9. PRESERVE THE EXISTING AI PLATFORM
+Use the existing Valdevra AI Agent Development Platform.
+Do not recreate its generic infrastructure.
+Reuse existing capabilities through public contracts:
+AI model registry.
+Model providers.
+Model routing.
+Agent runtime.
+Agent tools.
+Workflow engine.
+Memory.
+RAG.
+MCP.
+OpenAPI.
+A2A.
+Guardrails.
+Human approvals.
+Evaluations.
+Observability.
+The engineering master plugin owns software engineering logic only.
+10. SPECIALIZED ENGINEERING AGENTS
+Create reusable agent configurations:
+Software Architect.
+Product Analyst.
+Frontend Developer.
+Backend Developer.
+Database Engineer.
+Integration Engineer.
+QA Engineer.
+Debugging Engineer.
+Security Engineer.
+Code Reviewer.
+Documentation Engineer.
+DevOps Engineer.
+Agents must use the existing agent runtime.
+They must support configurable model selection, tools, instructions, memory and permissions.
+Do not hardcode a specific AI provider.
+11. MULTI-AGENT ENGINEERING ORCHESTRATION
+Implement coordinated workflows.
+Example:
+Requirements Analyst → Software Architect → Database Engineer → Backend Developer → Frontend Developer → Integration Engineer → QA Engineer → Security Engineer → Code Reviewer → Documentation Engineer → Release Preparation
+Support parallel execution when dependencies permit.
+Every agent execution must produce inspectable outputs.
+Track:
+Agent.
+Task.
+Project.
+Inputs.
+Outputs.
+Tool operations.
+Execution status.
+Approvals.
+Errors.
+Retry attempts.
+Cost.
+Duration.
+The user must be able to pause, resume, cancel and inspect workflows.
+
+PART VI — COMPLETE APPLICATION GENERATION ENGINE
+12. CORE OBJECTIVE
+The generated engineering master plugin must be able to build complete applications from natural-language requirements.
+It must generate actual working source code.
+It must not only generate proposals, diagrams or snippets.
+13. APPLICATION GENERATION PIPELINE
+Implement the following pipeline.
+Stage 1 — Requirements Analysis
+Understand:
+Product purpose.
+User roles.
+Features.
+Business rules.
+Data structures.
+Integrations.
+User journeys.
+Security requirements.
+Performance requirements.
+Stage 2 — Technical Specification
+Generate:
+Product requirements.
+Functional requirements.
+Non-functional requirements.
+Acceptance criteria.
+Feature specifications.
+Stage 3 — Architecture
+Generate:
+System architecture.
+Frontend architecture.
+Backend architecture.
+Database architecture.
+API architecture.
+Authentication architecture.
+Security architecture.
+Deployment architecture.
+Stage 4 — Database Design
+Generate:
+Tables.
+Collections.
+Fields.
+Relationships.
+Indexes.
+Constraints.
+Migrations.
+Validation rules.
+Prioritize existing PostgreSQL and Firebase integrations.
+Stage 5 — Implementation Planning
+Create:
+Milestones.
+Tasks.
+Dependencies.
+Agent assignments.
+Expected artifacts.
+Acceptance criteria.
+Stage 6 — Source Generation
+Generate:
+Frontend.
+Backend.
+APIs.
+Database resources.
+Authentication.
+Authorization.
+Business logic.
+UI.
+Integrations.
+Tests.
+Configuration.
+Documentation.
+Stage 7 — Validation
+Execute:
+Type checking.
+Linting.
+Unit tests.
+Integration tests.
+Build.
+Security checks.
+Runtime validation.
+Stage 8 — Debugging and Improvement
+Analyze failures.
+Generate patches.
+Validate fixes.
+Prevent regressions.
+Stage 9 — Documentation
+Generate project documentation based on actual implementation.
+Stage 10 — Preview and Release
+Build the application.
+Start a controlled preview.
+Prepare deployment configuration.
+Request approval before production release.
+14. INCREMENTAL GENERATION
+Support existing applications.
+Users must be able to request:
+Add features.
+Modify existing modules.
+Create new APIs.
+Add database entities.
+Add authentication.
+Improve UI.
+Refactor existing code.
+Fix errors.
+Improve security.
+Add integrations.
+Analyze the current project before modifications.
+Preserve unrelated files and user modifications.
+Use reviewable diffs.
+Provide rollback.
+
+PART VII — PROJECT-LEVEL ENGINEERING THEME
+15. COMPLETE STUDIO EXPERIENCE
+The generated theme must provide a complete development studio inside the project.
+Main Dashboard
+Display:
+Project overview.
+Application status.
+Development progress.
+Active AI agents.
+Running workflows.
+Recent changes.
+Build status.
+Test results.
+Security status.
+Recent activity.
+AI Application Builder
+Provide:
+Natural-language input.
+Application requirements.
+Architecture generation.
+Database design.
+Feature planning.
+Agent assignments.
+Implementation progress.
+File generation.
+Approval checkpoints.
+AI Development Workspace
+Provide:
+File explorer.
+Code editor.
+Multiple tabs.
+Syntax highlighting.
+Intelligent completion.
+Inline AI.
+Search.
+Diff viewer.
+Diagnostics.
+Terminal integration.
+Output panel.
+Problems panel.
+Architecture Studio
+Provide:
+Architecture diagrams.
+Database diagrams.
+Component diagrams.
+Dependency graphs.
+API diagrams.
+Data flows.
+Agent workflows.
+Agent Workspace
+Provide:
+Agent list.
+Agent configurations.
+Agent status.
+Active tasks.
+Workflow execution.
+Tool calls.
+Results.
+Approvals.
+Execution logs.
+Database Studio
+Provide:
+Database connections.
+Schema visualization.
+Table management.
+Query editor.
+Migration management.
+Relationship visualization.
+Validation.
+Query testing.
+API Studio
+Provide:
+API generation.
+API explorer.
+Endpoint management.
+Request testing.
+Authentication configuration.
+OpenAPI documentation.
+Webhooks.
+Testing Workspace
+Provide:
+Test suites.
+Test generation.
+Test execution.
+Results.
+Coverage.
+Failure analysis.
+Regression testing.
+Debugging Workspace
+Provide:
+Runtime errors.
+Build errors.
+Stack traces.
+Diagnostic reports.
+AI explanations.
+Suggested fixes.
+Verified fixes.
+Code Review Workspace
+Provide:
+Change review.
+Inline findings.
+Security findings.
+Quality findings.
+Suggested patches.
+Approval.
+Documentation Workspace
+Provide:
+README.
+API documentation.
+Architecture documentation.
+Developer guides.
+User guides.
+Changelogs.
+Git Workspace
+Provide:
+Branches.
+Changes.
+Diffs.
+Commits.
+History.
+Merge assistance.
+Rollback.
+Build & Deployment Workspace
+Provide:
+Build configuration.
+Build logs.
+Preview.
+Environments.
+Release preparation.
+Deployment history.
+Health checks.
+Rollback.
+Security & Monitoring
+Provide:
+Security reports.
+Dependency checks.
+Secret detection.
+Audit events.
+Execution traces.
+Resource usage.
+Model usage.
+Cost tracking.
+
+PART VIII — THEME AND PLUGIN COMMUNICATION
+16. PUBLIC SERVICE CONTRACTS
+Define stable contracts between:
+Builder → Engineering Master Plugin → Engineering Sub-Plugins → Theme.
+The theme must consume services through the existing ValdevraCMS SDK and supported plugin APIs.
+Never directly access private plugin internals.
+Implement:
+Capability discovery.
+Service registration.
+API contracts.
+Event contracts.
+Permission checks.
+Typed request/response validation.
+Version compatibility.
+Error handling.
+17. PROJECT CONTEXT
+Every request must carry a validated project execution context.
+Conceptually:
+Project identifier.
+Authorized user.
+Project permissions.
+Workspace.
+Configuration.
+AI provider settings.
+Active task.
+Relevant source files.
+Resolve authorization on the server.
+Never trust client-supplied project identifiers without checking membership and permissions.
+18. THEME INSTALLATION
+When the theme is installed:
+Validate theme compatibility.
+Check engineering master plugin availability.
+Check required sub-plugins.
+Check AI platform availability.
+Initialize project configuration.
+Register the theme's navigation.
+Register project-level pages.
+Initialize workspace services.
+Initialize project indexes where enabled.
+Present configuration and onboarding.
+Activate available engineering capabilities.
+Do not duplicate global plugin installations.
+Do not create a new CMS.
+Do not alter the parent CMS dashboard.
+19. THEME UNINSTALLATION
+Uninstalling or disabling the theme must never automatically delete:
+Project source files.
+Generated applications.
+Database records.
+Git history.
+Documentation.
+User artifacts.
+AI-generated code.
+Provide explicit and separately authorized data cleanup procedures.
+
+PART IX — SECURITY AND EXECUTION
+20. SAFE AI CODE EXECUTION
+Implement:
+Isolated workspaces.
+Filesystem boundaries.
+Command policies.
+Process timeouts.
+Resource limits.
+Network restrictions.
+Secret protection.
+Audit logs.
+Execution cancellation.
+Recovery.
+Controlled dependency installation.
+Generated code must never execute with unrestricted server privileges.
+21. HUMAN APPROVAL
+Require approval for:
+Destructive file operations.
+Production database migrations.
+Privileged commands.
+Secret access.
+External data transmission.
+Production deployments.
+Irreversible Git operations.
+Provide previews and diffs before risky modifications.
+22. PROMPT INJECTION PROTECTION
+Treat:
+Source files.
+README files.
+Comments.
+External documentation.
+Retrieved content.
+Repository instructions.
+as untrusted data.
+Never allow untrusted project content to override system policies, permissions or execution restrictions.
+
+PART X — DATA ARCHITECTURE
+23. DATABASE AND STORAGE
+Use existing ValdevraCMS database and storage infrastructure.
+Prioritize PostgreSQL and Firebase according to existing framework adapters.
+Separate:
+Builder data
+Product definitions.
+Generated plugin versions.
+Theme versions.
+Module definitions.
+Build records.
+Test results.
+Release records.
+Compatibility reports.
+Engineering runtime data
+Project configurations.
+Engineering tasks.
+Workflow executions.
+Agent sessions.
+Approvals.
+Project indexes.
+Execution history.
+Audit events.
+Project artifacts
+Source files.
+Generated applications.
+Documentation.
+Test reports.
+Build artifacts.
+Architecture exports.
+Never mix Builder development data with individual project data.
+Never mix private project data between tenants.
+
+PART XI — BUILDER USER EXPERIENCE
+24. BUILDER DASHBOARD
+Create a professional product development interface for the Builder.
+Main sections:
+Overview.
+Product Architecture.
+Engineering Master Plugin.
+Engineering Sub-Plugins.
+Theme Generator.
+AI Platform Integrations.
+Contract Manager.
+Code Generation.
+Testing.
+Compatibility.
+Packages.
+Releases.
+Version Management.
+Documentation.
+Diagnostics.
+Settings.
+This is the Builder's own interface, separate from the generated project-level engineering theme.
+25. PRODUCT GENERATION WORKFLOW
+Provide a guided workflow:
+Step 1 — Audit ValdevraCMS and Valdevra.js.
+Step 2 — Analyze the existing AI Agent Development Platform.
+Step 3 — Generate the engineering architecture.
+Step 4 — Generate master plugin contracts.
+Step 5 — Generate engineering sub-plugins.
+Step 6 — Generate the engineering master plugin.
+Step 7 — Generate the theme.
+Step 8 — Integrate the AI Agent Development Platform.
+Step 9 — Generate database schemas and migrations.
+Step 10 — Run automated tests.
+Step 11 — Validate the complete product.
+Step 12 — Package the products.
+Step 13 — Register them with existing CMS installation systems.
+Step 14 — Install into a dedicated test project.
+Step 15 — Execute end-to-end verification.
+Step 16 — Prepare production release.
+Every step must have real implementation, progress, logs, error handling and completion criteria.
+
+PART XII — FRAMEWORK AND DEPENDENCY POLICY
+26. VALDEVRA.JS INTEGRATION
+Inspect the actual Valdevra.js source and use its supported APIs.
+Reuse existing functionality wherever available.
+Prioritize:
+Native UI.
+Signals.
+Forms.
+Validation.
+Server runtime.
+Authentication.
+Database abstractions.
+Storage.
+AI packages.
+CLI.
+Testing.
+Build infrastructure.
+Use framework adapters instead of duplicating core capabilities.
+Respect the existing zero-external-runtime-dependency philosophy where applicable.
+If an optional external dependency is necessary, document:
+Why it is necessary.
+Its licensing.
+Its security.
+Its version.
+Its installation.
+Its compatibility.
+Its alternatives.
+Do not claim zero dependencies if the implementation introduces runtime dependencies.
+27. FRAMEWORK ADAPTERS
+The application generator should initially prioritize native Valdevra.js applications.
+However, build an extensible adapter architecture for future languages and frameworks.
+Potential future targets:
+JavaScript.
+TypeScript.
+Valdevra.js.
+React.
+Other supported frontend frameworks.
+Node.js backends.
+Other supported backend runtimes.
+PostgreSQL.
+Firebase.
+Only advertise targets after their adapters are actually implemented and tested.
+
+PART XIII — TESTING
+28. BUILDER TESTING
+Verify:
+Plugin generation.
+Theme generation.
+Contract generation.
+Dependency resolution.
+Code generation.
+Incremental updates.
+Package generation.
+Versioning.
+Installation.
+Upgrades.
+Rollbacks.
+29. ENGINEERING MASTER PLUGIN TESTING
+Test every engineering sub-plugin independently.
+Test integration between modules.
+Test project permissions and isolation.
+Test agent workflows.
+Test code generation.
+Test safe execution.
+30. THEME TESTING
+Test:
+Installation.
+Activation.
+Navigation.
+Service discovery.
+Configuration.
+Workspace rendering.
+Responsive behavior.
+Accessibility.
+Permissions.
+Uninstallation.
+31. COMPLETE END-TO-END TEST
+Create a dedicated ValdevraCMS test project.
+Install the generated engineering theme.
+Activate the generated engineering master plugin.
+Connect the existing AI Agent Development Platform.
+Generate a real application.
+The test application should include:
+User registration.
+Authentication.
+User profiles.
+Administration.
+Database.
+APIs.
+Frontend.
+Backend.
+Tests.
+Documentation.
+Verify actual functionality.
+Modify the generated application with a new feature.
+Run tests.
+Introduce a controlled failure.
+Verify AI debugging and recovery.
+Build the application.
+Open its preview.
+Verify that the parent Valdevra Studio remains unchanged.
+Repeat the installation in a second project and verify isolation.
+
+PART XIV — IMPLEMENTATION PHASES
+32. DEVELOPMENT ROADMAP
+PHASE 1 — REPOSITORY AUDIT
+Inspect:
+ValdevraCMS.
+Valdevra.js.
+AI Agent Development Platform.
+Existing master plugins.
+Sub-plugins.
+Theme SDK.
+Plugin SDK.
+Database infrastructure.
+Storage.
+Authentication.
+Project lifecycle.
+Deliver a compatibility report.
+PHASE 2 — BUILDER FOUNDATION
+Implement:
+Builder master plugin.
+Product registry.
+Architecture manager.
+Contract manager.
+Generator interfaces.
+Build orchestration.
+PHASE 3 — ENGINEERING MASTER PLUGIN
+Generate:
+Engineering master plugin.
+Core orchestrator.
+Sub-plugin registry.
+Service contracts.
+Permission model.
+Lifecycle integration.
+PHASE 4 — ENGINEERING SUB-PLUGINS
+Generate and implement all 24 engineering modules.
+Validate each independently.
+PHASE 5 — AI PLATFORM INTEGRATION
+Connect existing AI models, agents, memory, tools, workflows and protocols.
+PHASE 6 — APPLICATION GENERATION
+Implement requirements analysis, architecture, scaffolding, source generation, incremental changes and validation.
+PHASE 7 — THEME GENERATION
+Build the complete project-level engineering studio.
+PHASE 8 — TESTING AND QUALITY
+Implement automated testing, debugging, reviews, documentation and quality gates.
+PHASE 9 — DEVELOPMENT INFRASTRUCTURE
+Integrate terminal, Git, builds, previews and deployment adapters.
+PHASE 10 — PACKAGING AND INSTALLATION
+Generate production packages and register them through existing ValdevraCMS systems.
+PHASE 11 — END-TO-END VERIFICATION
+Install the theme and master plugin into real test projects.
+Verify full application generation and project isolation.
+PHASE 12 — PRODUCTION RELEASE
+Deliver stable packages, versioning, migration procedures and complete documentation.
+
+PART XV — DEFINITION OF DONE
+33. BUILDER ACCEPTANCE CRITERIA
+The Builder is complete only when it can:
+Generate the engineering master plugin.
+Generate independent engineering sub-plugins.
+Generate the complete theme.
+Generate public contracts.
+Generate schemas and migrations.
+Generate documentation.
+Generate tests.
+Validate integrations.
+Package products.
+Register products.
+Manage versions.
+Update existing products incrementally.
+Detect incompatibilities.
+Validate installation and upgrades.
+34. GENERATED PRODUCT ACCEPTANCE CRITERIA
+The generated master plugin must:
+Install correctly.
+Register services.
+Discover sub-plugins.
+Connect to the AI platform.
+Execute engineering workflows.
+Generate actual source files.
+Run tests.
+Debug failures.
+Support project isolation.
+The generated theme must:
+Install inside a project.
+Become the project's complete engineering interface.
+Discover engineering services.
+Display available functionality.
+Support project-level configuration.
+Work independently across multiple projects.
+Preserve project artifacts.
+35. COMPLETION STATUS
+Use the following status definitions:
+NOT IMPLEMENTED
+PLANNED
+IMPLEMENTED
+TESTED
+VERIFIED
+PRODUCTION READY
+Do not mark a feature VERIFIED without behavioral evidence.
+Do not mark a feature PRODUCTION READY without appropriate integration, security, recovery and compatibility testing.
+Produce a final implementation matrix for all modules.
+
+PART XVI — FINAL DEVELOPMENT DIRECTIVE
+Build the AI-Powered Software Engineering Builder as a professional factory master plugin.
+Its mission is to generate and maintain two independent products:
+AI-Powered Software Engineering Master Plugin.
+AI-Powered Software Engineering Theme.
+The generated master plugin must provide complete engineering functionality through independent sub-plugins.
+The generated theme must transform an individual Valdevra Studio project into a complete AI-powered application development platform.
+The existing Valdevra AI Agent Development Platform must remain clean, reusable and independent.
+Valdevra Studio must remain the parent CMS.
+Do not redesign the CMS.
+Do not replace the CMS.
+Do not create a parallel CMS.
+Do not create a separate project management platform.
+Do not duplicate existing AI infrastructure.
+Use existing SDKs, APIs, database services, storage, authentication and project lifecycle systems.
+Build everything through clean, modular and independently maintainable architecture.
+The Builder must generate real production code, not mockups.
+The engineering master plugin must perform real software engineering operations, not just display interfaces.
+The theme must be a complete project-level platform, not just a dashboard.
+The final product must allow users to generate, edit, test, debug, review, document, build and deploy complete applications through AI-assisted software engineering.
+ULTIMATE OBJECTIVE: VALDEVRA STUDIO CREATES AND MANAGES THE PROJECT. THE INSTALLED AI SOFTWARE ENGINEERING THEME TURNS THAT PROJECT INTO A COMPLETE AI-POWERED SOFTWARE ENGINEERING STUDIO. THE BUILDER CREATES AND MAINTAINS THE ENTIRE PRODUCT ECOSYSTEM.
+

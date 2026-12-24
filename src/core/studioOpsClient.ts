@@ -141,3 +141,39 @@ export async function syncProjectCloudflareDns(
   }
   return { ok: true, providerRecordId: data.providerRecordId };
 }
+
+export async function syncProjectDigitalOceanDns(
+  projectId: string,
+  input: {
+    domainId?: string;
+    domain?: string;
+    type: string;
+    name: string;
+    value: string;
+    ttl?: number;
+  }
+): Promise<
+  { ok: true; providerRecordId: string } | { ok: false; code?: string; error: string }
+> {
+  const res = await fetch(
+    `/api/studio/projects/${encodeURIComponent(projectId)}/dns/digitalocean-sync`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getStudioAuthHeaders() },
+      body: JSON.stringify(input),
+    }
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    providerRecordId?: string;
+    code?: string;
+    error?: string;
+  };
+  if (!res.ok || !data.providerRecordId) {
+    return {
+      ok: false,
+      code: data.code,
+      error: data.error || `DigitalOcean DNS sync failed (HTTP ${res.status}).`,
+    };
+  }
+  return { ok: true, providerRecordId: data.providerRecordId };
+}

@@ -11,6 +11,7 @@ import { mountStudioProjectRoutes } from './src/server/projectRoutes.ts';
 import { mountMultiDatabaseRoutes } from './src/server/multiDatabaseRoutes.ts';
 import { createStudioAuthService } from './src/server/studioAuth.ts';
 import { createRuntimeEnvConfigService, setActiveRuntimeEnvService } from './src/server/runtimeEnvConfig.ts';
+import { mountAiEngineeringRoutes } from './src/server/aiEngineeringRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,6 +68,12 @@ async function startServer() {
     getProjects: () => studioRoutes.getProjects(),
     authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
     getProjectCmsSnapshot: studioRoutes.getProjectCmsSnapshot,
+    logger: runtime.logger,
+  });
+  const aiEngRoutes = mountAiEngineeringRoutes(app, {
+    authService: studioAuth,
+    projectExists: (projectId) => studioRoutes.getProjects().some((p) => p.id === projectId),
+    authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
     logger: runtime.logger,
   });
   const aiRoutes = mountServerAiRoutes(app, {
@@ -249,7 +256,13 @@ async function startServer() {
       {
         port: PORT,
         mode: IS_PROD ? 'production' : 'development',
-        mountedEndpoints: mountedCount + aiRoutes.routes.length + authRoutes.length + envConfigRoutes.length,
+        mountedEndpoints:
+          mountedCount +
+          aiRoutes.routes.length +
+          authRoutes.length +
+          studioRoutes.routes.length +
+          envConfigRoutes.length +
+          aiEngRoutes.routes.length,
         aiRoutes: aiRoutes.routes.length,
       }
     );

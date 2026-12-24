@@ -58,6 +58,8 @@ import { valdevraMultiDatabasePlugin } from '@/src/plugins/valdevra-multi-databa
 import { valdevraDbPostgresPlugin } from '@/src/plugins/valdevra-db-postgres';
 import { valdevraDbFirestorePlugin } from '@/src/plugins/valdevra-db-firestore';
 import { valdevraSocialMasterPlugin } from '@/src/plugins/valdevra-social-master';
+import { valdevraAiEngBuilderPlugin } from '@/src/plugins/valdevra-ai-software-engineering-builder';
+import { valdevraAiEngMasterPlugin } from '@/src/plugins/valdevra-ai-software-engineering';
 
 export {
   coreProPlugin,
@@ -114,6 +116,8 @@ export {
   valdevraDbPostgresPlugin,
   valdevraDbFirestorePlugin,
   valdevraSocialMasterPlugin,
+  valdevraAiEngBuilderPlugin,
+  valdevraAiEngMasterPlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -411,6 +415,20 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['master-plugin', 'social', 'network', 'community', 'messaging', 'stories', 'events', 'moderation'],
     settingsConfig: valdevraSocialMasterPlugin.settingsConfig,
     plugin: valdevraSocialMasterPlugin,
+  },
+  {
+    id: valdevraAiEngBuilderPlugin.manifest.id,
+    category: 'AI Development',
+    tags: ['master-plugin', 'factory', 'builder', 'code-generation', 'contracts', 'releases', 'ai-engineering'],
+    settingsConfig: valdevraAiEngBuilderPlugin.settingsConfig,
+    plugin: valdevraAiEngBuilderPlugin,
+  },
+  {
+    id: valdevraAiEngMasterPlugin.manifest.id,
+    category: 'AI Development',
+    tags: ['master-plugin', 'ai-engineering', 'agents', 'codegen', 'debugging', 'testing', 'project-scoped'],
+    settingsConfig: valdevraAiEngMasterPlugin.settingsConfig,
+    plugin: valdevraAiEngMasterPlugin,
   },
   {
     id: valdevraUiStudioPlugin.manifest.id,

@@ -180,6 +180,21 @@ export const MASTER_PLUGIN_CATALOG: readonly ValdevraMasterPlugin[] = Object.fre
       { pluginId: 'valdevra-db-firestore', role: 'Google Cloud Firestore provider (server-only)', defaultEnabled: false },
     ]),
   },
+  {
+    id: 'master-ai-software-engineering',
+    name: 'AI Software Engineering Ecosystem',
+    version: '1.0.0',
+    category: 'AI Development',
+    summary: 'Factory Builder, independent Engineering Master Engine (24 modules), and existing AI Agent Development Platform.',
+    description:
+      'Pairs the AI Software Engineering Builder factory with the runtime Engineering Master Plugin (24 capability modules, 12 specialized agents, 10-stage executable app generator) and the existing AI Agent Development Platform. Install the companion AI Software Engineering Studio Theme inside any project to turn that project into an isolated engineering environment.',
+    tags: ['ai-engineering', 'builder', 'codegen', 'agents', 'debugging', 'testing', 'project-studio'],
+    members: Object.freeze([
+      { pluginId: 'valdevra-ai-software-engineering-builder', role: 'Factory, contracts, validation & releases', defaultEnabled: true },
+      { pluginId: 'valdevra-ai-software-engineering', role: 'Runtime engineering engine (24 modules)', defaultEnabled: true },
+      { pluginId: 'valdevra-ai-agent-development-platform', role: 'Shared AI models, agents, RAG, MCP & guardrails', defaultEnabled: true },
+    ]),
+  },
 ]);
 
 export function getMasterPluginById(masterId: string): ValdevraMasterPlugin | undefined {

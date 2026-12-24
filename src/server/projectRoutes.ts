@@ -34,7 +34,12 @@ import {
 import type { StudioAuthService } from './studioAuth.ts';
 import type { ProjectCmsSnapshot } from './cmsRepositories/types.ts';
 import { probeDomainTls, type TlsProbeResult } from './tlsProbe.ts';
-import { getDnsAdapterStatus, getDnsAdapterStatuses, pushCloudflareDnsRecord } from './dnsAdapters.ts';
+import {
+  getDnsAdapterStatus,
+  getDnsAdapterStatuses,
+  pushCloudflareDnsRecord,
+  pushDigitalOceanDnsRecord,
+} from './dnsAdapters.ts';
 import { getActiveRuntimeEnvService, type RuntimeEnvConfigService } from './runtimeEnvConfig.ts';
 
 interface IsolatedContentEntry {
@@ -237,9 +242,18 @@ function loadPersistedState(filePath: string): PersistedStudioState | null {
 function writePersistedState(filePath: string, state: PersistedStudioState): void {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf-8');
-  fs.renameSync(tmpPath, filePath);
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf-8');
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup failure
+    }
+    throw err;
+  }
 }
 
 export function mountStudioProjectRoutes(app: Express, options: StudioProjectStoreOptions = {}) {
@@ -973,12 +987,16 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Valid DNS record type, name, and value are required.' });
       return;
     }
+    const sanitizedTtl =
+      typeof req.body?.ttl === 'number' && Number.isFinite(req.body.ttl)
+        ? Math.max(60, Math.min(86400, Math.floor(req.body.ttl)))
+        : 1;
     const result = await pushCloudflareDnsRecord({
       projectId: id,
       type: rawType as ValdevraProjectDnsRecord['type'],
       name,
       content: value,
-      ttl: typeof req.body?.ttl === 'number' ? Math.max(60, Math.min(86400, Math.floor(req.body.ttl))) : 1,
+      ttl: sanitizedTtl,
       proxied: Boolean(req.body?.proxied),
       fetchFn: options.dnsFetchFn,
     });
@@ -994,7 +1012,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       type: rawType as ValdevraProjectDnsRecord['type'],
       name,
       value,
-      ttl: typeof req.body?.ttl === 'number' ? req.body.ttl : 1,
+      ttl: sanitizedTtl,
       proxied: result.proxied,
       status: 'pending',
       updatedAt: new Date().toISOString(),
@@ -1007,6 +1025,73 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
         projectId: id,
         actorId: auth.actorId,
         summary: `Synced ${record.type} record "${record.name}" to Cloudflare (pending propagation).`,
+      })
+    );
+    persistNow();
+    res.status(201).json({ record, providerRecordId: result.recordId });
+  };
+
+  const syncDigitalOceanDnsHandler = async (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid project identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    const project = projects.find((p) => p.id === id);
+    if (!project) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:dns:manage');
+    if (!auth.ok) return;
+
+    const rawType = sanitizeText(req.body?.type, 10).toUpperCase();
+    const validTypes = new Set(['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'NS', 'CAA', 'SRV']);
+    const name = sanitizeText(req.body?.name, 253);
+    const value = sanitizeText(req.body?.value, 1024);
+    const domain = sanitizeText(req.body?.domain, 253) || project.domains[0]?.hostname || '';
+    if (!validTypes.has(rawType) || !name || !value || !domain) {
+      res.status(400).json({ error: 'Valid domain, DNS record type, name, and value are required.' });
+      return;
+    }
+    const sanitizedTtl =
+      typeof req.body?.ttl === 'number' && Number.isFinite(req.body.ttl)
+        ? Math.max(60, Math.min(86400, Math.floor(req.body.ttl)))
+        : 1800;
+    const result = await pushDigitalOceanDnsRecord({
+      domain,
+      type: rawType as ValdevraProjectDnsRecord['type'],
+      name,
+      content: value,
+      ttl: sanitizedTtl,
+      fetchFn: options.dnsFetchFn,
+    });
+    if (!result.ok) {
+      const status = result.code === 'ADAPTER_NOT_CONFIGURED' ? 409 : 502;
+      res.status(status).json(result);
+      return;
+    }
+    const record: ValdevraProjectDnsRecord = {
+      id: `dns-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
+      projectId: id,
+      domainId: safeId(req.body?.domainId) ?? 'default',
+      type: rawType as ValdevraProjectDnsRecord['type'],
+      name,
+      value,
+      ttl: sanitizedTtl,
+      proxied: false,
+      status: 'pending',
+      updatedAt: new Date().toISOString(),
+    };
+    const existing = projectDnsMap.get(id) ?? [];
+    projectDnsMap.set(id, [record, ...existing]);
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-domain-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Synced ${record.type} record "${record.name}" to DigitalOcean (pending propagation).`,
       })
     );
     persistNow();
@@ -1654,6 +1739,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   app.post('/api/studio/projects/:id/domains/:domainId/verify', verifyDomainHandler);
   app.post('/api/studio/projects/:id/domains/:domainId/probe-tls', probeDomainTlsHandler);
   app.post('/api/studio/projects/:id/dns/cloudflare-sync', jsonBody, syncCloudflareDnsHandler);
+  app.post('/api/studio/projects/:id/dns/digitalocean-sync', jsonBody, syncDigitalOceanDnsHandler);
   app.get('/api/studio/dns-adapters', listDnsAdaptersHandler);
   app.post('/api/studio/projects/:id/members', jsonBody, upsertMemberHandler);
   app.delete('/api/studio/projects/:id/members/:userId', removeMemberHandler);
@@ -1684,6 +1770,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       'POST /api/studio/projects/:id/domains/:domainId/verify',
       'POST /api/studio/projects/:id/domains/:domainId/probe-tls',
       'POST /api/studio/projects/:id/dns/cloudflare-sync',
+      'POST /api/studio/projects/:id/dns/digitalocean-sync',
       'GET /api/studio/dns-adapters',
       'POST /api/studio/projects/:id/members',
       'DELETE /api/studio/projects/:id/members/:userId',

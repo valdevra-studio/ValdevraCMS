@@ -58,8 +58,8 @@ export function getDnsAdapterStatuses(projectId?: string): DnsAdapterRuntimeStat
       mode: hasDoToken ? 'api-configured' : 'unconfigured',
       requiredEnvVars: ['VALDEVRA_DIGITALOCEAN_TOKEN'],
       note: hasDoToken
-        ? 'DigitalOcean token detected (adapter sync not yet enabled).'
-        : 'Set VALDEVRA_DIGITALOCEAN_TOKEN on the server.',
+        ? 'DigitalOcean API token is configured in the server environment.'
+        : 'Set VALDEVRA_DIGITALOCEAN_TOKEN on the server to enable API record syncing.',
     },
   ];
 }
@@ -103,6 +103,7 @@ export async function pushCloudflareDnsRecord(input: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
+      signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({
         type: input.type,
         name: input.name,
@@ -130,6 +131,88 @@ export async function pushCloudflareDnsRecord(input: {
       ok: false,
       code: 'NETWORK_ERROR',
       error: err instanceof Error ? err.message : 'Failed to reach Cloudflare API.',
+    };
+  }
+}
+
+export async function pushDigitalOceanDnsRecord(input: {
+  domain: string;
+  type: DnsRecordType;
+  name: string;
+  content: string;
+  ttl?: number;
+  fetchFn?: typeof fetch;
+}): Promise<{ ok: true; recordId: string } | { ok: false; code: string; error: string }> {
+  const token = process.env.VALDEVRA_DIGITALOCEAN_TOKEN?.trim();
+  if (!token) {
+    return {
+      ok: false,
+      code: 'ADAPTER_NOT_CONFIGURED',
+      error: 'DigitalOcean DNS adapter requires VALDEVRA_DIGITALOCEAN_TOKEN on the server.',
+    };
+  }
+  const cleanDomain = input.domain
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .split(':')[0]
+    .replace(/\.+$/, '');
+  if (!cleanDomain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanDomain)) {
+    return {
+      ok: false,
+      code: 'INVALID_DOMAIN',
+      error: 'A valid target domain name is required for DigitalOcean DNS syncing.',
+    };
+  }
+
+  const normalizedName = input.name.trim().toLowerCase().replace(/\.+$/, '');
+  const relativeName =
+    !normalizedName || normalizedName === cleanDomain
+      ? '@'
+      : normalizedName.endsWith(`.${cleanDomain}`)
+        ? normalizedName.slice(0, -(cleanDomain.length + 1))
+        : normalizedName;
+
+  const doFetch = input.fetchFn ?? fetch;
+  try {
+    const res = await doFetch(
+      `https://api.digitalocean.com/v2/domains/${encodeURIComponent(cleanDomain)}/records`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({
+          type: input.type,
+          name: relativeName,
+          data: input.content,
+          ttl: input.ttl ?? 1800,
+        }),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      domain_record?: { id?: number | string };
+      message?: string;
+    };
+    if (!res.ok || data.domain_record?.id === undefined) {
+      return {
+        ok: false,
+        code: 'DIGITALOCEAN_API_ERROR',
+        error: data.message || `DigitalOcean API returned HTTP ${res.status}.`,
+      };
+    }
+    return {
+      ok: true,
+      recordId: String(data.domain_record.id),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'NETWORK_ERROR',
+      error: err instanceof Error ? err.message : 'Failed to reach DigitalOcean API.',
     };
   }
 }

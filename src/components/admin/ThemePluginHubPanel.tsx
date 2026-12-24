@@ -22,6 +22,7 @@ import {
   BUSINESS_PLUGIN_BUNDLES,
   getRequiredPluginIdsForTheme,
   getThemeRecipe,
+  isMasterPluginId,
 } from '@/src/catalog/themeRecipes';
 import { useValdevraStore } from '@/src/core/store';
 import { SchemaFieldControl, inspectZodObject } from './SchemaForm';
@@ -237,7 +238,8 @@ export function ThemePluginHubPanel({
                     <p className="font-semibold text-slate-900 truncate">
                       {catEntry.plugin.manifest.name}{' '}
                       <span className="font-normal text-[11px] text-slate-500">
-                        · {spec.role === 'required' ? 'Required' : 'Optional'}
+                        · {isMasterPluginId(spec.id) ? 'Master · ' : ''}
+                        {spec.role === 'required' ? 'Required' : 'Optional'}
                         {isLinked ? ' · In theme menu' : isGlobalActive ? ' · Active globally' : ''}
                       </span>
                     </p>

@@ -274,9 +274,18 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
           settings: s.settings,
         })),
       };
-      const tmpPath = `${resolvedPersistencePath}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(serialized, null, 2), 'utf8');
-      fs.renameSync(tmpPath, resolvedPersistencePath);
+      const tmpPath = `${resolvedPersistencePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+      try {
+        fs.writeFileSync(tmpPath, JSON.stringify(serialized, null, 2), { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(tmpPath, resolvedPersistencePath);
+      } catch (writeErr) {
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore cleanup failure
+        }
+        throw writeErr;
+      }
     } catch (err) {
       options.logger?.warn('Failed to persist MULTI-DATABASE registry', {
         error: err instanceof Error ? err.message : String(err),
