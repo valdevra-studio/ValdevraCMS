@@ -78,6 +78,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
   const [editDesc, setEditDesc] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteConfirmSlug, setDeleteConfirmSlug] = useState('');
+  const [deleteRetentionPolicy, setDeleteRetentionPolicy] = useState<'archive-backup' | 'purge'>('archive-backup');
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err' | 'warn'; text: string } | null>(null);
 
   if (!kernel || !snapshot) return null;
@@ -1117,10 +1118,26 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   {deleteConfirmOpen ? (
                     <div className="mt-2 w-full rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 space-y-2.5 text-xs">
                       <p className="text-rose-900">
-                        This permanently deletes <strong>{project.name}</strong> and its isolated content, media,
-                        menus, deployments, and backups. Type{' '}
+                        This removes <strong>{project.name}</strong> and its live isolated content, media,
+                        menus, deployments, and cache namespace. Choose a data retention policy and type{' '}
                         <code className="font-mono font-bold">{project.slug}</code> to confirm.
                       </p>
+                      <label className="block space-y-1 text-rose-900">
+                        <span className="font-semibold">Data retention policy</span>
+                        <select
+                          aria-label="Deletion data retention policy"
+                          value={deleteRetentionPolicy}
+                          onChange={(e) =>
+                            setDeleteRetentionPolicy(
+                              e.target.value === 'purge' ? 'purge' : 'archive-backup'
+                            )
+                          }
+                          className="w-full rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="archive-backup">Archive final backup before deleting live resources</option>
+                          <option value="purge">Purge all project data and backups permanently</option>
+                        </select>
+                      </label>
                       <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="text"
@@ -1143,7 +1160,9 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                           type="button"
                           disabled={deleteConfirmSlug.trim() !== project.slug}
                           onClick={async () => {
-                            const res = await kernel.deleteProject(project.id);
+                            const res = await kernel.deleteProject(project.id, {
+                              retentionPolicy: deleteRetentionPolicy,
+                            });
                             if (res.ok) {
                               router.push(cmsRoutes.projects());
                             } else {

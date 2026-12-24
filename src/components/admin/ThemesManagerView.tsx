@@ -111,17 +111,49 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
     await activateThemeWithDependencies(kernel, themeId);
   };
 
+  const activeScopeProject = activeProjectId
+    ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+    : undefined;
+
   return (
     <div className="space-y-6">
+      {activeTab !== 'dashboard' && (
+        <div
+          role="status"
+          className={`rounded-lg border px-3.5 py-2 text-xs ${
+            activeProjectId
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-slate-200 bg-slate-50 text-slate-700'
+          }`}
+        >
+          {activeProjectId ? (
+            <span>
+              <strong>Project Scope:</strong> {activeScopeProject?.name ?? activeProjectId}{' '}
+              <code className="font-mono text-[11px]">({activeProjectId})</code> — Activating or customizing a theme here affects this project only and never alters Valdevra Studio or other projects.
+            </span>
+          ) : (
+            <span>
+              <strong>Studio Scope:</strong> Global theme library. Project themes are installed and activated inside their owning project.
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {activeTab === 'dashboard' ? 'My Dashboard Themes' : 'My Themes'}
+            {activeTab === 'dashboard'
+              ? 'My Dashboard Themes'
+              : activeProjectId
+                ? `${activeScopeProject?.name ?? activeProjectId} Themes`
+                : 'My Themes'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             {activeTab === 'dashboard'
               ? 'Manage installed administration dashboard themes independently from public storefront themes.'
-              : "Manage personal account themes and click each theme's settings icon to customize its tokens and layout."}
+              : activeProjectId
+                ? "Manage themes installed in this project and click each theme's settings icon to customize its tokens and layout."
+                : "Manage personal account themes and click each theme's settings icon to customize its tokens and layout."}
           </p>
         </div>
 
@@ -130,7 +162,13 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
             <>
               <button
                 type="button"
-                onClick={() => navigateView(cmsRoutes.dashboardTheme())}
+                onClick={() =>
+                  navigateView(
+                    activeProjectId
+                      ? cmsRoutes.projectDashboardTheme(activeProjectId)
+                      : cmsRoutes.dashboardTheme()
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
               >
                 <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
@@ -138,7 +176,13 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
               </button>
               <button
                 type="button"
-                onClick={() => navigateView(cmsRoutes.catalog('dashboard-themes'))}
+                onClick={() =>
+                  navigateView(
+                    activeProjectId
+                      ? cmsRoutes.projectCatalog(activeProjectId, 'dashboard-themes')
+                      : cmsRoutes.catalog('dashboard-themes')
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
               >
                 <Store className="h-3.5 w-3.5" aria-hidden="true" />
@@ -151,11 +195,10 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                 type="button"
                 disabled={!canManage}
                 onClick={() => {
-                  const base = cmsRoutes.themesInstall({ from: 'themes' });
                   navigateView(
                     activeProjectId
-                      ? `${base}&fromProjectId=${encodeURIComponent(activeProjectId)}`
-                      : base
+                      ? cmsRoutes.projectThemesInstall(activeProjectId)
+                      : cmsRoutes.themesInstall({ from: 'themes' })
                   );
                 }}
                 className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
@@ -165,7 +208,13 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
               </button>
               <button
                 type="button"
-                onClick={() => navigateView(cmsRoutes.api('theme-api'))}
+                onClick={() =>
+                  navigateView(
+                    activeProjectId
+                      ? cmsRoutes.projectApi(activeProjectId, 'theme-api')
+                      : cmsRoutes.api('theme-api')
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
               >
                 <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -216,7 +265,13 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
           type="button"
           role="tab"
           aria-selected={activeTab === 'dashboard'}
-          onClick={() => navigateView(cmsRoutes.dashboardThemes())}
+          onClick={() =>
+            navigateView(
+              activeProjectId
+                ? cmsRoutes.projectDashboardThemes(activeProjectId)
+                : cmsRoutes.dashboardThemes()
+            )
+          }
           className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
             activeTab === 'dashboard'
               ? 'bg-white text-slate-900 shadow-sm'
@@ -361,7 +416,11 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                         ) : (
                           <button
                             type="button"
-                            onClick={() => navigateView(cmsRoutes.admin())}
+                            onClick={() =>
+                              navigateView(
+                                activeProjectId ? cmsRoutes.project(activeProjectId) : cmsRoutes.admin()
+                              )
+                            }
                             className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
                           >
                             Open Dashboard
@@ -386,9 +445,11 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                           aria-label={`Configure ${dt.manifest.name}`}
                           onClick={() =>
                             navigateView(
-                              cmsRoutes.dashboardThemeSettings(dt.manifest.id, undefined, {
-                                from: 'dashboard-themes',
-                              })
+                              activeProjectId
+                                ? cmsRoutes.projectDashboardThemeSettings(activeProjectId, dt.manifest.id)
+                                : cmsRoutes.dashboardThemeSettings(dt.manifest.id, undefined, {
+                                    from: 'dashboard-themes',
+                                  })
                             )
                           }
                           className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
@@ -463,7 +524,8 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
 
       <div className="space-y-4">
         <div className="text-xs text-slate-600">
-          <strong className="tabular-nums text-slate-900">{userThemes.length}</strong> themes in your account · Active:{' '}
+          <strong className="tabular-nums text-slate-900">{userThemes.length}</strong>{' '}
+          {activeProjectId ? 'themes in this project' : 'themes in your account'} · Active:{' '}
           <code className="font-mono text-slate-900">{snapshot.activeThemeId}</code>
         </div>
 
@@ -674,16 +736,26 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                       <button
                         type="button"
                         disabled={!canManage}
-                        aria-label={`Remove ${theme.manifest.name} from account`}
+                        aria-label={
+                          activeProjectId
+                            ? `Remove ${theme.manifest.name} from project`
+                            : `Remove ${theme.manifest.name} from account`
+                        }
                         onClick={() =>
-                          void (externalThemeSet.has(theme.manifest.id)
-                            ? kernel.removeExternalPackage('theme', theme.manifest.id)
-                            : kernel.removeThemeFromAccount(theme.manifest.id))
+                          void (activeProjectId
+                            ? kernel.uninstallThemeFromProject(activeProjectId, theme.manifest.id)
+                            : externalThemeSet.has(theme.manifest.id)
+                              ? kernel.removeExternalPackage('theme', theme.manifest.id)
+                              : kernel.removeThemeFromAccount(theme.manifest.id))
                         }
                         className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        {externalThemeSet.has(theme.manifest.id) ? 'Uninstall' : 'Remove'}
+                        {activeProjectId
+                          ? 'Remove from Project'
+                          : externalThemeSet.has(theme.manifest.id)
+                            ? 'Uninstall'
+                            : 'Remove'}
                       </button>
                     ) : null}
                   </div>

@@ -100,6 +100,8 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
       (!item.permission || kernel.can(item.permission))
   );
 
+  const isolationReport = kernel.getProjectIsolationReport(project.id);
+
   return (
     <div className="space-y-6">
       <section
@@ -277,6 +279,63 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
           );
         })}
       </div>
+
+      {isolationReport && (
+        <section
+          aria-label="Project isolation summary"
+          className="rounded-xl border p-4 space-y-3"
+          style={{
+            borderColor: 'var(--dash-border, #e2e8f0)',
+            backgroundColor: 'var(--dash-surface-bg, #ffffff)',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Lock className="h-4 w-4 text-emerald-600" />
+              <h2 className="text-sm font-bold">Project Isolation &amp; Owned Extensions</h2>
+            </div>
+            <span className="font-mono text-[10px] opacity-70">
+              ID: {isolationReport.projectId} · Cache: {isolationReport.cacheNamespace}
+            </span>
+          </div>
+          <p className="text-xs opacity-75">
+            Themes, plugins, settings, plugin storage, secrets, and cache namespaces shown below belong exclusively to{' '}
+            <strong>{project.name}</strong> and never affect Valdevra Studio or other projects.
+          </p>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+            <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
+              <p className="text-[10px] uppercase tracking-wider opacity-60">Active Theme</p>
+              <p className="mt-0.5 truncate font-mono font-semibold">{isolationReport.activeThemeId}</p>
+              <p className="text-[10px] opacity-60">{isolationReport.installedThemes.length} installed</p>
+            </div>
+            <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
+              <p className="text-[10px] uppercase tracking-wider opacity-60">Active Plugins</p>
+              <p className="mt-0.5 font-semibold">{isolationReport.activePlugins.length}</p>
+              <p className="text-[10px] opacity-60">{isolationReport.installedPlugins.length} installed</p>
+            </div>
+            <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
+              <p className="text-[10px] uppercase tracking-wider opacity-60">Inactive Plugins</p>
+              <p className="mt-0.5 font-semibold">{isolationReport.inactivePlugins.length}</p>
+              <p className="text-[10px] opacity-60">Unmounted in runtime</p>
+            </div>
+            <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
+              <p className="text-[10px] uppercase tracking-wider opacity-60">Plugin Configs</p>
+              <p className="mt-0.5 font-semibold">{isolationReport.configuredPluginCount}</p>
+              <p className="text-[10px] opacity-60">{isolationReport.storagePluginCount} storage bucket(s)</p>
+            </div>
+            <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
+              <p className="text-[10px] uppercase tracking-wider opacity-60">Environments</p>
+              <p className="mt-0.5 font-semibold">{isolationReport.environmentCount}</p>
+              <p className="text-[10px] opacity-60">{isolationReport.publicVarCount} public var(s)</p>
+            </div>
+            <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--dash-border, #e2e8f0)', backgroundColor: 'var(--dash-card-bg, #f8fafc)' }}>
+              <p className="text-[10px] uppercase tracking-wider opacity-60">Secrets</p>
+              <p className="mt-0.5 font-semibold">{isolationReport.secretKeyCount}</p>
+              <p className="text-[10px] opacity-60">Scoped AES-256-GCM</p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {pluginSections.length > 0 && (
         <section

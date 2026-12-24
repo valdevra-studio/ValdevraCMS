@@ -141,12 +141,20 @@ export function AdminRouter() {
       case 'project-media':
       case 'project-menus':
       case 'project-themes':
+      case 'project-themes-install':
       case 'project-theme-settings':
+      case 'project-dashboard-themes':
+      case 'project-dashboard-theme':
+      case 'project-dashboard-theme-settings':
       case 'project-plugins':
+      case 'project-plugins-install':
       case 'project-plugin-settings':
+      case 'project-core':
+      case 'project-api':
       case 'project-catalog':
       case 'project-databases':
       case 'project-section':
+      case 'project-ext':
         return parsedRoute.projectId;
       default:
         return null;
@@ -341,6 +349,69 @@ export function AdminRouter() {
             source="library"
           />
         );
+        break;
+      }
+      case 'project-themes-install': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Themes / Install External Theme`;
+        boundaryKey = `/admin/projects/${route.projectId}/themes/install`;
+        content = <InstallExternalPage expectedKind="theme" />;
+        break;
+      }
+      case 'project-dashboard-themes': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Dashboard Themes`;
+        boundaryKey = `/admin/projects/${route.projectId}/dashboard-themes`;
+        content = <ThemesManagerView initialTab="dashboard" />;
+        break;
+      }
+      case 'project-dashboard-theme': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = route.sectionId
+          ? `${proj?.name ?? route.projectId} / Dashboard Theme / ${route.sectionId}`
+          : `${proj?.name ?? route.projectId} / Dashboard Theme`;
+        boundaryKey = `/admin/projects/${route.projectId}/dashboard-theme`;
+        content = <DashboardThemeSettingsPage sectionId={route.sectionId} source="active" />;
+        break;
+      }
+      case 'project-dashboard-theme-settings': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        const dt = kernel?.getDashboardThemeById(route.themeId);
+        const name = dt?.manifest.name ?? route.themeId;
+        breadcrumb = route.sectionId
+          ? `${proj?.name ?? route.projectId} / Dashboard Themes / ${name} / ${route.sectionId}`
+          : `${proj?.name ?? route.projectId} / Dashboard Themes / ${name}`;
+        boundaryKey = `/admin/projects/${route.projectId}/dashboard-themes/${route.themeId}`;
+        content = (
+          <DashboardThemeSettingsPage
+            themeId={route.themeId}
+            sectionId={route.sectionId}
+            source="library"
+          />
+        );
+        break;
+      }
+      case 'project-plugins-install': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Plugins / Install External Plugin`;
+        boundaryKey = `/admin/projects/${route.projectId}/plugins/install`;
+        content = <InstallExternalPage expectedKind="plugin" />;
+        break;
+      }
+      case 'project-core': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = route.sectionId
+          ? `${proj?.name ?? route.projectId} / Core Pro / ${route.sectionId}`
+          : `${proj?.name ?? route.projectId} / Core Pro`;
+        boundaryKey = `/admin/projects/${route.projectId}/core`;
+        content = <CoreProView initialSection={route.sectionId ?? 'overview'} />;
+        break;
+      }
+      case 'project-api': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Developer API / ${API_TAB_LABELS[route.tab] ?? route.tab}`;
+        boundaryKey = `/admin/projects/${route.projectId}/api`;
+        content = <DeveloperApiView initialTab={route.tab} />;
         break;
       }
       case 'project-catalog': {

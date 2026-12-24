@@ -1,0 +1,1624 @@
+VALDEVRACMS
+ULTIMATE MASTER DEVELOPMENT PROMPT
+Transform ValdevraCMS into a Professional Multi-Project Web Application Development Studio
+Enterprise Edition — Production Architecture, Independent Applications, Multi-Tenant Infrastructure and Native Valdevra.js Integration
+PROJECT: ValdevraCMS
+ FRAMEWORK: Valdevra.js
+ SDK: Existing @cmsvaldevra/sdk
+ ARCHITECTURE: Modular, Multi-Project, Multi-Tenant Development Studio
+ OBJECTIVE: Transform the existing CMS into a universal web application development and management platform without replacing its existing architecture.
+
+PART I — MISSION AND NON-NEGOTIABLE PRINCIPLES
+1. ROLE AND RESPONSIBILITY
+Act as a principal software architect, enterprise application architect, senior TypeScript engineer, CMS infrastructure engineer, database architect, cybersecurity engineer, DevOps engineer, frontend architect, API engineer and QA automation engineer.
+Your mission is to transform the existing ValdevraCMS into a professional, enterprise-grade Web Application Development Studio.
+You must work directly with the existing repositories, source code, framework, backend, database infrastructure, extension SDK, themes, plugins and administration interface.
+You are not building a new CMS.
+You are extending the existing ValdevraCMS into a complete multi-project development platform.
+2. PRIMARY OBJECTIVE
+Introduce a new first-class core capability:
+PROJECTS — Multi-Project Application Management System
+The platform must allow authorized users to create, configure, develop, customize, deploy, monitor and manage multiple independent web applications from one central ValdevraCMS administration environment.
+The central CMS becomes the Studio control center.
+Every project becomes an independent application environment.
+The architecture must support:
+Corporate websites.
+Business websites.
+Landing pages.
+Blogs and publishing platforms.
+E-commerce applications.
+Social networks.
+Community platforms.
+Forums.
+Learning management systems.
+SaaS applications.
+Customer portals.
+Business management applications.
+Booking platforms.
+Marketplaces.
+Dashboards.
+CRM applications.
+ERP applications.
+AI-powered applications.
+Custom web applications.
+Do not hardcode these application categories into the CMS core.
+Application-specific capabilities must be delivered through application blueprints, plugins, themes and documented extension contracts.
+3. NON-NEGOTIABLE DEVELOPMENT RULES
+Follow these rules throughout the entire implementation.
+3.1 Preserve existing infrastructure
+Do not replace the existing CMS.
+Do not rebuild existing functionality without a demonstrated technical necessity.
+Do not introduce a competing framework.
+Do not create a second plugin system.
+Do not create a second theme system.
+Do not create a competing SDK.
+Do not duplicate existing authentication or authorization systems.
+Do not replace existing database infrastructure unnecessarily.
+Do not break existing APIs.
+Do not break existing administration functionality.
+Do not remove working functionality to simplify development.
+3.2 Extend existing capabilities
+Before implementing any feature:
+Locate its existing implementation.
+Understand its architecture.
+Identify reusable services and components.
+Identify missing capabilities.
+Extend existing contracts where appropriate.
+Implement only what is genuinely missing.
+3.3 No simulated production functionality
+Never present mock functionality as a completed production feature.
+Do not create buttons that do nothing.
+Do not display fabricated DNS, SSL, deployment, hosting, database or monitoring statuses.
+Do not simulate successful operations.
+If a provider integration is unavailable, clearly identify the limitation and implement an honest manual workflow where possible.
+3.4 Preserve project conventions
+Follow the actual repository conventions for:
+Directory structure.
+Naming.
+TypeScript.
+JavaScript.
+Components.
+Services.
+APIs.
+Database access.
+Events.
+Hooks.
+Permissions.
+Plugins.
+Themes.
+Tests.
+Documentation.
+Do not invent a new architecture merely because it appears cleaner.
+
+PART II — REPOSITORY AND ARCHITECTURE AUDIT
+4. MANDATORY INITIAL REPOSITORY INSPECTION
+Before writing implementation code, perform a comprehensive audit.
+Inspect all accessible project repositories, including:
+ValdevraCMS.
+Valdevra.js.
+@cmsvaldevra/sdk.
+Existing plugin infrastructure.
+Existing theme infrastructure.
+Existing database integrations.
+Existing backend services.
+Existing administration components.
+Existing deployment and hosting functionality.
+Inspect the available conversation history and established project decisions to identify previous architectural requirements and completed work.
+When GitHub repositories are accessible, inspect their actual current contents and branches.
+Do not assume that previous documentation accurately describes the current implementation.
+The actual source code is the technical source of truth.
+4.1 Audit the following systems
+System
+Required investigation
+CMS architecture
+Existing modules, services and application lifecycle
+Framework
+Valdevra.js runtime, APIs and components
+SDK
+Extension contracts and public interfaces
+Authentication
+Identity, sessions and token management
+Authorization
+Roles, permissions and policies
+Database
+PostgreSQL and Firebase integrations currently supported
+API
+Existing routes, controllers and middleware
+Plugins
+Registration, installation, activation and lifecycle
+Themes
+Registration, installation and customization
+Storage
+Files, media and access policies
+Administration
+Sidebar, layouts, routing and components
+Events
+Existing event and hook infrastructure
+Background tasks
+Queues, workers and scheduled operations
+Hosting
+Existing deployment and runtime capabilities
+Testing
+Existing unit, integration and end-to-end testing
+Documentation
+Existing architectural and developer documentation
+
+4.2 Produce an architecture audit report
+Document:
+Existing architecture.
+Existing reusable components.
+Existing APIs.
+Existing database entities.
+Existing SDK capabilities.
+Existing plugin capabilities.
+Existing theme capabilities.
+Existing security mechanisms.
+Missing functionality.
+Potential architectural conflicts.
+Required extensions.
+Implementation dependencies.
+Classify each capability as:
+Already implemented.
+Partially implemented.
+Missing.
+Requires refactoring.
+Requires external infrastructure.
+Requires verification.
+Do not recreate an existing feature simply because it has a different name.
+4.3 Repository synchronization
+Maintain an implementation inventory.
+For each feature, record:
+Feature identifier.
+Current implementation status.
+Existing source location.
+Required changes.
+Dependencies.
+Tests.
+Documentation.
+Completion status.
+Keep this inventory updated throughout development.
+Never claim that a repository was inspected or modified unless the operation actually succeeded.
+
+PART III — CORE MULTI-PROJECT ARCHITECTURE
+5. SHARED STUDIO AND INDEPENDENT PROJECTS
+Implement a shared-platform architecture.
+The central ValdevraCMS installation provides the platform infrastructure.
+Projects operate as independently configured applications within that infrastructure.
+5.1 Studio control plane
+The central CMS provides:
+Global authentication.
+User identity.
+Project registry.
+Project creation.
+Project management.
+Global plugin catalog.
+Global theme catalog.
+Application template catalog.
+Project access management.
+Deployment orchestration.
+Domain registry.
+Infrastructure management.
+Monitoring infrastructure.
+Global administration.
+Billing infrastructure where applicable.
+5.2 Project application environment
+Each project must have its own:
+Project identifier.
+Name.
+Slug.
+Description.
+Application type.
+Owner.
+Administrators.
+Members.
+Roles.
+Permissions.
+Application configuration.
+Database context.
+Content.
+Media.
+Storage.
+Environment variables.
+Secrets.
+Theme.
+Installed plugins.
+Plugin settings.
+API configuration.
+Integrations.
+Domains.
+Hosting configuration.
+Deployment configuration.
+Backups.
+Logs.
+Monitoring.
+Releases.
+Version information.
+Each project must have an independently managed lifecycle.
+5.3 Isolation strategies
+Support configurable isolation strategies:
+Shared database with strict tenant isolation.
+Separate database schemas.
+Dedicated databases.
+Dedicated application instances.
+Dedicated infrastructure environments.
+Use only strategies supported by the actual infrastructure.
+Allow the isolation strategy to evolve without requiring a redesign of the Projects interface.
+Never assume that a tenant identifier in a database table is sufficient isolation.
+Implement isolation across all relevant application layers.
+6. PROJECT CONTEXT RESOLUTION
+Create a central project-context resolution service.
+Every project-scoped request must resolve and validate:
+Authenticated identity.
+Active project.
+Project membership or authorized platform access.
+Required permission.
+Project status.
+Environment context.
+Resource ownership.
+Resource-level authorization.
+Tenant isolation.
+Project identifiers supplied by clients must never be trusted without backend validation.
+The project context must be available through documented Valdevra.js and SDK contracts.
+6.1 Context propagation
+Propagate project context consistently through:
+HTTP requests.
+API controllers.
+Services.
+Database operations.
+Background jobs.
+Events.
+Plugin execution.
+Theme rendering.
+Storage operations.
+Webhooks.
+Scheduled tasks.
+Deployment processes.
+Reject operations with missing, invalid or unauthorized project context.
+6.2 Context switching
+Switching projects must invalidate or isolate:
+Cached records.
+API state.
+Permissions.
+Project configuration.
+Media references.
+Navigation state.
+Dashboard data.
+Active environment.
+Plugin settings.
+Prevent data from the previous project from appearing in the newly selected project.
+
+PART IV — PROJECT MANAGEMENT INTERFACE
+7. NEW PRIMARY CMS NAVIGATION
+Add a first-class PROJECTS section to the existing administration sidebar.
+Preserve the existing administration navigation architecture.
+The Projects section must include:
+All Projects.
+Create New Project.
+Project Overview.
+Applications.
+Themes.
+Plugins.
+Pages and Content.
+Users.
+Roles and Permissions.
+Domains.
+DNS Configuration.
+Hosting.
+Environments.
+Database.
+Storage.
+API.
+Integrations.
+Backups.
+Deployments.
+Releases.
+Logs.
+Monitoring.
+Settings.
+Display items according to permissions and installed application capabilities.
+Do not expose unavailable functionality as if it were operational.
+8. GLOBAL PROJECT OVERVIEW
+Build a professional project management interface.
+Provide:
+Grid view.
+List view.
+Compact view.
+Search.
+Filtering.
+Sorting.
+Categories.
+Favorites.
+Recent projects.
+Project status.
+Bulk operations where authorized.
+Each project entry should display:
+Project icon.
+Project name.
+Description.
+Application category.
+Primary domain.
+Project status.
+Active theme.
+Installed plugin count.
+Last activity.
+Deployment status.
+The interface must remain responsive across mobile, tablet, desktop and ultra-wide screens.
+9. PROJECT SWITCHER
+Add a project switcher to the existing administration header.
+Support:
+Project search.
+Recent projects.
+Favorites.
+Project icons.
+Project names.
+Project status.
+Access information.
+Only show authorized projects.
+Switching projects must trigger secure context resolution and update all project-dependent services.
+Clearly distinguish:
+Platform Administration → Project Administration → Active Environment
+Never mix global platform settings with project-specific settings.
+
+PART V — PROJECT CREATION AND INITIALIZATION
+10. PROFESSIONAL PROJECT CREATION WIZARD
+Implement a complete project creation wizard.
+Step 1 — Project identity
+Collect:
+Project name.
+Slug.
+Description.
+Application category.
+Icon.
+Cover image.
+Owner.
+Initial administrators.
+Validate uniqueness and permissions on the backend.
+Step 2 — Application type
+Discover available application types from registered application templates and compatible plugins.
+Provide examples:
+Website.
+E-commerce.
+Blog.
+Social Network.
+SaaS Application.
+Business Application.
+Dashboard.
+Marketplace.
+Custom Application.
+Do not hardcode application capabilities into the wizard.
+Step 3 — Theme selection
+Integrate the existing theme catalog.
+Provide:
+Search.
+Categories.
+Preview.
+Compatibility.
+Required plugins.
+Dependencies.
+Installation.
+Activation.
+Step 4 — Plugin selection
+Integrate the existing plugin catalog.
+Display:
+Plugin identity.
+Version.
+Description.
+Dependencies.
+Optional dependencies.
+Permissions.
+Requested capabilities.
+Compatibility.
+Conflicts.
+Installation requirements.
+Resolve dependencies before installation.
+Do not automatically grant sensitive permissions.
+Step 5 — Domain selection
+Support:
+Generated project URL.
+Subdomain.
+Custom domain.
+Path-based domain.
+Step 6 — Infrastructure
+Configure available options for:
+Environment.
+Database.
+Storage.
+Hosting.
+Runtime.
+Deployment.
+Resource allocation.
+Only expose infrastructure options supported by the actual installation.
+Step 7 — Review and creation
+Display a complete configuration summary.
+Validate:
+Project identity.
+Owner permissions.
+Theme compatibility.
+Plugin dependencies.
+Domain availability.
+Hosting configuration.
+Resource availability.
+Database availability.
+Create the project using transactional operations where supported.
+10.1 Project initialization workflow
+Implement a real initialization pipeline:
+Validate creation request.
+Reserve project identity.
+Create project registry entry.
+Initialize project context.
+Configure isolation strategy.
+Provision supported database resources.
+Initialize storage.
+Install selected theme.
+Install selected plugins.
+Apply initial configuration.
+Configure environment.
+Register domain.
+Initialize dashboard.
+Run health checks.
+Mark project active.
+Support:
+Progress reporting.
+Retryable operations.
+Failure recovery.
+Initialization logs.
+Idempotency.
+Cleanup of incomplete provisioning.
+Do not mark projects active before mandatory initialization checks succeed.
+
+PART VI — PROJECT APPLICATION INFRASTRUCTURE
+11. PROJECT DASHBOARD
+Each project must have an independent dashboard using the existing CMS dashboard widget architecture.
+Display:
+Project overview.
+Application type.
+Project status.
+Active theme.
+Installed plugins.
+Members.
+Domains.
+Hosting.
+Deployment.
+Database health.
+Storage usage.
+API status.
+Recent activity.
+Recent deployments.
+Errors.
+Warnings.
+Project health.
+Quick actions.
+Allow authorized users to customize widgets.
+Do not introduce a competing dashboard system.
+12. PROJECT CONTENT MANAGEMENT
+Reuse existing CMS content capabilities.
+Provide project-scoped access to:
+Pages.
+Posts.
+Content types.
+Media.
+Forms.
+Navigation.
+Templates.
+Custom fields.
+Data collections.
+Workflows.
+API resources.
+Application interfaces.
+Do not force every application to use traditional CMS content management.
+Allow plugins to register their own administration sections.
+Examples:
+Social applications: profiles, feeds, messaging, communities.
+E-commerce: products, orders, payments, inventory.
+SaaS: subscriptions, organizations, billing.
+Booking: availability, reservations, scheduling.
+CRM: customers, pipelines, activities.
+Learning platforms: courses, lessons, students.
+Every capability must operate within the active project context.
+
+PART VII — INDEPENDENT THEMES AND PLUGINS
+13. PROJECT THEME MANAGEMENT
+Integrate the existing ValdevraCMS theme architecture.
+Each project must support:
+Theme catalog.
+Theme installation.
+Activation.
+Configuration.
+Customization.
+Preview.
+Compatibility checks.
+Dependencies.
+Updates.
+Rollback.
+Removal.
+Support shared theme packages with independent project configurations.
+Maintain separate:
+Design tokens.
+Templates.
+Layouts.
+Navigation.
+Headers.
+Footers.
+Assets.
+Theme settings.
+A theme must not bypass project permissions or access protected services.
+Changing one project's theme must never modify another project's configuration.
+14. PROJECT PLUGIN MANAGEMENT
+Integrate the existing plugin infrastructure and SDK.
+Each project must independently support:
+Browse.
+Install.
+Activate.
+Deactivate.
+Configure.
+Update.
+Remove.
+Dependency management.
+Permission management.
+Health monitoring.
+A plugin installed in one project must not automatically become active in another.
+Support shared plugin packages while maintaining independent:
+Execution contexts.
+Settings.
+Permissions.
+Data.
+Lifecycle.
+Activation state.
+14.1 Plugin installation security
+Before installation, display:
+Plugin identity.
+Version.
+Publisher.
+Description.
+Required dependencies.
+Optional dependencies.
+Requested permissions.
+API capabilities.
+Data access requirements.
+Compatibility.
+Conflicts.
+Update policy.
+Require explicit approval for sensitive permissions.
+Implement plugin lifecycle operations through existing ValdevraCMS extension contracts.
+Do not create a second plugin runtime.
+
+PART VIII — DOMAIN, DNS AND HOSTING
+15. DOMAIN MANAGEMENT
+Support three primary domain strategies.
+15.1 Subdomains
+Examples:
+project1.domain.com
+project2.domain.com
+project3.domain.com
+Implement:
+Subdomain creation.
+Validation.
+Uniqueness.
+Assignment.
+DNS configuration.
+DNS verification.
+SSL provisioning.
+HTTPS enforcement.
+Redirects.
+Reassignment.
+Removal.
+15.2 Path-based domains
+Examples:
+domain.com/project1
+domain.com/project2
+Implement project-aware routing.
+Ensure isolation of:
+Routes.
+Assets.
+APIs.
+Sessions.
+Cookies.
+Storage references.
+Canonical URLs.
+Prevent conflicts with central CMS routes.
+Support configurable project base paths.
+15.3 Custom domains
+Examples:
+example-project.com
+another-project.net
+Implement:
+Domain registration records.
+Ownership verification.
+DNS configuration.
+Domain assignment.
+SSL certificates.
+HTTPS redirects.
+Primary domain.
+Secondary domains.
+Aliases.
+Canonical URLs.
+Expiration monitoring.
+Authorized ownership transfers.
+16. CENTRAL DOMAIN REGISTRY
+Maintain a central domain registry.
+Each record must support:
+Domain ID.
+Project ID.
+Domain name.
+Domain type.
+Primary/secondary status.
+Verification status.
+DNS status.
+SSL status.
+Hosting target.
+Created date.
+Last verification.
+Configuration status.
+Enforce global domain uniqueness where appropriate.
+Prevent domain takeover and unauthorized reassignment.
+17. DNS MANAGEMENT
+Support:
+A.
+AAAA.
+CNAME.
+TXT.
+MX.
+NS.
+CAA.
+SRV.
+Allow authorized users to:
+Add records.
+Edit records.
+Remove records.
+Validate records.
+Inspect current records.
+Check propagation.
+Verify ownership.
+View errors.
+View recommended records.
+Display actual DNS results.
+Never fabricate propagation or verification statuses.
+17.1 DNS provider adapters
+Implement a provider-independent adapter contract.
+Potential providers:
+Cloudflare.
+Amazon Route 53.
+DigitalOcean.
+Other compatible providers.
+Do not hardcode provider-specific operations into Projects.
+Support manual DNS configuration when automatic provider integration is unavailable.
+Encrypt provider credentials.
+Apply least-privilege access.
+Never expose provider secrets to frontend code.
+18. HOSTING MANAGEMENT
+Build hosting configuration around the actual ValdevraCMS infrastructure.
+Support:
+Hosting provider.
+Environment.
+Infrastructure target.
+Runtime.
+Deployment directory.
+Resource allocation.
+Storage allocation.
+Database configuration.
+Network configuration.
+Domain mapping.
+SSL configuration.
+Environment variables.
+Deployment status.
+Hosting health.
+Implement hosting providers through documented adapters.
+Keep these operations distinct:
+Domain registration.
+DNS management.
+Domain routing.
+Hosting provisioning.
+Application deployment.
+SSL provisioning.
+DNS configuration alone must never be treated as hosting provisioning.
+Where automation is unavailable, provide guided manual configuration.
+
+PART IX — ENVIRONMENTS AND DATABASE
+19. PROJECT ENVIRONMENTS
+Support:
+Development.
+Staging.
+Production.
+Each environment must have independent:
+Configuration.
+Environment variables.
+Secrets.
+Database connection.
+API endpoints.
+Domain mappings.
+Deployment settings.
+Logs.
+Runtime settings.
+Implement environment switching with explicit confirmation for sensitive production operations.
+Protect secrets using encrypted storage and backend authorization.
+Never expose production secrets through dashboards, logs or API responses.
+20. PROJECT DATABASE ARCHITECTURE
+Inspect and extend the existing database infrastructure.
+Preserve the currently established database integrations.
+For the current implementation scope, support:
+PostgreSQL.
+Firebase.
+Do not introduce additional database providers or database plugins in this implementation.
+Keep the architecture extensible so future database adapters can be introduced independently.
+20.1 Database requirements
+Support:
+Shared database with tenant isolation.
+Schema isolation where supported.
+Dedicated PostgreSQL databases.
+Project-scoped Firebase resources and security boundaries where supported.
+Independent connections.
+Credentials.
+Migrations.
+Backups.
+Health checks.
+Connection monitoring.
+Access policies.
+Do not assume PostgreSQL and Firebase provide identical transaction, schema, query or migration capabilities.
+Use appropriate adapter contracts.
+Do not pretend that Firebase security rules provide the same isolation model as PostgreSQL row-level security.
+Enforce project authorization at the application service layer regardless of database strategy.
+20.2 Database management interface
+Provide:
+Database provider.
+Database strategy.
+Connection status.
+Resource information.
+Migration status.
+Backup status.
+Health information.
+Configuration.
+Authorized maintenance operations.
+Never expose database credentials.
+20.3 Data integrity
+Use:
+Referential integrity.
+Appropriate indexes.
+Unique constraints.
+Transactions where supported.
+Tenant-aware queries.
+Migration versioning.
+Audit trails.
+Retention policies.
+Avoid duplicating existing database entities.
+
+PART X — USERS, ROLES AND PERMISSIONS
+21. GLOBAL AND PROJECT IDENTITIES
+Integrate existing authentication.
+A global CMS user must not automatically receive access to every project.
+Separate platform permissions from project permissions.
+Support:
+Platform Super Administrator
+Platform management.
+All authorized project operations.
+Global catalogs.
+Infrastructure.
+System administration.
+Platform Administrator
+Assigned platform capabilities.
+Authorized project management.
+Global operational tasks.
+Project Owner
+Full authorized project management.
+Members.
+Settings.
+Domains.
+Themes.
+Plugins.
+Deployment.
+Project Administrator
+Project administration.
+Application configuration.
+Assigned management capabilities.
+Project Developer
+Development tools.
+Application configuration.
+APIs.
+Integrations.
+Authorized logs and environments.
+Project Editor
+Pages.
+Content.
+Media.
+Publishing.
+Project Contributor
+Assigned content creation.
+Editing.
+Approval workflows.
+Project Viewer
+Read-only access to permitted resources.
+Allow custom project roles.
+22. GRANULAR PERMISSIONS
+Evaluate existing naming conventions before defining permissions.
+Proposed permissions:
+projects.view
+projects.create
+projects.update
+projects.delete
+projects.manage_members
+projects.manage_roles
+projects.manage_settings
+projects.manage_domains
+projects.manage_dns
+projects.manage_hosting
+projects.manage_deployments
+projects.manage_environments
+projects.manage_plugins
+projects.manage_themes
+projects.manage_database
+projects.manage_storage
+projects.view_logs
+projects.manage_backups
+projects.manage_api
+projects.manage_integrations
+projects.manage_billing
+Implement:
+RBAC.
+Permission-based authorization.
+Membership.
+Resource-level authorization.
+Ownership policies.
+Permission inheritance.
+Invitations.
+Member removal.
+Role assignment.
+Permission auditing.
+Define explicit rules for platform administrators accessing project data.
+Administrative access must be authorized and auditable.
+
+PART XI — API, INTEGRATIONS AND STORAGE
+23. PROJECT API MANAGEMENT
+Every project must have independent API configuration.
+Support:
+API settings.
+API keys.
+API permissions.
+Authentication.
+Rate limits.
+Webhooks.
+Integrations.
+Documentation.
+Monitoring.
+API logs.
+Integrate with the existing ValdevraCMS API architecture.
+Implement:
+Project-scoped tokens.
+Token expiration.
+Revocation.
+Least privilege.
+Resource authorization.
+Audit logging.
+A token belonging to one project must never authorize access to another.
+24. PROJECT STORAGE
+Implement project-scoped storage.
+Support:
+Media.
+Documents.
+Uploaded assets.
+Plugin files.
+Theme assets.
+Application files.
+Backup artifacts.
+Maintain independent storage namespaces or isolated storage resources.
+Enforce:
+Ownership.
+Access policies.
+Upload validation.
+File-size limits.
+Secure download.
+Secure deletion.
+Storage quotas.
+Usage monitoring.
+Prevent path traversal and unauthorized cross-project file access.
+25. PROJECT INTEGRATIONS
+Provide independent project integrations.
+Examples include:
+External APIs.
+Webhooks.
+Email services.
+Payment providers.
+Analytics.
+Automation.
+AI services.
+Third-party application services.
+Reuse the existing plugin and integration architecture.
+Credentials must be encrypted and scoped to the correct project and environment.
+
+PART XII — DEPLOYMENT AND RELEASE MANAGEMENT
+26. PROJECT DEPLOYMENT SYSTEM
+Build a real deployment management subsystem.
+Support:
+Development deployments.
+Staging deployments.
+Production deployments.
+Manual deployment.
+Scheduled deployment.
+Deployment history.
+Release management.
+Version information.
+Deployment logs.
+Failure recovery.
+Rollback where supported.
+Integrate with existing hosting infrastructure.
+Use deployment adapters for different supported targets.
+26.1 Deployment pipeline
+Implement the following stages:
+Validate project.
+Validate permissions.
+Validate dependencies.
+Validate environment.
+Validate configuration.
+Build application.
+Run required checks.
+Prepare release.
+Deploy.
+Verify deployment health.
+Activate release.
+Record deployment.
+Provide rollback where supported.
+Use idempotent deployment operations and recoverable execution.
+Never report deployment success until the target environment has been verified.
+26.2 Release management
+Maintain:
+Release identifier.
+Version.
+Project.
+Environment.
+Build information.
+Source revision where available.
+Deployment target.
+Deployment status.
+Release artifacts.
+Created date.
+Deployment logs.
+Rollback reference.
+Protect production deployments through appropriate permissions and confirmation workflows.
+
+PART XIII — BACKUPS, MONITORING AND LIFECYCLE
+27. PROJECT BACKUPS
+Support independent:
+Full backups.
+Database backups.
+Media backups.
+Configuration backups.
+Theme configuration backups.
+Plugin configuration backups.
+Safe environment configuration backups.
+Implement:
+Manual backups.
+Scheduled backups.
+Retention.
+Verification.
+Restore previews.
+Restoration.
+Recovery history.
+Never expose plaintext secrets in backup exports.
+A project restoration must never affect another project.
+Require authorization and confirmation before destructive restoration.
+28. PROJECT MONITORING
+Each project must have its own monitoring dashboard.
+Display actual measurements for:
+Application health.
+Runtime health.
+API health.
+Database connectivity.
+Storage usage.
+Deployment status.
+Plugin health.
+Theme status.
+Domain status.
+SSL status.
+Errors.
+Performance.
+Resource consumption.
+Implement alerts for:
+Failed deployments.
+Expiring certificates.
+DNS failures.
+Database problems.
+Storage limits.
+Plugin failures.
+Application errors.
+Security events.
+Never generate fake monitoring metrics.
+Clearly distinguish unavailable measurements from healthy systems.
+29. PROJECT LIFECYCLE
+Implement:
+Create.
+Configure.
+Initialize.
+Install theme.
+Install plugins.
+Configure domain.
+Configure hosting.
+Develop.
+Preview.
+Deploy.
+Monitor.
+Update.
+Backup.
+Restore.
+Suspend.
+Archive.
+Delete.
+Support project states:
+Draft.
+Initializing.
+Active.
+Deploying.
+Suspended.
+Archived.
+Failed.
+Deleting.
+Every state transition must be validated on the backend.
+Implement safe deletion, confirmation, retention and recovery policies.
+
+PART XIV — APPLICATION TEMPLATES AND BLUEPRINTS
+30. PROJECT TEMPLATE SYSTEM
+Introduce a reusable Project Template system.
+A template may contain:
+Application category.
+Recommended theme.
+Required plugins.
+Optional plugins.
+Initial configuration.
+Page structures.
+Content structures.
+Dashboard widgets.
+API configuration.
+Environment requirements.
+Support:
+Template catalog.
+Search.
+Categories.
+Preview.
+Versioning.
+Compatibility checks.
+Installation.
+Updates.
+Custom templates.
+Allow authorized users to save their project configurations as reusable templates.
+30.1 Application blueprints
+Provide an extensible catalog for:
+Corporate Website.
+E-commerce.
+Blog.
+Social Network.
+SaaS.
+Marketplace.
+Learning Platform.
+CRM.
+Booking Platform.
+Custom Application.
+Templates must be versioned and reproducible.
+Installing a template must never overwrite an existing project.
+All template installations must respect project isolation and plugin permissions.
+
+PART XV — VALDEVRA.JS AND SDK INTEGRATION
+31. NATIVE FRAMEWORK INTEGRATION
+This is a critical architectural requirement.
+The entire implementation must use the existing Valdevra.js framework.
+Do not introduce another framework to implement the Projects system.
+Inspect the actual framework source and use its existing capabilities.
+Reuse existing:
+Runtime.
+Components.
+Hooks.
+Routing.
+API infrastructure.
+State management.
+Events.
+Services.
+Storage.
+Utilities.
+Validation.
+Dependency management.
+Do not recreate functionality already provided by Valdevra.js.
+32. EXTENSION SDK
+Extend the existing @cmsvaldevra/sdk.
+Do not create a competing SDK.
+Provide documented extension contracts for:
+Project lifecycle.
+Project context.
+Project navigation.
+Project dashboard widgets.
+Application types.
+Project templates.
+Themes.
+Plugins.
+APIs.
+Deployment.
+Hosting adapters.
+DNS adapters.
+Storage adapters.
+Database adapters.
+Monitoring adapters.
+32.1 Extension requirements
+Extensions must:
+Declare compatibility.
+Declare required capabilities.
+Declare permissions.
+Support project context.
+Respect environment boundaries.
+Respect server-side authorization.
+Avoid cross-project access.
+Provide lifecycle hooks.
+Support error handling.
+Support versioning.
+Use existing SDK conventions.
+Avoid breaking changes.
+If public contracts must change, introduce compatibility mechanisms and migration documentation.
+
+PART XVI — SECURITY AND TENANT ISOLATION
+33. MULTI-TENANT SECURITY MODEL
+Perform dedicated multi-tenant threat modeling.
+Treat project isolation as a fundamental security boundary.
+Test:
+Cross-project database access.
+Cross-project API access.
+Unauthorized project switching.
+Project identifier manipulation.
+Domain takeover.
+DNS manipulation.
+Credential exposure.
+Secret leakage.
+Privilege escalation.
+Insecure file access.
+Plugin isolation.
+Theme isolation.
+Deployment authorization.
+Backup access.
+Project deletion authorization.
+Background job context confusion.
+Cache contamination.
+Webhook authorization.
+Session leakage.
+34. REQUIRED SECURITY CONTROLS
+Implement:
+Server-side authorization.
+Tenant-aware database access.
+Secure sessions.
+Encrypted secrets.
+Audit logging.
+Secure domain verification.
+Rate limiting.
+Input validation.
+CSRF protection.
+XSS prevention.
+Secure API authentication.
+Least privilege.
+Secure file access.
+Environment isolation.
+Recovery procedures.
+Use the existing security infrastructure wherever possible.
+35. AUTOMATED ISOLATION TESTS
+Create adversarial tests using multiple independent projects and users.
+Examples:
+User A cannot read Project B.
+Project A API keys cannot access Project B.
+Project A plugins cannot access Project B data.
+Project A media URLs cannot expose Project B files.
+Project A database queries cannot return Project B records.
+Unauthorized users cannot switch into another project.
+A project owner cannot modify platform-level settings without permission.
+Background jobs cannot execute without a validated project context.
+Cached responses cannot leak across projects.
+Test both successful authorization and denied access.
+Security tests must run in automated CI workflows.
+A passing UI test is not sufficient evidence of tenant isolation.
+
+PART XVII — DATABASE MODEL AND MIGRATIONS
+36. DATA MODEL DESIGN
+Inspect existing entities before creating new ones.
+Evaluate the need for:
+projects.
+project_members.
+project_roles.
+project_permissions.
+project_environments.
+project_domains.
+project_dns_records.
+project_hosting.
+project_deployments.
+project_releases.
+project_plugins.
+project_themes.
+project_settings.
+project_api_keys.
+project_webhooks.
+project_backups.
+project_templates.
+project_activity_logs.
+project_resource_usage.
+These are proposed logical entities, not mandatory duplicate tables.
+Follow existing naming conventions and database architecture.
+Implement:
+Migrations.
+Relationships.
+Indexes.
+Unique constraints.
+Tenant isolation.
+Transactions where supported.
+Data retention.
+Audit trails.
+All sensitive information must be encrypted or securely managed.
+
+PART XVIII — PROFESSIONAL STUDIO EXPERIENCE
+37. DESIGN AND ADMINISTRATION REQUIREMENTS
+Maintain the existing ValdevraCMS design system.
+Create a cohesive professional Studio experience.
+The administration must provide:
+Clear platform/project context.
+Consistent navigation.
+Responsive layouts.
+Accessible controls.
+Searchable catalogs.
+Loading states.
+Empty states.
+Error states.
+Success feedback.
+Confirmation dialogs.
+Progress indicators.
+Permission-aware interfaces.
+Do not create a visually disconnected administration application.
+Use existing ValdevraCMS components and Valdevra.js capabilities.
+38. PROJECT NAVIGATION HIERARCHY
+Users must always understand whether they are managing:
+The global ValdevraCMS platform.
+A specific project.
+A specific project environment.
+A specific application capability.
+Display clear contextual information.
+Prevent accidental operations against the wrong project or environment.
+
+PART XIX — IMPLEMENTATION EXECUTION PLAN
+39. PHASED DEVELOPMENT
+Implement the project in controlled phases.
+Do not attempt to implement the entire system in one unverified operation.
+PHASE 1 — Repository and architecture audit
+Inspect repositories.
+Inspect framework.
+Inspect SDK.
+Inspect database.
+Inspect authentication.
+Inspect plugins.
+Inspect themes.
+Inspect hosting.
+Document existing capabilities.
+Produce architecture report.
+Exit requirement: Approved implementation architecture based on actual source code.
+PHASE 2 — Project core
+Project registry.
+Project entities.
+Project services.
+Project lifecycle.
+Project context.
+Isolation architecture.
+Backend APIs.
+Exit requirement: Multiple projects can be created and resolved securely.
+PHASE 3 — Permissions and security
+Project memberships.
+Roles.
+Permissions.
+Authorization middleware.
+Ownership policies.
+Security tests.
+Exit requirement: Cross-project access tests pass.
+PHASE 4 — Studio administration
+Projects navigation.
+Projects overview.
+Project creation wizard.
+Project dashboard.
+Project switcher.
+Responsive interface.
+Exit requirement: Authorized users can manage multiple projects.
+PHASE 5 — Independent themes and plugins
+Theme integration.
+Plugin integration.
+Project-specific activation.
+Configuration.
+Dependency resolution.
+Permission approval.
+Exit requirement: Project extensions are independent.
+PHASE 6 — Domains and DNS
+Domain registry.
+Subdomains.
+Custom domains.
+Path-based routing.
+DNS management.
+Provider adapters.
+Verification.
+Exit requirement: Supported domain workflows operate correctly.
+PHASE 7 — Hosting and environments
+Hosting adapters.
+Environment management.
+Configuration.
+Secrets.
+Resource management.
+Database provisioning.
+Exit requirement: Supported infrastructure capabilities work with real services.
+PHASE 8 — Application capabilities
+Project content.
+Application plugins.
+APIs.
+Integrations.
+Templates.
+Blueprints.
+Dashboard extensions.
+Exit requirement: Different application types can be created through modular extensions.
+PHASE 9 — Deployment and releases
+Deployment pipelines.
+Release management.
+Health verification.
+Recovery.
+Rollback.
+Exit requirement: Actual deployments can be executed and verified.
+PHASE 10 — Backups and monitoring
+Independent backups.
+Restoration.
+Logs.
+Diagnostics.
+Metrics.
+Alerts.
+Exit requirement: Project recovery and monitoring work with real data.
+PHASE 11 — Security and quality assurance
+Tenant isolation.
+Permission testing.
+API testing.
+Integration testing.
+Regression testing.
+Responsive testing.
+Performance testing.
+Security testing.
+Exit requirement: No unresolved critical or high-severity security defects.
+PHASE 12 — Documentation and production readiness
+Architecture documentation.
+API documentation.
+SDK documentation.
+Developer guides.
+Deployment documentation.
+DNS documentation.
+Hosting documentation.
+Operational procedures.
+Migration documentation.
+Exit requirement: The implementation is documented and operationally reproducible.
+
+PART XX — TESTING AND QUALITY REQUIREMENTS
+40. REQUIRED TESTING LEVELS
+Implement appropriate:
+Unit tests.
+Integration tests.
+API tests.
+Database tests.
+Tenant isolation tests.
+Permission tests.
+Plugin lifecycle tests.
+Theme lifecycle tests.
+Deployment tests.
+End-to-end tests.
+Regression tests.
+Responsive tests.
+Security tests.
+Test real backend behavior.
+Do not rely exclusively on frontend tests.
+41. REGRESSION PROTECTION
+Existing ValdevraCMS functionality must continue working.
+Before and after every major implementation phase:
+Run existing tests.
+Run new tests.
+Verify existing APIs.
+Verify existing plugin operations.
+Verify existing theme operations.
+Verify authentication.
+Verify database operations.
+Verify administration navigation.
+Verify framework compatibility.
+Do not introduce unnecessary breaking changes.
+Document unavoidable breaking changes and their migration procedures.
+
+PART XXI — DOCUMENTATION AND MAINTAINABILITY
+42. REQUIRED DOCUMENTATION
+Create or update documentation for:
+Multi-project architecture.
+Project lifecycle.
+Project context.
+Tenant isolation.
+Permissions.
+Database strategies.
+Themes.
+Plugins.
+SDK extensions.
+Project APIs.
+DNS.
+Domains.
+Hosting.
+Environments.
+Deployments.
+Releases.
+Backups.
+Monitoring.
+Security.
+Troubleshooting.
+Migration procedures.
+Documentation must reflect actual implemented functionality.
+Do not document planned features as completed.
+43. CODE QUALITY
+Follow professional engineering practices:
+Strong TypeScript types.
+Clear service boundaries.
+Modular architecture.
+Reusable components.
+Consistent naming.
+Explicit error handling.
+Input validation.
+Secure defaults.
+Dependency management.
+Maintainable abstractions.
+Automated testing.
+Versioned contracts.
+Avoid unnecessary abstractions and duplicated code.
+Do not sacrifice maintainability for implementation speed.
+
+PART XXII — ACCEPTANCE CRITERIA
+44. FUNCTIONAL ACCEPTANCE
+The expansion is complete only when:
+Projects appears in the main CMS navigation.
+Authorized users can create multiple projects.
+Projects share the existing CMS platform.
+Each project has independent application data.
+Each project has independent themes.
+Each project has independent plugin configurations.
+Project memberships work.
+Project roles and permissions work.
+Unauthorized project access is denied.
+Project switching is secure.
+Subdomains are supported.
+Path-based routing is supported.
+Custom domains are supported.
+DNS configuration works through supported providers or manual workflows.
+Hosting reflects actual infrastructure capabilities.
+SSL works where supported.
+Environments are isolated.
+Deployments work through real deployment services.
+Backups work.
+Restoration works.
+Monitoring uses real measurements.
+Project templates work.
+Application blueprints work.
+SDK extensions operate within project boundaries.
+Administration is responsive.
+Existing CMS functionality continues working.
+Automated tenant-isolation tests pass.
+Documentation matches the actual implementation.
+45. PRODUCTION READINESS
+Do not declare production readiness until:
+Critical security tests pass.
+High-severity vulnerabilities are resolved.
+Database migrations are verified.
+Backup restoration is tested.
+Deployment recovery is tested.
+Project isolation is verified.
+Permissions are verified.
+Existing functionality passes regression tests.
+Operational documentation exists.
+Infrastructure dependencies are explicitly identified.
+
+PART XXIII — DEVELOPMENT AGENT EXECUTION RULES
+46. HOW TO WORK
+Work directly in the existing repository.
+Do not respond with architectural suggestions alone when implementation access is available.
+You must:
+Inspect.
+Understand.
+Plan.
+Implement.
+Test.
+Verify.
+Document.
+Report.
+For each implementation task:
+Identify existing files.
+Identify required modifications.
+Preserve compatible existing functionality.
+Implement complete functionality.
+Run relevant tests.
+Fix regressions.
+Update documentation.
+Record completion status.
+Do not create placeholder files merely to make a feature appear implemented.
+Do not leave incomplete backend operations behind functional-looking interfaces.
+Do not silently skip failed tasks.
+46.1 Progress reporting
+Maintain a development report containing:
+Field
+Description
+Feature
+Implemented capability
+Status
+Complete, partial, blocked or pending
+Backend
+Implementation status
+Frontend
+Implementation status
+Database
+Implementation status
+Security
+Verification status
+Tests
+Results
+Documentation
+Status
+Remaining work
+Outstanding requirements
+
+46.2 Blocked functionality
+If a capability requires unavailable infrastructure:
+Identify the missing infrastructure.
+Explain the limitation.
+Implement the available architecture.
+Provide a secure manual workflow where possible.
+Document the required provider configuration.
+Do not mark the feature as production-ready.
+46.3 Completion discipline
+A feature is not complete simply because its interface exists.
+A feature is complete only when:
+Its backend service exists.
+Its data model is correct.
+Its authorization works.
+Its frontend is integrated.
+Its error handling works.
+Its tests pass.
+Its documentation is updated.
+
+PART XXIV — FINAL PRODUCT VISION
+47. THE VALDEVRA DEVELOPMENT STUDIO
+The final result must be a unified professional Web Application Development Studio powered by ValdevraCMS and Valdevra.js.
+The platform must provide one central environment from which authorized users can create, develop, configure, customize, deploy and manage multiple independent applications.
+The architecture must combine:
+ONE CENTRAL STUDIO
+Global administration.
+User identity.
+Project registry.
+Global catalogs.
+Infrastructure management.
+Extension management.
+MULTIPLE INDEPENDENT PROJECTS
+Independent configurations.
+Independent application data.
+Independent themes.
+Independent plugins.
+Independent users and permissions.
+Independent environments.
+Independent domains.
+Independent APIs.
+Independent deployments.
+Independent backups.
+Independent monitoring.
+ONE SHARED TECHNICAL FOUNDATION
+ValdevraCMS.
+Valdevra.js.
+@cmsvaldevra/sdk.
+Existing database infrastructure.
+Existing authentication.
+Existing plugin system.
+Existing theme system.
+Existing administration components.
+The result must support everything from a simple corporate website to complex social networks, SaaS platforms, marketplaces, CRM systems, ERP systems and AI-powered applications.
+Every new application capability must be extensible through the existing platform architecture.
+The Projects system must be scalable, modular, secure and maintainable.
+
+FINAL DEVELOPMENT DIRECTIVE
+PRESERVE THE EXISTING PLATFORM. EXTEND ITS CAPABILITIES. NEVER REPLACE WORKING INFRASTRUCTURE WITHOUT A JUSTIFIED TECHNICAL REASON.
+Begin with a complete repository and architecture audit.
+Verify actual implementation before making assumptions.
+Use the existing Valdevra.js framework and @cmsvaldevra/sdk.
+Build the Projects system as a native first-class capability of ValdevraCMS.
+Implement real backend services, real database operations, real authorization, real integrations and real deployment workflows.
+Maintain strict project isolation.
+Do not introduce unsupported infrastructure.
+Do not create competing systems.
+Do not simulate production functionality.
+Do not sacrifice existing functionality.
+Implement incrementally, verify every phase and maintain accurate documentation.
+THE FINAL OBJECTIVE IS NOT SIMPLY TO ADD PROJECT MANAGEMENT TO VALDEVRACMS.
+THE FINAL OBJECTIVE IS TO TRANSFORM VALDEVRACMS INTO A COMPLETE, PROFESSIONAL, MULTI-PROJECT WEB APPLICATION DEVELOPMENT STUDIO — POWERED BY VALDEVRA.JS — CAPABLE OF BUILDING AND OPERATING INDEPENDENT WEB APPLICATIONS FROM ONE UNIFIED PLATFORM.
+

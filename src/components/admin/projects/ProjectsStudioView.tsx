@@ -46,6 +46,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
   const [rootModalTarget, setRootModalTarget] = useState<ValdevraProject | null>(null);
   const [deleteModalTarget, setDeleteModalTarget] = useState<ValdevraProject | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteRetentionPolicy, setDeleteRetentionPolicy] = useState<'archive-backup' | 'purge'>('archive-backup');
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -142,7 +143,9 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
     setBusy(true);
     setActionError(null);
     try {
-      const res = await kernel.deleteProject(deleteModalTarget.id);
+      const res = await kernel.deleteProject(deleteModalTarget.id, {
+        retentionPolicy: deleteRetentionPolicy,
+      });
       if (!res.ok) {
         setActionError(res.error ?? 'Failed to delete project.');
       } else {
@@ -858,10 +861,27 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
             ) : (
               <>
                 <p className="text-xs leading-relaxed opacity-80">
-                  Deleting <strong>{deleteModalTarget.name}</strong> permanently removes its isolated content,
-                  media, menus, deployments, and backups. Type{' '}
+                  Deleting <strong>{deleteModalTarget.name}</strong> removes its live isolated content,
+                  media, menus, deployments, and cache namespace. Choose a retention policy and type{' '}
                   <span className="font-mono font-bold">{deleteModalTarget.slug}</span> to confirm.
                 </p>
+                <label className="block space-y-1 text-xs">
+                  <span className="font-semibold">Data retention policy</span>
+                  <select
+                    aria-label="Deletion data retention policy"
+                    value={deleteRetentionPolicy}
+                    onChange={(e) =>
+                      setDeleteRetentionPolicy(
+                        e.target.value === 'purge' ? 'purge' : 'archive-backup'
+                      )
+                    }
+                    className="w-full rounded-lg border px-2.5 py-2 text-xs"
+                    style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                  >
+                    <option value="archive-backup">Archive final backup before deleting live resources</option>
+                    <option value="purge">Purge all project data and backups permanently</option>
+                  </select>
+                </label>
                 <input
                   type="text"
                   value={deleteConfirmText}

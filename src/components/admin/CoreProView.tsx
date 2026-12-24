@@ -42,7 +42,7 @@ import { checkPluginCompliance } from '@/src/core/compliance';
 import type { CoreConflictAuditReport } from '@/src/core/coreConflictGuard';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
-import { cmsRoutes, resolveBackTarget } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectBackTarget } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import {
   CORE_ADMIN_PRO_DEFAULTS,
@@ -132,7 +132,19 @@ export function CoreProView({
   initialSection = 'overview',
   embedded = false,
 }: CoreProViewProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
+  const navigateAdminScoped = (path: string) => {
+    if (activeProjectId) {
+      if (path === '/admin/plugins') return navigateAdmin(cmsRoutes.projectPlugins(activeProjectId));
+      if (path === '/admin/themes') return navigateAdmin(cmsRoutes.projectThemes(activeProjectId));
+      if (path === '/admin/content') return navigateAdmin(cmsRoutes.projectContent(activeProjectId));
+      if (path === '/admin/media') return navigateAdmin(cmsRoutes.projectMedia(activeProjectId));
+      if (path === '/admin/users') return navigateAdmin(cmsRoutes.projectSection(activeProjectId, 'users'));
+      if (path === '/admin/settings') return navigateAdmin(cmsRoutes.projectSection(activeProjectId, 'settings'));
+      if (path === '/admin/health') return navigateAdmin(cmsRoutes.project(activeProjectId));
+    }
+    navigateAdmin(path);
+  };
   const search = useValdevraSearch();
   const queryParams = useMemo(() => parseQueryString(search), [search]);
   const [prevInitialSection, setPrevInitialSection] = useState<string>(initialSection);
@@ -144,11 +156,21 @@ export function CoreProView({
   const selectSection = (sectionId: string) => {
     setActiveSection(sectionId);
     if (!embedded) {
-      navigateWithValdevra(cmsRoutes.core(sectionId));
+      navigateWithValdevra(
+        activeProjectId
+          ? cmsRoutes.projectCore(activeProjectId, sectionId)
+          : cmsRoutes.core(sectionId)
+      );
     }
   };
   const backTarget = queryParams.from
-    ? resolveBackTarget(queryParams.from, { label: 'My Plugins', href: cmsRoutes.plugins() })
+    ? resolveProjectBackTarget(
+        queryParams.from,
+        activeProjectId,
+        activeProjectId
+          ? { label: 'Project Plugins', href: cmsRoutes.projectPlugins(activeProjectId) }
+          : { label: 'My Plugins', href: cmsRoutes.plugins() }
+      )
     : null;
   // Vertical icon-only menu by default; user can expand to view full text labels
   const [railExpanded, setRailExpanded] = useState(false);
@@ -478,10 +500,10 @@ export function CoreProView({
             </button>
             <button
               type="button"
-              onClick={() => navigateAdmin('/admin/plugins')}
+              onClick={() => navigateAdminScoped('/admin/plugins')}
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
-              <span>My Plugins</span>
+              <span>{activeProjectId ? 'Project Plugins' : 'My Plugins'}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
@@ -1223,7 +1245,7 @@ export function CoreProView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => navigateAdmin('/admin/content')}
+                        onClick={() => navigateAdminScoped('/admin/content')}
                         className="font-medium text-slate-700 hover:text-slate-950"
                       >
                         Open Content →
@@ -1253,7 +1275,7 @@ export function CoreProView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => navigateAdmin('/admin/media')}
+                        onClick={() => navigateAdminScoped('/admin/media')}
                         className="font-medium text-slate-700 hover:text-slate-950"
                       >
                         Media Library →
@@ -1322,7 +1344,7 @@ export function CoreProView({
                     <p className="text-slate-600">RBAC roles · Users</p>
                     <button
                       type="button"
-                      onClick={() => navigateAdmin('/admin/users')}
+                      onClick={() => navigateAdminScoped('/admin/users')}
                       className="text-[11px] font-medium text-slate-900 underline underline-offset-2"
                     >
                       Manage Users &amp; RBAC
@@ -1335,7 +1357,7 @@ export function CoreProView({
                     <p className="text-slate-600">Recorded audit events</p>
                     <button
                       type="button"
-                      onClick={() => navigateAdmin('/admin/health')}
+                      onClick={() => navigateAdminScoped('/admin/health')}
                       className="text-[11px] font-medium text-slate-900 underline underline-offset-2"
                     >
                       Inspect System Health
@@ -1348,7 +1370,7 @@ export function CoreProView({
                     <p className="text-slate-600">Emergency recovery URL</p>
                     <button
                       type="button"
-                      onClick={() => navigateAdmin('/admin/settings')}
+                      onClick={() => navigateAdminScoped('/admin/settings')}
                       className="text-[11px] font-medium text-slate-900 underline underline-offset-2"
                     >
                       Open Settings &amp; Backup
@@ -1595,7 +1617,7 @@ export function CoreProView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => navigateAdmin('/admin/themes')}
+                        onClick={() => navigateAdminScoped('/admin/themes')}
                         className="font-sans font-medium text-slate-900 underline underline-offset-2 whitespace-nowrap"
                       >
                         Switch Theme
@@ -2081,7 +2103,7 @@ export function CoreProView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => navigateAdmin('/admin/settings')}
+                        onClick={() => navigateAdminScoped('/admin/settings')}
                         className="font-medium text-slate-900 underline underline-offset-2 whitespace-nowrap"
                       >
                         Manage in Settings

@@ -229,7 +229,7 @@ export function Single(props: ValdevraThemeTemplateProps) {
 }`;
 
 export function DeveloperApiView({ initialTab = 'builder' }: DeveloperApiViewProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const [prevInitialTab, setPrevInitialTab] = useState<DeveloperApiTab>(initialTab);
   const [activeTab, setActiveTab] = useState<DeveloperApiTab>(initialTab);
 
@@ -1168,7 +1168,11 @@ test('${slug} activates, updates, and disposes cleanly', async () => {
               aria-selected={active}
               onClick={() => {
                 setActiveTab(tab.id);
-                navigateWithValdevra(cmsRoutes.api(tab.id));
+                navigateWithValdevra(
+                  activeProjectId
+                    ? cmsRoutes.projectApi(activeProjectId, tab.id)
+                    : cmsRoutes.api(tab.id)
+                );
               }}
               className={`inline-flex w-full sm:w-auto items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active

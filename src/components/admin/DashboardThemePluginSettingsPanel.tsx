@@ -22,7 +22,7 @@ export function DashboardThemePluginSettingsPanel({
   onUnlinked,
   compact = false,
 }: DashboardThemePluginSettingsPanelProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
 
   const plugin =
     kernel?.getPluginById(pluginId) ?? kernel?.getCatalogPluginEntry(pluginId)?.plugin ?? null;
@@ -111,7 +111,9 @@ export function DashboardThemePluginSettingsPanel({
               type="button"
               onClick={() =>
                 navigateWithValdevra(
-                  cmsRoutes.pluginSettings(pluginId, undefined, { from: 'dashboard-theme' })
+                  activeProjectId
+                    ? cmsRoutes.projectPluginSettings(activeProjectId, pluginId)
+                    : cmsRoutes.pluginSettings(pluginId, undefined, { from: 'dashboard-theme' })
                 )
               }
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"

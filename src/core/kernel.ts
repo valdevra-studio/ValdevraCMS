@@ -27,6 +27,7 @@ import {
   type ValdevraCoreRuntimeSummary,
 } from './valdevraRuntime';
 import { isProjectOnlyDatabasePluginId } from '@/src/plugins/valdevra-multi-database/manifest';
+import { buildScopedCachePrefix, createScopedCacheAdapter } from './scopedCache';
 import {
   API_VERSION,
   DashboardPreferencesSchema,
@@ -158,6 +159,7 @@ import {
   type HostingProviderId,
   type ProjectEnvironmentName,
   type ProjectLifecycleResult,
+  type ProjectRetentionPolicy,
   type ValdevraApplicationBlueprint,
   type ProjectRoleId,
   type ProjectRouteResolution,
@@ -171,6 +173,7 @@ import {
   type ValdevraProjectDnsRecord,
   type ValdevraProjectDomain,
   type ValdevraProjectMember,
+  type ValdevraProjectPluginStorageBucket,
 } from '@valdevra-cms/projects';
 
 export type {
@@ -500,6 +503,7 @@ export class ValdevraKernel {
   private slots = new Map<string, ValdevraSlotRegistration>();
   private adminMenus = new Map<string, ValdevraAdminMenuItem>();
   private adminRoutes = new Map<string, ValdevraRouteConfig>();
+  private adminRouteRemaps = new Map<string, { pluginId: string; rawNorm: string; resolvedPath: string }>();
   private publicRoutes = new Map<string, ValdevraRouteConfig>();
   private commands = new Map<string, ValdevraCommandConfig>();
   private contentTypes = new Map<string, ValdevraContentTypeSchema>();
@@ -2718,7 +2722,10 @@ export class ValdevraKernel {
       disposal: this.disposal,
       hooks: this.hooks,
       eventBus: this.eventBus,
-      cache: this.cache,
+      cache: createScopedCacheAdapter(
+        this.cache,
+        buildScopedCachePrefix(this.getEffectiveExtensionScope(), plugin.manifest.id)
+      ),
       registerSlot: (pluginId, slotName, Component, options) => {
         const priority = options?.priority ?? 10;
         recorder?.slots.push({ slotName, priority });
@@ -2806,7 +2813,17 @@ export class ValdevraKernel {
           mesh.autoNamespaceCollidingRoutes ||
           mesh.conflictResolutionMode === 'coexist-all';
 
-        if (!this.isCorePlugin(pluginId) && shouldRemap) {
+        if (!this.isCorePlugin(pluginId) && this.activeProjectContextId) {
+          const projectRoutePrefix = `/admin/projects/${this.activeProjectContextId}/`;
+          if (!norm.startsWith(projectRoutePrefix)) {
+            resolvedPath = `/admin/projects/${this.activeProjectContextId}/ext/${pluginId}/${config.id}`;
+            this.addLog(
+              'info',
+              'project-isolation',
+              `Scoped project plugin route "${config.path}" from "${pluginId}" → "${resolvedPath}".`
+            );
+          }
+        } else if (!this.isCorePlugin(pluginId) && shouldRemap) {
           const hitsCore = isProtectedCoreAdminRoute(norm);
           const conflict = Array.from(this.adminRoutes.values()).find(
             (r) => r.registeredBy !== pluginId && normalizeRoutePath(r.path) === norm
@@ -2840,9 +2857,15 @@ export class ValdevraKernel {
           priority,
           registeredBy: pluginId,
         });
+        if (resolvedPath !== config.path) {
+          this.adminRouteRemaps.set(key, { pluginId, rawNorm: norm, resolvedPath });
+        } else {
+          this.adminRouteRemaps.delete(key);
+        }
         this.emit();
         return () => {
           this.adminRoutes.delete(key);
+          this.adminRouteRemaps.delete(key);
           this.emit();
         };
       },
@@ -7073,9 +7096,21 @@ export class ValdevraKernel {
       dashboardThemeLinkedPlugins: structuredClone(this.state.dashboardThemeLinkedPlugins ?? {}),
       dashboardPreferences: structuredClone(this.state.dashboardPreferences ?? {}),
       slots: Array.from(this.slots.values()).sort(compareSlotRegistrations),
-      adminMenuItems: Array.from(this.adminMenus.values()).sort(
-        (a, b) => (a.order ?? 50) - (b.order ?? 50)
-      ),
+      adminMenuItems: (() => {
+        const remapByPluginAndPath = new Map<string, string>();
+        for (const remap of this.adminRouteRemaps.values()) {
+          remapByPluginAndPath.set(`${remap.pluginId}:${remap.rawNorm}`, remap.resolvedPath);
+        }
+        return Array.from(this.adminMenus.values())
+          .map((item) => {
+            if (!item.registeredBy || this.isCorePlugin(item.registeredBy)) return item;
+            const remapped = remapByPluginAndPath.get(
+              `${item.registeredBy}:${normalizeRoutePath(item.path)}`
+            );
+            return remapped ? { ...item, path: remapped } : item;
+          })
+          .sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+      })(),
       adminRoutes: adminRes.winners,
       publicRoutes: publicRes.winners,
       routeCollisions: [...adminRes.collisions, ...publicRes.collisions],
@@ -7121,6 +7156,14 @@ export class ValdevraKernel {
     };
   }
 
+  private getEffectiveExtensionScope(): string {
+    return this.activeProjectContextId ? `project:${this.activeProjectContextId}` : 'studio';
+  }
+
+  getActiveExtensionScope(): string {
+    return this.getEffectiveExtensionScope();
+  }
+
   private captureWorkingProjectState(): ValdevraProjectContentState<
     ValdevraSiteSettings,
     ValdevraContentTypeSchema,
@@ -7128,8 +7171,15 @@ export class ValdevraKernel {
     ValdevraMediaItem,
     ValdevraMenu
   > {
+    const installedThemes = Array.from(
+      new Set([
+        ...(this.state.activeThemeId ? [this.state.activeThemeId] : []),
+        ...Object.keys(this.state.themeCustomizers ?? {}),
+      ])
+    );
     return {
       activeThemeId: this.state.activeThemeId,
+      installedThemes,
       enabledPlugins: [...this.state.enabledPlugins],
       installedPlugins: [...this.state.installedPlugins],
       siteSettings: structuredClone(this.state.siteSettings),
@@ -7138,6 +7188,7 @@ export class ValdevraKernel {
       media: structuredClone(this.state.media),
       menus: structuredClone(this.state.menus),
       pluginSettings: structuredClone(this.state.pluginSettings),
+      pluginStorage: structuredClone(this.state.pluginStorage ?? {}),
       themeCustomizers: structuredClone(this.state.themeCustomizers),
       themeLinkedPlugins: structuredClone(this.state.themeLinkedPlugins ?? {}),
     };
@@ -7161,8 +7212,73 @@ export class ValdevraKernel {
     this.state.media = structuredClone(bucket.media);
     this.state.menus = structuredClone(bucket.menus);
     this.state.pluginSettings = structuredClone(bucket.pluginSettings);
+    this.state.pluginStorage = structuredClone(bucket.pluginStorage ?? {});
     this.state.themeCustomizers = structuredClone(bucket.themeCustomizers);
     this.state.themeLinkedPlugins = structuredClone(bucket.themeLinkedPlugins ?? {});
+  }
+
+  /**
+   * Reconciles live kernel registrations (routes, hooks, services, commands, slots, menus)
+   * whenever the active project context changes so plugins activated in Project A never stay
+   * mounted inside Project B or Studio.
+   */
+  private async reconcileProjectRuntimeExtensions(
+    previousEnabledIds: readonly string[],
+    nextEnabledIds: readonly string[]
+  ): Promise<void> {
+    const prevSet = new Set(previousEnabledIds);
+    const nextSet = new Set(nextEnabledIds);
+
+    // 1. Dispose non-core plugins active in the outgoing scope that are not enabled in target scope.
+    for (const pid of prevSet) {
+      if (this.isCorePlugin(pid) || PROTECTED_CORE_PLUGIN_IDS.has(pid)) continue;
+      if (nextSet.has(pid)) {
+        // Still dispose and re-mount so routes/services/cache re-bind strictly to the new scope.
+        this.disposal.disposeExtension(pid);
+        this.pluginFingerprints.delete(pid);
+        continue;
+      }
+      const plugin = this.plugins.get(pid);
+      if (plugin?.onDeactivate) {
+        try {
+          await plugin.onDeactivate(this.createApiFor(plugin));
+        } catch (err) {
+          this.addLog(
+            'warn',
+            'project-isolation',
+            `Error deactivating "${pid}" during project switch; continuing disposal.`,
+            err instanceof Error ? err.message : String(err)
+          );
+        }
+      }
+      this.disposal.disposeExtension(pid);
+      this.pluginFingerprints.delete(pid);
+      this.npmRegistry.clearPluginConsumption(pid);
+    }
+
+    // 2. Mount non-core plugins enabled in the incoming scope (isolated per plugin so faults cannot crash Studio).
+    for (const pid of nextSet) {
+      if (this.isCorePlugin(pid) || PROTECTED_CORE_PLUGIN_IDS.has(pid)) continue;
+      try {
+        const plugin = await this.ensurePluginLoaded(pid);
+        if (!plugin) continue;
+        this.disposal.disposeExtension(pid);
+        this.pluginFingerprints.delete(pid);
+        const api = this.createApiFor(plugin);
+        await Promise.resolve(plugin.onActivate(api));
+      } catch (err) {
+        this.disposal.disposeExtension(pid);
+        this.addLog(
+          'error',
+          'project-isolation',
+          `Failed to mount plugin "${pid}" in scope "${this.getEffectiveExtensionScope()}". Studio and other projects remain isolated.`,
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
+
+    this.syncVwfExtensionContributions();
+    this.queryClient.invalidate();
   }
 
   private pushProjectAudit(event: ValdevraProjectAuditEvent): void {
@@ -7332,6 +7448,7 @@ export class ValdevraKernel {
 
     return {
       activeThemeId: themeId,
+      installedThemes: [themeId],
       enabledPlugins,
       installedPlugins: [...enabledPlugins],
       siteSettings: {
@@ -7358,6 +7475,7 @@ export class ValdevraKernel {
             ]
           : [],
       pluginSettings: {},
+      pluginStorage: {},
       themeCustomizers: {},
       themeLinkedPlugins: {},
     };
@@ -7394,6 +7512,7 @@ export class ValdevraKernel {
     this.ensureProjectsInitialized();
     const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
     const prevCtxId = this.activeProjectContextId ?? rootId;
+    const prevEnabledPlugins = [...this.state.enabledPlugins];
 
     // Persist outgoing project working state into its isolated bucket
     if (this.state.projectData && this.getProjectById(prevCtxId)) {
@@ -7405,6 +7524,7 @@ export class ValdevraKernel {
       const rootBucket = this.state.projectData?.[rootId];
       if (rootBucket) {
         this.applyWorkingProjectState(rootBucket);
+        await this.reconcileProjectRuntimeExtensions(prevEnabledPlugins, rootBucket.enabledPlugins);
       }
       await this.persist('STATE_UPDATED', 'context:studio');
       this.emit();
@@ -7421,6 +7541,7 @@ export class ValdevraKernel {
     if (targetBucket) {
       this.applyWorkingProjectState(targetBucket);
       await this.ensureThemeLoaded(targetBucket.activeThemeId);
+      await this.reconcileProjectRuntimeExtensions(prevEnabledPlugins, targetBucket.enabledPlugins);
     }
 
     const now = new Date().toISOString();
@@ -7626,7 +7747,10 @@ export class ValdevraKernel {
     return { ok: true, auditEvent: ev };
   }
 
-  async deleteProject(projectId: string): Promise<ProjectLifecycleResult> {
+  async deleteProject(
+    projectId: string,
+    options?: { retentionPolicy?: ProjectRetentionPolicy }
+  ): Promise<ProjectLifecycleResult> {
     this.ensureProjectsInitialized();
     const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
     const target = this.getProjectById(projectId);
@@ -7643,32 +7767,54 @@ export class ValdevraKernel {
       return guard;
     }
 
+    const retentionPolicy: ProjectRetentionPolicy = options?.retentionPolicy ?? 'purge';
+    const wasActive = this.activeProjectContextId === projectId;
+    const outgoingEnabled = wasActive ? [...this.state.enabledPlugins] : [];
+    const retainedBackupId =
+      retentionPolicy === 'archive-backup'
+        ? (await this.createProjectBackup(projectId, `Pre-deletion Archive (${target!.name})`))?.id ?? null
+        : null;
+
+    // Clear project-scoped cache namespace so orphaned keys never linger.
+    await this.cache.delByPrefix?.(buildScopedCachePrefix(`project:${projectId}`));
+
     this.state.projects = (this.state.projects ?? []).filter((p) => p.id !== projectId);
     if (this.state.projectData) delete this.state.projectData[projectId];
     if (this.state.projectDeployments) delete this.state.projectDeployments[projectId];
-    if (this.state.projectBackups) delete this.state.projectBackups[projectId];
     if (this.state.projectApiKeys) delete this.state.projectApiKeys[projectId];
     if (this.state.projectDnsRecords) delete this.state.projectDnsRecords[projectId];
+    if (retentionPolicy === 'purge' && this.state.projectBackups) {
+      delete this.state.projectBackups[projectId];
+    }
     this.state.projectMembers = (this.state.projectMembers ?? []).filter(
       (m) => m.projectId !== projectId
     );
-    if (this.activeProjectContextId === projectId) {
+    if (wasActive) {
       this.activeProjectContextId = null;
       const rootBucket = this.state.projectData?.[rootId];
-      if (rootBucket) this.applyWorkingProjectState(rootBucket);
+      if (rootBucket) {
+        this.applyWorkingProjectState(rootBucket);
+        await this.reconcileProjectRuntimeExtensions(outgoingEnabled, rootBucket.enabledPlugins);
+      }
     }
 
     const ev = createProjectAuditEvent({
       action: 'project-deleted',
       projectId,
       actorId: this.state.activeUserId,
-      summary: `Deleted project "${target!.name}" (${target!.slug}).`,
+      summary:
+        retentionPolicy === 'archive-backup'
+          ? `Deleted project "${target!.name}" (${target!.slug}) with retained backup archive${retainedBackupId ? ` (${retainedBackupId})` : ''}.`
+          : `Deleted project "${target!.name}" (${target!.slug}) and purged isolated resources.`,
     });
     this.pushProjectAudit(ev);
     await this.persist('STATE_UPDATED', `project:delete:${projectId}`);
     this.notify({
       title: `Deleted "${target!.name}"`,
-      description: 'Project data, domains, and isolated resources were removed.',
+      description:
+        retentionPolicy === 'archive-backup'
+          ? 'Live resources removed; pre-deletion backup retained.'
+          : 'Project data, domains, cache, and isolated resources were purged.',
       variant: 'default',
     });
     this.emit();
@@ -8227,31 +8373,353 @@ export class ValdevraKernel {
     pluginId: string,
     enabled: boolean
   ): Promise<boolean> {
-    const bucket = this.state.projectData?.[projectId];
-    if (!bucket) return false;
-    const set = new Set(bucket.enabledPlugins);
-    const installed = new Set(bucket.installedPlugins);
     if (enabled) {
-      set.add(pluginId);
-      installed.add(pluginId);
-    } else if (pluginId !== 'valdevra-core-pro') {
-      set.delete(pluginId);
+      return this.activatePluginInProject(projectId, pluginId);
     }
-    bucket.enabledPlugins = Array.from(set);
+    return this.deactivatePluginInProject(projectId, pluginId);
+  }
+
+  private getMutableProjectBucket(projectId: string) {
+    this.ensureProjectsInitialized();
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId && this.state.projectData?.[projectId]) {
+      this.state.projectData[projectId] = this.captureWorkingProjectState();
+    }
+    return this.state.projectData?.[projectId] ?? null;
+  }
+
+  getProjectCache(projectId: string, pluginId?: string): CacheAdapter {
+    return createScopedCacheAdapter(
+      this.cache,
+      buildScopedCachePrefix(`project:${projectId}`, pluginId)
+    );
+  }
+
+  async installPluginInProject(projectId: string, pluginId: string): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    const installed = new Set(bucket.installedPlugins);
+    installed.add(pluginId);
     bucket.installedPlugins = Array.from(installed);
-    const activeCtx =
-      this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
     if (activeCtx === projectId) {
-      if (enabled) {
-        await this.activatePlugin(pluginId);
-      } else {
-        await this.deactivatePlugin(pluginId);
+      this.state.installedPlugins = [...bucket.installedPlugins];
+    }
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Installed plugin "${pluginId}" strictly in project "${projectId}".`,
+      })
+    );
+    await this.persist('PLUGIN_TOGGLED', `project:${projectId}:install:${pluginId}`);
+    this.emit();
+    return true;
+  }
+
+  async activatePluginInProject(projectId: string, pluginId: string): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    const installed = new Set(bucket.installedPlugins);
+    const enabled = new Set(bucket.enabledPlugins);
+    installed.add(pluginId);
+    enabled.add(pluginId);
+    bucket.installedPlugins = Array.from(installed);
+    bucket.enabledPlugins = Array.from(enabled);
+
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      this.state.installedPlugins = [...bucket.installedPlugins];
+      const ok = await this.activatePlugin(pluginId);
+      if (!ok) {
+        bucket.enabledPlugins = bucket.enabledPlugins.filter((id) => id !== pluginId);
+        return false;
       }
     } else {
-      await this.persist('PLUGIN_TOGGLED', `project:${projectId}:${pluginId}:${enabled}`);
+      this.pushProjectAudit(
+        createProjectAuditEvent({
+          action: 'project-extension-updated',
+          projectId,
+          actorId: this.state.activeUserId,
+          summary: `Activated plugin "${pluginId}" strictly in project "${projectId}".`,
+        })
+      );
+      await this.persist('PLUGIN_TOGGLED', `project:${projectId}:activate:${pluginId}`);
       this.emit();
     }
     return true;
+  }
+
+  async deactivatePluginInProject(projectId: string, pluginId: string): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    if (pluginId === 'valdevra-core-pro') return false;
+    bucket.enabledPlugins = bucket.enabledPlugins.filter((id) => id !== pluginId);
+
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      await this.deactivatePlugin(pluginId);
+    } else {
+      this.pushProjectAudit(
+        createProjectAuditEvent({
+          action: 'project-extension-updated',
+          projectId,
+          actorId: this.state.activeUserId,
+          summary: `Deactivated plugin "${pluginId}" in project "${projectId}".`,
+        })
+      );
+      await this.persist('PLUGIN_TOGGLED', `project:${projectId}:deactivate:${pluginId}`);
+      this.emit();
+    }
+    return true;
+  }
+
+  async uninstallPluginFromProject(
+    projectId: string,
+    pluginId: string,
+    options?: { purgeData?: boolean }
+  ): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    if (pluginId === 'valdevra-core-pro') return false;
+
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId && this.state.enabledPlugins.includes(pluginId)) {
+      await this.deactivatePlugin(pluginId);
+    }
+    bucket.enabledPlugins = bucket.enabledPlugins.filter((id) => id !== pluginId);
+    bucket.installedPlugins = bucket.installedPlugins.filter((id) => id !== pluginId);
+
+    if (options?.purgeData) {
+      const nextSettings = { ...bucket.pluginSettings };
+      delete nextSettings[pluginId];
+      bucket.pluginSettings = nextSettings;
+      const nextStorage = { ...(bucket.pluginStorage ?? {}) };
+      delete nextStorage[pluginId];
+      bucket.pluginStorage = nextStorage;
+      if (activeCtx === projectId) {
+        this.state.pluginSettings = structuredClone(bucket.pluginSettings);
+        this.state.pluginStorage = structuredClone(bucket.pluginStorage);
+      }
+    }
+    if (activeCtx === projectId) {
+      this.state.installedPlugins = [...bucket.installedPlugins];
+      this.state.enabledPlugins = [...bucket.enabledPlugins];
+    }
+
+    await this.cache.delByPrefix?.(buildScopedCachePrefix(`project:${projectId}`, pluginId));
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Uninstalled plugin "${pluginId}" from project "${projectId}"${options?.purgeData ? ' (data purged)' : ' (data retained)'}. Shared catalog unchanged.`,
+      })
+    );
+    await this.persist('PLUGIN_TOGGLED', `project:${projectId}:uninstall:${pluginId}`);
+    this.emit();
+    return true;
+  }
+
+  getProjectPluginConfig(projectId: string, pluginId: string): Record<string, unknown> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    return structuredClone(bucket?.pluginSettings?.[pluginId] ?? {});
+  }
+
+  async configurePluginInProject(
+    projectId: string,
+    pluginId: string,
+    patch: Record<string, unknown>
+  ): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    const nextConfig: Record<string, unknown> = {
+      ...(bucket.pluginSettings?.[pluginId] ?? {}),
+      ...patch,
+    };
+    bucket.pluginSettings = {
+      ...bucket.pluginSettings,
+      [pluginId]: nextConfig,
+    };
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      this.state.pluginSettings = {
+        ...this.state.pluginSettings,
+        [pluginId]: structuredClone(nextConfig),
+      };
+    }
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Updated configuration for plugin "${pluginId}" inside project "${projectId}".`,
+      })
+    );
+    await this.persist('STATE_UPDATED', `project:${projectId}:plugin-config:${pluginId}`);
+    this.emit();
+    return true;
+  }
+
+  getProjectPluginStorage<T = unknown>(projectId: string, pluginId: string, key: string): T | null {
+    const bucket = this.getMutableProjectBucket(projectId);
+    const val = bucket?.pluginStorage?.[pluginId]?.data?.[key];
+    return val === undefined ? null : (structuredClone(val) as T);
+  }
+
+  async setProjectPluginStorage(
+    projectId: string,
+    pluginId: string,
+    key: string,
+    value: unknown,
+    schemaVersion = 1
+  ): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    const storageMap: Record<string, ValdevraProjectPluginStorageBucket> = {
+      ...(bucket.pluginStorage ?? {}),
+    };
+    const existing = storageMap[pluginId] ?? { schemaVersion, data: {} };
+    storageMap[pluginId] = {
+      schemaVersion,
+      data: { ...existing.data, [key]: structuredClone(value) },
+    };
+    bucket.pluginStorage = storageMap;
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      this.state.pluginStorage = structuredClone(storageMap);
+    }
+    await this.persist('STATE_UPDATED', `project:${projectId}:plugin-storage:${pluginId}`);
+    this.emit();
+    return true;
+  }
+
+  async installThemeInProject(projectId: string, themeId: string): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    const nextThemes = new Set(bucket.installedThemes ?? [bucket.activeThemeId]);
+    nextThemes.add(themeId);
+    bucket.installedThemes = Array.from(nextThemes);
+    this.pushProjectAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId,
+        actorId: this.state.activeUserId,
+        summary: `Installed theme "${themeId}" strictly in project "${projectId}".`,
+      })
+    );
+    await this.persist('THEME_CHANGED', `project:${projectId}:theme-install:${themeId}`);
+    this.emit();
+    return true;
+  }
+
+  async activateThemeInProject(projectId: string, themeId: string): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    const nextThemes = new Set(bucket.installedThemes ?? [bucket.activeThemeId]);
+    nextThemes.add(themeId);
+    bucket.installedThemes = Array.from(nextThemes);
+    bucket.activeThemeId = themeId;
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      await this.switchTheme(themeId);
+    } else {
+      this.pushProjectAudit(
+        createProjectAuditEvent({
+          action: 'project-extension-updated',
+          projectId,
+          actorId: this.state.activeUserId,
+          summary: `Activated theme "${themeId}" strictly in project "${projectId}".`,
+        })
+      );
+      await this.persist('THEME_CHANGED', `project:${projectId}:theme-activate:${themeId}`);
+      this.emit();
+    }
+    return true;
+  }
+
+  getProjectThemeConfig(projectId: string, themeId: string): Record<string, unknown> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    return structuredClone(bucket?.themeCustomizers?.[themeId] ?? {});
+  }
+
+  async configureThemeInProject(
+    projectId: string,
+    themeId: string,
+    values: Record<string, unknown>
+  ): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    bucket.themeCustomizers = {
+      ...bucket.themeCustomizers,
+      [themeId]: structuredClone(values),
+    };
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      this.state.themeCustomizers = {
+        ...this.state.themeCustomizers,
+        [themeId]: structuredClone(values),
+      };
+    }
+    await this.persist('THEME_CHANGED', `project:${projectId}:theme-config:${themeId}`);
+    this.emit();
+    return true;
+  }
+
+  async uninstallThemeFromProject(projectId: string, themeId: string): Promise<boolean> {
+    const bucket = this.getMutableProjectBucket(projectId);
+    if (!bucket) return false;
+    if (bucket.activeThemeId === themeId) return false;
+    bucket.installedThemes = (bucket.installedThemes ?? []).filter((id) => id !== themeId);
+    const nextCustomizers = { ...bucket.themeCustomizers };
+    delete nextCustomizers[themeId];
+    bucket.themeCustomizers = nextCustomizers;
+    const activeCtx = this.activeProjectContextId ?? (this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID);
+    if (activeCtx === projectId) {
+      this.state.themeCustomizers = structuredClone(nextCustomizers);
+    }
+    await this.persist('THEME_CHANGED', `project:${projectId}:theme-uninstall:${themeId}`);
+    this.emit();
+    return true;
+  }
+
+  getProjectIsolationReport(projectId: string) {
+    const project = this.getProjectById(projectId);
+    const bucket = this.state.projectData?.[projectId];
+    if (!project || !bucket) return null;
+    const installedThemes = Array.from(
+      new Set([
+        ...(bucket.installedThemes ?? []),
+        bucket.activeThemeId,
+        ...Object.keys(bucket.themeCustomizers ?? {}),
+      ])
+    ).filter(Boolean);
+    const activePlugins = [...bucket.enabledPlugins];
+    const installedPlugins = Array.from(new Set([...bucket.installedPlugins, ...activePlugins]));
+    const inactivePlugins = installedPlugins.filter((id) => !activePlugins.includes(id));
+    return {
+      projectId: project.id,
+      projectName: project.name,
+      isolationStrategy: project.isolationStrategy,
+      activeThemeId: bucket.activeThemeId,
+      installedThemes,
+      installedPlugins,
+      activePlugins,
+      inactivePlugins,
+      configuredPluginCount: Object.keys(bucket.pluginSettings ?? {}).length,
+      storagePluginCount: Object.keys(bucket.pluginStorage ?? {}).length,
+      environmentCount: project.environments.length,
+      publicVarCount: project.environments.reduce(
+        (acc, e) => acc + Object.keys(e.publicVars ?? {}).length,
+        0
+      ),
+      secretKeyCount: project.environments.reduce(
+        (acc, e) => acc + (e.secretKeys?.length ?? 0),
+        0
+      ),
+      cacheNamespace: buildScopedCachePrefix(`project:${project.id}`),
+    };
   }
 
   async saveProjectAsBlueprint(

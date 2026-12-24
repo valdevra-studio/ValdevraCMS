@@ -349,7 +349,13 @@ export function CatalogWidgetsTab({
 
                     <button
                       type="button"
-                      onClick={() => navigateWithValdevra(cmsRoutes.admin())}
+                      onClick={() =>
+                        navigateWithValdevra(
+                          snapshot.activeProjectContextId
+                            ? cmsRoutes.project(snapshot.activeProjectContextId)
+                            : cmsRoutes.admin()
+                        )
+                      }
                       className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
                     >
                       Open
@@ -517,9 +523,14 @@ export function CatalogWidgetsTab({
                       type="button"
                       onClick={() =>
                         navigateWithValdevra(
-                          cmsRoutes.themeSettings(effectiveSiteTheme.manifest.id, undefined, {
-                            from: 'catalog-website-widgets',
-                          })
+                          snapshot.activeProjectContextId
+                            ? cmsRoutes.projectThemeSettings(
+                                snapshot.activeProjectContextId,
+                                effectiveSiteTheme.manifest.id
+                              )
+                            : cmsRoutes.themeSettings(effectiveSiteTheme.manifest.id, undefined, {
+                                from: 'catalog-website-widgets',
+                              })
                         )
                       }
                       className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"

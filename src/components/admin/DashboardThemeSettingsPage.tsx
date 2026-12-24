@@ -35,7 +35,7 @@ import {
 import { DASHBOARD_PLUGIN_CATALOG_META } from '@/src/catalog/dashboardPluginsCatalog';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
-import { cmsRoutes, resolveBackTarget } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectBackTarget } from '@/src/core/routes';
 import {
   autoCaptureComponentFeaturedImage,
   getSnapshotActionVisibility,
@@ -80,7 +80,8 @@ export function DashboardThemeSettingsPage({
   sectionId,
   source = 'active',
 }: DashboardThemeSettingsPageProps) {
-  const { kernel, snapshot, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId, previewDashboardThemeId, setPreviewDashboardThemeId } =
+    useValdevraStore();
   const navSearch = useValdevraSearch();
   const query = useMemo(() => parseQueryString(navSearch), [navSearch]);
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
@@ -130,18 +131,30 @@ export function DashboardThemeSettingsPage({
       ? (sectionId as ConfigSectionId)
       : 'themes';
 
-  const backTarget = resolveBackTarget(
+  const backTarget = resolveProjectBackTarget(
     query.from,
-    source === 'catalog'
-      ? { label: 'Dashboard Theme Catalog', href: cmsRoutes.catalog('dashboard-themes') }
-      : source === 'library'
-        ? { label: 'My Dashboard Themes', href: cmsRoutes.dashboardThemes() }
-        : { label: 'Dashboard', href: cmsRoutes.admin() }
+    activeProjectId,
+    activeProjectId
+      ? source === 'catalog'
+        ? { label: 'Dashboard Theme Catalog', href: cmsRoutes.projectCatalog(activeProjectId, 'dashboard-themes') }
+        : source === 'library'
+          ? { label: 'Dashboard Themes', href: cmsRoutes.projectDashboardThemes(activeProjectId) }
+          : { label: 'Project Overview', href: cmsRoutes.project(activeProjectId) }
+      : source === 'catalog'
+        ? { label: 'Dashboard Theme Catalog', href: cmsRoutes.catalog('dashboard-themes') }
+        : source === 'library'
+          ? { label: 'My Dashboard Themes', href: cmsRoutes.dashboardThemes() }
+          : { label: 'Dashboard', href: cmsRoutes.admin() }
   );
 
   const navigateSection = (sec: string) => {
-    const target =
-      source === 'catalog'
+    const target = activeProjectId
+      ? source === 'catalog'
+        ? cmsRoutes.projectDashboardThemeSettings(activeProjectId, resolvedId, sec)
+        : source === 'library'
+          ? cmsRoutes.projectDashboardThemeSettings(activeProjectId, resolvedId, sec)
+          : cmsRoutes.projectDashboardTheme(activeProjectId, sec)
+      : source === 'catalog'
         ? cmsRoutes.catalogDashboardTheme(resolvedId, sec, { from: 'catalog-dashboard-themes' })
         : source === 'library'
           ? cmsRoutes.dashboardThemeSettings(resolvedId, sec, { from: 'dashboard-themes' })
@@ -169,7 +182,11 @@ export function DashboardThemeSettingsPage({
     setPreviewDashboardThemeId(null);
     await kernel.switchDashboardTheme(themeObj.manifest.id);
     if (redirectToActive) {
-      navigateWithValdevra(cmsRoutes.dashboardTheme('themes'));
+      navigateWithValdevra(
+        activeProjectId
+          ? cmsRoutes.projectDashboardTheme(activeProjectId, 'themes')
+          : cmsRoutes.dashboardTheme('themes')
+      );
     }
   };
 
@@ -456,7 +473,13 @@ export function DashboardThemeSettingsPage({
 
           <button
             type="button"
-            onClick={() => navigateWithValdevra(cmsRoutes.catalog('dashboard-themes'))}
+            onClick={() =>
+              navigateWithValdevra(
+                activeProjectId
+                  ? cmsRoutes.projectCatalog(activeProjectId, 'dashboard-themes')
+                  : cmsRoutes.catalog('dashboard-themes')
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
           >
             <Store className="h-3.5 w-3.5" aria-hidden="true" />
@@ -587,9 +610,11 @@ export function DashboardThemeSettingsPage({
                       type="button"
                       onClick={() =>
                         navigateWithValdevra(
-                          cmsRoutes.dashboardThemeSettings(t.manifest.id, 'appearance', {
-                            from: 'dashboard-theme',
-                          })
+                          activeProjectId
+                            ? cmsRoutes.projectDashboardThemeSettings(activeProjectId, t.manifest.id, 'appearance')
+                            : cmsRoutes.dashboardThemeSettings(t.manifest.id, 'appearance', {
+                                from: 'dashboard-theme',
+                              })
                         )
                       }
                       className="ml-auto text-xs font-medium text-blue-700 hover:underline"
@@ -1020,7 +1045,11 @@ export function DashboardThemeSettingsPage({
           onClose={() => setApprovalModal(null)}
           onCompleted={({ activatedTheme }) => {
             if (activatedTheme) {
-              navigateWithValdevra(cmsRoutes.dashboardTheme('plugins'));
+              navigateWithValdevra(
+                activeProjectId
+                  ? cmsRoutes.projectDashboardTheme(activeProjectId, 'plugins')
+                  : cmsRoutes.dashboardTheme('plugins')
+              );
             }
           }}
         />

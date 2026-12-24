@@ -119,8 +119,8 @@ function inferPrimaryMenu(pathname: string, extensionPaths: string[]): PrimaryMe
     const section = (tail || (altRest.startsWith('/') ? altRest.slice(1) : altRest)).split('/')[0] ?? '';
     if (!section) return 'dashboard';
     if (section === 'content' || section === 'media' || section === 'menus') return 'content';
-    if (section === 'themes') return 'themes';
-    if (section === 'plugins') return 'plugins';
+    if (section === 'themes' || section === 'dashboard-themes' || section === 'dashboard-theme') return 'themes';
+    if (section === 'plugins' || section === 'ext' || section === 'core' || section === 'api') return 'plugins';
     if (section === 'catalog') return 'catalog';
     if (['domains', 'dns', 'deployments', 'environments', 'apis', 'backups', 'monitoring'].includes(section)) {
       return 'deploy';
@@ -427,14 +427,28 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
               item.group === 'Extensions' &&
               item.registeredBy &&
               item.registeredBy !== 'kernel' &&
-              enabledPluginSet.has(item.registeredBy)
+              enabledPluginSet.has(item.registeredBy) &&
+              item.path !== '/admin/plugins'
           )
-          .map((item) => ({
-            id: `proj-ext-${item.registeredBy}-${item.id}`,
-            label: item.label,
-            path: item.path,
-            icon: Puzzle,
-          }));
+          .map((item) => {
+            let scopedPath = item.path;
+            if (item.path === '/admin/api' || item.path.startsWith('/admin/api/')) {
+              const rawTab = item.path.slice('/admin/api'.length).replace(/^\//, '');
+              scopedPath = cmsRoutes.projectApi(
+                routeProjectId,
+                (rawTab || 'builder') as Parameters<typeof cmsRoutes.projectApi>[1]
+              );
+            } else if (item.path === '/admin/core' || item.path.startsWith('/admin/core/')) {
+              const rawSec = item.path.slice('/admin/core'.length).replace(/^\//, '');
+              scopedPath = cmsRoutes.projectCore(routeProjectId, rawSec || undefined);
+            }
+            return {
+              id: `proj-ext-${item.registeredBy}-${item.id}`,
+              label: item.label,
+              path: scopedPath,
+              icon: item.path.startsWith('/admin/api') ? Code2 : Puzzle,
+            };
+          });
         return {
           title: 'Plugins',
           items: [
@@ -474,7 +488,6 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         items: [
           { id: 'proj-users', label: 'Project Members', path: cmsRoutes.projectSection(routeProjectId, 'users'), icon: ShieldCheck },
           { id: 'proj-settings', label: 'General & Root', path: cmsRoutes.projectSection(routeProjectId, 'settings'), icon: Settings },
-          { id: 'proj-all-projects', label: 'All Projects', path: cmsRoutes.projects(), icon: Layers },
         ],
       };
     }
@@ -1102,7 +1115,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             type="button"
             title="Configure Dashboard"
             aria-label="Configure Dashboard"
-            onClick={() => navigateTo(cmsRoutes.dashboardTheme())}
+            onClick={() =>
+              navigateTo(
+                routeProjectId
+                  ? cmsRoutes.projectDashboardTheme(routeProjectId)
+                  : cmsRoutes.dashboardTheme()
+              )
+            }
             className="mt-2 flex h-10 w-10 items-center justify-center rounded-md transition-colors border"
             style={{ borderColor: navBorder, color: navText }}
           >
@@ -1272,7 +1291,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                   })}
                   <button
                     type="button"
-                    onClick={() => navigateTo(cmsRoutes.dashboardTheme())}
+                    onClick={() =>
+                      navigateTo(
+                        routeProjectId
+                          ? cmsRoutes.projectDashboardTheme(routeProjectId)
+                          : cmsRoutes.dashboardTheme()
+                      )
+                    }
                     className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap opacity-90 hover:opacity-100"
                   >
                     <Sliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1384,7 +1409,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                     <span className="text-xs font-semibold text-slate-900">Dashboard Theme</span>
                     <button
                       type="button"
-                      onClick={() => navigateTo(cmsRoutes.dashboardTheme())}
+                      onClick={() =>
+                        navigateTo(
+                          routeProjectId
+                            ? cmsRoutes.projectDashboardTheme(routeProjectId)
+                            : cmsRoutes.dashboardTheme()
+                        )
+                      }
                       className="text-[11px] font-medium text-blue-700 hover:underline"
                     >
                       Customize

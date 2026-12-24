@@ -19,7 +19,7 @@ import {
 import type { ValdevraComplianceReport, ValdevraPlugin } from '@cmsvaldevra/sdk';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { parseQueryString } from '@/src/core/routing';
-import { cmsRoutes } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectPluginRoute } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { CORE_PRO_PLUGIN_ID } from '@/src/modules/core-pro';
 import { isDashboardPluginId } from '@/src/catalog/dashboardPluginsCatalog';
@@ -179,11 +179,37 @@ export function PluginsManagerView() {
     navigateWithValdevra(path);
   };
 
+  const activeScopeProject = activeProjectId
+    ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+    : undefined;
+
   return (
     <div className="space-y-6">
+      <div
+        role="status"
+        className={`rounded-lg border px-3.5 py-2 text-xs ${
+          activeProjectId
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            : 'border-slate-200 bg-slate-50 text-slate-700'
+        }`}
+      >
+        {activeProjectId ? (
+          <span>
+            <strong>Project Scope:</strong> {activeScopeProject?.name ?? activeProjectId}{' '}
+            <code className="font-mono text-[11px]">({activeProjectId})</code> — Installing, activating, or configuring plugins here affects this project only and never changes Valdevra Studio or other projects.
+          </span>
+        ) : (
+          <span>
+            <strong>Studio Scope:</strong> Viewing Valdevra Studio&apos;s global extension manager. To isolate plugins inside an individual project, open that project from Projects.
+          </span>
+        )}
+      </div>
+
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Plugins</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {activeProjectId ? `${activeScopeProject?.name ?? activeProjectId} Plugins` : 'My Plugins'}
+          </h1>
           <p className="mt-1 text-sm text-slate-600">
             Manage installed plugins, hide or reveal inactive extensions, and click each plugin&apos;s settings icon to configure it.
           </p>
@@ -194,11 +220,10 @@ export function PluginsManagerView() {
             type="button"
             disabled={!canManage}
             onClick={() => {
-              const base = cmsRoutes.pluginsInstall({ from: 'plugins' });
               navigateView(
                 activeProjectId
-                  ? `${base}&fromProjectId=${encodeURIComponent(activeProjectId)}`
-                  : base
+                  ? cmsRoutes.projectPluginsInstall(activeProjectId)
+                  : cmsRoutes.pluginsInstall({ from: 'plugins' })
               );
             }}
             className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
@@ -208,7 +233,13 @@ export function PluginsManagerView() {
           </button>
           <button
             type="button"
-            onClick={() => navigateView(cmsRoutes.api('builder'))}
+            onClick={() =>
+              navigateView(
+                activeProjectId
+                  ? cmsRoutes.projectApi(activeProjectId, 'builder')
+                  : cmsRoutes.api('builder')
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
           >
             <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -464,7 +495,13 @@ export function PluginsManagerView() {
                     {id === CORE_PRO_PLUGIN_ID ? (
                       <button
                         type="button"
-                        onClick={() => navigateView(cmsRoutes.core(undefined, { from: 'plugins' }))}
+                        onClick={() =>
+                          navigateView(
+                            activeProjectId
+                              ? cmsRoutes.projectCore(activeProjectId, undefined, { from: 'plugins' })
+                              : cmsRoutes.core(undefined, { from: 'plugins' })
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
                       >
                         <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
@@ -474,7 +511,16 @@ export function PluginsManagerView() {
                     {id === AI_PLATFORM_PLUGIN_ID && enabled ? (
                       <button
                         type="button"
-                        onClick={() => navigateView('/admin/ai-platform')}
+                        onClick={() =>
+                          navigateView(
+                            resolveProjectPluginRoute(
+                              snapshot.adminRoutes,
+                              activeProjectId,
+                              AI_PLATFORM_PLUGIN_ID,
+                              '/admin/ai-platform'
+                            )
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
                       >
                         <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
@@ -484,7 +530,16 @@ export function PluginsManagerView() {
                     {id === SOCIAL_MASTER_PLUGIN_ID && enabled ? (
                       <button
                         type="button"
-                        onClick={() => navigateView('/admin/social-master')}
+                        onClick={() =>
+                          navigateView(
+                            resolveProjectPluginRoute(
+                              snapshot.adminRoutes,
+                              activeProjectId,
+                              SOCIAL_MASTER_PLUGIN_ID,
+                              '/admin/social-master'
+                            )
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
                       >
                         <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
@@ -498,11 +553,24 @@ export function PluginsManagerView() {
                       onClick={() =>
                         navigateView(
                           id === CORE_PRO_PLUGIN_ID
-                            ? cmsRoutes.core(undefined, { from: 'plugins' })
+                            ? activeProjectId
+                              ? cmsRoutes.projectCore(activeProjectId, undefined, { from: 'plugins' })
+                              : cmsRoutes.core(undefined, { from: 'plugins' })
                             : id === AI_PLATFORM_PLUGIN_ID && enabled
-                              ? '/admin/ai-platform?view=settings'
+                              ? resolveProjectPluginRoute(
+                                  snapshot.adminRoutes,
+                                  activeProjectId,
+                                  AI_PLATFORM_PLUGIN_ID,
+                                  '/admin/ai-platform',
+                                  'view=settings'
+                                )
                               : id === SOCIAL_MASTER_PLUGIN_ID && enabled
-                                ? '/admin/social-master'
+                                ? resolveProjectPluginRoute(
+                                    snapshot.adminRoutes,
+                                    activeProjectId,
+                                    SOCIAL_MASTER_PLUGIN_ID,
+                                    '/admin/social-master'
+                                  )
                                 : activeProjectId
                                   ? cmsRoutes.projectPluginSettings(activeProjectId, id)
                                   : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
@@ -579,16 +647,22 @@ export function PluginsManagerView() {
                         <button
                           type="button"
                           disabled={!canManage}
-                          aria-label={`Remove ${plugin.manifest.name} from account`}
+                          aria-label={
+                            activeProjectId
+                              ? `Remove ${plugin.manifest.name} from project`
+                              : `Remove ${plugin.manifest.name} from account`
+                          }
                           onClick={() =>
-                            void (isExternal
-                              ? kernel.removeExternalPackage('plugin', id)
-                              : kernel.removePluginFromAccount(id))
+                            void (activeProjectId
+                              ? kernel.uninstallPluginFromProject(activeProjectId, id)
+                              : isExternal
+                                ? kernel.removeExternalPackage('plugin', id)
+                                : kernel.removePluginFromAccount(id))
                           }
                           className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 whitespace-nowrap disabled:opacity-40"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          {isExternal ? 'Uninstall' : 'Remove'}
+                          {activeProjectId ? 'Remove from Project' : isExternal ? 'Uninstall' : 'Remove'}
                         </button>
                       </>
                     ) : null}

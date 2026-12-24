@@ -52,7 +52,17 @@ export const valdevraLoadingPagePlugin = defineValdevraPlugin<LoadingPageSetting
       id: 'open-loading-page-settings',
       label: 'Open Loading Page Settings',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/loading-page'),
+      action: () => {
+        const match =
+          typeof window !== 'undefined'
+            ? window.location.pathname.match(/^\/admin\/projects\/([^/]+)/)
+            : null;
+        const target =
+          match && match[1] !== 'new'
+            ? `/admin/projects/${match[1]}/ext/${LOADING_PAGE_PLUGIN_ID}/loading-page-settings`
+            : '/admin/loading-page';
+        navigateValdevra(target);
+      },
     },
   ],
 });

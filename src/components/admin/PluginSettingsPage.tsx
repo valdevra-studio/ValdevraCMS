@@ -17,6 +17,7 @@ import { parseQueryString } from '@/src/core/routing';
 import {
   cmsRoutes,
   resolveProjectBackTarget,
+  resolveProjectPluginRoute,
   type RouteOriginKey,
 } from '@/src/core/routes';
 import {
@@ -136,7 +137,13 @@ export function PluginSettingsPage({
           </div>
           <button
             type="button"
-            onClick={() => navigateWithValdevra(cmsRoutes.core(undefined, { from: originKey ?? 'plugins' }))}
+            onClick={() =>
+              navigateWithValdevra(
+                activeProjectId
+                  ? cmsRoutes.projectCore(activeProjectId, undefined, { from: originKey ?? 'plugins' })
+                  : cmsRoutes.core(undefined, { from: originKey ?? 'plugins' })
+              )
+            }
             className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
           >
             Open Core Pro Studio
@@ -171,7 +178,16 @@ export function PluginSettingsPage({
             {socialActive ? (
               <button
                 type="button"
-                onClick={() => navigateWithValdevra('/admin/social-master')}
+                onClick={() =>
+                  navigateWithValdevra(
+                    resolveProjectPluginRoute(
+                      snapshot.adminRoutes,
+                      activeProjectId,
+                      SOCIAL_MASTER_PLUGIN_ID,
+                      '/admin/social-master'
+                    )
+                  )
+                }
                 className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
               >
                 Open Social Master Console
@@ -182,7 +198,16 @@ export function PluginSettingsPage({
                 disabled={!canToggleSocial}
                 onClick={() => {
                   void kernel.activatePlugin(SOCIAL_MASTER_PLUGIN_ID).then((ok) => {
-                    if (ok) navigateWithValdevra('/admin/social-master');
+                    if (ok) {
+                      navigateWithValdevra(
+                        resolveProjectPluginRoute(
+                          kernel.getSnapshot().adminRoutes,
+                          activeProjectId,
+                          SOCIAL_MASTER_PLUGIN_ID,
+                          '/admin/social-master'
+                        )
+                      );
+                    }
                   });
                 }}
                 className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
@@ -231,7 +256,17 @@ export function PluginSettingsPage({
             {aiActive ? (
               <button
                 type="button"
-                onClick={() => navigateWithValdevra('/admin/ai-platform?view=settings')}
+                onClick={() =>
+                  navigateWithValdevra(
+                    resolveProjectPluginRoute(
+                      snapshot.adminRoutes,
+                      activeProjectId,
+                      AI_PLATFORM_PLUGIN_ID,
+                      '/admin/ai-platform',
+                      'view=settings'
+                    )
+                  )
+                }
                 className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
               >
                 Open AI Platform Settings
@@ -242,7 +277,17 @@ export function PluginSettingsPage({
                 disabled={!canToggleAi}
                 onClick={() => {
                   void kernel.activatePlugin(AI_PLATFORM_PLUGIN_ID).then((ok) => {
-                    if (ok) navigateWithValdevra('/admin/ai-platform?view=settings');
+                    if (ok) {
+                      navigateWithValdevra(
+                        resolveProjectPluginRoute(
+                          kernel.getSnapshot().adminRoutes,
+                          activeProjectId,
+                          AI_PLATFORM_PLUGIN_ID,
+                          '/admin/ai-platform',
+                          'view=settings'
+                        )
+                      );
+                    }
                   });
                 }}
                 className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
@@ -252,7 +297,13 @@ export function PluginSettingsPage({
             )}
             <button
               type="button"
-              onClick={() => navigateWithValdevra(cmsRoutes.catalog('master-plugins'))}
+              onClick={() =>
+                navigateWithValdevra(
+                  activeProjectId
+                    ? cmsRoutes.projectCatalog(activeProjectId, 'master-plugins')
+                    : cmsRoutes.catalog('master-plugins')
+                )
+              }
               className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               View in Master Plugins

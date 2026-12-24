@@ -289,7 +289,10 @@ export interface ValdevraProjectAuditEvent {
     | 'project-backup'
     | 'project-member-updated'
     | 'project-api-key-updated'
-    | 'project-blueprint-saved';
+    | 'project-blueprint-saved'
+    | 'project-extension-updated'
+    | 'project-env-updated'
+    | 'project-secret-updated';
   projectId: string;
   targetProjectId?: string;
   actorId: string;
@@ -325,6 +328,13 @@ export interface ValdevraProject {
   updatedAt: string;
 }
 
+export type ProjectRetentionPolicy = 'archive-backup' | 'purge';
+
+export interface ValdevraProjectPluginStorageBucket {
+  schemaVersion: number;
+  data: Record<string, unknown>;
+}
+
 export interface ValdevraProjectContentState<
   TSiteSettings = Record<string, unknown>,
   TContentType = unknown,
@@ -333,6 +343,7 @@ export interface ValdevraProjectContentState<
   TMenu = unknown,
 > {
   activeThemeId: string;
+  installedThemes?: string[];
   enabledPlugins: string[];
   installedPlugins: string[];
   siteSettings: TSiteSettings;
@@ -341,6 +352,7 @@ export interface ValdevraProjectContentState<
   media: TMedia[];
   menus: TMenu[];
   pluginSettings: Record<string, Record<string, unknown>>;
+  pluginStorage?: Record<string, ValdevraProjectPluginStorageBucket>;
   themeCustomizers: Record<string, Record<string, unknown>>;
   themeLinkedPlugins: Record<string, string[]>;
 }

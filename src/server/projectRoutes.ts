@@ -41,6 +41,12 @@ import {
   pushDigitalOceanDnsRecord,
 } from './dnsAdapters.ts';
 import { getActiveRuntimeEnvService, type RuntimeEnvConfigService } from './runtimeEnvConfig.ts';
+import {
+  decryptVaultSecret,
+  encryptVaultSecret,
+  isConfigVaultMasterKeyConfigured,
+  type EncryptedVaultEnvelope,
+} from './configVaultCrypto.ts';
 
 interface IsolatedContentEntry {
   id: string;
@@ -55,7 +61,11 @@ interface IsolatedContentEntry {
 
 interface StoredProjectMeta {
   activeThemeId: string;
+  installedThemes?: string[];
   enabledPlugins: string[];
+  installedPlugins?: string[];
+  pluginSettings?: Record<string, Record<string, unknown>>;
+  themeCustomizers?: Record<string, Record<string, unknown>>;
   siteTitle: string;
   tagline: string;
 }
@@ -101,6 +111,8 @@ interface PersistedStudioState {
   projectApiKeys: Record<string, StoredApiKeyRecord[]>;
   projectBackups?: Record<string, StoredProjectBackup[]>;
   projectBackupPolicies?: Record<string, ProjectBackupPolicy>;
+  /** projectId -> envName -> key -> AES-256-GCM envelope bound with project+env+key AAD. */
+  projectSecrets?: Record<string, Record<string, Record<string, EncryptedVaultEnvelope>>>;
 }
 
 export interface StudioProjectStoreOptions {
@@ -233,6 +245,9 @@ function loadPersistedState(filePath: string): PersistedStudioState | null {
       projectApiKeys: isObjectRecord(parsed.projectApiKeys) ? (parsed.projectApiKeys as Record<string, StoredApiKeyRecord[]>) : {},
       projectBackups: isObjectRecord(parsed.projectBackups) ? (parsed.projectBackups as Record<string, StoredProjectBackup[]>) : {},
       projectBackupPolicies: isObjectRecord(parsed.projectBackupPolicies) ? (parsed.projectBackupPolicies as Record<string, ProjectBackupPolicy>) : {},
+      projectSecrets: isObjectRecord(parsed.projectSecrets)
+        ? (parsed.projectSecrets as Record<string, Record<string, Record<string, EncryptedVaultEnvelope>>>)
+        : {},
     };
   } catch {
     return null;
@@ -311,6 +326,9 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   );
   const projectBackupPolicyMap = new Map<string, ProjectBackupPolicy>(
     Object.entries(loaded?.projectBackupPolicies ?? {})
+  );
+  const projectSecretsMap = new Map<string, Record<string, Record<string, EncryptedVaultEnvelope>>>(
+    Object.entries(loaded?.projectSecrets ?? {})
   );
 
   const getBackupPolicy = (projectId: string): ProjectBackupPolicy => {
@@ -392,6 +410,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
         projectApiKeys: Object.fromEntries(projectApiKeyMap.entries()),
         projectBackups: Object.fromEntries(projectBackupMap.entries()),
         projectBackupPolicies: Object.fromEntries(projectBackupPolicyMap.entries()),
+        projectSecrets: Object.fromEntries(projectSecretsMap.entries()),
       });
     } catch (err) {
       options.logger?.warn('Failed to persist Studio projects state', {
@@ -576,11 +595,17 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
         updatedAt: now,
       }))
     );
+    const initialThemeId = input.themeId || bp.recommendedThemeId || 'valdevra-core-theme';
+    const initialPlugins = Array.from(
+      new Set(['valdevra-core-pro', ...(bp.requiredPluginIds ?? []), ...(input.pluginIds ?? [])])
+    );
     projectMetaMap.set(result.project.id, {
-      activeThemeId: input.themeId || bp.recommendedThemeId || 'valdevra-core-theme',
-      enabledPlugins: Array.from(
-        new Set(['valdevra-core-pro', ...(bp.requiredPluginIds ?? []), ...(input.pluginIds ?? [])])
-      ),
+      activeThemeId: initialThemeId,
+      installedThemes: [initialThemeId],
+      enabledPlugins: initialPlugins,
+      installedPlugins: [...initialPlugins],
+      pluginSettings: {},
+      themeCustomizers: {},
       siteTitle: result.project.name,
       tagline: bp.defaultSiteTagline,
     });
@@ -693,6 +718,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     projectApiKeyMap.delete(id);
     projectBackupMap.delete(id);
     projectBackupPolicyMap.delete(id);
+    projectSecretsMap.delete(id);
     projectMembers = projectMembers.filter((m) => m.projectId !== id);
     const ev = createProjectAuditEvent({
       action: 'project-deleted',
@@ -1727,6 +1753,525 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     res.status(201).json({ projectId: id, entry });
   };
 
+  const ensureProjectMeta = (projectId: string): StoredProjectMeta => {
+    let meta = projectMetaMap.get(projectId);
+    if (!meta) {
+      const proj = projects.find((p) => p.id === projectId);
+      meta = {
+        activeThemeId: 'valdevra-core-theme',
+        installedThemes: ['valdevra-core-theme'],
+        enabledPlugins: ['valdevra-core-pro'],
+        installedPlugins: ['valdevra-core-pro'],
+        pluginSettings: {},
+        themeCustomizers: {},
+        siteTitle: proj?.name ?? projectId,
+        tagline: '',
+      };
+      projectMetaMap.set(projectId, meta);
+    }
+    meta.installedPlugins = Array.from(new Set([...(meta.installedPlugins ?? []), ...meta.enabledPlugins]));
+    meta.installedThemes = Array.from(new Set([...(meta.installedThemes ?? []), meta.activeThemeId]));
+    meta.pluginSettings = meta.pluginSettings ?? {};
+    meta.themeCustomizers = meta.themeCustomizers ?? {};
+    return meta;
+  };
+
+  const VALID_ENV_NAMES = new Set(['development', 'staging', 'production']);
+  const SECRET_KEY_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
+  const SECRET_LIKE_NAME = /(SECRET|PASSWORD|TOKEN|PRIVATE|CREDENTIAL|API_KEY|SIGNING_KEY)/i;
+
+  const secretAad = (projectId: string, envName: string, key: string) =>
+    `project:${projectId}:env:${envName}:secret:${key}`;
+
+  const getProjectExtensionsHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid project identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    if (!authorizeProject(req, res, id, 'projects:read').ok) return;
+    const meta = ensureProjectMeta(id);
+    const activeSet = new Set(meta.enabledPlugins);
+    res.json({
+      projectId: id,
+      scope: `project:${id}`,
+      activeThemeId: meta.activeThemeId,
+      installedThemes: [...(meta.installedThemes ?? [])],
+      installedPlugins: [...(meta.installedPlugins ?? [])],
+      enabledPlugins: [...meta.enabledPlugins],
+      inactivePlugins: (meta.installedPlugins ?? []).filter((pid) => !activeSet.has(pid)),
+      configuredPlugins: Object.keys(meta.pluginSettings ?? {}),
+    });
+  };
+
+  const installProjectPluginHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const pluginId = safeId(req.params.pluginId);
+    if (!id || !pluginId) {
+      res.status(400).json({ error: 'Invalid project or plugin identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:plugins:manage');
+    if (!auth.ok) return;
+    const meta = ensureProjectMeta(id);
+    meta.installedPlugins = Array.from(new Set([...(meta.installedPlugins ?? []), pluginId]));
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Installed plugin "${pluginId}" strictly in project "${id}".`,
+      })
+    );
+    persistNow();
+    res.status(200).json({ ok: true, projectId: id, pluginId, installed: true, active: meta.enabledPlugins.includes(pluginId) });
+  };
+
+  const activateProjectPluginHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const pluginId = safeId(req.params.pluginId);
+    if (!id || !pluginId) {
+      res.status(400).json({ error: 'Invalid project or plugin identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:plugins:manage');
+    if (!auth.ok) return;
+    const meta = ensureProjectMeta(id);
+    meta.installedPlugins = Array.from(new Set([...(meta.installedPlugins ?? []), pluginId]));
+    meta.enabledPlugins = Array.from(new Set([...meta.enabledPlugins, pluginId]));
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Activated plugin "${pluginId}" strictly in project "${id}".`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, pluginId, installed: true, active: true });
+  };
+
+  const deactivateProjectPluginHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const pluginId = safeId(req.params.pluginId);
+    if (!id || !pluginId) {
+      res.status(400).json({ error: 'Invalid project or plugin identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:plugins:manage');
+    if (!auth.ok) return;
+    if (pluginId === 'valdevra-core-pro') {
+      res.status(409).json({ code: 'CORE_PROTECTED', error: 'Core module cannot be disabled.' });
+      return;
+    }
+    const meta = ensureProjectMeta(id);
+    meta.enabledPlugins = meta.enabledPlugins.filter((pid) => pid !== pluginId);
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Deactivated plugin "${pluginId}" in project "${id}".`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, pluginId, active: false });
+  };
+
+  const uninstallProjectPluginHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const pluginId = safeId(req.params.pluginId);
+    if (!id || !pluginId) {
+      res.status(400).json({ error: 'Invalid project or plugin identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:plugins:manage');
+    if (!auth.ok) return;
+    if (pluginId === 'valdevra-core-pro') {
+      res.status(409).json({ code: 'CORE_PROTECTED', error: 'Core module cannot be uninstalled.' });
+      return;
+    }
+    const purgeData = req.query.purgeData === 'true';
+    const meta = ensureProjectMeta(id);
+    meta.enabledPlugins = meta.enabledPlugins.filter((pid) => pid !== pluginId);
+    meta.installedPlugins = (meta.installedPlugins ?? []).filter((pid) => pid !== pluginId);
+    if (purgeData && meta.pluginSettings) {
+      delete meta.pluginSettings[pluginId];
+    }
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Uninstalled plugin "${pluginId}" from project "${id}"${purgeData ? ' (config purged)' : ''}.`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, pluginId, installed: false, purgedData: purgeData });
+  };
+
+  const getProjectPluginConfigHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const pluginId = safeId(req.params.pluginId);
+    if (!id || !pluginId) {
+      res.status(400).json({ error: 'Invalid project or plugin identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    if (!authorizeProject(req, res, id, 'projects:settings:read').ok) return;
+    const meta = ensureProjectMeta(id);
+    res.json({ projectId: id, pluginId, config: meta.pluginSettings?.[pluginId] ?? {} });
+  };
+
+  const putProjectPluginConfigHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const pluginId = safeId(req.params.pluginId);
+    if (!id || !pluginId) {
+      res.status(400).json({ error: 'Invalid project or plugin identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:settings:write');
+    if (!auth.ok) return;
+    if (!isObjectRecord(req.body)) {
+      res.status(400).json({ error: 'Configuration body must be a JSON object.' });
+      return;
+    }
+    const meta = ensureProjectMeta(id);
+    const nextConfig = {
+      ...(meta.pluginSettings?.[pluginId] ?? {}),
+      ...req.body,
+    };
+    meta.pluginSettings = {
+      ...(meta.pluginSettings ?? {}),
+      [pluginId]: nextConfig,
+    };
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Updated configuration for plugin "${pluginId}" in project "${id}".`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, pluginId, config: nextConfig });
+  };
+
+  const installProjectThemeHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const themeId = safeId(req.params.themeId);
+    if (!id || !themeId) {
+      res.status(400).json({ error: 'Invalid project or theme identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:themes:manage');
+    if (!auth.ok) return;
+    const meta = ensureProjectMeta(id);
+    meta.installedThemes = Array.from(new Set([...(meta.installedThemes ?? []), themeId]));
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Installed theme "${themeId}" strictly in project "${id}".`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, themeId, installedThemes: meta.installedThemes });
+  };
+
+  const activateProjectThemeHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const themeId = safeId(req.params.themeId);
+    if (!id || !themeId) {
+      res.status(400).json({ error: 'Invalid project or theme identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:themes:manage');
+    if (!auth.ok) return;
+    const meta = ensureProjectMeta(id);
+    meta.installedThemes = Array.from(new Set([...(meta.installedThemes ?? []), themeId]));
+    meta.activeThemeId = themeId;
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Activated theme "${themeId}" strictly in project "${id}". Studio and other projects unchanged.`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, activeThemeId: themeId });
+  };
+
+  const putProjectThemeConfigHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const themeId = safeId(req.params.themeId);
+    if (!id || !themeId) {
+      res.status(400).json({ error: 'Invalid project or theme identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:settings:write');
+    if (!auth.ok) return;
+    if (!isObjectRecord(req.body)) {
+      res.status(400).json({ error: 'Theme config body must be a JSON object.' });
+      return;
+    }
+    const meta = ensureProjectMeta(id);
+    meta.themeCustomizers = {
+      ...(meta.themeCustomizers ?? {}),
+      [themeId]: req.body,
+    };
+    persistNow();
+    res.json({ ok: true, projectId: id, themeId, config: req.body });
+  };
+
+  const putProjectEnvHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const envName = sanitizeText(req.params.envName, 32);
+    if (!id || !VALID_ENV_NAMES.has(envName)) {
+      res.status(400).json({ error: 'Invalid project identifier or environment name.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    const project = projects.find((p) => p.id === id);
+    if (!project) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:settings:write');
+    if (!auth.ok) return;
+    if (!isObjectRecord(req.body) || typeof req.body.key !== 'string') {
+      res.status(400).json({ error: 'Provide { key, value } JSON body.' });
+      return;
+    }
+    const varKey = req.body.key.trim().toUpperCase();
+    if (!SECRET_KEY_PATTERN.test(varKey)) {
+      res.status(400).json({ error: 'Invalid environment variable name.' });
+      return;
+    }
+    if (SECRET_LIKE_NAME.test(varKey)) {
+      res.status(400).json({
+        code: 'SECRET_IN_PUBLIC_ENV',
+        error: 'Secret-like keys must be stored via the encrypted /secrets endpoint, never in public env vars.',
+      });
+      return;
+    }
+    const val = req.body.value === null ? null : sanitizeText(req.body.value, 500);
+    projects = projects.map((p) => {
+      if (p.id !== id) return p;
+      return {
+        ...p,
+        environments: p.environments.map((env) => {
+          if (env.name !== envName) return env;
+          const nextVars = { ...env.publicVars };
+          if (val === null) delete nextVars[varKey];
+          else nextVars[varKey] = val;
+          return { ...env, publicVars: nextVars };
+        }),
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-env-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `${val === null ? 'Removed' : 'Updated'} public env var "${varKey}" in "${envName}".`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, envName, key: varKey });
+  };
+
+  const listProjectSecretsHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const envName = sanitizeText(req.params.envName, 32);
+    if (!id || !VALID_ENV_NAMES.has(envName)) {
+      res.status(400).json({ error: 'Invalid project identifier or environment name.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    if (!authorizeProject(req, res, id, 'projects:settings:read').ok) return;
+    const envSecrets = projectSecretsMap.get(id)?.[envName] ?? {};
+    res.json({
+      projectId: id,
+      envName,
+      vaultConfigured: isConfigVaultMasterKeyConfigured(),
+      secrets: Object.entries(envSecrets).map(([key, env]) => ({
+        key,
+        alg: env.alg,
+        keyVersion: env.keyVersion,
+        encryptedAt: env.encryptedAt,
+      })),
+    });
+  };
+
+  const putProjectSecretHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const envName = sanitizeText(req.params.envName, 32);
+    const secretKey = sanitizeText(req.params.key, 64).toUpperCase();
+    if (!id || !VALID_ENV_NAMES.has(envName) || !SECRET_KEY_PATTERN.test(secretKey)) {
+      res.status(400).json({ error: 'Invalid project ID, environment name, or secret key.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:settings:write');
+    if (!auth.ok) return;
+    if (!isObjectRecord(req.body) || typeof req.body.value !== 'string' || !req.body.value) {
+      res.status(400).json({ error: 'Secret value must be a non-empty string.' });
+      return;
+    }
+    if (!isConfigVaultMasterKeyConfigured()) {
+      res.status(503).json({
+        code: 'VAULT_KEY_UNCONFIGURED',
+        error: 'VALDEVRA_CONFIG_MASTER_KEY is required on the server to encrypt project secrets.',
+      });
+      return;
+    }
+    const envelope = encryptVaultSecret(req.body.value, secretAad(id, envName, secretKey));
+    const currentProjSecrets = projectSecretsMap.get(id) ?? {};
+    currentProjSecrets[envName] = {
+      ...(currentProjSecrets[envName] ?? {}),
+      [secretKey]: envelope,
+    };
+    projectSecretsMap.set(id, currentProjSecrets);
+    projects = projects.map((p) =>
+      p.id !== id
+        ? p
+        : {
+            ...p,
+            environments: p.environments.map((env) =>
+              env.name !== envName
+                ? env
+                : {
+                    ...env,
+                    secretKeys: Array.from(new Set([...(env.secretKeys ?? []), secretKey])),
+                  }
+            ),
+            updatedAt: new Date().toISOString(),
+          }
+    );
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-secret-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Encrypted secret "${secretKey}" inside project "${id}" (${envName}). Value omitted from audit log.`,
+      })
+    );
+    persistNow();
+    res.status(200).json({
+      ok: true,
+      projectId: id,
+      envName,
+      key: secretKey,
+      alg: envelope.alg,
+      encryptedAt: envelope.encryptedAt,
+    });
+  };
+
+  const deleteProjectSecretHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const envName = sanitizeText(req.params.envName, 32);
+    const secretKey = sanitizeText(req.params.key, 64).toUpperCase();
+    if (!id || !VALID_ENV_NAMES.has(envName) || !SECRET_KEY_PATTERN.test(secretKey)) {
+      res.status(400).json({ error: 'Invalid project ID, environment name, or secret key.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:settings:write');
+    if (!auth.ok) return;
+    const currentProjSecrets = projectSecretsMap.get(id);
+    if (currentProjSecrets?.[envName]) {
+      delete currentProjSecrets[envName][secretKey];
+    }
+    projects = projects.map((p) =>
+      p.id !== id
+        ? p
+        : {
+            ...p,
+            environments: p.environments.map((env) =>
+              env.name !== envName
+                ? env
+                : { ...env, secretKeys: (env.secretKeys ?? []).filter((k) => k !== secretKey) }
+            ),
+            updatedAt: new Date().toISOString(),
+          }
+    );
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-secret-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Deleted secret "${secretKey}" from project "${id}" (${envName}).`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, envName, key: secretKey });
+  };
+
   app.get('/api/studio/projects', listProjectsHandler);
   app.post('/api/studio/projects', jsonBody, createProjectHandler);
   app.get('/api/studio/projects/:id', getProjectHandler);
@@ -1736,6 +2281,20 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   app.post('/api/studio/projects/:id/set-root', setRootHandler);
   app.get('/api/studio/projects/:id/content', getProjectContentHandler);
   app.post('/api/studio/projects/:id/content', jsonBody, createProjectContentHandler);
+  app.get('/api/studio/projects/:id/extensions', getProjectExtensionsHandler);
+  app.post('/api/studio/projects/:id/plugins/:pluginId/install', installProjectPluginHandler);
+  app.post('/api/studio/projects/:id/plugins/:pluginId/activate', activateProjectPluginHandler);
+  app.post('/api/studio/projects/:id/plugins/:pluginId/deactivate', deactivateProjectPluginHandler);
+  app.delete('/api/studio/projects/:id/plugins/:pluginId', uninstallProjectPluginHandler);
+  app.get('/api/studio/projects/:id/plugins/:pluginId/config', getProjectPluginConfigHandler);
+  app.put('/api/studio/projects/:id/plugins/:pluginId/config', jsonBody, putProjectPluginConfigHandler);
+  app.post('/api/studio/projects/:id/themes/:themeId/install', installProjectThemeHandler);
+  app.put('/api/studio/projects/:id/themes/:themeId/activate', activateProjectThemeHandler);
+  app.put('/api/studio/projects/:id/themes/:themeId/config', jsonBody, putProjectThemeConfigHandler);
+  app.put('/api/studio/projects/:id/env/:envName', jsonBody, putProjectEnvHandler);
+  app.get('/api/studio/projects/:id/secrets/:envName', listProjectSecretsHandler);
+  app.put('/api/studio/projects/:id/secrets/:envName/:key', jsonBody, putProjectSecretHandler);
+  app.delete('/api/studio/projects/:id/secrets/:envName/:key', deleteProjectSecretHandler);
   app.post('/api/studio/projects/:id/domains/:domainId/verify', verifyDomainHandler);
   app.post('/api/studio/projects/:id/domains/:domainId/probe-tls', probeDomainTlsHandler);
   app.post('/api/studio/projects/:id/dns/cloudflare-sync', jsonBody, syncCloudflareDnsHandler);
@@ -1767,6 +2326,20 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       'POST /api/studio/projects/:id/set-root',
       'GET /api/studio/projects/:id/content',
       'POST /api/studio/projects/:id/content',
+      'GET /api/studio/projects/:id/extensions',
+      'POST /api/studio/projects/:id/plugins/:pluginId/install',
+      'POST /api/studio/projects/:id/plugins/:pluginId/activate',
+      'POST /api/studio/projects/:id/plugins/:pluginId/deactivate',
+      'DELETE /api/studio/projects/:id/plugins/:pluginId',
+      'GET /api/studio/projects/:id/plugins/:pluginId/config',
+      'PUT /api/studio/projects/:id/plugins/:pluginId/config',
+      'POST /api/studio/projects/:id/themes/:themeId/install',
+      'PUT /api/studio/projects/:id/themes/:themeId/activate',
+      'PUT /api/studio/projects/:id/themes/:themeId/config',
+      'PUT /api/studio/projects/:id/env/:envName',
+      'GET /api/studio/projects/:id/secrets/:envName',
+      'PUT /api/studio/projects/:id/secrets/:envName/:key',
+      'DELETE /api/studio/projects/:id/secrets/:envName/:key',
       'POST /api/studio/projects/:id/domains/:domainId/verify',
       'POST /api/studio/projects/:id/domains/:domainId/probe-tls',
       'POST /api/studio/projects/:id/dns/cloudflare-sync',
@@ -1789,6 +2362,12 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     ],
     getRootProjectId: () => rootProjectId,
     getProjects: () => [...projects],
+    getProjectSecretValue: (projectId: string, envName: string, key: string): string | null => {
+      const normalizedKey = key.trim().toUpperCase();
+      const envelope = projectSecretsMap.get(projectId)?.[envName]?.[normalizedKey];
+      if (!envelope) return null;
+      return decryptVaultSecret(envelope, secretAad(projectId, envName, normalizedKey));
+    },
     authorizeProjectPermission: authorizeProject,
     getProjectCmsSnapshot: (projectId: string): ProjectCmsSnapshot | null => {
       const proj = projects.find((p) => p.id === projectId);

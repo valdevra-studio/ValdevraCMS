@@ -326,7 +326,11 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
     origin: 'catalog-plugins' | 'catalog-dashboard-plugins' | 'catalog-core' = 'catalog-plugins'
   ) => {
     if (pluginId === CORE_PRO_PLUGIN_ID) {
-      navigateAdmin(cmsRoutes.core(undefined, { from: origin }));
+      navigateAdmin(
+        activeProjectId
+          ? cmsRoutes.projectCore(activeProjectId, undefined, { from: origin })
+          : cmsRoutes.core(undefined, { from: origin })
+      );
       return;
     }
     navigateAdmin(
@@ -794,7 +798,11 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                             <button
                               type="button"
                               onClick={() =>
-                                navigateAdmin(cmsRoutes.dashboardTheme(`plugin:${id}`))
+                                navigateAdmin(
+                                  activeProjectId
+                                    ? cmsRoutes.projectDashboardTheme(activeProjectId, `plugin:${id}`)
+                                    : cmsRoutes.dashboardTheme(`plugin:${id}`)
+                                )
                               }
                               title={`Open ${plugin.manifest.name} settings inside ${activeDashboardThemeName}`}
                               className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
@@ -1246,9 +1254,11 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         aria-label={`Configure ${dt.manifest.name}`}
                         onClick={() =>
                           navigateAdmin(
-                            cmsRoutes.catalogDashboardTheme(entry.id, undefined, {
-                              from: 'catalog-dashboard-themes',
-                            })
+                            activeProjectId
+                              ? cmsRoutes.projectDashboardThemeSettings(activeProjectId, entry.id)
+                              : cmsRoutes.catalogDashboardTheme(entry.id, undefined, {
+                                  from: 'catalog-dashboard-themes',
+                                })
                           )
                         }
                         className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
@@ -1363,7 +1373,13 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           <>
                             <button
                               type="button"
-                              onClick={() => navigateAdmin(cmsRoutes.dashboardTheme(`plugin:${id}`))}
+                              onClick={() =>
+                                navigateAdmin(
+                                  activeProjectId
+                                    ? cmsRoutes.projectDashboardTheme(activeProjectId, `plugin:${id}`)
+                                    : cmsRoutes.dashboardTheme(`plugin:${id}`)
+                                )
+                              }
                               className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
                             >
                               Theme Settings
@@ -1437,7 +1453,13 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               </button>
               <button
                 type="button"
-                onClick={() => navigateAdmin(cmsRoutes.core('core-catalog', { from: 'catalog-core' }))}
+                onClick={() =>
+                  navigateAdmin(
+                    activeProjectId
+                      ? cmsRoutes.projectCore(activeProjectId, 'core-catalog', { from: 'catalog-core' })
+                      : cmsRoutes.core('core-catalog', { from: 'catalog-core' })
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
               >
                 <span>Open Core Pro Catalog</span>
@@ -1589,7 +1611,13 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         {isDocked ? (
                           <button
                             type="button"
-                            onClick={() => navigateAdmin(cmsRoutes.core(id, { from: 'catalog-core' }))}
+                            onClick={() =>
+                              navigateAdmin(
+                                activeProjectId
+                                  ? cmsRoutes.projectCore(activeProjectId, id, { from: 'catalog-core' })
+                                  : cmsRoutes.core(id, { from: 'catalog-core' })
+                              )
+                            }
                             title="Open this docked module inside ValdevraCMS Core Pro"
                             className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                           >

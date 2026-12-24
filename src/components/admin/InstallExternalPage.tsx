@@ -11,11 +11,11 @@ interface InstallExternalPageProps {
 }
 
 export function InstallExternalPage({ expectedKind }: InstallExternalPageProps) {
-  const { kernel } = useValdevraStore();
+  const { kernel, activeProjectId } = useValdevraStore();
   const navSearch = useValdevraSearch();
   const query = parseQueryString(navSearch);
 
-  const fromProjectId = query.fromProjectId?.trim() || null;
+  const fromProjectId = activeProjectId || query.fromProjectId?.trim() || null;
 
   const fallbackBack = fromProjectId
     ? expectedKind === 'theme'
