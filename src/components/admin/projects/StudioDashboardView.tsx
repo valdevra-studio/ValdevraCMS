@@ -20,11 +20,20 @@ import {
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { AI_WEB_BUILDER_PRO_THEME_ID } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/manifest';
+import { StudioHomeWorkspace } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/components/StudioHomeWorkspace';
 
 export function StudioDashboardView() {
   const router = useValdevraRouter();
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, previewDashboardThemeId } = useValdevraStore();
   if (!kernel || !snapshot) return null;
+
+  const effectiveDashId = snapshot.safeMode
+    ? 'dashboard-classic-cms'
+    : (previewDashboardThemeId ?? snapshot.activeDashboardThemeId);
+  if (effectiveDashId === AI_WEB_BUILDER_PRO_THEME_ID) {
+    return <StudioHomeWorkspace />;
+  }
 
   const projects = snapshot.projects ?? [];
   const rootProject =

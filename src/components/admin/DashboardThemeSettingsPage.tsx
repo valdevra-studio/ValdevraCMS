@@ -44,6 +44,8 @@ import { useValdevraStore } from '@/src/core/store';
 import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
 import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
 import { DashboardThemePluginSettingsPanel } from './DashboardThemePluginSettingsPanel';
+import { AI_WEB_BUILDER_PRO_THEME_ID } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/manifest';
+import { ThemeCustomizationPanel } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/components/ThemeCustomizationPanel';
 
 type ConfigSectionId = 'themes' | 'appearance' | 'widgets' | 'plugins' | 'advanced';
 
@@ -788,6 +790,7 @@ export function DashboardThemeSettingsPage({
               Reset Theme Defaults
             </button>
           </div>
+          {resolvedId === AI_WEB_BUILDER_PRO_THEME_ID ? <ThemeCustomizationPanel /> : null}
         </div>
       ) : null}
 

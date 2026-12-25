@@ -23,6 +23,8 @@ import {
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { AI_WEB_BUILDER_PRO_THEME_ID } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/manifest';
+import { Code2, Sparkles } from '@/src/valdevra/iconsReact';
 
 interface ProjectOverviewViewProps {
   projectId: string;
@@ -101,9 +103,53 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
   );
 
   const isolationReport = kernel.getProjectIsolationReport(project.id);
+  const isAwbpActive =
+    !snapshot.safeMode && snapshot.activeDashboardThemeId === AI_WEB_BUILDER_PRO_THEME_ID;
 
   return (
     <div className="space-y-6">
+      {isAwbpActive ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs"
+          style={{
+            backgroundColor: 'var(--dash-surface)',
+            borderColor: 'var(--dash-border)',
+            color: 'var(--dash-text)',
+          }}
+        >
+          <span className="font-medium opacity-85">
+            Project-scoped workspace active for <strong>{project.name}</strong>
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.workspace())}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium cursor-pointer"
+              style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
+            >
+              <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Developer Workspace
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.aiBuilder())}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold cursor-pointer"
+              style={{ backgroundColor: 'var(--dash-accent)', color: 'var(--dash-accent-text)' }}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              AI Builder
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.admin())}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium cursor-pointer"
+              style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text-muted)' }}
+            >
+              Back to Studio
+            </button>
+          </div>
+        </div>
+      ) : null}
       <section
         className="rounded-2xl border p-5 sm:p-6"
         style={{

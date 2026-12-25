@@ -53,9 +53,9 @@ async function createTestKernel(options?: { safeMode?: boolean }) {
 }
 
 describe('Dashboard Themes & Plugins Platform', () => {
-  it('ships 5 genuinely distinct built-in dashboard themes with valid manifests and responsive contracts', () => {
-    expect(BUILTIN_DASHBOARD_THEMES.length).toBe(5);
-    expect(DASHBOARD_THEME_CATALOG_DATABASE.length).toBe(5);
+  it('ships 6 genuinely distinct built-in dashboard themes with valid manifests and responsive contracts', () => {
+    expect(BUILTIN_DASHBOARD_THEMES.length).toBe(6);
+    expect(DASHBOARD_THEME_CATALOG_DATABASE.length).toBe(6);
 
     const ids = new Set<string>();
     const appearances = new Set<string>();

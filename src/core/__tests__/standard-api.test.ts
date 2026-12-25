@@ -396,7 +396,7 @@ test('Architectural boundary & folder layout: all src/plugins/* and src/themes/*
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
 
-  assert.equal(pluginDirs.length, 47, `Expected 47 standardized plugin folders, found ${pluginDirs.length}`);
+  assert.equal(pluginDirs.length, 48, `Expected 48 standardized plugin folders, found ${pluginDirs.length}`);
   for (const dir of pluginDirs) {
     const base = path.join(pluginsDir, dir);
     assert.ok(fs.existsSync(path.join(base, 'manifest.ts')), `Missing manifest.ts in src/plugins/${dir}`);
@@ -622,8 +622,8 @@ test('Pro SDK builders, validators, multi-feature scaffolders, and kernel.regist
 test('Workspace auto-discovery scanner audits all plugin & theme folders and portable .valdevra.json packages persist cleanly across kernel restarts', async () => {
   const rootDir = path.resolve(__dirname, '../../..');
   const report = discoverWorkspaceExtensions(rootDir);
-  assert.equal(report.summary.totalPlugins, 47);
-  assert.equal(report.summary.compliantPlugins, 47);
+  assert.equal(report.summary.totalPlugins, 48);
+  assert.equal(report.summary.compliantPlugins, 48);
   assert.equal(report.summary.totalThemes, 13);
   assert.equal(report.summary.compliantThemes, 13);
   assert.equal(report.summary.duplicateIdCount, 0);
@@ -4959,7 +4959,7 @@ test('Audit regression: all 10 built-in themes and all 10 plugins wire settings,
     .readdirSync(path.resolve('src/plugins'), { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
-  assert.equal(pluginDirs.length, 47);
+  assert.equal(pluginDirs.length, 48);
   for (const dir of pluginDirs) {
     const baseDir = path.resolve('src/plugins', dir);
     const settingsPath = path.join(baseDir, 'settings.ts');
@@ -5503,7 +5503,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
     'valdevra-accessibility-kit',
   ] as const;
 
-  assert.equal(PLUGIN_CATALOG_DATABASE.length, 55);
+  assert.equal(PLUGIN_CATALOG_DATABASE.length, 56);
   assert.equal(STORE_PRO_REQUIRED_PLUGINS.length, 6);
 
   const readSourceFiles = (baseDir: string) =>
@@ -5617,7 +5617,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
   await kernel.switchTheme('valdevra-store-pro');
 
   const allInstallableIds = PLUGIN_CATALOG_DATABASE.filter((p) => !p.isCore).map((p) => p.id);
-  assert.equal(allInstallableIds.length, 54);
+  assert.equal(allInstallableIds.length, 55);
 
   // Install 1 bundle inside valdevra-store-pro, another inside valdevra-minimal -> strict isolation
   const storeBundle = BUSINESS_PLUGIN_BUNDLES[0]!;
@@ -5647,7 +5647,7 @@ test('57. All 16 business catalog plugins pass SDK contract, source audit, curat
     const ok = await kernel.activatePlugin(pid);
     assert.equal(ok, true, `Failed to activate ${pid}`);
   }
-  assert.equal(kernel.getSnapshot().enabledPlugins.length, 52);
+  assert.equal(kernel.getSnapshot().enabledPlugins.length, 53);
   // Global activations MUST NOT leak into valdevra-store-pro's linked plugin rail
   assert.equal(kernel.getActiveThemeLinkedPlugins('valdevra-store-pro').length, 4);
 });
@@ -5677,7 +5677,7 @@ test('58. Core Catalog & 16 Core SDK Pro plugins pass SDK contracts, folder/sour
 
   assert.equal(CORE_PLUGIN_CATALOG_DATABASE.length, 16);
   assert.equal(CORE_PLUGIN_BUNDLES.length, 4);
-  assert.equal(PLUGIN_CATALOG_DATABASE.length, 55);
+  assert.equal(PLUGIN_CATALOG_DATABASE.length, 56);
 
   const bundleIds = CORE_PLUGIN_BUNDLES.flatMap((b) => [...b.pluginIds]);
   assert.equal(new Set(bundleIds).size, 16);
@@ -5792,7 +5792,7 @@ test('58. Core Catalog & 16 Core SDK Pro plugins pass SDK contracts, folder/sour
   for (const c of CORE_PLUGIN_CATALOG_DATABASE) kernel.registerCoreCatalogPlugin(c);
   await kernel.boot();
 
-  assert.equal(kernel.getPluginCatalog().length, 55);
+  assert.equal(kernel.getPluginCatalog().length, 56);
   assert.equal(kernel.getCorePluginCatalog().length, 16);
   assert.deepEqual(kernel.getSnapshot().enabledCorePlugins, []);
   assert.equal(kernel.getSnapshot().enabledPlugins.length, 7);

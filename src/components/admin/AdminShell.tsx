@@ -46,6 +46,14 @@ import { Globe, Server } from '@/src/valdevra/iconsReact';
 import { ProjectSwitcher } from './projects/ProjectSwitcher';
 import { SnapshotRenderStage } from './snapshots/SnapshotRenderStage';
 import { SnapshotStudioAutoRunner } from './snapshots/SnapshotStudioAutoRunner';
+import { AI_WEB_BUILDER_PRO_THEME_ID } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/manifest';
+import {
+  buildScopedThemeStyleVars,
+  loadAiBuilderProPrefs,
+  saveAiBuilderProPrefs,
+  type AiWebBuilderProPreferences,
+} from '@/src/catalog/dashboard-themes/ai-web-builder-pro/preferences';
+import { Bot, Sparkles } from '@/src/valdevra/iconsReact';
 
 type PrimaryMenuId =
   | 'dashboard'
@@ -186,8 +194,16 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   const { kernel, snapshot, setCommandPaletteOpen, previewDashboardThemeId, setPreviewDashboardThemeId } = useValdevraStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeHeaderMenu, setActiveHeaderMenu] = useState<'theme' | 'alerts' | null>(null);
+  const [awbpPrefs, setAwbpPrefs] = useState<AiWebBuilderProPreferences>(() => loadAiBuilderProPrefs());
+  const [navSearch, setNavSearch] = useState('');
   const headerMenusRef = useRef<HTMLDivElement | null>(null);
   const currentSearch = useValdevraSearch();
+
+  useEffect(() => {
+    const syncPrefs = () => setAwbpPrefs(loadAiBuilderProPrefs());
+    window.addEventListener('awbp:prefs-updated', syncPrefs);
+    return () => window.removeEventListener('awbp:prefs-updated', syncPrefs);
+  }, []);
 
   const visibleMenuItems = useMemo(() => {
     if (!snapshot || !kernel) return [];
@@ -355,7 +371,16 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     '--dash-font-body': effectiveDashTheme.tokens.typography.bodyFont,
     '--dash-font-display': effectiveDashTheme.tokens.typography.displayFont,
     '--dash-font-mono': effectiveDashTheme.tokens.typography.monoFont,
+    ...(effectiveDashTheme.manifest.id === AI_WEB_BUILDER_PRO_THEME_ID
+      ? buildScopedThemeStyleVars(awbpPrefs, isDarkDash)
+      : {}),
   } as React.CSSProperties;
+  const isAwbpActive = effectiveDashTheme.manifest.id === AI_WEB_BUILDER_PRO_THEME_ID;
+  const toggleAwbpSidebarCollapse = () => {
+    const next = { ...awbpPrefs, sidebarCollapsed: !awbpPrefs.sidebarCollapsed };
+    setAwbpPrefs(next);
+    saveAiBuilderProPrefs(next);
+  };
 
   const navigateTo = (targetPath: string) => {
     setMobileOpen(false);
@@ -511,6 +536,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         title: 'Studio',
         items: [
           { id: 'dash-overview', label: 'Studio Overview', path: cmsRoutes.admin(), icon: LayoutDashboard },
+          ...(isAwbpActive
+            ? [
+                { id: 'dash-workspace', label: 'Developer Workspace', path: cmsRoutes.workspace(), icon: Code2 },
+                { id: 'dash-ai-builder', label: 'AI Builder', path: cmsRoutes.aiBuilder(), icon: Sparkles },
+                { id: 'dash-agent-studio', label: 'Agent & Workflows', path: cmsRoutes.agentStudio(), icon: Bot },
+              ]
+            : []),
           { id: 'dash-projects', label: 'All Projects', path: cmsRoutes.projects(), icon: Layers, badge: String((snapshot.projects ?? []).length) },
           { id: 'dash-new-project', label: 'Create Project', path: cmsRoutes.projectNew(), icon: FolderOpen },
           ...(rootProject
@@ -739,7 +771,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   const renderAccordionNavigation = (isMobile: boolean) => (
     <div
       data-testid="admin-nav-accordion"
-      className="w-[min(18rem,calc(100vw-2.5rem))] lg:w-60 xl:w-64 shrink-0 flex flex-col justify-between h-full border-r"
+      className={`shrink-0 flex flex-col justify-between h-full border-r ${
+        isAwbpActive && !isMobile ? 'w-[var(--awbp-sidebar-w,256px)] transition-[width] duration-150' : 'w-[min(18rem,calc(100vw-2.5rem))] lg:w-60 xl:w-64'
+      }`}
       style={{ backgroundColor: navBg, color: navText, borderColor: navBorder }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -760,7 +794,20 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             ValdevraCMS Pro
           </button>
           <div className="flex items-center gap-1">
-            {renderLayoutToggleButton()}
+            {isAwbpActive && !isMobile ? (
+              <button
+                type="button"
+                aria-label="Collapse sidebar to icon rail"
+                title="Collapse sidebar"
+                onClick={toggleAwbpSidebarCollapse}
+                className="rounded p-1.5 opacity-75 hover:opacity-100 transition-opacity shrink-0"
+                style={{ color: navText }}
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : (
+              renderLayoutToggleButton()
+            )}
             {isMobile ? (
               <button
                 type="button"
@@ -774,6 +821,30 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             ) : null}
           </div>
         </div>
+
+        {isAwbpActive ? (
+          <div className="px-2.5 pt-2.5">
+            <label className="relative block">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-60"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Filter navigation"
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Search studio..."
+                className="h-8 w-full rounded-md border pl-8 pr-2 text-xs focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--dash-surface-muted)',
+                  borderColor: navBorder,
+                  color: navText,
+                }}
+              />
+            </label>
+          </div>
+        ) : null}
 
         {routeProjectId ? (
           <div className="border-b px-2.5 py-2" style={{ borderColor: navBorder }}>
@@ -794,7 +865,12 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         ) : null}
 
         <nav aria-label="Primary sections" className="p-2.5 space-y-1">
-          {PRIMARY_ITEMS.map((item) => {
+          {PRIMARY_ITEMS.filter((item) => {
+            if (!isAwbpActive || !navSearch.trim()) return true;
+            const q = navSearch.trim().toLowerCase();
+            if (item.label.toLowerCase().includes(q)) return true;
+            return getSubmenuForPrimary(item.id).items.some((s) => s.label.toLowerCase().includes(q));
+          }).map((item) => {
             const Icon = item.icon;
             const isSelected = selectedPrimary === item.id;
             const isExpanded = expandedPrimary === item.id;
@@ -1185,6 +1261,18 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
         className="flex flex-col items-center gap-2 pb-4 border-t pt-3"
         style={{ borderColor: navBorder }}
       >
+        {isAwbpActive ? (
+          <button
+            type="button"
+            title="Expand sidebar"
+            aria-label="Expand sidebar"
+            onClick={toggleAwbpSidebarCollapse}
+            className="flex h-9 w-9 items-center justify-center rounded-md border opacity-85 hover:opacity-100"
+            style={{ borderColor: navBorder, color: navText }}
+          >
+            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
         <span className="font-mono text-[9px] opacity-60">v{API_VERSION}</span>
       </div>
     </div>
@@ -1192,6 +1280,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
 
   const renderNavigation = (isMobile: boolean) => {
     if (isMobile) return renderAccordionNavigation(true);
+    if (isAwbpActive && awbpPrefs.sidebarCollapsed && effectiveNavStyle === 'sidebar-classic') {
+      return renderCompactIconRail();
+    }
     if (effectiveNavStyle === 'dual-rail') return renderDualNavigation(false);
     if (effectiveNavStyle === 'sidebar-compact' || effectiveNavStyle === 'command-console') {
       return renderCompactIconRail();

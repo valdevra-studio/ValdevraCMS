@@ -91,6 +91,21 @@ const DocsHubView = lazy(() =>
 const CoreProView = lazy(() =>
   import('./CoreProView').then((mod) => ({ default: mod.CoreProView }))
 );
+const DeveloperWorkspaceView = lazy(() =>
+  import('@/src/catalog/dashboard-themes/ai-web-builder-pro/components/DeveloperWorkspace').then((mod) => ({
+    default: mod.DeveloperWorkspace,
+  }))
+);
+const AIBuilderWorkspaceView = lazy(() =>
+  import('@/src/catalog/dashboard-themes/ai-web-builder-pro/components/AIBuilderWorkspace').then((mod) => ({
+    default: mod.AIBuilderWorkspace,
+  }))
+);
+const AgentWorkflowStudioView = lazy(() =>
+  import('@/src/catalog/dashboard-themes/ai-web-builder-pro/components/AgentWorkflowStudio').then((mod) => ({
+    default: mod.AgentWorkflowStudio,
+  }))
+);
 
 function AdminViewFallback() {
   return <ValdevraLoadingPage scope="workspace" className="py-12" />;
@@ -250,6 +265,18 @@ export function AdminRouter() {
       case 'dashboard':
         breadcrumb = 'Studio Overview';
         content = <StudioDashboardView />;
+        break;
+      case 'workspace':
+        breadcrumb = 'Developer Workspace';
+        content = <DeveloperWorkspaceView />;
+        break;
+      case 'ai-builder':
+        breadcrumb = 'AI Builder';
+        content = <AIBuilderWorkspaceView />;
+        break;
+      case 'agent-studio':
+        breadcrumb = 'Agent & Workflow Studio';
+        content = <AgentWorkflowStudioView />;
         break;
       case 'projects':
         breadcrumb = 'Projects';

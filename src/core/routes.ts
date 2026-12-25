@@ -312,6 +312,9 @@ export const cmsRoutes = {
     }),
   menus: (menuId?: string) => appendQuery('/admin/menus', { menu: menuId || undefined }),
   themes: () => '/admin/themes',
+  workspace: () => '/admin/workspace',
+  aiBuilder: () => '/admin/ai-builder',
+  agentStudio: () => '/admin/agent-studio',
   dashboardThemes: () => '/admin/themes/dashboard',
   dashboardTheme: (sectionId?: string) =>
     sectionId ? `/admin/dashboard-theme/${encodeSeg(sectionId)}` : '/admin/dashboard-theme',
@@ -624,6 +627,9 @@ export type ParsedAdminRoute =
   | { kind: 'extensions'; tab: ExtensionsTabId }
   | { kind: 'compliance' }
   | { kind: 'health' }
+  | { kind: 'workspace' }
+  | { kind: 'ai-builder' }
+  | { kind: 'agent-studio' }
   | { kind: 'domains' }
   | { kind: 'projects' }
   | { kind: 'project-new' }
@@ -677,6 +683,9 @@ export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
   if (first === 'users' && segments.length === 1) return { kind: 'users' };
   if (first === 'compliance' && segments.length === 1) return { kind: 'compliance' };
   if (first === 'health' && segments.length === 1) return { kind: 'health' };
+  if (first === 'workspace' && segments.length === 1) return { kind: 'workspace' };
+  if (first === 'ai-builder' && segments.length === 1) return { kind: 'ai-builder' };
+  if (first === 'agent-studio' && segments.length === 1) return { kind: 'agent-studio' };
   if (first === 'domains' && segments.length === 1) return { kind: 'domains' };
 
   if (first === 'projects') {

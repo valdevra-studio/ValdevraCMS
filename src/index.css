@@ -76,6 +76,30 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* Scoped AI Web Builder Pro Theme Presentation (zero global !important overrides) */
+[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"] {
+  --awbp-accent-2: #8b5cf6;
+  --awbp-success: #10b981;
+  --awbp-warning: #f59e0b;
+}
+
+[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"][data-dashboard-mode="dark"] {
+  background-color: var(--dash-bg);
+  color: var(--dash-text);
+}
+
+[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"][data-dashboard-mode="dark"] :is(input, select, textarea)::placeholder {
+  color: var(--dash-text-muted);
+}
+
+[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"][data-dashboard-mode="dark"] .valdevra-slot-region {
+  color: var(--dash-text);
+}
+
+[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"] h1 {
+  letter-spacing: -0.025em;
+}
+
 /* Scoped Light-Surface Warm/Neutral Theme Harmonization */
 [data-valdevra-surface="admin"][data-dashboard-mode="light"] main .bg-white {
   background-color: var(--dash-surface);

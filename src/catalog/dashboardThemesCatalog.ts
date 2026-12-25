@@ -4,6 +4,7 @@ import {
   type ValdevraDashboardTheme,
   type ValdevraDashboardWidgetLayoutItem,
 } from '@cmsvaldevra/sdk';
+import { aiWebBuilderProDashboardTheme } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/manifest';
 
 export const DEFAULT_DASHBOARD_THEME_ID = 'dashboard-classic-cms';
 
@@ -567,6 +568,7 @@ export const BUILTIN_DASHBOARD_THEMES: readonly ValdevraDashboardTheme[] = Objec
   editorialStudioDashboardTheme,
   analyticsStudioDashboardTheme,
   controlCenterDashboardTheme,
+  aiWebBuilderProDashboardTheme,
 ]);
 
 export const DASHBOARD_THEME_CATALOG_DATABASE: readonly ValdevraCatalogDashboardThemeEntry[] =
@@ -601,6 +603,12 @@ export const DASHBOARD_THEME_CATALOG_DATABASE: readonly ValdevraCatalogDashboard
       category: controlCenterDashboardTheme.manifest.category,
       tags: controlCenterDashboardTheme.manifest.tags,
       theme: controlCenterDashboardTheme,
+    },
+    {
+      id: aiWebBuilderProDashboardTheme.manifest.id,
+      category: aiWebBuilderProDashboardTheme.manifest.category,
+      tags: aiWebBuilderProDashboardTheme.manifest.tags,
+      theme: aiWebBuilderProDashboardTheme,
     },
   ]);
 

@@ -1,0 +1,105 @@
+import { API_VERSION, type ValdevraDashboardTheme } from '@cmsvaldevra/sdk';
+
+export const AI_WEB_BUILDER_PRO_THEME_ID = 'ai-web-builder-pro';
+
+export const aiWebBuilderProDashboardTheme: ValdevraDashboardTheme = {
+  manifest: {
+    id: AI_WEB_BUILDER_PRO_THEME_ID,
+    name: 'AI Web Builder Pro',
+    version: '1.0.0',
+    apiVersion: API_VERSION,
+    author: 'Valdevra Studio',
+    description:
+      'Dark-navy AI developer workspace and Studio administration theme with collapsible navigation, 11-tool developer dashboard, and docked AI Builder composer.',
+    category: 'Developer & AI Studio',
+    tags: ['dark', 'navy', 'ai-builder', 'developer', 'workspace', 'cyan', 'violet'],
+    navStyle: 'sidebar-classic',
+    density: 'comfortable',
+    appearance: 'dark',
+    homePreset: 'console',
+    headerStyle: 'console',
+    supports: {
+      lightMode: true,
+      darkMode: true,
+      topNav: true,
+      compactRail: true,
+      widgetGrid: true,
+    },
+    responsive: {
+      supportedViewports: ['mobile', 'tablet', 'desktop', 'ultrawide'],
+      fluidLayout: true,
+      mobileNavigation: 'drawer',
+      touchFriendly: true,
+      containerQueries: true,
+      minViewportPx: 320,
+    },
+    dependencies: [
+      {
+        pluginId: 'valdevra-web-ai',
+        required: false,
+        reason: 'Connects the AI Builder model indicator and runtime workflows to Valdevra Web AI.',
+      },
+      {
+        pluginId: 'valdevra-ai-software-engineering',
+        required: false,
+        reason: 'Links Agent Builder and engineering automation directly to the active Master Plugin.',
+      },
+      {
+        pluginId: 'valdevra-packages-registry',
+        required: false,
+        reason: 'Provides package and module catalog inspection from the Developer Workspace.',
+      },
+    ],
+  },
+  tokens: {
+    colors: {
+      background: '#070b14',
+      surface: '#0d1526',
+      surfaceMuted: '#131d33',
+      surfaceHover: '#1a2744',
+      text: '#f1f5f9',
+      textMuted: '#94a3b8',
+      border: '#1e2d4a',
+      borderStrong: '#2c4166',
+      accent: '#06b6d4',
+      accentText: '#04151c',
+      navBg: '#090e1a',
+      navText: '#e2e8f0',
+      navMuted: '#7c8ea8',
+      navActiveBg: '#06b6d4',
+      navActiveText: '#04151c',
+      navBorder: '#162238',
+      headerBg: '#0b1221',
+    },
+    typography: {
+      displayFont: 'var(--font-manrope), var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif',
+      bodyFont: 'var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif',
+      monoFont: 'var(--font-jetbrains-mono), ui-monospace, monospace',
+    },
+    radii: {
+      card: '0.75rem',
+      control: '0.5rem',
+    },
+  },
+  configDefaults: {
+    accentColor: '#06b6d4',
+    appearanceOverride: 'default',
+    densityOverride: 'default',
+    navStyleOverride: 'default',
+    cornerRadius: 'soft',
+    showBreadcrumbs: true,
+    showQuickStats: true,
+    showRecoveryBanner: false,
+    welcomeMessage: 'Dark navy developer workspace · AI Builder & modular Valdevra Studio.',
+  },
+  defaultWidgets: [
+    { id: 'core-kpis', size: 'full', visible: true },
+    { id: 'core-quick-actions', size: 'full', visible: true },
+    { id: 'core-plugin-slots', size: 'half', visible: true },
+    { id: 'core-recent-entries', size: 'half', visible: true },
+    { id: 'core-runtime-health', size: 'full', visible: true },
+    { id: 'core-governance-summary', size: 'half', visible: false },
+    { id: 'core-content-breakdown', size: 'half', visible: false },
+  ],
+  previewSwatches: ['#070b14', '#06b6d4', '#8b5cf6'],
+};

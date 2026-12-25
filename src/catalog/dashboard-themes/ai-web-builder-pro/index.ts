@@ -1,0 +1,30 @@
+export { aiWebBuilderProDashboardTheme, AI_WEB_BUILDER_PRO_THEME_ID } from './manifest';
+export {
+  AWBP_PREFS_STORAGE_KEY,
+  AWBP_SECONDARY_ACCENT_PRESETS,
+  AWBP_SIDEBAR_WIDTH_PX,
+  AWBP_SURFACE_TONES,
+  buildScopedThemeStyleVars,
+  getDefaultAiBuilderProPrefs,
+  isValidHexColor,
+  loadAiBuilderProPrefs,
+  mergeAiBuilderProPrefs,
+  resetAiBuilderProPrefs,
+  saveAiBuilderProPrefs,
+  type AiWebBuilderProPreferences,
+  type AwbpCardDensity,
+  type AwbpSidebarWidth,
+  type AwbpSurfaceTone,
+  type AwbpTypographyPreset,
+} from './preferences';
+export {
+  AI_BUILDER_MODES,
+  AI_BUILDER_STACKS,
+  AI_BUILDER_SUGGESTED_PROMPTS,
+  AI_BUILDER_TEMPLATES,
+  DEVELOPER_WORKSPACE_TOOLS,
+  type AiBuilderModeId,
+  type AiBuilderTemplate,
+  type DeveloperToolCategory,
+  type DeveloperToolDefinition,
+} from './catalog';

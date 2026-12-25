@@ -195,6 +195,23 @@ export const MASTER_PLUGIN_CATALOG: readonly ValdevraMasterPlugin[] = Object.fre
       { pluginId: 'valdevra-ai-agent-development-platform', role: 'Shared AI models, agents, RAG, MCP & guardrails', defaultEnabled: true },
     ]),
   },
+  {
+    id: 'master-valdevra-web-ai',
+    name: 'Valdevra Web AI Master Ecosystem',
+    version: '1.0.0',
+    category: 'AI Development',
+    summary: 'CPU-first Web AI Master Plugin coordinating 45 modules, 3-level registries, reuse engine, and existing Valdevra plugins.',
+    description:
+      'Combines the Valdevra Web AI Master Plugin (45 modular contracts, independent CPU-native Compute Engine with zero WebGPU, honest deterministic planner + loopback model adapters, 12-step component generator, 13 specialist agents) with existing reusable ecosystem plugins via their documented public APIs.',
+    tags: ['web-ai', 'compute-engine', 'cpu-native', 'registry', 'reuse', 'component-generator', 'master-plugin'],
+    members: Object.freeze([
+      { pluginId: 'valdevra-web-ai', role: 'Web AI orchestrator, AI engine & CPU compute runtime', defaultEnabled: true },
+      { pluginId: 'valdevra-packages-registry', role: 'Global 150-package registry & dependency resolution', defaultEnabled: true },
+      { pluginId: 'valdevra-ai-software-engineering', role: 'Engineering runtime & code analysis (public API)', defaultEnabled: true },
+      { pluginId: 'valdevra-ai-agent-development-platform', role: 'Shared AI agents, RAG, MCP & guardrails', defaultEnabled: true },
+      { pluginId: 'valdevra-multi-database', role: 'Project-scoped PostgreSQL & Firestore orchestration', defaultEnabled: false },
+    ]),
+  },
 ]);
 
 export function getMasterPluginById(masterId: string): ValdevraMasterPlugin | undefined {

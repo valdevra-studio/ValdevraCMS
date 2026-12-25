@@ -61,6 +61,7 @@ import { valdevraSocialMasterPlugin } from '@/src/plugins/valdevra-social-master
 import { valdevraAiEngBuilderPlugin } from '@/src/plugins/valdevra-ai-software-engineering-builder';
 import { valdevraAiEngMasterPlugin } from '@/src/plugins/valdevra-ai-software-engineering';
 import { valdevraPackagesRegistryPlugin } from '@/src/plugins/valdevra-packages-registry';
+import { valdevraWebAiPlugin } from '@/src/plugins/valdevra-web-ai';
 
 export {
   coreProPlugin,
@@ -120,6 +121,7 @@ export {
   valdevraAiEngBuilderPlugin,
   valdevraAiEngMasterPlugin,
   valdevraPackagesRegistryPlugin,
+  valdevraWebAiPlugin,
 };
 
 const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
@@ -513,6 +515,13 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['master-plugin', 'packages-registry', 'package-factory', 'dependencies', 'project-isolation', 'native'],
     settingsConfig: valdevraPackagesRegistryPlugin.settingsConfig,
     plugin: valdevraPackagesRegistryPlugin,
+  },
+  {
+    id: valdevraWebAiPlugin.manifest.id,
+    category: 'AI Development',
+    tags: ['master-plugin', 'web-ai', 'compute-engine', 'cpu-native', 'ecosystem-registry', 'component-generator', 'project-isolation'],
+    settingsConfig: valdevraWebAiPlugin.settingsConfig,
+    plugin: valdevraWebAiPlugin,
   },
 ];
 
