@@ -32,11 +32,13 @@ export const SYSTEM_SETTINGS_SECTIONS = [
 export type SystemSettingsSectionId = (typeof SYSTEM_SETTINGS_SECTIONS)[number];
 
 export const CATALOG_TABS = [
+  'all',
   'plugins',
   'master-plugins',
   'themes',
   'dashboard-themes',
   'dashboard-plugins',
+  'widgets',
   'website-widgets',
   'dashboard-widgets',
   'core',
@@ -830,6 +832,8 @@ export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
 
   if (first === 'catalog') {
     if (!second) return { kind: 'catalog', tab: 'plugins' };
+    if (second === 'all' && segments.length === 2) return { kind: 'catalog', tab: 'all' };
+    if (second === 'widgets' && segments.length === 2) return { kind: 'catalog', tab: 'widgets' };
     if (second === 'core' && segments.length === 2) return { kind: 'catalog', tab: 'core' };
     if (second === 'master-plugins' && segments.length === 2) {
       return { kind: 'catalog', tab: 'master-plugins' };

@@ -12,6 +12,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  Tag,
   XCircle,
 } from '@/src/valdevra/iconsReact';
 import type { ValdevraCatalogPluginEntry } from '@cmsvaldevra/sdk';
@@ -35,9 +36,34 @@ import type { KernelSnapshot, ValdevraKernel } from '@/src/core/kernel';
 import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 
+import {
+  buildCatalogItemKey,
+  itemMatchesTag,
+  moveCatalogItem,
+  reorderCatalogItemsByDrop,
+  resolveItemCategory,
+  resolveItemPinned,
+  resolveItemTags,
+  saveCatalogOrganizationState,
+  sortCatalogItemsByMode,
+  useCatalogOrganization,
+  type CatalogSortMode,
+  type CatalogStatusFilter,
+} from '@/src/catalog/catalogOrganization';
+import { CatalogTagChips } from './CatalogTagChips';
+import { CatalogArrangeControls } from './CatalogArrangeControls';
+import type { CatalogOrganizerTarget } from './CatalogItemOrganizerModal';
+
 interface MasterPluginsCatalogTabProps {
   search: string;
   categoryFilter: string;
+  activeTag?: string;
+  sortMode?: CatalogSortMode;
+  statusFilter?: CatalogStatusFilter;
+  suggestedTags?: readonly string[];
+  onSelectTag?: (tag: string) => void;
+  arrangeMode?: boolean;
+  onEditItem?: (target: CatalogOrganizerTarget) => void;
   kernel: ValdevraKernel;
   snapshot: KernelSnapshot;
   canManage: boolean;
@@ -82,6 +108,13 @@ function useSocialActiveModuleCount(controller: SocialMasterController | undefin
 export function MasterPluginsCatalogTab({
   search,
   categoryFilter,
+  activeTag = '',
+  sortMode = 'manual',
+  statusFilter = 'all',
+  suggestedTags,
+  onSelectTag,
+  arrangeMode = false,
+  onEditItem,
   kernel,
   snapshot,
   canManage,
@@ -95,6 +128,9 @@ export function MasterPluginsCatalogTab({
   const [feedbackByMaster, setFeedbackByMaster] = useState<Record<string, MasterActionFeedback>>({});
   const [memberSearchByMaster, setMemberSearchByMaster] = useState<Record<string, string>>({});
   const [memberFilterByMaster, setMemberFilterByMaster] = useState<Record<string, 'all' | 'active' | 'inactive' | 'recommended' | 'optional'>>({});
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const orgState = useCatalogOrganization();
 
   const pluginCatalog = kernel.getPluginCatalog();
   const catalogById = useMemo(() => {
@@ -120,15 +156,24 @@ export function MasterPluginsCatalogTab({
 
   const filteredMasters = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return MASTER_PLUGIN_CATALOG.filter((master) => {
-      if (categoryFilter !== 'All' && master.category !== categoryFilter) return false;
+    const matched = MASTER_PLUGIN_CATALOG.filter((master) => {
+      const effCat = resolveItemCategory(orgState, 'master', master.id, master.category);
+      const effTags = resolveItemTags(orgState, 'master', master.id, master.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'master', master.id);
+      const report = computeMasterPluginStatus(master, enabledPluginSet);
+      const isMasterActive = report.status === 'active' || report.status === 'partial';
+      if (statusFilter === 'active' && !isMasterActive) return false;
+      if (statusFilter === 'inactive' && isMasterActive) return false;
+      if (statusFilter === 'pinned' && !isPinned) return false;
       if (!q) return true;
       if (
         master.name.toLowerCase().includes(q) ||
         master.summary.toLowerCase().includes(q) ||
         master.description.toLowerCase().includes(q) ||
-        master.category.toLowerCase().includes(q) ||
-        master.tags.some((t) => t.toLowerCase().includes(q))
+        effCat.toLowerCase().includes(q) ||
+        effTags.some((t) => t.toLowerCase().includes(q))
       ) {
         return true;
       }
@@ -141,7 +186,35 @@ export function MasterPluginsCatalogTab({
         );
       });
     });
-  }, [categoryFilter, search, catalogById]);
+    return sortCatalogItemsByMode(
+      matched,
+      (m) => buildCatalogItemKey('master', m.id),
+      (m) => m.name,
+      (m) => {
+        const rep = computeMasterPluginStatus(m, enabledPluginSet);
+        return rep.status === 'active' || rep.status === 'partial';
+      },
+      orgState,
+      sortMode
+    );
+  }, [categoryFilter, activeTag, sortMode, statusFilter, search, catalogById, orgState, enabledPluginSet]);
+
+  const masterOrderedKeys = useMemo(
+    () => filteredMasters.map((m) => buildCatalogItemKey('master', m.id)),
+    [filteredMasters]
+  );
+
+  const masterCategories = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          MASTER_PLUGIN_CATALOG.map((m) =>
+            resolveItemCategory(orgState, 'master', m.id, m.category)
+          )
+        )
+      ),
+    [orgState]
+  );
 
   const summaryStats = useMemo(() => {
     let activeSuites = 0;
@@ -436,7 +509,11 @@ export function MasterPluginsCatalogTab({
       )}
 
       <div className={embedded ? 'grid grid-cols-1 gap-4 xl:grid-cols-2' : 'space-y-4'}>
-        {filteredMasters.map((master) => {
+        {filteredMasters.map((master, idx) => {
+          const itemKey = buildCatalogItemKey('master', master.id);
+          const effCat = resolveItemCategory(orgState, 'master', master.id, master.category);
+          const effTags = resolveItemTags(orgState, 'master', master.id, master.tags);
+          const isPinned = resolveItemPinned(orgState, 'master', master.id);
           const report = computeMasterPluginStatus(master, enabledPluginSet);
           const isExpanded = expandedIds.has(master.id);
           const isMasterBusy = busyMasterId === master.id;
@@ -445,15 +522,79 @@ export function MasterPluginsCatalogTab({
           const recommendedInactiveCount = report.recommendedMemberIds.filter(
             (id) => !enabledPluginSet.has(id)
           ).length;
+          const openEditor = () =>
+            onEditItem?.({
+              kind: 'master',
+              id: master.id,
+              name: master.name,
+              defaultCategory: master.category,
+              defaultTags: master.tags,
+              availableCategories: masterCategories,
+              suggestedTags: suggestedTags && suggestedTags.length > 0 ? suggestedTags : effTags,
+            });
 
           return (
             <section
               key={master.id}
               data-catalog-item="master-plugin"
               data-master-plugin-id={master.id}
-              className="min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden"
+              draggable={arrangeMode && canManage && !embedded}
+              onDragStart={() => arrangeMode && !embedded && setDragKey(itemKey)}
+              onDragOver={(e) => {
+                if (arrangeMode && !embedded && dragKey && dragKey !== itemKey) {
+                  e.preventDefault();
+                  if (dragOverKey !== itemKey) setDragOverKey(itemKey);
+                }
+              }}
+              onDragLeave={() => {
+                if (dragOverKey === itemKey) setDragOverKey(null);
+              }}
+              onDrop={(e) => {
+                if (!arrangeMode || embedded || !dragKey || dragKey === itemKey) return;
+                e.preventDefault();
+                saveCatalogOrganizationState(
+                  reorderCatalogItemsByDrop(orgState, masterOrderedKeys, dragKey, itemKey)
+                );
+                setDragKey(null);
+                setDragOverKey(null);
+              }}
+              onDragEnd={() => {
+                setDragKey(null);
+                setDragOverKey(null);
+              }}
+              className={`min-w-0 rounded-lg border bg-white overflow-hidden transition-shadow ${
+                dragOverKey === itemKey
+                  ? 'border-sky-500 ring-2 ring-sky-400/60'
+                  : isPinned
+                    ? 'border-sky-300 ring-1 ring-sky-100'
+                    : 'border-slate-200'
+              } ${dragKey === itemKey ? 'opacity-60' : ''}`}
             >
               <div className="p-4 sm:p-5 space-y-4">
+                {arrangeMode && canManage && !embedded ? (
+                  <CatalogArrangeControls
+                    label={master.name}
+                    position={idx}
+                    total={filteredMasters.length}
+                    pinned={isPinned}
+                    onMoveUp={() =>
+                      saveCatalogOrganizationState(
+                        moveCatalogItem(orgState, masterOrderedKeys, itemKey, 'up')
+                      )
+                    }
+                    onMoveDown={() =>
+                      saveCatalogOrganizationState(
+                        moveCatalogItem(orgState, masterOrderedKeys, itemKey, 'down')
+                      )
+                    }
+                    onPinTop={() =>
+                      saveCatalogOrganizationState(
+                        moveCatalogItem(orgState, masterOrderedKeys, itemKey, 'top')
+                      )
+                    }
+                    onEdit={openEditor}
+                  />
+                ) : null}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -474,15 +615,32 @@ export function MasterPluginsCatalogTab({
                             ? `Partial (${report.activeCount}/${report.totalCount})`
                             : 'Inactive'}
                       </span>
+                      {canManage && onEditItem ? (
+                        <button
+                          type="button"
+                          onClick={openEditor}
+                          title={`Edit tags & category for ${master.name}`}
+                          aria-label={`Edit tags and category for ${master.name}`}
+                          className="inline-flex items-center justify-center rounded border border-slate-200 bg-white p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                        >
+                          <Tag className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      ) : null}
                     </div>
                     <p className="text-xs text-slate-500">
-                      Master Plugin · {master.category} ·{' '}
+                      Master Plugin · {effCat} ·{' '}
                       <span className="font-mono">v{master.version}</span> ·{' '}
                       <span className="tabular-nums font-medium text-slate-700">
                         {report.totalCount} plugins
                       </span>
                     </p>
                     <p className="text-sm text-slate-600">{embedded ? master.summary : master.description}</p>
+                    <CatalogTagChips
+                      tags={effTags}
+                      activeTag={activeTag}
+                      onSelectTag={onSelectTag}
+                      maxVisible={5}
+                    />
                   </div>
 
                   <div className="w-full sm:w-44 shrink-0 space-y-1.5">

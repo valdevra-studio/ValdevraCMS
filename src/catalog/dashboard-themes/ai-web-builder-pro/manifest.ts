@@ -35,19 +35,29 @@ export const aiWebBuilderProDashboardTheme: ValdevraDashboardTheme = {
     },
     dependencies: [
       {
+        pluginId: 'valdevra-ai-agent-development-platform',
+        required: true,
+        reason: 'Master Agent Engine providing ai-platform:core, models, agents, RAG, MCP, and guardrails across Agent Builder & Studio.',
+      },
+      {
         pluginId: 'valdevra-web-ai',
-        required: false,
-        reason: 'Connects the AI Builder model indicator and runtime workflows to Valdevra Web AI.',
+        required: true,
+        reason: 'Master Web AI Engine providing web-ai:core, web-ai:engine, and web-ai:compute for AI Builder and local workflows.',
       },
       {
         pluginId: 'valdevra-ai-software-engineering',
-        required: false,
-        reason: 'Links Agent Builder and engineering automation directly to the active Master Plugin.',
+        required: true,
+        reason: 'Master Engineering Engine providing ai-engineering:core (24 capability modules) and automated build workflows.',
       },
       {
         pluginId: 'valdevra-packages-registry',
-        required: false,
-        reason: 'Provides package and module catalog inspection from the Developer Workspace.',
+        required: true,
+        reason: 'Three-level Package Registry providing packages-registry:core and 150+ reusable modules inside Developer Workspace.',
+      },
+      {
+        pluginId: 'valdevra-ai-software-engineering-builder',
+        required: true,
+        reason: 'Factory Builder completing the AI Software Engineering Master suite (contracts, validation, and release pipelines).',
       },
     ],
   },

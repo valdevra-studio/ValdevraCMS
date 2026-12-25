@@ -153,7 +153,7 @@ export function CommandPalette() {
       for (const t of siteThemes) {
         list.push({
           id: `theme:${t.manifest.id}`,
-          section: 'Website Themes',
+          section: 'Themes',
           label: t.manifest.name,
           hint: `v${t.manifest.version} · Theme`,
           icon: 'theme',

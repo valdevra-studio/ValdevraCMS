@@ -576,26 +576,30 @@ export function AdminRouter() {
       }
       case 'catalog':
         breadcrumb =
-          route.tab === 'master-plugins'
-            ? 'Catalog / Master Plugins'
-            : route.tab === 'themes'
-              ? 'Catalog / Website Themes'
-              : route.tab === 'dashboard-themes'
-                ? 'Catalog / Dashboard Themes'
-                : route.tab === 'dashboard-plugins'
-                  ? 'Catalog / Dashboard Plugins'
-                  : route.tab === 'website-widgets'
-                    ? 'Catalog / Website Widgets'
-                    : route.tab === 'dashboard-widgets'
-                      ? 'Catalog / Dashboard Widgets'
-                      : route.tab === 'core'
-                        ? 'Catalog / Core Catalog'
-                        : 'Catalog / Plugin Catalog';
+          route.tab === 'all'
+            ? 'Catalog / All'
+            : route.tab === 'master-plugins'
+              ? 'Catalog / Master'
+              : route.tab === 'themes'
+                ? 'Catalog / Themes'
+                : route.tab === 'dashboard-themes'
+                  ? 'Catalog / Themes / Dashboard'
+                  : route.tab === 'dashboard-plugins'
+                    ? 'Catalog / Plugins / Dashboard'
+                    : route.tab === 'widgets'
+                      ? 'Catalog / Widgets'
+                      : route.tab === 'website-widgets'
+                        ? 'Catalog / Widgets / Website'
+                        : route.tab === 'dashboard-widgets'
+                          ? 'Catalog / Widgets / Dashboard'
+                          : route.tab === 'core'
+                            ? 'Catalog / Core'
+                            : 'Catalog / Plugins';
         content = <CatalogView initialTab={route.tab} />;
         break;
       case 'catalog-dashboard-theme': {
         const dt = kernel?.getDashboardThemeById(route.themeId);
-        breadcrumb = `Catalog / Dashboard Themes / ${dt?.manifest.name ?? route.themeId}`;
+        breadcrumb = `Catalog / Themes / ${dt?.manifest.name ?? route.themeId}`;
         boundaryKey = `/admin/catalog/dashboard-themes/${route.themeId}`;
         content = (
           <DashboardThemeSettingsPage

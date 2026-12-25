@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   Bell,
   BookOpen,
-  Box,
   Boxes,
   Check,
   ChevronDown,
@@ -38,10 +37,13 @@ import { API_VERSION, ValdevraErrorBoundary, ValdevraLink, ValdevraSlot } from '
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/widgetsCatalog';
 import { MASTER_PLUGIN_CATALOG } from '@/src/catalog/masterPluginsCatalog';
+import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
+import { SOCIAL_MASTER_PLUGIN_ID } from '@/src/plugins/valdevra-social-master/manifest';
 import { getAccessibleForeground, getContrastRatio } from '@/src/core/colorContrast';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
 import { cmsRoutes, resolveProjectPluginRoute, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import { activateDashboardThemeWithDependencies } from '@/src/core/themeActivation';
 import { Globe, Server } from '@/src/valdevra/iconsReact';
 import { ProjectSwitcher } from './projects/ProjectSwitcher';
 import { SnapshotRenderStage } from './snapshots/SnapshotRenderStage';
@@ -589,60 +591,60 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     }
 
     if (primary === 'catalog') {
+      const pluginsCount = snapshot.pluginCatalogIds.filter(
+        (id) => id !== AI_PLATFORM_PLUGIN_ID && id !== SOCIAL_MASTER_PLUGIN_ID
+      ).length;
+      const totalThemesCount =
+        snapshot.themeCatalogIds.length + snapshot.dashboardThemeCatalogIds.length;
+      const totalWidgetsCount =
+        WEBSITE_WIDGET_CATALOG.length + DASHBOARD_WIDGET_CATALOG.length;
+      const totalCatalogCount =
+        pluginsCount +
+        MASTER_PLUGIN_CATALOG.length +
+        totalThemesCount +
+        totalWidgetsCount +
+        snapshot.corePluginCatalogIds.length;
       return {
         title: 'Catalog',
         items: [
           {
+            id: 'catalog-all',
+            label: 'All',
+            path: cmsRoutes.catalog('all'),
+            icon: Store,
+            badge: String(totalCatalogCount),
+          },
+          {
             id: 'catalog-plugins',
-            label: 'Plugin Catalog',
+            label: 'Plugins',
             path: cmsRoutes.catalog('plugins'),
             icon: Puzzle,
-            badge: String(snapshot.pluginCatalogIds.length),
+            badge: String(pluginsCount),
+          },
+          {
+            id: 'catalog-themes',
+            label: 'Themes',
+            path: cmsRoutes.catalog('themes'),
+            icon: Palette,
+            badge: String(totalThemesCount),
           },
           {
             id: 'catalog-master-plugins',
-            label: 'Master Plugins',
+            label: 'Master',
             path: cmsRoutes.catalog('master-plugins'),
             icon: Boxes,
             badge: String(MASTER_PLUGIN_CATALOG.length),
           },
           {
-            id: 'catalog-themes',
-            label: 'Website Themes',
-            path: cmsRoutes.catalog('themes'),
-            icon: Palette,
-            badge: String(snapshot.themeCatalogIds.length),
-          },
-          {
-            id: 'catalog-dashboard-themes',
-            label: 'Dashboard Themes',
-            path: cmsRoutes.catalog('dashboard-themes'),
-            icon: LayoutDashboard,
-            badge: String(snapshot.dashboardThemeCatalogIds.length),
-          },
-          {
-            id: 'catalog-dashboard-plugins',
-            label: 'Dashboard Plugins',
-            path: cmsRoutes.catalog('dashboard-plugins'),
-            icon: Sliders,
-          },
-          {
-            id: 'catalog-website-widgets',
-            label: 'Website Widgets',
-            path: cmsRoutes.catalog('website-widgets'),
+            id: 'catalog-widgets',
+            label: 'Widgets',
+            path: cmsRoutes.catalog('widgets'),
             icon: Layers,
-            badge: String(WEBSITE_WIDGET_CATALOG.length),
-          },
-          {
-            id: 'catalog-dashboard-widgets',
-            label: 'Dashboard Widgets',
-            path: cmsRoutes.catalog('dashboard-widgets'),
-            icon: Box,
-            badge: String(DASHBOARD_WIDGET_CATALOG.length),
+            badge: String(totalWidgetsCount),
           },
           {
             id: 'catalog-core',
-            label: 'Core Catalog',
+            label: 'Core',
             path: cmsRoutes.catalog('core'),
             icon: Cpu,
             badge: String(snapshot.corePluginCatalogIds.length),
@@ -680,29 +682,33 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
   const fullLocation = `${pathname}${currentSearch}`;
 
   const isSubItemActive = (itemPath: string): boolean => {
+    if (itemPath === '/admin/catalog/all') {
+      return pathname === '/admin/catalog/all' || pathname === '/admin/catalog';
+    }
     if (itemPath === '/admin/catalog/plugins') {
-      return pathname === '/admin/catalog/plugins' || pathname.startsWith('/admin/catalog/plugins/');
+      return (
+        pathname === '/admin/catalog/plugins' ||
+        pathname.startsWith('/admin/catalog/plugins/') ||
+        pathname === '/admin/catalog/dashboard-plugins'
+      );
     }
     if (itemPath === '/admin/catalog/master-plugins') {
       return pathname === '/admin/catalog/master-plugins';
     }
     if (itemPath === '/admin/catalog/themes') {
-      return pathname === '/admin/catalog/themes' || pathname.startsWith('/admin/catalog/themes/');
-    }
-    if (itemPath === '/admin/catalog/dashboard-themes') {
       return (
+        pathname === '/admin/catalog/themes' ||
+        pathname.startsWith('/admin/catalog/themes/') ||
         pathname === '/admin/catalog/dashboard-themes' ||
         pathname.startsWith('/admin/catalog/dashboard-themes/')
       );
     }
-    if (itemPath === '/admin/catalog/dashboard-plugins') {
-      return pathname === '/admin/catalog/dashboard-plugins';
-    }
-    if (itemPath === '/admin/catalog/website-widgets') {
-      return pathname === '/admin/catalog/website-widgets';
-    }
-    if (itemPath === '/admin/catalog/dashboard-widgets') {
-      return pathname === '/admin/catalog/dashboard-widgets';
+    if (itemPath === '/admin/catalog/widgets') {
+      return (
+        pathname === '/admin/catalog/widgets' ||
+        pathname === '/admin/catalog/website-widgets' ||
+        pathname === '/admin/catalog/dashboard-widgets'
+      );
     }
     if (itemPath === '/admin/catalog/core') {
       return pathname === '/admin/catalog/core' || pathname.startsWith('/admin/catalog/core/');
@@ -1358,7 +1364,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                 type="button"
                 disabled={!canManageSettings}
                 onClick={async () => {
-                  await kernel.switchDashboardTheme(effectiveDashTheme.manifest.id);
+                  await activateDashboardThemeWithDependencies(kernel, effectiveDashTheme.manifest.id);
                   setPreviewDashboardThemeId(null);
                 }}
                 className="rounded bg-slate-900 px-2.5 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
@@ -1584,7 +1590,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                             setActiveHeaderMenu(null);
                             if (canManageSettings) {
                               setPreviewDashboardThemeId(null);
-                              await kernel.switchDashboardTheme(t.manifest.id);
+                              await activateDashboardThemeWithDependencies(kernel, t.manifest.id);
                             } else {
                               setPreviewDashboardThemeId(t.manifest.id);
                             }

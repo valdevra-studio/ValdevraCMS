@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Bot, Cpu, Network, Package, Puzzle, Sparkles } from '@/src/valdevra/iconsReact';
+import { ArrowRight, Bot, Boxes, Cpu, Network, Package, Puzzle, Sparkles } from '@/src/valdevra/iconsReact';
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes, resolveProjectPluginRoute } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
@@ -29,7 +29,7 @@ export function AgentWorkflowStudio() {
       route: '/admin/ai-platform',
       icon: Bot,
       accent: '#8b5cf6',
-      kind: 'Agent Engine',
+      kind: 'Master Agent Engine',
     },
     {
       id: 'valdevra-ai-software-engineering',
@@ -38,7 +38,7 @@ export function AgentWorkflowStudio() {
       route: '/admin/ai-engineering',
       icon: Network,
       accent: '#10b981',
-      kind: 'Workflow Engine',
+      kind: 'Master Engineering Engine',
     },
     {
       id: 'valdevra-packages-registry',
@@ -47,16 +47,27 @@ export function AgentWorkflowStudio() {
       route: '/admin/packages-registry',
       icon: Package,
       accent: '#f59e0b',
-      kind: 'Registry',
+      kind: 'Registry Engine',
+    },
+    {
+      id: 'valdevra-ai-software-engineering-builder',
+      title: 'AI Software Engineering Builder',
+      description: 'Factory builder designing, validating, and releasing contracts, sub-plugins, and studio themes.',
+      route: '/admin/ai-engineering-builder',
+      icon: Boxes,
+      accent: '#38bdf8',
+      kind: 'Master Factory Builder',
     },
   ];
+
+  const activeCount = integrations.filter((item) => enabled.has(item.id)).length;
 
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--awbp-accent-2, #8b5cf6)' }}>
-            Presentation Layer · Zero Duplicated Engines
+            Connected Ecosystem · {activeCount}/{integrations.length} Master Engines Active
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight" style={{ color: 'var(--dash-text)' }}>
             Agent & Workflow Studio
@@ -149,7 +160,9 @@ export function AgentWorkflowStudio() {
                                 ? '#047857'
                                 : item.accent === '#f59e0b'
                                   ? '#b45309'
-                                  : '#6d28d9',
+                                  : item.accent === '#38bdf8'
+                                    ? '#0369a1'
+                                    : '#6d28d9',
                           color: '#ffffff',
                         }
                       : {

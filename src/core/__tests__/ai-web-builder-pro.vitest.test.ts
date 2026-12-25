@@ -36,6 +36,11 @@ import {
   toPascalName,
   type StoredBuilderConversation,
 } from '@/src/catalog/dashboard-themes/ai-web-builder-pro';
+import { PLUGIN_CATALOG_DATABASE } from '@/src/catalog/pluginsCatalog';
+import {
+  activateDashboardThemeWithDependencies,
+  resolveDashboardThemeDependencies,
+} from '../themeActivation';
 import { ValdevraKernel } from '../kernel';
 import { cmsRoutes, parseAdminRoute } from '../routes';
 import { createSeedState, MemoryDataAdapter } from '../storage/adapter';
@@ -377,5 +382,50 @@ describe('AI Web Builder Pro Dashboard Theme', () => {
     expect(parsed.counts.entries).toBe(10);
     expect(files[1].code).toContain('valdevra-cine-review');
     expect(files[2].code).toContain('/admin/projects/project-default/apis');
+  });
+
+  it('auto-activates and links all 5 required Master Engines with zero failures when activated through themeActivation', async () => {
+    const kernel = await createTestKernel(false);
+    for (const entry of PLUGIN_CATALOG_DATABASE) {
+      kernel.registerCatalogPlugin(entry);
+    }
+
+    const deps = resolveDashboardThemeDependencies(kernel, AI_WEB_BUILDER_PRO_THEME_ID);
+    const expectedEngines = [
+      'valdevra-ai-agent-development-platform',
+      'valdevra-web-ai',
+      'valdevra-ai-software-engineering',
+      'valdevra-packages-registry',
+      'valdevra-ai-software-engineering-builder',
+    ];
+    for (const id of expectedEngines) {
+      expect(deps.orderedRequiredIds).toContain(id);
+      expect(deps.masterPluginIds).toContain(id);
+    }
+    // Foundational AI agent platform activates first so downstream engines can consume ai-platform:core
+    expect(deps.orderedRequiredIds[0]).toBe('valdevra-ai-agent-development-platform');
+    // Strictly project-scoped multi-database plugin must never be required globally in Studio root
+    expect(deps.orderedRequiredIds).not.toContain('valdevra-multi-database');
+
+    const res = await activateDashboardThemeWithDependencies(kernel, AI_WEB_BUILDER_PRO_THEME_ID);
+    expect(res.switched).toBe(true);
+    expect(res.failed).toEqual([]);
+    expect(kernel.getActiveDashboardTheme().manifest.id).toBe(AI_WEB_BUILDER_PRO_THEME_ID);
+
+    const enabled = kernel.getSnapshot().enabledPlugins;
+    const linked = kernel.getDashboardThemeLinkedPlugins(AI_WEB_BUILDER_PRO_THEME_ID);
+    for (const id of expectedEngines) {
+      expect(enabled, `enabled should include ${id}`).toContain(id);
+      expect(linked, `linked should include ${id}`).toContain(id);
+    }
+
+    // All Master Engine DI services must be live and discoverable through kernel services registry
+    expect(kernel.getRegisteredService('ai-platform:core')).toBeDefined();
+    expect(kernel.getRegisteredService('web-ai:core')).toBeDefined();
+    expect(kernel.getRegisteredService('web-ai:engine')).toBeDefined();
+    expect(kernel.getRegisteredService('web-ai:compute')).toBeDefined();
+    expect(kernel.getRegisteredService('ai-engineering:core')).toBeDefined();
+    expect(kernel.getRegisteredService('packages-registry:core')).toBeDefined();
+    expect(kernel.getRegisteredService('ai-eng-builder:core')).toBeDefined();
   });
 });

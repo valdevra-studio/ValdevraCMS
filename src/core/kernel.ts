@@ -5521,7 +5521,8 @@ export class ValdevraKernel {
 
   async installRecommendedPluginsForDashboardTheme(
     themeId: string,
-    pluginIds: readonly string[]
+    pluginIds: readonly string[],
+    options?: { silent?: boolean }
   ): Promise<{ activated: string[]; alreadyActiveLinked: string[]; failed: string[] }> {
     const activated: string[] = [];
     const alreadyActiveLinked: string[] = [];
@@ -5543,7 +5544,7 @@ export class ValdevraKernel {
       }
     }
 
-    if (activated.length > 0 || alreadyActiveLinked.length > 0) {
+    if (!options?.silent && (activated.length > 0 || alreadyActiveLinked.length > 0)) {
       this.notify({
         title: 'Dashboard plugins ready',
         description: `${activated.length} activated${alreadyActiveLinked.length > 0 ? `, ${alreadyActiveLinked.length} linked` : ''}${failed.length > 0 ? `, ${failed.length} skipped` : ''} inside dashboard theme settings.`,

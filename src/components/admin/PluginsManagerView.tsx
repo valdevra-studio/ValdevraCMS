@@ -80,6 +80,45 @@ function useSocialActiveModuleCount(controller: SocialMasterController | undefin
   return SOCIAL_MODULES_CATALOG.filter((m) => states[m.id]?.active).length;
 }
 
+function PluginIconTile({
+  name,
+  active,
+  isMaster,
+  isCore,
+}: {
+  name: string;
+  active: boolean;
+  isMaster?: boolean;
+  isCore?: boolean;
+}) {
+  const initials = name
+    .replace(/^Valdevra\s+/i, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-xs font-bold tracking-tight ${
+        active
+          ? 'border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 text-emerald-800 shadow-[0_1px_2px_rgba(16,185,129,0.12)] dark:border-emerald-800/70 dark:from-emerald-950/60 dark:to-slate-900 dark:text-emerald-300'
+          : 'border-slate-200 bg-gradient-to-br from-slate-50 to-slate-100 text-slate-600 dark:border-slate-700 dark:from-slate-800 dark:to-slate-900 dark:text-slate-300'
+      }`}
+    >
+      {isMaster ? (
+        <Boxes className="h-5 w-5" />
+      ) : isCore ? (
+        <Cpu className="h-5 w-5" />
+      ) : (
+        <span>{initials || 'PL'}</span>
+      )}
+    </div>
+  );
+}
+
 export function PluginsManagerView() {
   const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const navSearch = useValdevraSearch();
@@ -153,16 +192,14 @@ export function PluginsManagerView() {
     .filter((p): p is ValdevraPlugin => Boolean(p));
 
   const hiddenInAccountCount = userPlugins.filter((p) => hiddenPluginIds.includes(p.manifest.id)).length;
+  const totalActiveCount = userPlugins.filter((p) => enabledPluginSet.has(p.manifest.id)).length;
 
-  const filteredUserPlugins = userPlugins.filter((plugin) => {
+  const matchingPlugins = userPlugins.filter((plugin) => {
     const id = plugin.manifest.id;
     const isHidden = hiddenPluginIds.includes(id);
-    const isActive = enabledPluginSet.has(id);
 
     if (visibilityFilter === 'visible' && isHidden) return false;
     if (visibilityFilter === 'hidden' && !isHidden) return false;
-    if (statusFilter === 'active' && !isActive) return false;
-    if (statusFilter === 'inactive' && isActive) return false;
 
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -174,6 +211,19 @@ export function PluginsManagerView() {
     }
     return true;
   });
+
+  const activePlugins = matchingPlugins
+    .filter((plugin) => enabledPluginSet.has(plugin.manifest.id))
+    .sort((a, b) => {
+      const aCore = Number(Boolean(a.manifest.isCoreModule || kernel.getCatalogPluginEntry(a.manifest.id)?.isCore));
+      const bCore = Number(Boolean(b.manifest.isCoreModule || kernel.getCatalogPluginEntry(b.manifest.id)?.isCore));
+      if (aCore !== bCore) return aCore - bCore;
+      return a.manifest.name.localeCompare(b.manifest.name);
+    });
+
+  const inactivePlugins = matchingPlugins
+    .filter((plugin) => !enabledPluginSet.has(plugin.manifest.id))
+    .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
 
   const navigateView = (path: string) => {
     navigateWithValdevra(path);
@@ -304,10 +354,10 @@ export function PluginsManagerView() {
         </div>
       ) : null}
 
-      <div className="space-y-4">
-        <div className="rounded-lg border border-slate-200 bg-white p-3.5 sm:p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between min-w-0">
+      <div className="space-y-6">
+        <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between min-w-0 shadow-sm dark:border-slate-700/80 dark:bg-slate-900">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <div className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-lg bg-slate-100 p-1 max-w-full">
+            <div className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-lg bg-slate-100 p-1 max-w-full dark:bg-slate-800">
               {(
                 [
                   { id: 'visible', label: 'Visible' },
@@ -321,8 +371,8 @@ export function PluginsManagerView() {
                   onClick={() => updateFilters({ visibility: opt.id })}
                   className={`shrink-0 rounded-md px-2.5 py-1.5 sm:py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     visibilityFilter === opt.id
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                   }`}
                 >
                   {opt.label}
@@ -330,7 +380,7 @@ export function PluginsManagerView() {
               ))}
             </div>
 
-            <div className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-lg bg-slate-100 p-1 max-w-full">
+            <div className="valdevra-scroll-strip flex flex-nowrap items-center gap-1 rounded-lg bg-slate-100 p-1 max-w-full dark:bg-slate-800">
               {(['all', 'active', 'inactive'] as const).map((st) => (
                 <button
                   key={st}
@@ -338,8 +388,8 @@ export function PluginsManagerView() {
                   onClick={() => updateFilters({ status: st })}
                   className={`shrink-0 rounded-md px-2.5 py-1.5 sm:py-1 text-xs font-medium capitalize transition-colors whitespace-nowrap cursor-pointer ${
                     statusFilter === st
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                   }`}
                 >
                   {st}
@@ -356,7 +406,7 @@ export function PluginsManagerView() {
               value={search}
               onChange={(e) => updateFilters({ q: e.target.value })}
               placeholder="Search my plugins..."
-              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             />
           </div>
         </div>
@@ -377,309 +427,563 @@ export function PluginsManagerView() {
           snapshots={snapshots}
         />
 
-        {filteredUserPlugins.length === 0 ? (
-          <div className="rounded-lg border border-slate-200 bg-white p-8 text-center space-y-3">
-            <p className="text-sm font-medium text-slate-800">
-              No plugins match your current visibility or status filters.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {hiddenInAccountCount > 0 ? (
+        {statusFilter !== 'inactive' ? (
+          <section
+            aria-label="Active plugins"
+            data-testid="active-plugins-spotlight"
+            className="overflow-hidden rounded-2xl border border-slate-200/90 border-l-4 border-l-emerald-500 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_28px_-14px_rgba(16,185,129,0.22)] dark:border-slate-700/80 dark:border-l-emerald-500 dark:bg-slate-900"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6 dark:border-slate-800">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-500/30">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                    Active Plugins
+                  </span>
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                    {totalActiveCount} active of {userPlugins.length} installed
+                  </span>
+                  {activePlugins.length !== totalActiveCount ? (
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      · Showing {activePlugins.length} matching
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {activeProjectId
+                    ? 'Extensions currently running inside this project. Manage, configure, or deactivate them directly here.'
+                    : 'Extensions currently running in Valdevra Studio. Manage, configure, or deactivate them directly here.'}
+                </p>
+              </div>
+              {statusFilter !== 'active' && activePlugins.length > 0 ? (
                 <button
                   type="button"
-                  onClick={() => updateFilters({ visibility: 'all', status: 'all' })}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  onClick={() => updateFilters({ status: 'active' })}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  Show All (incl. {hiddenInAccountCount} Hidden)
+                  Focus Active Only
+                </button>
+              ) : statusFilter === 'active' ? (
+                <button
+                  type="button"
+                  onClick={() => updateFilters({ status: 'all' })}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  Show Inactive Too
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={() =>
-                  navigateView(
-                    activeProjectId
-                      ? cmsRoutes.projectCatalog(activeProjectId, 'plugins')
-                      : cmsRoutes.catalog('plugins')
-                  )
-                }
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-              >
-                Open Plugin Catalog
-              </button>
             </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredUserPlugins.map((plugin) => {
-              const id = plugin.manifest.id;
-              const enabled = enabledPluginSet.has(id);
-              const isHidden = hiddenPluginIds.includes(id);
-              const catalogMeta = kernel.getCatalogPluginEntry(id);
-              const isCore = Boolean(plugin.manifest.isCoreModule || catalogMeta?.isCore);
-              const isExternal = externalPluginSet.has(id);
-              const trackedDisposals = kernel.disposal.getCount(id);
-              const pluginKind = isDashboardPluginId(id) ? 'dashboard-plugin' : 'plugin';
-              const pluginSnapInput = pluginToSnapshotInput(kernel, snapshot, plugin, {
-                kind: pluginKind,
-                category: catalogMeta?.category,
-                tags: catalogMeta?.tags,
-              });
-              const pluginSnapRec = snapshots[buildSnapshotKey(pluginKind, id)];
-              const showThumb =
-                isSnapshotStudioActive(snapshot) &&
-                getSnapshotStudioSettings(kernel, snapshot).showFeaturedImages;
 
-              return (
-                <div
-                  key={id}
-                  className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between ${
-                    isHidden ? 'border-slate-200 bg-slate-50/70' : 'border-slate-200'
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0 flex-1">
-                    {showThumb ? (
-                      <div className="w-full sm:w-40 shrink-0">
-                        <FeaturedImageBanner
-                          kernel={kernel}
-                          input={pluginSnapInput}
-                          snapshotRecord={pluginSnapRec}
-                          compact
-                          showSourceBadge={false}
-                        />
-                      </div>
-                    ) : null}
-                    <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <h2 className="font-semibold text-slate-900">{plugin.manifest.name}</h2>
-                      <span className="text-xs text-slate-500 font-mono">
-                        v{plugin.manifest.version} · API {plugin.manifest.apiVersion}
-                      </span>
-                      <span
-                        className={`text-xs font-medium ${
-                          isCore
-                            ? 'text-slate-600'
-                            : enabled
-                              ? 'text-emerald-700'
-                              : 'text-amber-700'
-                        }`}
-                      >
-                        · {isCore ? 'Core Module' : enabled ? 'Active' : 'Inactive'}
-                      </span>
-                      {id === AI_PLATFORM_PLUGIN_ID ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-slate-900/20 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-800">
-                          <Boxes className="h-3 w-3" aria-hidden="true" />
-                          Master Plugin · {enabled ? `${aiActiveModuleCount}/${AI_PLATFORM_MODULES.length}` : `${AI_PLATFORM_MODULES.length}`} modules
-                        </span>
-                      ) : null}
-                      {id === SOCIAL_MASTER_PLUGIN_ID ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-slate-900/20 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-800">
-                          <Boxes className="h-3 w-3" aria-hidden="true" />
-                          Master Plugin · {enabled ? `${socialActiveModuleCount}/${SOCIAL_MODULES_CATALOG.length}` : `${SOCIAL_MODULES_CATALOG.length}`} modules
-                        </span>
-                      ) : null}
-                      {isExternal ? (
-                        <span className="text-xs font-mono font-semibold text-sky-700">· External</span>
-                      ) : null}
-                      {isHidden ? (
-                        <span className="text-xs font-medium text-slate-500">· Hidden</span>
-                      ) : null}
-                    </div>
-                    <p className="text-sm text-slate-600">{plugin.manifest.description}</p>
-                    <p className="font-mono text-xs text-slate-500 break-words">
-                      Permissions: {plugin.manifest.permissions.join(', ')} · Disposals:{' '}
-                      <span className="tabular-nums">{trackedDisposals}</span>
-                    </p>
-                    </div>
-                  </div>
+            <div className="p-4 sm:p-6 bg-slate-50/40 dark:bg-slate-900/40">
+              {activePlugins.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  {totalActiveCount === 0
+                    ? 'No plugins are currently active. Activate a plugin below or browse the Plugin Catalog to get started.'
+                    : 'No active plugins match your current search or visibility filters.'}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
+                  {activePlugins.map((plugin) => {
+                    const id = plugin.manifest.id;
+                    const isHidden = hiddenPluginIds.includes(id);
+                    const catalogMeta = kernel.getCatalogPluginEntry(id);
+                    const isCore = Boolean(plugin.manifest.isCoreModule || catalogMeta?.isCore);
+                    const isExternal = externalPluginSet.has(id);
+                    const trackedDisposals = kernel.disposal.getCount(id);
+                    const pluginKind = isDashboardPluginId(id) ? 'dashboard-plugin' : 'plugin';
+                    const pluginSnapInput = pluginToSnapshotInput(kernel, snapshot, plugin, {
+                      kind: pluginKind,
+                      category: catalogMeta?.category,
+                      tags: catalogMeta?.tags,
+                    });
+                    const pluginSnapRec = snapshots[buildSnapshotKey(pluginKind, id)];
+                    const showThumb =
+                      isSnapshotStudioActive(snapshot) &&
+                      getSnapshotStudioSettings(kernel, snapshot).showFeaturedImages;
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {id === CORE_PRO_PLUGIN_ID ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigateView(
-                            activeProjectId
-                              ? cmsRoutes.projectCore(activeProjectId, undefined, { from: 'plugins' })
-                              : cmsRoutes.core(undefined, { from: 'plugins' })
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
-                      >
-                        <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-                        Open Core Pro
-                      </button>
-                    ) : null}
-                    {id === AI_PLATFORM_PLUGIN_ID && enabled ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigateView(
-                            resolveProjectPluginRoute(
+                    const settingsPath =
+                      id === CORE_PRO_PLUGIN_ID
+                        ? activeProjectId
+                          ? cmsRoutes.projectCore(activeProjectId, undefined, { from: 'plugins' })
+                          : cmsRoutes.core(undefined, { from: 'plugins' })
+                        : id === AI_PLATFORM_PLUGIN_ID
+                          ? resolveProjectPluginRoute(
                               snapshot.adminRoutes,
                               activeProjectId,
                               AI_PLATFORM_PLUGIN_ID,
-                              '/admin/ai-platform'
+                              '/admin/ai-platform',
+                              'view=settings'
                             )
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+                          : id === SOCIAL_MASTER_PLUGIN_ID
+                            ? resolveProjectPluginRoute(
+                                snapshot.adminRoutes,
+                                activeProjectId,
+                                SOCIAL_MASTER_PLUGIN_ID,
+                                '/admin/social-master'
+                              )
+                            : activeProjectId
+                              ? cmsRoutes.projectPluginSettings(activeProjectId, id)
+                              : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' });
+
+                    return (
+                      <article
+                        key={id}
+                        data-plugin-id={id}
+                        className={`flex flex-col justify-between overflow-hidden rounded-xl border bg-white shadow-sm transition-all hover:shadow-md dark:bg-slate-900 ${
+                          isHidden
+                            ? 'border-slate-200 opacity-85 dark:border-slate-700'
+                            : 'border-emerald-200/80 hover:border-emerald-300 dark:border-emerald-800/60'
+                        }`}
                       >
-                        <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-                        Open AI Platform
-                      </button>
-                    ) : null}
-                    {id === SOCIAL_MASTER_PLUGIN_ID && enabled ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigateView(
-                            resolveProjectPluginRoute(
-                              snapshot.adminRoutes,
-                              activeProjectId,
-                              SOCIAL_MASTER_PLUGIN_ID,
-                              '/admin/social-master'
-                            )
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
-                      >
-                        <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
-                        Open Social Network
-                      </button>
-                    ) : null}
+                        <div className="flex items-start gap-3.5 p-4">
+                          {showThumb && pluginSnapRec ? (
+                            <div className="hidden sm:block sm:w-32 shrink-0">
+                              <FeaturedImageBanner
+                                kernel={kernel}
+                                input={pluginSnapInput}
+                                snapshotRecord={pluginSnapRec}
+                                compact
+                                showSourceBadge={false}
+                              />
+                            </div>
+                          ) : (
+                            <PluginIconTile
+                              name={plugin.manifest.name}
+                              active
+                              isMaster={id === AI_PLATFORM_PLUGIN_ID || id === SOCIAL_MASTER_PLUGIN_ID}
+                              isCore={isCore}
+                            />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20"
+                                aria-hidden="true"
+                              />
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                {plugin.manifest.name}
+                              </h3>
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                v{plugin.manifest.version} · API {plugin.manifest.apiVersion}
+                              </span>
+                              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                {isCore ? 'Core Module' : 'Active'}
+                              </span>
+                              {isExternal ? (
+                                <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-600/20">
+                                  External
+                                </span>
+                              ) : null}
+                              {isHidden ? (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                  Hidden
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                              {plugin.manifest.description}
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              {id === AI_PLATFORM_PLUGIN_ID ? (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                  <Boxes className="h-3 w-3" aria-hidden="true" />
+                                  Master · {aiActiveModuleCount}/{AI_PLATFORM_MODULES.length} modules
+                                </span>
+                              ) : null}
+                              {id === SOCIAL_MASTER_PLUGIN_ID ? (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                  <Boxes className="h-3 w-3" aria-hidden="true" />
+                                  Master · {socialActiveModuleCount}/{SOCIAL_MODULES_CATALOG.length} modules
+                                </span>
+                              ) : null}
+                              <span className="font-mono text-[11px] text-slate-400 break-words">
+                                {plugin.manifest.permissions.join(', ')} · Disposals:{' '}
+                                <span className="tabular-nums text-slate-600 dark:text-slate-300">
+                                  {trackedDisposals}
+                                </span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-800/40">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {id === CORE_PRO_PLUGIN_ID ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigateView(
+                                    activeProjectId
+                                      ? cmsRoutes.projectCore(activeProjectId, undefined, { from: 'plugins' })
+                                      : cmsRoutes.core(undefined, { from: 'plugins' })
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                              >
+                                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                                Open Core Pro
+                              </button>
+                            ) : null}
+                            {id === AI_PLATFORM_PLUGIN_ID ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigateView(
+                                    resolveProjectPluginRoute(
+                                      snapshot.adminRoutes,
+                                      activeProjectId,
+                                      AI_PLATFORM_PLUGIN_ID,
+                                      '/admin/ai-platform'
+                                    )
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                              >
+                                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                                Open AI Platform
+                              </button>
+                            ) : null}
+                            {id === SOCIAL_MASTER_PLUGIN_ID ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigateView(
+                                    resolveProjectPluginRoute(
+                                      snapshot.adminRoutes,
+                                      activeProjectId,
+                                      SOCIAL_MASTER_PLUGIN_ID,
+                                      '/admin/social-master'
+                                    )
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                              >
+                                <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
+                                Open Social Network
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              aria-label={`Settings for ${plugin.manifest.name}`}
+                              title={`Configure ${plugin.manifest.name} settings`}
+                              onClick={() => navigateView(settingsPath)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                              Settings
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {isExternal ? (
+                              <button
+                                type="button"
+                                aria-label={`Export ${plugin.manifest.name} package`}
+                                title={`Export ${plugin.manifest.name} as .valdevra.json`}
+                                onClick={() => handleExportExternalPlugin(id)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                              >
+                                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                            {!isCore ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!canManage}
+                                  aria-label={`${isHidden ? 'Show' : 'Hide'} ${plugin.manifest.name}`}
+                                  onClick={() =>
+                                    void (isHidden
+                                      ? kernel.unhidePluginForUser(id)
+                                      : kernel.hidePluginForUser(id))
+                                  }
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-40 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                >
+                                  {isHidden ? (
+                                    <>
+                                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                      Show
+                                    </>
+                                  ) : (
+                                    <>
+                                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                      Hide
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!canManage}
+                                  aria-label={`Deactivate ${plugin.manifest.name}`}
+                                  onClick={() => void kernel.deactivatePlugin(id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-200/80 bg-white px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                                >
+                                  <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Deactivate
+                                </button>
+                              </>
+                            ) : null}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        ) : null}
+
+        {statusFilter !== 'active' ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Inactive Plugins
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <span className="tabular-nums font-medium text-slate-700 dark:text-slate-300">
+                    {inactivePlugins.length}
+                  </span>{' '}
+                  inactive extension{inactivePlugins.length === 1 ? '' : 's'} ready to activate
+                </p>
+              </div>
+            </div>
+
+            {inactivePlugins.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-10 text-center space-y-3 dark:border-slate-700 dark:bg-slate-900/40">
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                  {activePlugins.length > 0 && statusFilter === 'all' && !search.trim()
+                    ? 'All matching plugins are currently active in the block above.'
+                    : 'No inactive plugins match your current visibility or search filters.'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {hiddenInAccountCount > 0 && visibilityFilter !== 'all' ? (
                     <button
                       type="button"
-                      aria-label={`Settings for ${plugin.manifest.name}`}
-                      title={`Configure ${plugin.manifest.name} settings`}
-                      onClick={() =>
-                        navigateView(
-                          id === CORE_PRO_PLUGIN_ID
-                            ? activeProjectId
-                              ? cmsRoutes.projectCore(activeProjectId, undefined, { from: 'plugins' })
-                              : cmsRoutes.core(undefined, { from: 'plugins' })
-                            : id === AI_PLATFORM_PLUGIN_ID && enabled
-                              ? resolveProjectPluginRoute(
-                                  snapshot.adminRoutes,
-                                  activeProjectId,
-                                  AI_PLATFORM_PLUGIN_ID,
-                                  '/admin/ai-platform',
-                                  'view=settings'
-                                )
-                              : id === SOCIAL_MASTER_PLUGIN_ID && enabled
-                                ? resolveProjectPluginRoute(
-                                    snapshot.adminRoutes,
-                                    activeProjectId,
-                                    SOCIAL_MASTER_PLUGIN_ID,
-                                    '/admin/social-master'
-                                  )
-                                : activeProjectId
-                                  ? cmsRoutes.projectPluginSettings(activeProjectId, id)
-                                  : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
-                        )
-                      }
-                      className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                      onClick={() => updateFilters({ visibility: 'all', status: 'all' })}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
-                      <Settings className="h-4 w-4" aria-hidden="true" />
+                      Show All (incl. {hiddenInAccountCount} Hidden)
                     </button>
-
-                    {!isCore ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={!canManage}
-                          aria-label={`${isHidden ? 'Show' : 'Hide'} ${plugin.manifest.name}`}
-                          onClick={() =>
-                            void (isHidden
-                              ? kernel.unhidePluginForUser(id)
-                              : kernel.hidePluginForUser(id))
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-40"
-                        >
-                          {isHidden ? (
-                            <>
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              Show
-                            </>
-                          ) : (
-                            <>
-                              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                              Hide
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={!canManage}
-                          aria-label={`${enabled ? 'Deactivate' : 'Activate'} ${plugin.manifest.name}`}
-                          onClick={() => {
-                            if (enabled) {
-                              void kernel.deactivatePlugin(id);
-                              return;
-                            }
-                            if (getElevatedPermissions(plugin.manifest.permissions).length > 0) {
-                              setConsentTarget(plugin);
-                              return;
-                            }
-                            void kernel.activatePlugin(id);
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap disabled:opacity-40 ${
-                            enabled
-                              ? 'border border-red-300 bg-red-50 text-red-800 hover:bg-red-100'
-                              : 'bg-slate-900 text-white hover:bg-slate-800'
-                          }`}
-                        >
-                          <Power className="h-3.5 w-3.5" aria-hidden="true" />
-                          {enabled ? 'Deactivate' : 'Activate'}
-                        </button>
-
-                        {isExternal ? (
-                          <button
-                            type="button"
-                            aria-label={`Export ${plugin.manifest.name} package`}
-                            title={`Export ${plugin.manifest.name} as .valdevra.json`}
-                            onClick={() => handleExportExternalPlugin(id)}
-                            className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                          >
-                            <Download className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        ) : null}
-
-                        <button
-                          type="button"
-                          disabled={!canManage || enabled}
-                          title={
-                            enabled
-                              ? 'Deactivate this plugin before removing it'
-                              : activeProjectId
-                                ? 'Remove from this project (remains in catalog)'
-                                : 'Remove from your account (remains in catalog)'
-                          }
-                          aria-label={
-                            activeProjectId
-                              ? `Remove ${plugin.manifest.name} from project`
-                              : `Remove ${plugin.manifest.name} from account`
-                          }
-                          onClick={() => {
-                            if (enabled) return;
-                            void (activeProjectId
-                              ? kernel.uninstallPluginFromProject(activeProjectId, id)
-                              : isExternal
-                                ? kernel.removeExternalPackage('plugin', id)
-                                : kernel.removePluginFromAccount(id));
-                          }}
-                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          {activeProjectId ? 'Remove from Project' : isExternal ? 'Uninstall' : 'Remove'}
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigateView(
+                        activeProjectId
+                          ? cmsRoutes.projectCatalog(activeProjectId, 'plugins')
+                          : cmsRoutes.catalog('plugins')
+                      )
+                    }
+                    className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                  >
+                    Open Plugin Catalog
+                  </button>
                 </div>
-              );
-            })}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {inactivePlugins.map((plugin) => {
+                  const id = plugin.manifest.id;
+                  const isHidden = hiddenPluginIds.includes(id);
+                  const catalogMeta = kernel.getCatalogPluginEntry(id);
+                  const isCore = Boolean(plugin.manifest.isCoreModule || catalogMeta?.isCore);
+                  const isExternal = externalPluginSet.has(id);
+                  const trackedDisposals = kernel.disposal.getCount(id);
+                  const pluginKind = isDashboardPluginId(id) ? 'dashboard-plugin' : 'plugin';
+                  const pluginSnapInput = pluginToSnapshotInput(kernel, snapshot, plugin, {
+                    kind: pluginKind,
+                    category: catalogMeta?.category,
+                    tags: catalogMeta?.tags,
+                  });
+                  const pluginSnapRec = snapshots[buildSnapshotKey(pluginKind, id)];
+                  const showThumb =
+                    isSnapshotStudioActive(snapshot) &&
+                    getSnapshotStudioSettings(kernel, snapshot).showFeaturedImages;
+
+                  return (
+                    <div
+                      key={id}
+                      data-plugin-id={id}
+                      className={`min-w-0 rounded-xl border p-4 sm:p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between shadow-sm transition-all hover:border-slate-300 hover:shadow-md dark:border-slate-700/80 ${
+                        isHidden
+                          ? 'border-slate-200 bg-slate-50/70 dark:bg-slate-900/50'
+                          : 'border-slate-200/90 bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        {showThumb && pluginSnapRec ? (
+                          <div className="hidden sm:block sm:w-32 shrink-0">
+                            <FeaturedImageBanner
+                              kernel={kernel}
+                              input={pluginSnapInput}
+                              snapshotRecord={pluginSnapRec}
+                              compact
+                              showSourceBadge={false}
+                            />
+                          </div>
+                        ) : (
+                          <PluginIconTile
+                            name={plugin.manifest.name}
+                            active={false}
+                            isMaster={id === AI_PLATFORM_PLUGIN_ID || id === SOCIAL_MASTER_PLUGIN_ID}
+                            isCore={isCore}
+                          />
+                        )}
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <h3 className="font-semibold text-slate-900 dark:text-white">
+                              {plugin.manifest.name}
+                            </h3>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                              v{plugin.manifest.version} · API {plugin.manifest.apiVersion}
+                            </span>
+                            <span className="text-xs font-medium text-slate-500">
+                              {isCore ? 'Core Module' : 'Inactive'}
+                            </span>
+                            {id === AI_PLATFORM_PLUGIN_ID ? (
+                              <span className="inline-flex items-center gap-1 rounded border border-slate-900/15 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-800">
+                                <Boxes className="h-3 w-3" aria-hidden="true" />
+                                Master Plugin · {AI_PLATFORM_MODULES.length} modules
+                              </span>
+                            ) : null}
+                            {id === SOCIAL_MASTER_PLUGIN_ID ? (
+                              <span className="inline-flex items-center gap-1 rounded border border-slate-900/15 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-800">
+                                <Boxes className="h-3 w-3" aria-hidden="true" />
+                                Master Plugin · {SOCIAL_MODULES_CATALOG.length} modules
+                              </span>
+                            ) : null}
+                            {isExternal ? (
+                              <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-600/20">
+                                External
+                              </span>
+                            ) : null}
+                            {isHidden ? (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                Hidden
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {plugin.manifest.description}
+                          </p>
+                          <p className="font-mono text-[11px] text-slate-400 break-words">
+                            Permissions: {plugin.manifest.permissions.join(', ')} · Disposals:{' '}
+                            <span className="tabular-nums">{trackedDisposals}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Settings for ${plugin.manifest.name}`}
+                          title={`Configure ${plugin.manifest.name} settings`}
+                          onClick={() =>
+                            navigateView(
+                              activeProjectId
+                                ? cmsRoutes.projectPluginSettings(activeProjectId, id)
+                                : cmsRoutes.pluginSettings(id, undefined, { from: 'plugins' })
+                            )
+                          }
+                          className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          <Settings className="h-4 w-4" aria-hidden="true" />
+                        </button>
+
+                        {!isCore ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={!canManage}
+                              aria-label={`${isHidden ? 'Show' : 'Hide'} ${plugin.manifest.name}`}
+                              onClick={() =>
+                                void (isHidden
+                                  ? kernel.unhidePluginForUser(id)
+                                  : kernel.hidePluginForUser(id))
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-40 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                              {isHidden ? (
+                                <>
+                                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Show
+                                </>
+                              ) : (
+                                <>
+                                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Hide
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={!canManage}
+                              aria-label={`Activate ${plugin.manifest.name}`}
+                              onClick={() => {
+                                if (getElevatedPermissions(plugin.manifest.permissions).length > 0) {
+                                  setConsentTarget(plugin);
+                                  return;
+                                }
+                                void kernel.activatePlugin(id);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                            >
+                              <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                              Activate
+                            </button>
+
+                            {isExternal ? (
+                              <button
+                                type="button"
+                                aria-label={`Export ${plugin.manifest.name} package`}
+                                title={`Export ${plugin.manifest.name} as .valdevra.json`}
+                                onClick={() => handleExportExternalPlugin(id)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                              >
+                                <Download className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              disabled={!canManage}
+                              title={
+                                activeProjectId
+                                  ? 'Remove from this project (remains in catalog)'
+                                  : 'Remove from your account (remains in catalog)'
+                              }
+                              aria-label={
+                                activeProjectId
+                                  ? `Remove ${plugin.manifest.name} from project`
+                                  : `Remove ${plugin.manifest.name} from account`
+                              }
+                              onClick={() => {
+                                void (activeProjectId
+                                  ? kernel.uninstallPluginFromProject(activeProjectId, id)
+                                  : isExternal
+                                    ? kernel.removeExternalPackage('plugin', id)
+                                    : kernel.removePluginFromAccount(id));
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              {activeProjectId ? 'Remove from Project' : isExternal ? 'Uninstall' : 'Remove'}
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+        ) : null}
       </div>
 
       {consentTarget ? (

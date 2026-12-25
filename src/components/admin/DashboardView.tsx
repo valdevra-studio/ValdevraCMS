@@ -472,7 +472,7 @@ export function DashboardView() {
                   { label: 'Media Library', href: cmsRoutes.media(), icon: ImageIcon },
                   { label: 'Menus', href: cmsRoutes.menus(), icon: Navigation },
                   { label: 'Configure Dashboard', href: cmsRoutes.dashboardTheme(), icon: Sliders },
-                  { label: 'Website Themes', href: cmsRoutes.themes(), icon: Palette },
+                  { label: 'Themes', href: cmsRoutes.themes(), icon: Palette },
                   { label: 'Plugins', href: cmsRoutes.plugins(), icon: Puzzle },
                 ] as const
               ).map((item) => {

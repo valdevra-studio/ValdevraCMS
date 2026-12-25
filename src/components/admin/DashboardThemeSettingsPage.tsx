@@ -41,6 +41,10 @@ import {
   getSnapshotActionVisibility,
 } from '@/src/core/componentSnapshots';
 import { useValdevraStore } from '@/src/core/store';
+import {
+  activateDashboardThemeWithDependencies,
+  resolveDashboardThemeDependencies,
+} from '@/src/core/themeActivation';
 import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
 import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
 import { DashboardThemePluginSettingsPanel } from './DashboardThemePluginSettingsPanel';
@@ -176,13 +180,18 @@ export function DashboardThemeSettingsPage({
   };
 
   const requestThemeActivation = async (themeObj: ValdevraDashboardTheme, redirectToActive?: boolean) => {
+    const resolvedDeps = resolveDashboardThemeDependencies(kernel, themeObj.manifest.id);
     const pending = getPendingDepsForTheme(themeObj);
-    if (pending.length > 0) {
+    if (
+      resolvedDeps.missingRequiredIds.length > 0 ||
+      resolvedDeps.missingOptionalIds.length > 0 ||
+      pending.length > 0
+    ) {
       setApprovalModal({ theme: themeObj, mode: 'activate' });
       return;
     }
     setPreviewDashboardThemeId(null);
-    await kernel.switchDashboardTheme(themeObj.manifest.id);
+    await activateDashboardThemeWithDependencies(kernel, themeObj.manifest.id);
     if (redirectToActive) {
       navigateWithValdevra(
         activeProjectId

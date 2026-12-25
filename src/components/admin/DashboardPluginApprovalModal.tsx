@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, ShieldCheck, Square, X } from '@/src/valdevra/iconsReact';
+import { CheckSquare, Lock, ShieldCheck, Square, X } from '@/src/valdevra/iconsReact';
 import type { ValdevraDashboardTheme } from '@cmsvaldevra/sdk';
 import { getDashboardPluginMeta } from '@/src/catalog/dashboardPluginsCatalog';
 import { useValdevraStore } from '@/src/core/store';
+import {
+  activateDashboardThemeWithDependencies,
+  resolveDashboardThemeDependencies,
+} from '@/src/core/themeActivation';
 
 interface DashboardPluginApprovalModalProps {
   theme: ValdevraDashboardTheme;
@@ -21,27 +25,56 @@ export function DashboardPluginApprovalModal({
   const { kernel, snapshot, setPreviewDashboardThemeId } = useValdevraStore();
   const [busy, setBusy] = useState(false);
 
+  const depResolution = useMemo(() => {
+    if (!kernel || !snapshot) return null;
+    return resolveDashboardThemeDependencies(kernel, theme.manifest.id);
+  }, [kernel, snapshot, theme]);
+
   const pendingDependencies = useMemo(() => {
-    if (!kernel || !snapshot) return [];
+    if (!kernel || !snapshot || !depResolution) return [];
     const enabledSet = new Set(snapshot.enabledPlugins);
     const linkedSet = new Set(kernel.getDashboardThemeLinkedPlugins(theme.manifest.id));
-    return theme.manifest.dependencies
-      .map((dep) => {
+    const declaredById = new Map(theme.manifest.dependencies.map((d) => [d.pluginId, d]));
+    const masterSet = new Set(depResolution.masterPluginIds);
+
+    const allIds = [...depResolution.orderedRequiredIds, ...depResolution.missingOptionalIds];
+    const seen = new Set<string>();
+
+    return allIds
+      .filter((id) => {
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .map((pluginId) => {
         const plugin =
-          kernel.getPluginById(dep.pluginId) ?? kernel.getCatalogPluginEntry(dep.pluginId)?.plugin;
+          kernel.getPluginById(pluginId) ?? kernel.getCatalogPluginEntry(pluginId)?.plugin;
         if (!plugin) return null;
-        const isActive = enabledSet.has(dep.pluginId);
-        const isLinked = linkedSet.has(dep.pluginId) && isActive;
+        const isActive = enabledSet.has(pluginId);
+        const isLinked = linkedSet.has(pluginId) && isActive;
         if (isLinked) return null;
+        const declared = declaredById.get(pluginId);
+        const required = Boolean(declared?.required || depResolution.orderedRequiredIds.includes(pluginId));
         return {
-          dep,
+          dep: {
+            pluginId,
+            required,
+            reason: declared?.reason ?? 'Required member of linked Master Plugin engine suite.',
+          },
           plugin,
           isActive,
-          meta: getDashboardPluginMeta(dep.pluginId),
+          isMaster: masterSet.has(pluginId),
+          meta: getDashboardPluginMeta(pluginId),
         };
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
-  }, [kernel, snapshot, theme]);
+  }, [kernel, snapshot, theme, depResolution]);
+
+  const requiredIds = useMemo(
+    () => pendingDependencies.filter((item) => item.dep.required).map((item) => item.dep.pluginId),
+    [pendingDependencies]
+  );
+  const hasRequiredPending = requiredIds.length > 0;
 
   const depsKey = `${theme.manifest.id}:${pendingDependencies.map((item) => item.dep.pluginId).join(',')}`;
   const [prevDepsKey, setPrevDepsKey] = useState(depsKey);
@@ -65,35 +98,54 @@ export function DashboardPluginApprovalModal({
   if (!kernel || !snapshot) return null;
 
   const toggleId = (pluginId: string) => {
+    if (requiredIds.includes(pluginId)) return;
     setSelectedIds((prev) =>
       prev.includes(pluginId) ? prev.filter((id) => id !== pluginId) : [...prev, pluginId]
     );
   };
 
-  const allSelected =
-    pendingDependencies.length > 0 && selectedIds.length === pendingDependencies.length;
+  const optionalIds = pendingDependencies
+    .filter((item) => !item.dep.required)
+    .map((item) => item.dep.pluginId);
+  const allOptionalSelected =
+    optionalIds.length > 0 && optionalIds.every((id) => selectedIds.includes(id));
 
   const handleToggleAll = () => {
-    setSelectedIds(allSelected ? [] : pendingDependencies.map((item) => item.dep.pluginId));
+    if (optionalIds.length === 0) return;
+    setSelectedIds(allOptionalSelected ? [...requiredIds] : [...requiredIds, ...optionalIds]);
   };
 
   const handleConfirm = async (installSelected: boolean) => {
     setBusy(true);
     try {
+      const effectiveExtras = installSelected
+        ? selectedIds.filter((id) => !requiredIds.includes(id))
+        : [];
       let activatedTheme = false;
+      let installedPlugins: string[] = [];
+
       if (mode === 'activate') {
         setPreviewDashboardThemeId(null);
-        activatedTheme = await kernel.switchDashboardTheme(theme.manifest.id);
-      }
-
-      const toInstall = installSelected ? selectedIds : [];
-      let installedPlugins: string[] = [];
-      if (toInstall.length > 0) {
-        const res = await kernel.installRecommendedPluginsForDashboardTheme(
-          theme.manifest.id,
-          toInstall
-        );
-        installedPlugins = [...res.activated, ...res.alreadyActiveLinked];
+        if (installSelected || hasRequiredPending) {
+          const res = await activateDashboardThemeWithDependencies(kernel, theme.manifest.id, {
+            extraPluginIds: effectiveExtras,
+          });
+          activatedTheme = res.switched;
+          installedPlugins = [...res.autoActivated, ...res.alreadyActiveLinked];
+        } else {
+          activatedTheme = await kernel.switchDashboardTheme(theme.manifest.id);
+        }
+      } else {
+        const toInstall = installSelected
+          ? Array.from(new Set([...requiredIds, ...selectedIds]))
+          : [];
+        if (toInstall.length > 0) {
+          const res = await kernel.installRecommendedPluginsForDashboardTheme(
+            theme.manifest.id,
+            toInstall
+          );
+          installedPlugins = [...res.activated, ...res.alreadyActiveLinked];
+        }
       }
 
       onCompleted?.({ activatedTheme, installedPlugins });
@@ -119,7 +171,7 @@ export function DashboardPluginApprovalModal({
           <div className="space-y-1 min-w-0">
             <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-              Explicit Plugin Approval
+              {hasRequiredPending ? 'Required Plugins & Master Engines' : 'Explicit Plugin Approval'}
             </p>
             <h2
               id="dash-plugin-approval-title"
@@ -130,8 +182,10 @@ export function DashboardPluginApprovalModal({
                 : `Companion Plugins for "${theme.manifest.name}"`}
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              This dashboard theme requests the specific dashboard plugins below to enable its full
-              functionality. Their settings will appear directly inside{' '}
+              {hasRequiredPending
+                ? 'This theme includes required plugins and Master Engines that activate first so all connected features work immediately. Optional plugins remain selectable below.'
+                : 'This dashboard theme requests the specific dashboard plugins below to enable its full functionality.'}{' '}
+              Their settings appear inside{' '}
               <strong className="text-slate-900">Dashboard Theme</strong> settings once installed.
             </p>
           </div>
@@ -153,20 +207,23 @@ export function DashboardPluginApprovalModal({
               <span className="text-xs text-slate-600">
                 {selectedIds.length} of {pendingDependencies.length} plugin
                 {pendingDependencies.length === 1 ? '' : 's'} selected
+                {hasRequiredPending ? ` (${requiredIds.length} required)` : ''}
               </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleToggleAll}
-                className="text-xs font-semibold text-blue-700 hover:underline disabled:opacity-40"
-              >
-                {allSelected ? 'Deselect all' : 'Select all'}
-              </button>
+              {optionalIds.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleToggleAll}
+                  className="text-xs font-semibold text-blue-700 hover:underline disabled:opacity-40"
+                >
+                  {allOptionalSelected ? 'Deselect optional' : 'Select all optional'}
+                </button>
+              ) : null}
             </div>
           ) : null}
 
-          {pendingDependencies.map(({ dep, plugin, isActive, meta }) => {
-            const checked = selectedIds.includes(dep.pluginId);
+          {pendingDependencies.map(({ dep, plugin, isActive, isMaster, meta }) => {
+            const checked = dep.required || selectedIds.includes(dep.pluginId);
             return (
               <div
                 key={dep.pluginId}
@@ -177,13 +234,19 @@ export function DashboardPluginApprovalModal({
                 <div className="flex items-start gap-3">
                   <button
                     type="button"
-                    disabled={busy}
-                    aria-label={`${checked ? 'Deselect' : 'Select'} ${plugin.manifest.name}`}
+                    disabled={busy || dep.required}
+                    aria-label={
+                      dep.required
+                        ? `${plugin.manifest.name} is required`
+                        : `${checked ? 'Deselect' : 'Select'} ${plugin.manifest.name}`
+                    }
                     aria-pressed={checked}
                     onClick={() => toggleId(dep.pluginId)}
-                    className="mt-0.5 shrink-0 text-slate-800 hover:text-slate-950 disabled:opacity-40"
+                    className="mt-0.5 shrink-0 text-slate-800 hover:text-slate-950 disabled:opacity-70"
                   >
-                    {checked ? (
+                    {dep.required ? (
+                      <Lock className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                    ) : checked ? (
                       <CheckSquare className="h-4.5 w-4.5 text-slate-900" aria-hidden="true" />
                     ) : (
                       <Square className="h-4.5 w-4.5 text-slate-400" aria-hidden="true" />
@@ -198,6 +261,11 @@ export function DashboardPluginApprovalModal({
                       <span className="font-mono text-[10px] text-slate-500">
                         v{plugin.manifest.version}
                       </span>
+                      {isMaster ? (
+                        <span className="rounded border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">
+                          Master Engine
+                        </span>
+                      ) : null}
                       {dep.required ? (
                         <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                           Required
@@ -245,8 +313,8 @@ export function DashboardPluginApprovalModal({
           })}
 
           <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
-            ValdevraCMS never silently installs plugins or escalates theme permissions. You can
-            configure, unlink, or remove any plugin later from{' '}
+            Each plugin remains independent and exposes its public SDK service. You can inspect,
+            configure, or unlink plugins from{' '}
             <span className="font-medium text-slate-700">Dashboard Theme → Dashboard Plugins</span>.
           </p>
         </div>
@@ -262,7 +330,7 @@ export function DashboardPluginApprovalModal({
             Cancel
           </button>
 
-          {mode === 'activate' ? (
+          {mode === 'activate' && !hasRequiredPending ? (
             <button
               type="button"
               disabled={busy}
@@ -280,12 +348,14 @@ export function DashboardPluginApprovalModal({
             className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
           >
             {busy
-              ? 'Applying...'
+              ? 'Activating...'
               : mode === 'activate'
-                ? selectedIds.length > 0
-                  ? `Activate & Install Selected (${selectedIds.length})`
-                  : 'Activate Theme'
-                : `Install Selected (${selectedIds.length})`}
+                ? hasRequiredPending
+                  ? `Activate Theme & Engines (${Math.max(requiredIds.length, selectedIds.length)})`
+                  : selectedIds.length > 0
+                    ? `Activate & Install Selected (${selectedIds.length})`
+                    : 'Activate Theme'
+                : `Install Selected (${Math.max(requiredIds.length, selectedIds.length)})`}
           </button>
         </div>
       </div>

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Box,
   Boxes,
   CheckCircle2,
   Cpu,
@@ -16,13 +15,16 @@ import {
   Plus,
   Power,
   Puzzle,
+  RotateCcw,
   Search,
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Sliders,
+  SlidersHorizontal,
   Store,
+  Tag,
   Trash2,
+  X,
   XCircle,
 } from '@/src/valdevra/iconsReact';
 import type {
@@ -33,7 +35,11 @@ import {
   getThemePresets,
   resolveThemeDependencyStatus,
 } from '@/src/catalog/themeRecipes';
-import { activateThemeWithDependencies } from '@/src/core/themeActivation';
+import {
+  activateDashboardThemeWithDependencies,
+  activateThemeWithDependencies,
+  resolveDashboardThemeDependencies,
+} from '@/src/core/themeActivation';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import {
   getDashboardPluginMeta,
@@ -60,18 +66,65 @@ import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
 import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
 import { CatalogWidgetsTab } from './widgets/CatalogWidgetsTab';
 import { MasterPluginsCatalogTab } from './MasterPluginsCatalogTab';
-import { getMasterPluginCategories } from '@/src/catalog/masterPluginsCatalog';
+import {
+  getMasterPluginCategories,
+  MASTER_PLUGIN_CATALOG,
+} from '@/src/catalog/masterPluginsCatalog';
+import {
+  getCatalogThemeSurface,
+  getCatalogThemeSurfaceLabel,
+  isValidAllFilter,
+  isValidPluginSurface,
+  isValidThemeSurface,
+  isValidWidgetSurface,
+  resolveCatalogPrimarySection,
+  type CatalogAllFilter,
+  type CatalogPluginSurface,
+  type CatalogThemeSurface,
+  type CatalogWidgetSurface,
+} from '@/src/catalog/catalogTaxonomy';
+import {
+  buildCatalogItemKey,
+  collectTagCounts,
+  isValidCatalogSortMode,
+  isValidCatalogStatusFilter,
+  itemMatchesTag,
+  moveCatalogItem,
+  reorderCatalogItemsByDrop,
+  resetAllCatalogOrganization,
+  resetCatalogItemOverride,
+  resolveItemCategory,
+  resolveItemPinned,
+  resolveItemTags,
+  resolveThemeSurfaceWithOverride,
+  saveCatalogOrganizationState,
+  sortCatalogItemsByMode,
+  updateCatalogItemOverride,
+  useCatalogOrganization,
+  type CatalogItemDescriptor,
+  type CatalogSortMode,
+  type CatalogStatusFilter,
+} from '@/src/catalog/catalogOrganization';
+import { CatalogTagChips } from './CatalogTagChips';
+import { CatalogArrangeControls } from './CatalogArrangeControls';
+import {
+  CatalogItemOrganizerModal,
+  type CatalogOrganizerTarget,
+} from './CatalogItemOrganizerModal';
+import { CatalogTaxonomyManagerModal } from './CatalogTaxonomyManagerModal';
 import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
 import { SOCIAL_MASTER_PLUGIN_ID } from '@/src/plugins/valdevra-social-master/manifest';
 import { FeaturedImageBanner } from './snapshots/FeaturedImageBanner';
 import { CatalogSnapshotBar } from './snapshots/CatalogSnapshotBar';
 
 type CatalogTab =
+  | 'all'
   | 'plugins'
   | 'master-plugins'
   | 'themes'
   | 'dashboard-themes'
   | 'dashboard-plugins'
+  | 'widgets'
   | 'website-widgets'
   | 'dashboard-widgets'
   | 'core';
@@ -89,17 +142,30 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const activeTab: CatalogTab = initialTab;
   const search = query.q ?? '';
   const categoryFilter = query.category || 'All';
+  const activeTag = query.tag ?? '';
+  const sortMode: CatalogSortMode = isValidCatalogSortMode(query.sort) ? query.sort : 'manual';
+  const statusFilter: CatalogStatusFilter = isValidCatalogStatusFilter(query.status)
+    ? query.status
+    : 'all';
   const [prevTabKey, setPrevTabKey] = useState<string>(initialTab);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [complianceReport, setComplianceReport] = useState<ValdevraComplianceReport | null>(null);
   const [coreConflictReport, setCoreConflictReport] = useState<CoreConflictAuditReport | null>(null);
   const [checkingCoreId, setCheckingCoreId] = useState<string | null>(null);
+  const [arrangeMode, setArrangeMode] = useState(false);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [showAllTags, setShowAllTags] = useState(false);
+  const [taxonomyModalOpen, setTaxonomyModalOpen] = useState(false);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [organizerTarget, setOrganizerTarget] = useState<CatalogOrganizerTarget | null>(null);
   const [dashApprovalModal, setDashApprovalModal] = useState<{
     theme: ValdevraDashboardTheme;
     mode: 'activate' | 'install-only';
   } | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const snapshots = useComponentSnapshots();
+  const orgState = useCatalogOrganization();
 
   if (initialTab !== prevTabKey) {
     setPrevTabKey(initialTab);
@@ -111,110 +177,349 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const dashboardThemeCatalog = kernel ? kernel.getDashboardThemeCatalog() : [];
   const coreCatalog = kernel ? kernel.getCorePluginCatalog() : [];
 
-  const filteredPlugins = pluginCatalog.filter((entry) => {
+  const resolvedRoute = resolveCatalogPrimarySection(activeTab);
+  const primarySection = resolvedRoute.section;
+  const rawSurface = query.surface;
+  const themeSurface: CatalogThemeSurface = isValidThemeSurface(rawSurface)
+    ? rawSurface
+    : resolvedRoute.defaultThemeSurface;
+  const pluginSurface: CatalogPluginSurface = isValidPluginSurface(rawSurface)
+    ? rawSurface
+    : resolvedRoute.defaultPluginSurface;
+  const widgetSurface: CatalogWidgetSurface = isValidWidgetSurface(rawSurface)
+    ? rawSurface
+    : resolvedRoute.defaultWidgetSurface;
+  const allFilter: CatalogAllFilter = isValidAllFilter(rawSurface) ? rawSurface : 'all';
+
+  const matchesSearch = (parts: Array<string | undefined | readonly string[]>) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return parts.some((part) => {
+      if (!part) return false;
+      if (typeof part === 'string') return part.toLowerCase().includes(q);
+      return part.some((item) => item.toLowerCase().includes(q));
+    });
+  };
+
+  const allStandardPlugins = pluginCatalog.filter((entry) => {
     if (entry.isCoreSdkPlugin || entry.plugin.manifest.isCoreSdkPlugin) return false;
     if (entry.id === AI_PLATFORM_PLUGIN_ID || entry.id === SOCIAL_MASTER_PLUGIN_ID) return false;
-    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        entry.plugin.manifest.name.toLowerCase().includes(q) ||
-        entry.plugin.manifest.description.toLowerCase().includes(q) ||
-        entry.category.toLowerCase().includes(q) ||
-        entry.tags.some((t) => t.toLowerCase().includes(q))
-      );
-    }
     return true;
   });
+  const siteAppPluginPool = allStandardPlugins.filter((entry) => !isDashboardPluginId(entry.id));
+  const dashboardPluginPool = pluginCatalog.filter((entry) => isDashboardPluginId(entry.id));
 
-  const filteredThemes = themeCatalog.filter((entry) => {
-    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        entry.theme.manifest.name.toLowerCase().includes(q) ||
-        entry.theme.manifest.description.toLowerCase().includes(q) ||
-        entry.category.toLowerCase().includes(q) ||
-        entry.tags.some((t) => t.toLowerCase().includes(q))
-      );
-    }
+  const safeEnabledPluginSet = new Set(snapshot?.enabledPlugins ?? []);
+  const safeEnabledCoreSet = new Set(snapshot?.enabledCorePlugins ?? []);
+  const safeActiveThemeId = snapshot?.activeThemeId ?? '';
+  const safeActiveDashThemeId = snapshot?.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+  const safeDashWidgetMap = new Map(
+    (kernel && snapshot
+      ? kernel.getDashboardPreferences(safeActiveDashThemeId).widgetOrder
+      : []
+    ).map((w) => [w.id, Boolean(w.visible)])
+  );
+
+  const matchesStatus = (isActive: boolean, isPinned: boolean) => {
+    if (statusFilter === 'active') return isActive;
+    if (statusFilter === 'inactive') return !isActive;
+    if (statusFilter === 'pinned') return isPinned;
     return true;
-  });
+  };
 
-  const filteredDashboardThemes = dashboardThemeCatalog.filter((entry) => {
-    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        entry.theme.manifest.name.toLowerCase().includes(q) ||
-        entry.theme.manifest.description.toLowerCase().includes(q) ||
-        entry.category.toLowerCase().includes(q) ||
-        entry.tags.some((t) => t.toLowerCase().includes(q))
-      );
-    }
-    return true;
-  });
+  const filteredPlugins = sortCatalogItemsByMode(
+    allStandardPlugins.filter((entry) => {
+      if (primarySection === 'plugins' && pluginSurface === 'site-app' && isDashboardPluginId(entry.id)) {
+        return false;
+      }
+      if (primarySection === 'plugins' && pluginSurface === 'dashboard') {
+        return false;
+      }
+      const effCat = resolveItemCategory(orgState, 'plugin', entry.id, entry.category);
+      const effTags = resolveItemTags(orgState, 'plugin', entry.id, entry.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'plugin', entry.id);
+      if (!matchesStatus(safeEnabledPluginSet.has(entry.id), isPinned)) return false;
+      return matchesSearch([
+        entry.plugin.manifest.name,
+        entry.plugin.manifest.description,
+        effCat,
+        effTags,
+      ]);
+    }),
+    (entry) => buildCatalogItemKey('plugin', entry.id),
+    (entry) => entry.plugin.manifest.name,
+    (entry) => safeEnabledPluginSet.has(entry.id),
+    orgState,
+    sortMode
+  );
 
-  const filteredDashboardPlugins = pluginCatalog.filter((entry) => {
-    if (!isDashboardPluginId(entry.id)) return false;
-    const meta = getDashboardPluginMeta(entry.id);
-    const effectiveCategory = meta?.category ?? entry.category;
-    if (categoryFilter !== 'All' && effectiveCategory !== categoryFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        entry.plugin.manifest.name.toLowerCase().includes(q) ||
-        entry.plugin.manifest.description.toLowerCase().includes(q) ||
-        effectiveCategory.toLowerCase().includes(q) ||
-        (meta?.tags ?? []).some((t) => t.toLowerCase().includes(q))
-      );
-    }
-    return true;
-  });
+  const getEffectiveFrontendThemeSurface = (entry: (typeof themeCatalog)[number]) =>
+    resolveThemeSurfaceWithOverride(orgState, 'theme', entry.id, getCatalogThemeSurface(entry));
+  const getEffectiveDashboardThemeSurface = (entry: (typeof dashboardThemeCatalog)[number]) =>
+    resolveThemeSurfaceWithOverride(orgState, 'dashboard-theme', entry.id, 'dashboard');
 
-  const filteredCorePlugins = coreCatalog.filter((entry) => {
-    if (categoryFilter !== 'All' && entry.category !== categoryFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        entry.plugin.manifest.name.toLowerCase().includes(q) ||
-        entry.plugin.manifest.description.toLowerCase().includes(q) ||
-        entry.category.toLowerCase().includes(q) ||
-        (entry.coreSubsystem ?? '').toLowerCase().includes(q) ||
-        entry.tags.some((t) => t.toLowerCase().includes(q))
-      );
-    }
-    return true;
-  });
+  const websiteThemePoolCount =
+    themeCatalog.filter((e) => getEffectiveFrontendThemeSurface(e) === 'website').length +
+    dashboardThemeCatalog.filter((e) => getEffectiveDashboardThemeSurface(e) === 'website').length;
+  const appThemePoolCount =
+    themeCatalog.filter((e) => getEffectiveFrontendThemeSurface(e) === 'app').length +
+    dashboardThemeCatalog.filter((e) => getEffectiveDashboardThemeSurface(e) === 'app').length;
+  const dashboardThemePoolCount =
+    themeCatalog.filter((e) => getEffectiveFrontendThemeSurface(e) === 'dashboard').length +
+    dashboardThemeCatalog.filter((e) => getEffectiveDashboardThemeSurface(e) === 'dashboard').length;
 
-  const isWidgetTab = activeTab === 'website-widgets' || activeTab === 'dashboard-widgets';
-  const isMasterTab = activeTab === 'master-plugins';
+  const filteredThemes = sortCatalogItemsByMode(
+    themeCatalog.filter((entry) => {
+      const surface = getEffectiveFrontendThemeSurface(entry);
+      if (primarySection === 'themes' && themeSurface !== 'all' && surface !== themeSurface) {
+        return false;
+      }
+      const effCat = resolveItemCategory(orgState, 'theme', entry.id, entry.category);
+      const effTags = resolveItemTags(orgState, 'theme', entry.id, entry.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'theme', entry.id);
+      if (!matchesStatus(safeActiveThemeId === entry.id, isPinned)) return false;
+      return matchesSearch([
+        entry.theme.manifest.name,
+        entry.theme.manifest.description,
+        effCat,
+        effTags,
+        surface,
+      ]);
+    }),
+    (entry) => buildCatalogItemKey('theme', entry.id),
+    (entry) => entry.theme.manifest.name,
+    (entry) => safeActiveThemeId === entry.id,
+    orgState,
+    sortMode
+  );
+
+  const filteredDashboardThemes = sortCatalogItemsByMode(
+    dashboardThemeCatalog.filter((entry) => {
+      const surface = getEffectiveDashboardThemeSurface(entry);
+      if (primarySection === 'themes' && themeSurface !== 'all' && surface !== themeSurface) {
+        return false;
+      }
+      const effCat = resolveItemCategory(orgState, 'dashboard-theme', entry.id, entry.category);
+      const effTags = resolveItemTags(orgState, 'dashboard-theme', entry.id, entry.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'dashboard-theme', entry.id);
+      if (!matchesStatus(safeActiveDashThemeId === entry.id, isPinned)) return false;
+      return matchesSearch([
+        entry.theme.manifest.name,
+        entry.theme.manifest.description,
+        effCat,
+        effTags,
+        surface,
+      ]);
+    }),
+    (entry) => buildCatalogItemKey('dashboard-theme', entry.id),
+    (entry) => entry.theme.manifest.name,
+    (entry) => safeActiveDashThemeId === entry.id,
+    orgState,
+    sortMode
+  );
+
+  const filteredDashboardPlugins = sortCatalogItemsByMode(
+    dashboardPluginPool.filter((entry) => {
+      const meta = getDashboardPluginMeta(entry.id);
+      const defaultCat = meta?.category ?? entry.category;
+      const defaultTags = meta?.tags ?? entry.tags;
+      const effCat = resolveItemCategory(orgState, 'plugin', entry.id, defaultCat);
+      const effTags = resolveItemTags(orgState, 'plugin', entry.id, defaultTags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'plugin', entry.id);
+      if (!matchesStatus(safeEnabledPluginSet.has(entry.id), isPinned)) return false;
+      return matchesSearch([
+        entry.plugin.manifest.name,
+        entry.plugin.manifest.description,
+        effCat,
+        effTags,
+        'dashboard',
+      ]);
+    }),
+    (entry) => buildCatalogItemKey('plugin', entry.id),
+    (entry) => entry.plugin.manifest.name,
+    (entry) => safeEnabledPluginSet.has(entry.id),
+    orgState,
+    sortMode
+  );
+
+  const filteredCorePlugins = sortCatalogItemsByMode(
+    coreCatalog.filter((entry) => {
+      const effCat = resolveItemCategory(orgState, 'core', entry.id, entry.category);
+      const effTags = resolveItemTags(orgState, 'core', entry.id, entry.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'core', entry.id);
+      if (!matchesStatus(safeEnabledCoreSet.has(entry.id), isPinned)) return false;
+      return matchesSearch([
+        entry.plugin.manifest.name,
+        entry.plugin.manifest.description,
+        effCat,
+        entry.coreSubsystem,
+        effTags,
+      ]);
+    }),
+    (entry) => buildCatalogItemKey('core', entry.id),
+    (entry) => entry.plugin.manifest.name,
+    (entry) => safeEnabledCoreSet.has(entry.id),
+    orgState,
+    sortMode
+  );
+
+  const filteredMasters = sortCatalogItemsByMode(
+    MASTER_PLUGIN_CATALOG.filter((m) => {
+      const effCat = resolveItemCategory(orgState, 'master', m.id, m.category);
+      const effTags = resolveItemTags(orgState, 'master', m.id, m.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'master', m.id);
+      const isMasterActive = m.members.some((mem) => safeEnabledPluginSet.has(mem.pluginId));
+      if (!matchesStatus(isMasterActive, isPinned)) return false;
+      return matchesSearch([m.name, m.summary, m.description, effCat, effTags]);
+    }),
+    (m) => buildCatalogItemKey('master', m.id),
+    (m) => m.name,
+    (m) => m.members.some((mem) => safeEnabledPluginSet.has(mem.pluginId)),
+    orgState,
+    sortMode
+  );
+
+  const filteredWebsiteWidgets = sortCatalogItemsByMode(
+    WEBSITE_WIDGET_CATALOG.filter((w) => {
+      const effCat = resolveItemCategory(orgState, 'website-widget', w.id, w.category);
+      const effTags = resolveItemTags(orgState, 'website-widget', w.id, w.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'website-widget', w.id);
+      if (!matchesStatus(true, isPinned)) return false;
+      return matchesSearch([w.title, w.description, effCat, effTags]);
+    }),
+    (w) => buildCatalogItemKey('website-widget', w.id),
+    (w) => w.title,
+    () => true,
+    orgState,
+    sortMode
+  );
+
+  const filteredDashboardWidgets = sortCatalogItemsByMode(
+    DASHBOARD_WIDGET_CATALOG.filter((w) => {
+      const effCat = resolveItemCategory(orgState, 'dashboard-widget', w.id, w.category);
+      const effTags = resolveItemTags(orgState, 'dashboard-widget', w.id, w.tags);
+      if (categoryFilter !== 'All' && effCat !== categoryFilter) return false;
+      if (activeTag && !itemMatchesTag(effTags, activeTag)) return false;
+      const isPinned = resolveItemPinned(orgState, 'dashboard-widget', w.id);
+      if (!matchesStatus(Boolean(safeDashWidgetMap.get(w.id)), isPinned)) return false;
+      return matchesSearch([w.title, w.description, effCat, effTags]);
+    }),
+    (w) => buildCatalogItemKey('dashboard-widget', w.id),
+    (w) => w.title,
+    (w) => Boolean(safeDashWidgetMap.get(w.id)),
+    orgState,
+    sortMode
+  );
+
+  const isWidgetTab = primarySection === 'widgets';
+  const isMasterTab = primarySection === 'master-plugins';
+  const isAllOverview = primarySection === 'all' && allFilter === 'all';
+
+  const effectiveShowPlugins =
+    (primarySection === 'plugins' && pluginSurface !== 'dashboard') ||
+    (primarySection === 'all' && allFilter === 'plugins');
+  const effectiveShowDashboardPlugins =
+    primarySection === 'plugins' && pluginSurface === 'dashboard';
+  const effectiveShowFrontendThemes =
+    (primarySection === 'themes' && (themeSurface === 'all' || filteredThemes.length > 0 || (themeSurface !== 'dashboard' && filteredDashboardThemes.length === 0))) ||
+    (primarySection === 'all' && allFilter === 'themes');
+  const effectiveShowDashboardThemes =
+    (primarySection === 'themes' && (themeSurface === 'all' || themeSurface === 'dashboard' || filteredDashboardThemes.length > 0)) ||
+    (primarySection === 'all' && allFilter === 'themes');
+  const effectiveShowMaster =
+    primarySection === 'master-plugins' || (primarySection === 'all' && allFilter === 'master');
+  const effectiveShowWebsiteWidgets =
+    (primarySection === 'widgets' && widgetSurface !== 'dashboard') ||
+    (primarySection === 'all' && allFilter === 'widgets');
+  const effectiveShowDashboardWidgets =
+    (primarySection === 'widgets' && (widgetSurface === 'dashboard' || widgetSurface === 'all')) ||
+    (primarySection === 'all' && allFilter === 'widgets');
+  const effectiveShowCore =
+    primarySection === 'core' || (primarySection === 'all' && allFilter === 'core');
 
   const totalCount =
-    activeTab === 'plugins'
-      ? filteredPlugins.length
-      : activeTab === 'themes'
-        ? filteredThemes.length
-        : activeTab === 'dashboard-themes'
-          ? filteredDashboardThemes.length
-          : activeTab === 'dashboard-plugins'
-            ? filteredDashboardPlugins.length
-            : isWidgetTab || isMasterTab
-              ? 0
-              : filteredCorePlugins.length;
-  const hasMore = visibleCount < totalCount;
+    isAllOverview
+      ? filteredPlugins.length +
+        filteredThemes.length +
+        filteredDashboardThemes.length +
+        filteredMasters.length +
+        filteredWebsiteWidgets.length +
+        filteredDashboardWidgets.length +
+        filteredCorePlugins.length
+      : effectiveShowPlugins && !effectiveShowDashboardPlugins
+        ? filteredPlugins.length
+        : effectiveShowDashboardPlugins && !effectiveShowPlugins
+          ? filteredDashboardPlugins.length
+          : effectiveShowPlugins && effectiveShowDashboardPlugins
+            ? filteredPlugins.length + filteredDashboardPlugins.length
+            : effectiveShowFrontendThemes && !effectiveShowDashboardThemes
+              ? filteredThemes.length
+              : effectiveShowDashboardThemes && !effectiveShowFrontendThemes
+                ? filteredDashboardThemes.length
+                : effectiveShowFrontendThemes && effectiveShowDashboardThemes
+                  ? filteredThemes.length + filteredDashboardThemes.length
+                  : effectiveShowCore
+                    ? filteredCorePlugins.length
+                    : 0;
+  const hasMore = !isAllOverview && !isWidgetTab && !isMasterTab && visibleCount < totalCount;
 
-  const updateCatalogQuery = (next: { category?: string; q?: string }) => {
+  const updateCatalogQuery = (next: {
+    category?: string;
+    q?: string;
+    surface?: string;
+    tag?: string;
+    sort?: CatalogSortMode;
+    status?: CatalogStatusFilter;
+  }) => {
     const base = activeProjectId
       ? cmsRoutes.projectCatalog(activeProjectId, activeTab)
       : cmsRoutes.catalog(activeTab);
     const sp = new URLSearchParams();
     const cat = next.category !== undefined ? next.category : categoryFilter;
     const q = (next.q !== undefined ? next.q : search).trim();
+    const surf = next.surface !== undefined ? next.surface : rawSurface;
+    const tagVal = (next.tag !== undefined ? next.tag : activeTag).trim();
+    const sortVal = next.sort !== undefined ? next.sort : sortMode;
+    const statusVal = next.status !== undefined ? next.status : statusFilter;
+    if (surf && surf !== 'all') sp.set('surface', surf);
     if (cat && cat !== 'All') sp.set('category', cat);
+    if (tagVal) sp.set('tag', tagVal);
+    if (sortVal && sortVal !== 'manual') sp.set('sort', sortVal);
+    if (statusVal && statusVal !== 'all') sp.set('status', statusVal);
     if (q) sp.set('q', q);
     const qs = sp.toString();
     navigateWithValdevra(qs ? `${base}?${qs}` : base, { replace: true });
+  };
+
+  const handleSelectTag = (tag: string) => {
+    updateCatalogQuery({ tag });
+    setVisibleCount(PAGE_SIZE);
+  };
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    categoryFilter !== 'All' ||
+    Boolean(activeTag) ||
+    statusFilter !== 'all' ||
+    sortMode !== 'manual';
+
+  const clearAllFilters = () => {
+    updateCatalogQuery({ category: 'All', q: '', tag: '', status: 'all', sort: 'manual' });
+    setVisibleCount(PAGE_SIZE);
   };
 
   const loadMore = () => {
@@ -264,39 +569,280 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   );
 
   const categories =
-    activeTab === 'plugins'
-      ? [
-          'All',
-          ...Array.from(
-            new Set(
-              pluginCatalog
-                .filter((c) => c.id !== AI_PLATFORM_PLUGIN_ID && c.id !== SOCIAL_MASTER_PLUGIN_ID)
-                .map((c) => c.category)
-            )
-          ),
-        ]
-      : activeTab === 'master-plugins'
-        ? Array.from(new Set([...getMasterPluginCategories(), 'AI Development', 'Social Ecosystem']))
-        : activeTab === 'themes'
-          ? ['All', ...Array.from(new Set(themeCatalog.map((c) => c.category)))]
-          : activeTab === 'dashboard-themes'
-            ? ['All', ...Array.from(new Set(dashboardThemeCatalog.map((c) => c.category)))]
-            : activeTab === 'dashboard-plugins'
+    isAllOverview
+      ? ['All']
+      : effectiveShowPlugins && !effectiveShowDashboardPlugins
+        ? [
+            'All',
+            ...Array.from(
+              new Set(
+                (pluginSurface === 'site-app' ? siteAppPluginPool : allStandardPlugins).map((c) =>
+                  resolveItemCategory(orgState, 'plugin', c.id, c.category)
+                )
+              )
+            ),
+          ]
+        : effectiveShowDashboardPlugins && !effectiveShowPlugins
+          ? [
+              'All',
+              ...Array.from(
+                new Set(
+                  dashboardPluginPool.map((c) =>
+                    resolveItemCategory(
+                      orgState,
+                      'plugin',
+                      c.id,
+                      getDashboardPluginMeta(c.id)?.category ?? c.category
+                    )
+                  )
+                )
+              ),
+            ]
+          : effectiveShowMaster
+            ? Array.from(
+                new Set([
+                  ...getMasterPluginCategories(),
+                  ...MASTER_PLUGIN_CATALOG.map((m) =>
+                    resolveItemCategory(orgState, 'master', m.id, m.category)
+                  ),
+                  'AI Development',
+                  'Social Ecosystem',
+                ])
+              )
+            : primarySection === 'themes' || (primarySection === 'all' && allFilter === 'themes')
               ? [
                   'All',
                   ...Array.from(
-                    new Set(
-                      pluginCatalog
-                        .filter((c) => isDashboardPluginId(c.id))
-                        .map((c) => getDashboardPluginMeta(c.id)?.category ?? c.category)
-                    )
+                    new Set([
+                      ...themeCatalog
+                        .filter((c) =>
+                          primarySection === 'themes' && themeSurface !== 'all'
+                            ? getEffectiveFrontendThemeSurface(c) === themeSurface
+                            : true
+                        )
+                        .map((c) => resolveItemCategory(orgState, 'theme', c.id, c.category)),
+                      ...dashboardThemeCatalog
+                        .filter((c) =>
+                          primarySection === 'themes' && themeSurface !== 'all'
+                            ? getEffectiveDashboardThemeSurface(c) === themeSurface
+                            : true
+                        )
+                        .map((c) =>
+                          resolveItemCategory(orgState, 'dashboard-theme', c.id, c.category)
+                        ),
+                    ])
                   ),
                 ]
-              : activeTab === 'website-widgets'
-                ? ['All', ...Array.from(new Set(WEBSITE_WIDGET_CATALOG.map((w) => w.category)))]
-                : activeTab === 'dashboard-widgets'
-                  ? ['All', ...Array.from(new Set(DASHBOARD_WIDGET_CATALOG.map((w) => w.category)))]
-                  : ['All', ...Array.from(new Set(coreCatalog.map((c) => c.category)))];
+              : effectiveShowWebsiteWidgets && !effectiveShowDashboardWidgets
+                ? [
+                    'All',
+                    ...Array.from(
+                      new Set(
+                        WEBSITE_WIDGET_CATALOG.map((w) =>
+                          resolveItemCategory(orgState, 'website-widget', w.id, w.category)
+                        )
+                      )
+                    ),
+                  ]
+                : effectiveShowDashboardWidgets && !effectiveShowWebsiteWidgets
+                  ? [
+                      'All',
+                      ...Array.from(
+                        new Set(
+                          DASHBOARD_WIDGET_CATALOG.map((w) =>
+                            resolveItemCategory(orgState, 'dashboard-widget', w.id, w.category)
+                          )
+                        )
+                      ),
+                    ]
+                  : effectiveShowWebsiteWidgets && effectiveShowDashboardWidgets
+                    ? [
+                        'All',
+                        ...Array.from(
+                          new Set([
+                            ...WEBSITE_WIDGET_CATALOG.map((w) =>
+                              resolveItemCategory(orgState, 'website-widget', w.id, w.category)
+                            ),
+                            ...DASHBOARD_WIDGET_CATALOG.map((w) =>
+                              resolveItemCategory(orgState, 'dashboard-widget', w.id, w.category)
+                            ),
+                          ])
+                        ),
+                      ]
+                    : [
+                        'All',
+                        ...Array.from(
+                          new Set(
+                            coreCatalog.map((c) =>
+                              resolveItemCategory(orgState, 'core', c.id, c.category)
+                            )
+                          )
+                        ),
+                      ];
+
+  const allSectionTagLists: Array<readonly string[]> = [
+    ...(primarySection === 'all' || effectiveShowPlugins
+      ? allStandardPlugins.map((e) => resolveItemTags(orgState, 'plugin', e.id, e.tags))
+      : []),
+    ...(primarySection === 'all' || primarySection === 'themes'
+      ? [
+          ...themeCatalog.map((e) => resolveItemTags(orgState, 'theme', e.id, e.tags)),
+          ...dashboardThemeCatalog.map((e) =>
+            resolveItemTags(orgState, 'dashboard-theme', e.id, e.tags)
+          ),
+        ]
+      : []),
+    ...(primarySection === 'all' || effectiveShowMaster
+      ? MASTER_PLUGIN_CATALOG.map((m) => resolveItemTags(orgState, 'master', m.id, m.tags))
+      : []),
+    ...(primarySection === 'all' || effectiveShowWebsiteWidgets
+      ? WEBSITE_WIDGET_CATALOG.map((w) => resolveItemTags(orgState, 'website-widget', w.id, w.tags))
+      : []),
+    ...(primarySection === 'all' || effectiveShowDashboardWidgets
+      ? DASHBOARD_WIDGET_CATALOG.map((w) =>
+          resolveItemTags(orgState, 'dashboard-widget', w.id, w.tags)
+        )
+      : []),
+    ...(primarySection === 'all' || effectiveShowCore
+      ? coreCatalog.map((c) => resolveItemTags(orgState, 'core', c.id, c.tags))
+      : []),
+  ];
+  const sectionTags = collectTagCounts(allSectionTagLists);
+  const suggestedTags = sectionTags.map((t) => t.tag).slice(0, 24);
+  const overrideCount = Object.keys(orgState.overrides).length;
+
+  const allPluginCategories = Array.from(
+    new Set(allStandardPlugins.map((c) => resolveItemCategory(orgState, 'plugin', c.id, c.category)))
+  );
+  const allThemeCategories = Array.from(
+    new Set([
+      ...themeCatalog.map((c) => resolveItemCategory(orgState, 'theme', c.id, c.category)),
+      ...dashboardThemeCatalog.map((c) =>
+        resolveItemCategory(orgState, 'dashboard-theme', c.id, c.category)
+      ),
+    ])
+  );
+  const allMasterCategories = Array.from(
+    new Set([
+      ...getMasterPluginCategories().filter((c) => c !== 'All'),
+      ...MASTER_PLUGIN_CATALOG.map((m) => resolveItemCategory(orgState, 'master', m.id, m.category)),
+      'AI Development',
+      'Social Ecosystem',
+    ])
+  );
+  const allWebsiteWidgetCategories = Array.from(
+    new Set(
+      WEBSITE_WIDGET_CATALOG.map((w) =>
+        resolveItemCategory(orgState, 'website-widget', w.id, w.category)
+      )
+    )
+  );
+  const allDashboardWidgetCategories = Array.from(
+    new Set(
+      DASHBOARD_WIDGET_CATALOG.map((w) =>
+        resolveItemCategory(orgState, 'dashboard-widget', w.id, w.category)
+      )
+    )
+  );
+  const allCoreCategories = Array.from(
+    new Set(coreCatalog.map((c) => resolveItemCategory(orgState, 'core', c.id, c.category)))
+  );
+
+  const allCatalogDescriptors: CatalogItemDescriptor[] = [
+    ...allStandardPlugins.map((e) => ({
+      key: buildCatalogItemKey('plugin', e.id),
+      defaultTags: e.tags,
+      defaultCategory: e.category,
+    })),
+    ...themeCatalog.map((e) => ({
+      key: buildCatalogItemKey('theme', e.id),
+      defaultTags: e.tags,
+      defaultCategory: e.category,
+    })),
+    ...dashboardThemeCatalog.map((e) => ({
+      key: buildCatalogItemKey('dashboard-theme', e.id),
+      defaultTags: e.tags,
+      defaultCategory: e.category,
+    })),
+    ...MASTER_PLUGIN_CATALOG.map((m) => ({
+      key: buildCatalogItemKey('master', m.id),
+      defaultTags: m.tags,
+      defaultCategory: m.category,
+    })),
+    ...WEBSITE_WIDGET_CATALOG.map((w) => ({
+      key: buildCatalogItemKey('website-widget', w.id),
+      defaultTags: w.tags,
+      defaultCategory: w.category,
+    })),
+    ...DASHBOARD_WIDGET_CATALOG.map((w) => ({
+      key: buildCatalogItemKey('dashboard-widget', w.id),
+      defaultTags: w.tags,
+      defaultCategory: w.category,
+    })),
+    ...coreCatalog.map((c) => ({
+      key: buildCatalogItemKey('core', c.id),
+      defaultTags: c.tags,
+      defaultCategory: c.category,
+    })),
+  ];
+
+  const categoryCountMap = (() => {
+    const map = new Map<string, number>();
+    const bump = (cat: string) => map.set(cat, (map.get(cat) ?? 0) + 1);
+    if (effectiveShowPlugins && !effectiveShowDashboardPlugins) {
+      const pool = pluginSurface === 'site-app' ? siteAppPluginPool : allStandardPlugins;
+      pool.forEach((c) => bump(resolveItemCategory(orgState, 'plugin', c.id, c.category)));
+    } else if (effectiveShowDashboardPlugins && !effectiveShowPlugins) {
+      dashboardPluginPool.forEach((c) =>
+        bump(
+          resolveItemCategory(
+            orgState,
+            'plugin',
+            c.id,
+            getDashboardPluginMeta(c.id)?.category ?? c.category
+          )
+        )
+      );
+    } else if (effectiveShowMaster) {
+      MASTER_PLUGIN_CATALOG.forEach((m) =>
+        bump(resolveItemCategory(orgState, 'master', m.id, m.category))
+      );
+    } else if (primarySection === 'themes' || (primarySection === 'all' && allFilter === 'themes')) {
+      themeCatalog
+        .filter((c) =>
+          primarySection === 'themes' && themeSurface !== 'all'
+            ? getEffectiveFrontendThemeSurface(c) === themeSurface
+            : true
+        )
+        .forEach((c) => bump(resolveItemCategory(orgState, 'theme', c.id, c.category)));
+      dashboardThemeCatalog
+        .filter((c) =>
+          primarySection === 'themes' && themeSurface !== 'all'
+            ? getEffectiveDashboardThemeSurface(c) === themeSurface
+            : true
+        )
+        .forEach((c) => bump(resolveItemCategory(orgState, 'dashboard-theme', c.id, c.category)));
+    } else if (effectiveShowWebsiteWidgets && !effectiveShowDashboardWidgets) {
+      WEBSITE_WIDGET_CATALOG.forEach((w) =>
+        bump(resolveItemCategory(orgState, 'website-widget', w.id, w.category))
+      );
+    } else if (effectiveShowDashboardWidgets && !effectiveShowWebsiteWidgets) {
+      DASHBOARD_WIDGET_CATALOG.forEach((w) =>
+        bump(resolveItemCategory(orgState, 'dashboard-widget', w.id, w.category))
+      );
+    } else if (effectiveShowWebsiteWidgets && effectiveShowDashboardWidgets) {
+      WEBSITE_WIDGET_CATALOG.forEach((w) =>
+        bump(resolveItemCategory(orgState, 'website-widget', w.id, w.category))
+      );
+      DASHBOARD_WIDGET_CATALOG.forEach((w) =>
+        bump(resolveItemCategory(orgState, 'dashboard-widget', w.id, w.category))
+      );
+    } else if (effectiveShowCore) {
+      coreCatalog.forEach((c) => bump(resolveItemCategory(orgState, 'core', c.id, c.category)));
+    }
+    return map;
+  })();
+  const totalCategoryPoolCount = Array.from(categoryCountMap.values()).reduce((a, b) => a + b, 0);
 
   const visiblePlugins = filteredPlugins.slice(0, visibleCount);
   const visibleThemes = filteredThemes.slice(0, visibleCount);
@@ -311,6 +857,31 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const switchTab = (tab: CatalogTab) => {
     setVisibleCount(PAGE_SIZE);
     navigateAdmin(activeProjectId ? cmsRoutes.projectCatalog(activeProjectId, tab) : cmsRoutes.catalog(tab));
+  };
+
+  const switchSurface = (surface: string) => {
+    setVisibleCount(PAGE_SIZE);
+    const targetTab: CatalogTab =
+      primarySection === 'themes'
+        ? 'themes'
+        : primarySection === 'plugins'
+          ? 'plugins'
+          : primarySection === 'widgets'
+            ? 'widgets'
+            : primarySection === 'all'
+              ? 'all'
+              : activeTab;
+    const base = activeProjectId
+      ? cmsRoutes.projectCatalog(activeProjectId, targetTab)
+      : cmsRoutes.catalog(targetTab);
+    const sp = new URLSearchParams();
+    if (surface && surface !== 'all') sp.set('surface', surface);
+    if (activeTag.trim()) sp.set('tag', activeTag.trim());
+    if (sortMode !== 'manual') sp.set('sort', sortMode);
+    if (statusFilter !== 'all') sp.set('status', statusFilter);
+    if (search.trim()) sp.set('q', search.trim());
+    const qs = sp.toString();
+    navigateAdmin(qs ? `${base}?${qs}` : base);
   };
 
   const openThemeDrawer = (themeId: string, sectionId?: string) => {
@@ -454,141 +1025,283 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Store className="h-5 w-5 text-slate-700" aria-hidden="true" />
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Catalog</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Store className="h-5 w-5 text-slate-700" aria-hidden="true" />
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Catalog</h1>
+            </div>
+            <p className="mt-1 text-sm text-slate-600">
+              Unified catalog for plugins, themes, master suites, widgets, and Core SDK Pro modules. Organize tags, categories, and order manually.
+            </p>
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            Unified immutable database for ValdevraCMS Pro plugins, themes, and exclusive Core SDK Pro modules.
-          </p>
+          {canManage ? (
+            <button
+              type="button"
+              onClick={() => {
+                setArrangeMode((prev) => !prev);
+                setConfirmResetAll(false);
+              }}
+              aria-pressed={arrangeMode}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                arrangeMode
+                  ? 'border-sky-700 bg-sky-700 text-white hover:bg-sky-800'
+                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {arrangeMode ? 'Done Arranging' : 'Arrange'}
+              {overrideCount > 0 && !arrangeMode ? (
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 tabular-nums">
+                  {overrideCount}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
         </div>
+
+        {arrangeMode && canManage ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-950">
+            <p className="min-w-0">
+              <strong>Arrange Mode:</strong> Drag cards, use Top/↑/↓ buttons to reorder, or click <strong>Edit</strong> to change tags, display category, and theme surface.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTaxonomyModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2.5 py-1 text-xs font-semibold text-sky-900 hover:bg-sky-100 cursor-pointer"
+              >
+                <Tag className="h-3 w-3" aria-hidden="true" />
+                Manage Tags &amp; Layout
+              </button>
+              {overrideCount > 0 ? (
+                confirmResetAll ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetAllCatalogOrganization();
+                        setConfirmResetAll(false);
+                        kernel.notify({ title: 'Catalog order & tag edits reset', variant: 'success' });
+                      }}
+                      className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer"
+                    >
+                      Confirm Reset ({overrideCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetAll(false)}
+                      className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetAll(true)}
+                    className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-white px-2.5 py-1 text-xs font-semibold text-sky-900 hover:bg-sky-100 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    Reset All
+                  </button>
+                )
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         <div
           role="tablist"
           aria-label="Catalog sections"
           className="valdevra-scroll-strip flex w-full sm:w-fit max-w-full overflow-x-auto flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'plugins'}
-            onClick={() => switchTab('plugins')}
-            className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'plugins'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Puzzle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Plugins</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'master-plugins'}
-            onClick={() => switchTab('master-plugins')}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'master-plugins'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Boxes className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Master Plugins</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'themes'}
-            onClick={() => switchTab('themes')}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'themes'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Palette className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Website Themes</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'dashboard-themes'}
-            onClick={() => switchTab('dashboard-themes')}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'dashboard-themes'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <LayoutDashboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Dashboard Themes</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'dashboard-plugins'}
-            onClick={() => switchTab('dashboard-plugins')}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'dashboard-plugins'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Sliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Dashboard Plugins</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'website-widgets'}
-            onClick={() => switchTab('website-widgets')}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'website-widgets'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Website Widgets</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'dashboard-widgets'}
-            onClick={() => switchTab('dashboard-widgets')}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'dashboard-widgets'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Box className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Dashboard Widgets</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'core'}
-            onClick={() => switchTab('core')}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'core'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Core Module</span>
-          </button>
+          {(
+            [
+              {
+                id: 'all' as const,
+                target: 'all' as CatalogTab,
+                label: 'All',
+                Icon: Store,
+              },
+              {
+                id: 'plugins' as const,
+                target: 'plugins' as CatalogTab,
+                label: 'Plugins',
+                Icon: Puzzle,
+              },
+              {
+                id: 'themes' as const,
+                target: 'themes' as CatalogTab,
+                label: 'Themes',
+                Icon: Palette,
+              },
+              {
+                id: 'master-plugins' as const,
+                target: 'master-plugins' as CatalogTab,
+                label: 'Master',
+                Icon: Boxes,
+              },
+              {
+                id: 'widgets' as const,
+                target: 'widgets' as CatalogTab,
+                label: 'Widgets',
+                Icon: Layers,
+              },
+              {
+                id: 'core' as const,
+                target: 'core' as CatalogTab,
+                label: 'Core',
+                Icon: Cpu,
+              },
+            ]
+          ).map(({ id, target, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={primarySection === id}
+              onClick={() => switchTab(target)}
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                primarySection === id
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
+
+        {/* Inner surface / type sub-tabs */}
+        {primarySection === 'all' ? (
+          <div
+            role="tablist"
+            aria-label="Filter catalog overview"
+            className="valdevra-scroll-strip flex flex-nowrap sm:flex-wrap items-center gap-1.5"
+          >
+            {(
+              [
+                { id: 'all', label: `All (${allStandardPlugins.length + themeCatalog.length + dashboardThemeCatalog.length + MASTER_PLUGIN_CATALOG.length + WEBSITE_WIDGET_CATALOG.length + DASHBOARD_WIDGET_CATALOG.length + coreCatalog.length})` },
+                { id: 'plugins', label: `Plugins (${allStandardPlugins.length})` },
+                { id: 'themes', label: `Themes (${themeCatalog.length + dashboardThemeCatalog.length})` },
+                { id: 'master', label: `Master (${MASTER_PLUGIN_CATALOG.length})` },
+                { id: 'widgets', label: `Widgets (${WEBSITE_WIDGET_CATALOG.length + DASHBOARD_WIDGET_CATALOG.length})` },
+                { id: 'core', label: `Core (${coreCatalog.length})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={allFilter === opt.id}
+                onClick={() => switchSurface(opt.id)}
+                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  allFilter === opt.id
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {primarySection === 'themes' ? (
+          <div
+            role="tablist"
+            aria-label="Theme types"
+            className="valdevra-scroll-strip flex flex-nowrap sm:flex-wrap items-center gap-1.5"
+          >
+            {(
+              [
+                { id: 'all', label: `All Themes (${themeCatalog.length + dashboardThemeCatalog.length})` },
+                { id: 'website', label: `Website (${websiteThemePoolCount})` },
+                { id: 'app', label: `App (${appThemePoolCount})` },
+                { id: 'dashboard', label: `Dashboard (${dashboardThemePoolCount})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={themeSurface === opt.id}
+                onClick={() => switchSurface(opt.id)}
+                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  themeSurface === opt.id
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {primarySection === 'plugins' ? (
+          <div
+            role="tablist"
+            aria-label="Plugin types"
+            className="valdevra-scroll-strip flex flex-nowrap sm:flex-wrap items-center gap-1.5"
+          >
+            {(
+              [
+                { id: 'all', label: `All Plugins (${allStandardPlugins.length})` },
+                { id: 'site-app', label: `Website & App (${siteAppPluginPool.length})` },
+                { id: 'dashboard', label: `Dashboard (${dashboardPluginPool.length})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={pluginSurface === opt.id}
+                onClick={() => switchSurface(opt.id)}
+                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  pluginSurface === opt.id
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {primarySection === 'widgets' ? (
+          <div
+            role="tablist"
+            aria-label="Widget types"
+            className="valdevra-scroll-strip flex flex-nowrap sm:flex-wrap items-center gap-1.5"
+          >
+            {(
+              [
+                { id: 'all', label: `All Widgets (${WEBSITE_WIDGET_CATALOG.length + DASHBOARD_WIDGET_CATALOG.length})` },
+                { id: 'website', label: `Website (${WEBSITE_WIDGET_CATALOG.length})` },
+                { id: 'dashboard', label: `Dashboard (${DASHBOARD_WIDGET_CATALOG.length})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={widgetSurface === opt.id}
+                onClick={() => switchSurface(opt.id)}
+                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  widgetSurface === opt.id
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {complianceReport ? (
@@ -633,46 +1346,681 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         </div>
       ) : null}
 
-      {/* Filter & Search Bar */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3.5 sm:p-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between min-w-0">
-        <div className="valdevra-scroll-strip flex min-w-0 flex-1 flex-nowrap sm:flex-wrap items-center gap-1.5">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => {
-                updateCatalogQuery({ category: cat });
+      {/* Filter, Tag, Status, Sort & Search Bar */}
+      <div className="rounded-lg border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3 min-w-0">
+        <div className={`flex flex-col gap-3 lg:flex-row lg:items-start ${categories.length > 1 ? 'lg:justify-between' : 'lg:justify-end'} min-w-0`}>
+          {categories.length > 1 ? (
+            <div className="valdevra-scroll-strip flex min-w-0 flex-1 flex-nowrap sm:flex-wrap items-center gap-1.5">
+              {categories.map((cat) => {
+                const catCount =
+                  cat === 'All' ? totalCategoryPoolCount : (categoryCountMap.get(cat) ?? 0);
+                const isSelected = categoryFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      updateCatalogQuery({ category: cat });
+                      setVisibleCount(PAGE_SIZE);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    {catCount > 0 ? (
+                      <span
+                        className={`text-[10px] tabular-nums ${
+                          isSelected ? 'text-slate-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {catCount}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="hidden lg:block flex-1 self-center text-xs text-slate-500">
+              Showing {totalCount} catalog items across Plugins, Themes, Master, Widgets, and Core.
+            </p>
+          )}
+
+          <div className="relative w-full shrink-0 lg:w-64">
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label={`Search ${primarySection === 'master-plugins' ? 'master' : primarySection} catalog`}
+              value={search}
+              onChange={(e) => {
+                updateCatalogQuery({ q: e.target.value });
                 setVisibleCount(PAGE_SIZE);
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                categoryFilter === cat
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+              placeholder={`Search ${primarySection === 'all' ? 'entire' : primarySection === 'master-plugins' ? 'master' : primarySection} catalog...`}
+              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-900"
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => updateCatalogQuery({ q: '' })}
+                aria-label="Clear search"
+                className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
 
-        <div className="relative w-full shrink-0 lg:w-64">
-          <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-          <input
-            type="search"
-            aria-label={`Search ${activeTab} catalog`}
-            value={search}
-            onChange={(e) => {
-              updateCatalogQuery({ q: e.target.value });
-              setVisibleCount(PAGE_SIZE);
-            }}
-            placeholder={`Search ${activeTab} catalog...`}
-            className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900"
-          />
+        {/* Status Filter, Sort Mode & Clear Filters Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1">
+            {(
+              [
+                { id: 'all', label: 'All Status' },
+                { id: 'active', label: 'Active' },
+                { id: 'inactive', label: 'Inactive' },
+                { id: 'pinned', label: 'Pinned' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  updateCatalogQuery({ status: opt.id });
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                aria-pressed={statusFilter === opt.id}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  statusFilter === opt.id
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+                Clear filters
+              </button>
+            ) : null}
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+              <span>Sort:</span>
+              <select
+                aria-label="Sort catalog items"
+                value={sortMode}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (isValidCatalogSortMode(val)) {
+                    updateCatalogQuery({ sort: val });
+                  }
+                }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800"
+              >
+                <option value="manual">Manual Order</option>
+                <option value="name-asc">Name (A–Z)</option>
+                <option value="name-desc">Name (Z–A)</option>
+                <option value="active-first">Active First</option>
+                <option value="pinned-first">Pinned First</option>
+              </select>
+            </label>
+          </div>
         </div>
+
+        {/* Clickable Tag Filter Strip */}
+        {sectionTags.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-1">
+              <Tag className="h-3 w-3" aria-hidden="true" />
+              Tags:
+            </span>
+            {activeTag ? (
+              <button
+                type="button"
+                onClick={() => handleSelectTag('')}
+                className="inline-flex items-center gap-1 rounded border border-slate-900 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white cursor-pointer"
+                title="Clear active tag filter"
+              >
+                {activeTag}
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            ) : null}
+            {(showAllTags ? sectionTags : sectionTags.slice(0, 10)).map(({ tag, count }) => {
+              const isSelected = activeTag.toLowerCase() === tag.toLowerCase();
+              if (isSelected) return null;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => handleSelectTag(tag)}
+                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 cursor-pointer"
+                >
+                  <span>{tag}</span>
+                  <span className="text-[10px] text-slate-400 tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+            {sectionTags.length > 10 ? (
+              <button
+                type="button"
+                onClick={() => setShowAllTags((prev) => !prev)}
+                className="px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:underline cursor-pointer"
+              >
+                {showAllTags ? 'Less tags' : `+${sectionTags.length - 10} more`}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
+      {/* Tab 0: Unified All Catalog Overview */}
+      {isAllOverview ? (
+        <div className="space-y-8">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {(
+              [
+                { label: 'Plugins', count: filteredPlugins.length, tab: 'plugins' as CatalogTab, Icon: Puzzle },
+                { label: 'Themes', count: filteredThemes.length + filteredDashboardThemes.length, tab: 'themes' as CatalogTab, Icon: Palette },
+                { label: 'Master', count: filteredMasters.length, tab: 'master-plugins' as CatalogTab, Icon: Boxes },
+                { label: 'Widgets', count: filteredWebsiteWidgets.length + filteredDashboardWidgets.length, tab: 'widgets' as CatalogTab, Icon: Layers },
+                { label: 'Core', count: filteredCorePlugins.length, tab: 'core' as CatalogTab, Icon: Cpu },
+              ] as const
+            ).map(({ label, count, tab, Icon }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => switchTab(tab)}
+                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-slate-500">{label}</p>
+                  <p className="text-lg font-bold text-slate-900 tabular-nums">{count}</p>
+                </div>
+                <Icon className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+
+          {totalCount === 0 ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-8 text-center space-y-3">
+              <p className="text-sm text-slate-600">
+                No catalog items match your active filters.
+              </p>
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reset Filters
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              {filteredThemes.length + filteredDashboardThemes.length > 0 ? (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Themes ({filteredThemes.length + filteredDashboardThemes.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('themes')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
+                    >
+                      View all themes
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {filteredDashboardThemes.slice(0, search.trim() || activeTag ? 6 : 2).map((entry) => {
+                      const effCat = resolveItemCategory(orgState, 'dashboard-theme', entry.id, entry.category);
+                      const effTags = resolveItemTags(orgState, 'dashboard-theme', entry.id, entry.tags);
+                      const effSurface = getEffectiveDashboardThemeSurface(entry);
+                      const isPinned = resolveItemPinned(orgState, 'dashboard-theme', entry.id);
+                      return (
+                        <div
+                          key={`all-dt-${entry.id}`}
+                          onClick={() => switchTab(effSurface === 'dashboard' ? 'dashboard-themes' : 'themes')}
+                          className={`flex flex-col justify-between gap-2 rounded-lg border bg-white p-4 text-left hover:border-slate-300 cursor-pointer ${
+                            isPinned ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'
+                          }`}
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold text-slate-900 truncate">{entry.theme.manifest.name}</span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {isPinned ? (
+                                  <span className="rounded bg-sky-700 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                                    Pinned
+                                  </span>
+                                ) : null}
+                                <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
+                                  {getCatalogThemeSurfaceLabel(effSurface)}
+                                </span>
+                              </div>
+                            </div>
+                            <p className="text-xs text-slate-600 line-clamp-2">{entry.theme.manifest.description}</p>
+                            <CatalogTagChips tags={effTags} activeTag={activeTag} onSelectTag={handleSelectTag} maxVisible={3} />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">{effCat} · v{entry.theme.manifest.version}</span>
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOrganizerTarget({
+                                    kind: 'dashboard-theme',
+                                    id: entry.id,
+                                    name: entry.theme.manifest.name,
+                                    defaultCategory: entry.category,
+                                    defaultTags: entry.tags,
+                                    defaultThemeSurface: 'dashboard',
+                                    availableCategories: allThemeCategories,
+                                    suggestedTags,
+                                  });
+                                }}
+                                aria-label={`Edit tags and category for ${entry.theme.manifest.name}`}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                              >
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {filteredThemes.slice(0, search.trim() || activeTag ? 6 : 4).map((entry) => {
+                      const surf = getEffectiveFrontendThemeSurface(entry);
+                      const effCat = resolveItemCategory(orgState, 'theme', entry.id, entry.category);
+                      const effTags = resolveItemTags(orgState, 'theme', entry.id, entry.tags);
+                      const isPinned = resolveItemPinned(orgState, 'theme', entry.id);
+                      return (
+                        <div
+                          key={`all-t-${entry.id}`}
+                          onClick={() => switchTab('themes')}
+                          className={`flex flex-col justify-between gap-2 rounded-lg border bg-white p-4 text-left hover:border-slate-300 cursor-pointer ${
+                            isPinned ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'
+                          }`}
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold text-slate-900 truncate">{entry.theme.manifest.name}</span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {isPinned ? (
+                                  <span className="rounded bg-sky-700 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                                    Pinned
+                                  </span>
+                                ) : null}
+                                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  surf === 'app'
+                                    ? 'border-cyan-200 bg-cyan-50 text-cyan-800'
+                                    : surf === 'dashboard'
+                                      ? 'border-violet-200 bg-violet-50 text-violet-700'
+                                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                                }`}>
+                                  {getCatalogThemeSurfaceLabel(surf)}
+                                </span>
+                              </div>
+                            </div>
+                            <p className="text-xs text-slate-600 line-clamp-2">{entry.theme.manifest.description}</p>
+                            <CatalogTagChips tags={effTags} activeTag={activeTag} onSelectTag={handleSelectTag} maxVisible={3} />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">{effCat} · v{entry.theme.manifest.version}</span>
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOrganizerTarget({
+                                    kind: 'theme',
+                                    id: entry.id,
+                                    name: entry.theme.manifest.name,
+                                    defaultCategory: entry.category,
+                                    defaultTags: entry.tags,
+                                    defaultThemeSurface: getCatalogThemeSurface(entry),
+                                    availableCategories: allThemeCategories,
+                                    suggestedTags,
+                                  });
+                                }}
+                                aria-label={`Edit tags and category for ${entry.theme.manifest.name}`}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                              >
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+
+              {filteredPlugins.length > 0 ? (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Plugins ({filteredPlugins.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('plugins')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
+                    >
+                      View all plugins
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {filteredPlugins.slice(0, search.trim() || activeTag ? 9 : 6).map((entry) => {
+                      const effCat = resolveItemCategory(orgState, 'plugin', entry.id, entry.category);
+                      const effTags = resolveItemTags(orgState, 'plugin', entry.id, entry.tags);
+                      return (
+                        <div
+                          key={`all-p-${entry.id}`}
+                          onClick={() => openPluginInspector(entry.id, 'catalog-plugins')}
+                          className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-slate-300 cursor-pointer"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold text-slate-900 truncate">{entry.plugin.manifest.name}</span>
+                              {isDashboardPluginId(entry.id) ? (
+                                <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 shrink-0">
+                                  Dashboard
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="text-xs text-slate-600 line-clamp-2">{entry.plugin.manifest.description}</p>
+                            <CatalogTagChips tags={effTags} activeTag={activeTag} onSelectTag={handleSelectTag} maxVisible={3} />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">{effCat} · v{entry.plugin.manifest.version}</span>
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOrganizerTarget({
+                                    kind: 'plugin',
+                                    id: entry.id,
+                                    name: entry.plugin.manifest.name,
+                                    defaultCategory: entry.category,
+                                    defaultTags: entry.tags,
+                                    availableCategories: allPluginCategories,
+                                    suggestedTags,
+                                  });
+                                }}
+                                aria-label={`Edit tags and category for ${entry.plugin.manifest.name}`}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                              >
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+
+              {filteredMasters.length > 0 ? (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Master ({filteredMasters.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('master-plugins')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
+                    >
+                      View all master suites
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {filteredMasters.slice(0, search.trim() || activeTag ? 10 : 6).map((m) => {
+                      const effCat = resolveItemCategory(orgState, 'master', m.id, m.category);
+                      const effTags = resolveItemTags(orgState, 'master', m.id, m.tags);
+                      return (
+                        <div
+                          key={`all-m-${m.id}`}
+                          onClick={() => switchTab('master-plugins')}
+                          className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-slate-300 cursor-pointer"
+                        >
+                          <div className="space-y-1.5">
+                            <span className="text-sm font-semibold text-slate-900 block truncate">{m.name}</span>
+                            <p className="text-xs text-slate-600 line-clamp-2">{m.summary}</p>
+                            <CatalogTagChips tags={effTags} activeTag={activeTag} onSelectTag={handleSelectTag} maxVisible={3} />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">{effCat} · {m.members.length} plugins</span>
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOrganizerTarget({
+                                    kind: 'master',
+                                    id: m.id,
+                                    name: m.name,
+                                    defaultCategory: m.category,
+                                    defaultTags: m.tags,
+                                    availableCategories: allMasterCategories,
+                                    suggestedTags,
+                                  });
+                                }}
+                                aria-label={`Edit tags and category for ${m.name}`}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                              >
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+
+              {filteredWebsiteWidgets.length + filteredDashboardWidgets.length > 0 ? (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Widgets ({filteredWebsiteWidgets.length + filteredDashboardWidgets.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('widgets')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
+                    >
+                      View all widgets
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {filteredWebsiteWidgets.slice(0, activeTag ? 6 : 3).map((w) => {
+                      const effCat = resolveItemCategory(orgState, 'website-widget', w.id, w.category);
+                      const effTags = resolveItemTags(orgState, 'website-widget', w.id, w.tags);
+                      return (
+                        <div
+                          key={`all-ww-${w.id}`}
+                          onClick={() => switchTab('website-widgets')}
+                          className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-slate-300 cursor-pointer"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold text-slate-900 truncate">{w.title}</span>
+                              <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 shrink-0">
+                                Website
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 line-clamp-2">{w.description}</p>
+                            <CatalogTagChips tags={effTags} activeTag={activeTag} onSelectTag={handleSelectTag} maxVisible={3} />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">{effCat}</span>
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOrganizerTarget({
+                                    kind: 'website-widget',
+                                    id: w.id,
+                                    name: w.title,
+                                    defaultCategory: w.category,
+                                    defaultTags: w.tags,
+                                    availableCategories: allWebsiteWidgetCategories,
+                                    suggestedTags,
+                                  });
+                                }}
+                                aria-label={`Edit tags and category for ${w.title}`}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                              >
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {filteredDashboardWidgets.slice(0, activeTag ? 6 : 3).map((w) => {
+                      const effCat = resolveItemCategory(orgState, 'dashboard-widget', w.id, w.category);
+                      const effTags = resolveItemTags(orgState, 'dashboard-widget', w.id, w.tags);
+                      return (
+                        <div
+                          key={`all-dw-${w.id}`}
+                          onClick={() => switchTab('dashboard-widgets')}
+                          className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-slate-300 cursor-pointer"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold text-slate-900 truncate">{w.title}</span>
+                              <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 shrink-0">
+                                Dashboard
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 line-clamp-2">{w.description}</p>
+                            <CatalogTagChips tags={effTags} activeTag={activeTag} onSelectTag={handleSelectTag} maxVisible={3} />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">{effCat}</span>
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOrganizerTarget({
+                                    kind: 'dashboard-widget',
+                                    id: w.id,
+                                    name: w.title,
+                                    defaultCategory: w.category,
+                                    defaultTags: w.tags,
+                                    availableCategories: allDashboardWidgetCategories,
+                                    suggestedTags,
+                                  });
+                                }}
+                                aria-label={`Edit tags and category for ${w.title}`}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                              >
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+
+              {filteredCorePlugins.length > 0 ? (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Core ({filteredCorePlugins.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('core')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline cursor-pointer"
+                    >
+                      View all core modules
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {filteredCorePlugins.slice(0, search.trim() || activeTag ? 16 : 6).map((entry) => {
+                      const effCat = resolveItemCategory(orgState, 'core', entry.id, entry.category);
+                      const effTags = resolveItemTags(orgState, 'core', entry.id, entry.tags);
+                      return (
+                        <div
+                          key={`all-c-${entry.id}`}
+                          onClick={() => openPluginInspector(entry.id, 'catalog-core')}
+                          className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-slate-300 cursor-pointer"
+                        >
+                          <div className="space-y-1.5">
+                            <span className="text-sm font-semibold text-slate-900 block truncate">{entry.plugin.manifest.name}</span>
+                            <p className="text-xs text-slate-600 line-clamp-2">{entry.plugin.manifest.description}</p>
+                            <CatalogTagChips tags={effTags} activeTag={activeTag} onSelectTag={handleSelectTag} maxVisible={3} />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">{effCat} · v{entry.plugin.manifest.version}</span>
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOrganizerTarget({
+                                    kind: 'core',
+                                    id: entry.id,
+                                    name: entry.plugin.manifest.name,
+                                    defaultCategory: entry.category,
+                                    defaultTags: entry.tags,
+                                    availableCategories: allCoreCategories,
+                                    suggestedTags,
+                                  });
+                                }}
+                                aria-label={`Edit tags and category for ${entry.plugin.manifest.name}`}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                              >
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+
       {/* Tab 1: Plugin Catalog */}
-      {activeTab === 'plugins' ? (
+      {effectiveShowPlugins ? (
         <div className="space-y-4">
           <CatalogSnapshotBar
             kernel={kernel}
@@ -681,10 +2029,16 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             items={filteredPlugins.map((e) => buildPluginInput(e, 'plugin'))}
             snapshots={snapshots}
           />
-          {categoryFilter === 'All' ? (
+          {categoryFilter === 'All' && !activeTag && statusFilter === 'all' ? (
             <MasterPluginsCatalogTab
               search={search}
               categoryFilter="All"
+              activeTag={activeTag}
+              sortMode={sortMode}
+              statusFilter={statusFilter}
+              suggestedTags={suggestedTags}
+              onSelectTag={handleSelectTag}
+              onEditItem={canManage ? setOrganizerTarget : undefined}
               kernel={kernel}
               snapshot={snapshot}
               canManage={canManage}
@@ -697,22 +2051,94 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {visiblePlugins.map((entry) => {
+            {(() => {
+              const pluginOrderedKeys = filteredPlugins.map((e) => buildCatalogItemKey('plugin', e.id));
+              return visiblePlugins.map((entry, idx) => {
               const { plugin } = entry;
               const id = entry.id;
+              const itemKey = buildCatalogItemKey('plugin', id);
+              const effCat = resolveItemCategory(orgState, 'plugin', id, entry.category);
+              const effTags = resolveItemTags(orgState, 'plugin', id, entry.tags);
+              const isPinned = resolveItemPinned(orgState, 'plugin', id);
               const inAccount = userPluginIds.includes(id);
               const isActive = enabledPluginSet.has(id);
               const isHidden = hiddenPluginIds.includes(id);
               const isLinkedToActiveTheme = activeThemeLinkedSet.has(id);
               const snapshotInput = buildPluginInput(entry, 'plugin');
+              const openEditor = () =>
+                setOrganizerTarget({
+                  kind: 'plugin',
+                  id,
+                  name: plugin.manifest.name,
+                  defaultCategory: entry.category,
+                  defaultTags: entry.tags,
+                  availableCategories: categories,
+                  suggestedTags,
+                });
 
               return (
                 <div
                   key={id}
                   data-catalog-item="plugin"
-                  className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
+                  draggable={arrangeMode && canManage}
+                  onDragStart={() => arrangeMode && setDragKey(itemKey)}
+                  onDragOver={(e) => {
+                    if (arrangeMode && dragKey && dragKey !== itemKey) {
+                      e.preventDefault();
+                      if (dragOverKey !== itemKey) setDragOverKey(itemKey);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverKey === itemKey) setDragOverKey(null);
+                  }}
+                  onDrop={(e) => {
+                    if (!arrangeMode || !dragKey || dragKey === itemKey) return;
+                    e.preventDefault();
+                    saveCatalogOrganizationState(
+                      reorderCatalogItemsByDrop(orgState, pluginOrderedKeys, dragKey, itemKey)
+                    );
+                    setDragKey(null);
+                    setDragOverKey(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragKey(null);
+                    setDragOverKey(null);
+                  }}
+                  className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 transition-shadow ${
+                    dragOverKey === itemKey
+                      ? 'border-sky-500 ring-2 ring-sky-400/60'
+                      : isPinned
+                        ? 'border-sky-300 ring-1 ring-sky-100'
+                        : 'border-slate-200'
+                  } ${arrangeMode && canManage ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                    dragKey === itemKey ? 'opacity-60' : ''
+                  }`}
                 >
                   <div className="space-y-3">
+                    {arrangeMode && canManage ? (
+                      <CatalogArrangeControls
+                        label={plugin.manifest.name}
+                        position={idx}
+                        total={filteredPlugins.length}
+                        pinned={isPinned}
+                        onMoveUp={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, pluginOrderedKeys, itemKey, 'up')
+                          )
+                        }
+                        onMoveDown={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, pluginOrderedKeys, itemKey, 'down')
+                          )
+                        }
+                        onPinTop={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, pluginOrderedKeys, itemKey, 'top')
+                          )
+                        }
+                        onEdit={openEditor}
+                      />
+                    ) : null}
                     <FeaturedImageBanner
                       kernel={kernel}
                       input={snapshotInput}
@@ -721,16 +2147,29 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     />
                     <div className="space-y-2">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-semibold text-slate-900">{plugin.manifest.name}</h2>
-                        {isDashboardPluginId(id) ? (
-                          <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
-                            Dashboard Plugin
-                          </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <h2 className="text-base font-semibold text-slate-900">{plugin.manifest.name}</h2>
+                          {isDashboardPluginId(id) ? (
+                            <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                              Dashboard Plugin
+                            </span>
+                          ) : null}
+                        </div>
+                        {canManage ? (
+                          <button
+                            type="button"
+                            onClick={openEditor}
+                            title={`Edit tags & category for ${plugin.manifest.name}`}
+                            aria-label={`Edit tags and category for ${plugin.manifest.name}`}
+                            className="inline-flex items-center justify-center rounded border border-slate-200 bg-white p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0"
+                          >
+                            <Tag className="h-3 w-3" aria-hidden="true" />
+                          </button>
                         ) : null}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        {entry.category} · <span className="font-mono">v{plugin.manifest.version}</span> ·{' '}
+                        {effCat} · <span className="font-mono">v{plugin.manifest.version}</span> ·{' '}
                         {entry.isCore ? (
                           'Core Module'
                         ) : isDashboardPluginId(id) && activeDashboardLinkedSet.has(id) ? (
@@ -752,7 +2191,12 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       </p>
                     </div>
                     <p className="text-sm text-slate-600">{plugin.manifest.description}</p>
-                    <p className="font-mono text-[11px] text-slate-400">{entry.tags.join(' · ')}</p>
+                    <CatalogTagChips
+                      tags={effTags}
+                      activeTag={activeTag}
+                      onSelectTag={handleSelectTag}
+                      maxVisible={5}
+                    />
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
@@ -903,42 +2347,117 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                   </div>
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
           )}
         </div>
       ) : null}
 
-      {/* Tab 2: Theme Catalog */}
-      {activeTab === 'themes' ? (
+      {/* Tab 2: Theme Catalog (Website & App) */}
+      {effectiveShowFrontendThemes ? (
         <div className="space-y-4">
           <CatalogSnapshotBar
             kernel={kernel}
             kind="website-theme"
-            label="Website Themes"
+            label="Themes"
             items={filteredThemes.map((e) => buildThemeInput(e))}
             snapshots={snapshots}
           />
 
         {visibleThemes.length === 0 ? (
           <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-            No themes match your search or category filter.
+            No {themeSurface === 'app' ? 'app ' : themeSurface === 'website' ? 'website ' : ''}themes match your search or category filter.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {visibleThemes.map((entry) => {
+            {(() => {
+              const themeOrderedKeys = filteredThemes.map((e) => buildCatalogItemKey('theme', e.id));
+              return visibleThemes.map((entry, idx) => {
               const { theme } = entry;
+              const itemKey = buildCatalogItemKey('theme', entry.id);
+              const effCat = resolveItemCategory(orgState, 'theme', entry.id, entry.category);
+              const effTags = resolveItemTags(orgState, 'theme', entry.id, entry.tags);
+              const effSurface = getEffectiveFrontendThemeSurface(entry);
+              const isPinned = resolveItemPinned(orgState, 'theme', entry.id);
               const inAccount = userThemeIds.includes(entry.id);
               const isActive = snapshot.activeThemeId === entry.id;
               const themeSnapInput = buildThemeInput(entry);
+              const openEditor = () =>
+                setOrganizerTarget({
+                  kind: 'theme',
+                  id: entry.id,
+                  name: theme.manifest.name,
+                  defaultCategory: entry.category,
+                  defaultTags: entry.tags,
+                  defaultThemeSurface: getCatalogThemeSurface(entry),
+                  availableCategories: categories,
+                  suggestedTags,
+                });
 
               return (
                 <div
                   key={entry.id}
                   data-catalog-item="theme"
-                  className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
+                  draggable={arrangeMode && canManage}
+                  onDragStart={() => arrangeMode && setDragKey(itemKey)}
+                  onDragOver={(e) => {
+                    if (arrangeMode && dragKey && dragKey !== itemKey) {
+                      e.preventDefault();
+                      if (dragOverKey !== itemKey) setDragOverKey(itemKey);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverKey === itemKey) setDragOverKey(null);
+                  }}
+                  onDrop={(e) => {
+                    if (!arrangeMode || !dragKey || dragKey === itemKey) return;
+                    e.preventDefault();
+                    saveCatalogOrganizationState(
+                      reorderCatalogItemsByDrop(orgState, themeOrderedKeys, dragKey, itemKey)
+                    );
+                    setDragKey(null);
+                    setDragOverKey(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragKey(null);
+                    setDragOverKey(null);
+                  }}
+                  className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 transition-shadow ${
+                    dragOverKey === itemKey
+                      ? 'border-sky-500 ring-2 ring-sky-400/60'
+                      : isPinned
+                        ? 'border-sky-300 ring-1 ring-sky-100'
+                        : 'border-slate-200'
+                  } ${arrangeMode && canManage ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                    dragKey === itemKey ? 'opacity-60' : ''
+                  }`}
                 >
                   <div className="space-y-3">
+                    {arrangeMode && canManage ? (
+                      <CatalogArrangeControls
+                        label={theme.manifest.name}
+                        position={idx}
+                        total={filteredThemes.length}
+                        pinned={isPinned}
+                        onMoveUp={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, themeOrderedKeys, itemKey, 'up')
+                          )
+                        }
+                        onMoveDown={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, themeOrderedKeys, itemKey, 'down')
+                          )
+                        }
+                        onPinTop={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, themeOrderedKeys, itemKey, 'top')
+                          )
+                        }
+                        onEdit={openEditor}
+                      />
+                    ) : null}
                     <FeaturedImageBanner
                       kernel={kernel}
                       input={themeSnapInput}
@@ -946,10 +2465,32 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     />
                     <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h2 className="text-base font-semibold text-slate-900">{theme.manifest.name}</h2>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-base font-semibold text-slate-900">{theme.manifest.name}</h2>
+                          <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            effSurface === 'app'
+                              ? 'border-cyan-200 bg-cyan-50 text-cyan-800'
+                              : effSurface === 'dashboard'
+                                ? 'border-violet-200 bg-violet-50 text-violet-700'
+                                : 'border-slate-200 bg-slate-50 text-slate-700'
+                          }`}>
+                            {getCatalogThemeSurfaceLabel(effSurface)}
+                          </span>
+                          {canManage ? (
+                            <button
+                              type="button"
+                              onClick={openEditor}
+                              title={`Edit tags & category for ${theme.manifest.name}`}
+                              aria-label={`Edit tags and category for ${theme.manifest.name}`}
+                              className="inline-flex items-center justify-center rounded border border-slate-200 bg-white p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                            >
+                              <Tag className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          {entry.category} · <span className="font-mono">v{theme.manifest.version}</span> ·{' '}
+                          {effCat} · <span className="font-mono">v{theme.manifest.version}</span> ·{' '}
                           {isActive ? (
                             <span className="font-semibold text-emerald-700">Active Theme</span>
                           ) : inAccount ? (
@@ -1000,9 +2541,15 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                             `${deps.activeLinkedIds.length}/${deps.requiredIds.length} required plugins`
                           );
                         }
-                        return parts.length > 0 ? parts.join(' · ') : entry.tags.join(' · ');
+                        return parts.join(' · ');
                       })()}
                     </p>
+                    <CatalogTagChips
+                      tags={effTags}
+                      activeTag={activeTag}
+                      onSelectTag={handleSelectTag}
+                      maxVisible={5}
+                    />
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
@@ -1108,14 +2655,15 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                   </div>
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
         )}
         </div>
       ) : null}
 
       {/* Tab 2b: Dashboard Themes Catalog */}
-      {activeTab === 'dashboard-themes' ? (() => {
+      {effectiveShowDashboardThemes ? (() => {
         const installedDashIds = kernel.getUserDashboardThemeIds();
         const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
         return (
@@ -1133,20 +2681,102 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {visibleDashboardThemes.map((entry) => {
+            {(() => {
+              const dashThemeOrderedKeys = filteredDashboardThemes.map((e) =>
+                buildCatalogItemKey('dashboard-theme', e.id)
+              );
+              return visibleDashboardThemes.map((entry, idx) => {
               const dt = entry.theme;
+              const itemKey = buildCatalogItemKey('dashboard-theme', entry.id);
+              const effCat = resolveItemCategory(orgState, 'dashboard-theme', entry.id, entry.category);
+              const effTags = resolveItemTags(orgState, 'dashboard-theme', entry.id, entry.tags);
+              const effSurface = getEffectiveDashboardThemeSurface(entry);
+              const isPinned = resolveItemPinned(orgState, 'dashboard-theme', entry.id);
               const isInstalled = installedDashIds.includes(entry.id);
               const isDashActive = activeDashId === entry.id;
               const isPreviewing = previewDashboardThemeId === entry.id;
               const dashSnapInput = buildDashboardThemeInput(entry);
+              const dashDeps = resolveDashboardThemeDependencies(kernel, entry.id);
+              const hasPendingDeps =
+                dashDeps.missingRequiredIds.length > 0 || dashDeps.missingOptionalIds.length > 0;
+              const requiredCount = dashDeps.orderedRequiredIds.length;
+              const optionalCount = dashDeps.optionalIds.length;
+              const masterCount = dashDeps.masterPluginIds.length;
+              const openEditor = () =>
+                setOrganizerTarget({
+                  kind: 'dashboard-theme',
+                  id: entry.id,
+                  name: dt.manifest.name,
+                  defaultCategory: entry.category,
+                  defaultTags: entry.tags,
+                  defaultThemeSurface: 'dashboard',
+                  availableCategories: categories,
+                  suggestedTags,
+                });
 
               return (
                 <div
                   key={entry.id}
                   data-catalog-item="dashboard-theme"
-                  className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
+                  draggable={arrangeMode && canManage}
+                  onDragStart={() => arrangeMode && setDragKey(itemKey)}
+                  onDragOver={(e) => {
+                    if (arrangeMode && dragKey && dragKey !== itemKey) {
+                      e.preventDefault();
+                      if (dragOverKey !== itemKey) setDragOverKey(itemKey);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverKey === itemKey) setDragOverKey(null);
+                  }}
+                  onDrop={(e) => {
+                    if (!arrangeMode || !dragKey || dragKey === itemKey) return;
+                    e.preventDefault();
+                    saveCatalogOrganizationState(
+                      reorderCatalogItemsByDrop(orgState, dashThemeOrderedKeys, dragKey, itemKey)
+                    );
+                    setDragKey(null);
+                    setDragOverKey(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragKey(null);
+                    setDragOverKey(null);
+                  }}
+                  className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 transition-shadow ${
+                    dragOverKey === itemKey
+                      ? 'border-sky-500 ring-2 ring-sky-400/60'
+                      : isPinned
+                        ? 'border-sky-300 ring-1 ring-sky-100'
+                        : 'border-slate-200'
+                  } ${arrangeMode && canManage ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                    dragKey === itemKey ? 'opacity-60' : ''
+                  }`}
                 >
                   <div className="space-y-3">
+                    {arrangeMode && canManage ? (
+                      <CatalogArrangeControls
+                        label={dt.manifest.name}
+                        position={idx}
+                        total={filteredDashboardThemes.length}
+                        pinned={isPinned}
+                        onMoveUp={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, dashThemeOrderedKeys, itemKey, 'up')
+                          )
+                        }
+                        onMoveDown={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, dashThemeOrderedKeys, itemKey, 'down')
+                          )
+                        }
+                        onPinTop={() =>
+                          saveCatalogOrganizationState(
+                            moveCatalogItem(orgState, dashThemeOrderedKeys, itemKey, 'top')
+                          )
+                        }
+                        onEdit={openEditor}
+                      />
+                    ) : null}
                     <FeaturedImageBanner
                       kernel={kernel}
                       input={dashSnapInput}
@@ -1155,15 +2785,37 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     />
                     <div>
                       <div className="flex items-start justify-between gap-2">
-                        <h2 className="text-base font-semibold text-slate-900">
-                          {dt.manifest.name}
-                        </h2>
-                        <span className="font-mono text-[10px] text-slate-500">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <h2 className="text-base font-semibold text-slate-900">
+                            {dt.manifest.name}
+                          </h2>
+                          <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            effSurface === 'app'
+                              ? 'border-cyan-200 bg-cyan-50 text-cyan-800'
+                              : effSurface === 'website'
+                                ? 'border-slate-200 bg-slate-50 text-slate-700'
+                                : 'border-violet-200 bg-violet-50 text-violet-700'
+                          }`}>
+                            {getCatalogThemeSurfaceLabel(effSurface)}
+                          </span>
+                          {canManage ? (
+                            <button
+                              type="button"
+                              onClick={openEditor}
+                              title={`Edit tags & category for ${dt.manifest.name}`}
+                              aria-label={`Edit tags and category for ${dt.manifest.name}`}
+                              className="inline-flex items-center justify-center rounded border border-slate-200 bg-white p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                            >
+                              <Tag className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
+                        <span className="font-mono text-[10px] text-slate-500 shrink-0">
                           v{dt.manifest.version}
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        {entry.category} ·{' '}
+                        {effCat} ·{' '}
                         {isDashActive ? (
                           <span className="font-semibold text-emerald-700">Active Dashboard</span>
                         ) : isInstalled ? (
@@ -1188,7 +2840,19 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
                           {dt.manifest.responsive.minViewportPx ?? 320}px+ fluid
                         </span>
+                        {masterCount > 0 ? (
+                          <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-semibold text-violet-700">
+                            {masterCount} master engine{masterCount === 1 ? '' : 's'}
+                          </span>
+                        ) : null}
                       </div>
+                      <CatalogTagChips
+                        tags={effTags}
+                        activeTag={activeTag}
+                        onSelectTag={handleSelectTag}
+                        maxVisible={5}
+                        className="mt-2"
+                      />
                     </div>
                   </div>
 
@@ -1201,32 +2865,26 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           onClick={async () => {
                             await kernel.addDashboardThemeToAccount(entry.id);
                             void autoCaptureComponentFeaturedImage(kernel, dashSnapInput, { quiet: true, isAutoTrigger: true });
+                            if (dashDeps.orderedRequiredIds.length > 0) {
+                              setDashApprovalModal({ theme: dt, mode: 'activate' });
+                            }
                           }}
                           className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                         >
                           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          Install Theme
+                          {requiredCount > 0 ? 'Install & Setup' : 'Install Theme'}
                         </button>
                       ) : !isDashActive ? (
                         <button
                           type="button"
                           disabled={!canManage}
                           onClick={async () => {
-                            const hasPending = dt.manifest.dependencies.some((dep) => {
-                              const exists = Boolean(
-                                kernel.getPluginById(dep.pluginId) ??
-                                  kernel.getCatalogPluginEntry(dep.pluginId)?.plugin
-                              );
-                              if (!exists) return false;
-                              const tLinked = kernel.getDashboardThemeLinkedPlugins(entry.id);
-                              return !(tLinked.includes(dep.pluginId) && enabledPluginSet.has(dep.pluginId));
-                            });
-                            if (hasPending) {
+                            if (hasPendingDeps) {
                               setDashApprovalModal({ theme: dt, mode: 'activate' });
                               return;
                             }
                             setPreviewDashboardThemeId(null);
-                            await kernel.switchDashboardTheme(entry.id);
+                            await activateDashboardThemeWithDependencies(kernel, entry.id);
                           }}
                           className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                         >
@@ -1280,13 +2938,15 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       ) : null}
                     </div>
                     <span className="text-[11px] text-slate-500">
-                      {dt.manifest.dependencies.length} optional plugin
-                      {dt.manifest.dependencies.length === 1 ? '' : 's'}
+                      {requiredCount > 0
+                        ? `${dashDeps.activeLinkedIds.length}/${requiredCount} required${optionalCount > 0 ? ` · ${optionalCount} opt` : ''}`
+                        : `${optionalCount} optional plugin${optionalCount === 1 ? '' : 's'}`}
                     </span>
                   </div>
                 </div>
               );
-            })}
+            });
+            })()}
           </div>
             )}
           </div>
@@ -1294,7 +2954,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       })() : null}
 
       {/* Tab 2c: Dashboard Plugins Catalog */}
-      {activeTab === 'dashboard-plugins' ? (() => {
+      {effectiveShowDashboardPlugins && pluginSurface === 'dashboard' ? (() => {
         const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
         const activeDashTheme = kernel.getDashboardThemeById(activeDashId);
         const linkedDashSet = new Set(
@@ -1319,9 +2979,19 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               snapshots={snapshots}
             />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              {visibleDashboardPlugins.map((entry) => {
+              {(() => {
+                const dpOrderedKeys = filteredDashboardPlugins.map((e) =>
+                  buildCatalogItemKey('plugin', e.id)
+                );
+                return visibleDashboardPlugins.map((entry, idx) => {
                 const { plugin, id } = entry;
+                const itemKey = buildCatalogItemKey('plugin', id);
                 const meta = getDashboardPluginMeta(id);
+                const defaultCat = meta?.category ?? entry.category;
+                const defaultTags = meta?.tags ?? entry.tags;
+                const effCat = resolveItemCategory(orgState, 'plugin', id, defaultCat);
+                const effTags = resolveItemTags(orgState, 'plugin', id, defaultTags);
+                const isPinned = resolveItemPinned(orgState, 'plugin', id);
                 const inAccount = userPluginIds.includes(id);
                 const isActive = enabledPluginSet.has(id);
                 const isLinked = linkedDashSet.has(id);
@@ -1329,16 +2999,82 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                   ? (meta?.compatibleDashboardTypes.includes(activeDashTheme.manifest.homePreset) ?? false)
                   : false;
                 const dashPluginSnapInput = buildPluginInput(entry, 'dashboard-plugin');
+                const openEditor = () =>
+                  setOrganizerTarget({
+                    kind: 'plugin',
+                    id,
+                    name: plugin.manifest.name,
+                    defaultCategory: defaultCat,
+                    defaultTags,
+                    availableCategories: categories,
+                    suggestedTags,
+                  });
 
                 return (
                   <div
                     key={id}
                     data-catalog-item="dashboard-plugin"
-                    className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 ${
-                      isLinked ? 'border-emerald-300' : 'border-slate-200'
+                    draggable={arrangeMode && canManage}
+                    onDragStart={() => arrangeMode && setDragKey(itemKey)}
+                    onDragOver={(e) => {
+                      if (arrangeMode && dragKey && dragKey !== itemKey) {
+                        e.preventDefault();
+                        if (dragOverKey !== itemKey) setDragOverKey(itemKey);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverKey === itemKey) setDragOverKey(null);
+                    }}
+                    onDrop={(e) => {
+                      if (!arrangeMode || !dragKey || dragKey === itemKey) return;
+                      e.preventDefault();
+                      saveCatalogOrganizationState(
+                        reorderCatalogItemsByDrop(orgState, dpOrderedKeys, dragKey, itemKey)
+                      );
+                      setDragKey(null);
+                      setDragOverKey(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragKey(null);
+                      setDragOverKey(null);
+                    }}
+                    className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 transition-shadow ${
+                      dragOverKey === itemKey
+                        ? 'border-sky-500 ring-2 ring-sky-400/60'
+                        : isPinned
+                          ? 'border-sky-300 ring-1 ring-sky-100'
+                          : isLinked
+                            ? 'border-emerald-300'
+                            : 'border-slate-200'
+                    } ${arrangeMode && canManage ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                      dragKey === itemKey ? 'opacity-60' : ''
                     }`}
                   >
                     <div className="space-y-3">
+                      {arrangeMode && canManage ? (
+                        <CatalogArrangeControls
+                          label={plugin.manifest.name}
+                          position={idx}
+                          total={filteredDashboardPlugins.length}
+                          pinned={isPinned}
+                          onMoveUp={() =>
+                            saveCatalogOrganizationState(
+                              moveCatalogItem(orgState, dpOrderedKeys, itemKey, 'up')
+                            )
+                          }
+                          onMoveDown={() =>
+                            saveCatalogOrganizationState(
+                              moveCatalogItem(orgState, dpOrderedKeys, itemKey, 'down')
+                            )
+                          }
+                          onPinTop={() =>
+                            saveCatalogOrganizationState(
+                              moveCatalogItem(orgState, dpOrderedKeys, itemKey, 'top')
+                            )
+                          }
+                          onEdit={openEditor}
+                        />
+                      ) : null}
                       <FeaturedImageBanner
                         kernel={kernel}
                         input={dashPluginSnapInput}
@@ -1347,22 +3083,39 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       />
                       <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
+                        <div className="min-w-0">
                           <h2 className="text-base font-semibold text-slate-900">
                             {plugin.manifest.name}
                           </h2>
                           <p className="text-xs text-slate-500 mt-0.5">
-                            {meta?.category ?? entry.category} ·{' '}
+                            {effCat} ·{' '}
                             <span className="font-mono">v{plugin.manifest.version}</span>
                             {matchesCurrentDash ? (
                               <span className="font-semibold text-emerald-700"> · Best fit</span>
                             ) : null}
                           </p>
                         </div>
+                        {canManage ? (
+                          <button
+                            type="button"
+                            onClick={openEditor}
+                            title={`Edit tags & category for ${plugin.manifest.name}`}
+                            aria-label={`Edit tags and category for ${plugin.manifest.name}`}
+                            className="inline-flex items-center justify-center rounded border border-slate-200 bg-white p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0"
+                          >
+                            <Tag className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        ) : null}
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed">
                         {meta?.summary ?? plugin.manifest.description}
                       </p>
+                      <CatalogTagChips
+                        tags={effTags}
+                        activeTag={activeTag}
+                        onSelectTag={handleSelectTag}
+                        maxVisible={5}
+                      />
                       <div className="flex flex-wrap gap-1">
                         {plugin.manifest.permissions.slice(0, 4).map((perm) => (
                           <span
@@ -1448,14 +3201,15 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     </div>
                   </div>
                 );
-              })}
+              });
+              })()}
             </div>
           </div>
         );
       })() : null}
 
       {/* Tab 3: Core Catalog (Core SDK Pro Only) */}
-      {activeTab === 'core' ? (
+      {effectiveShowCore ? (
         <div className="space-y-4">
           <div className="rounded-lg border border-slate-200 bg-white p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
@@ -1556,22 +3310,96 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              {visibleCorePlugins.map((entry) => {
+              {(() => {
+                const coreOrderedKeys = filteredCorePlugins.map((e) =>
+                  buildCatalogItemKey('core', e.id)
+                );
+                return visibleCorePlugins.map((entry, idx) => {
                 const { plugin } = entry;
                 const id = entry.id;
+                const itemKey = buildCatalogItemKey('core', id);
+                const effCat = resolveItemCategory(orgState, 'core', id, entry.category);
+                const effTags = resolveItemTags(orgState, 'core', id, entry.tags);
+                const isPinned = resolveItemPinned(orgState, 'core', id);
                 const isActive = enabledCoreSet.has(id);
                 const isDocked = dockedCoreSet.has(id);
                 const coreSnapInput = buildCoreInput(entry);
+                const openEditor = () =>
+                  setOrganizerTarget({
+                    kind: 'core',
+                    id,
+                    name: plugin.manifest.name,
+                    defaultCategory: entry.category,
+                    defaultTags: entry.tags,
+                    availableCategories: categories,
+                    suggestedTags,
+                  });
 
                 return (
                   <div
                     key={id}
                     data-catalog-item="core-plugin"
-                    className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 ${
-                      isDocked ? 'border-emerald-300' : 'border-slate-200'
+                    draggable={arrangeMode && canManage}
+                    onDragStart={() => arrangeMode && setDragKey(itemKey)}
+                    onDragOver={(e) => {
+                      if (arrangeMode && dragKey && dragKey !== itemKey) {
+                        e.preventDefault();
+                        if (dragOverKey !== itemKey) setDragOverKey(itemKey);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverKey === itemKey) setDragOverKey(null);
+                    }}
+                    onDrop={(e) => {
+                      if (!arrangeMode || !dragKey || dragKey === itemKey) return;
+                      e.preventDefault();
+                      saveCatalogOrganizationState(
+                        reorderCatalogItemsByDrop(orgState, coreOrderedKeys, dragKey, itemKey)
+                      );
+                      setDragKey(null);
+                      setDragOverKey(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragKey(null);
+                      setDragOverKey(null);
+                    }}
+                    className={`min-w-0 rounded-lg border bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 transition-shadow ${
+                      dragOverKey === itemKey
+                        ? 'border-sky-500 ring-2 ring-sky-400/60'
+                        : isPinned
+                          ? 'border-sky-300 ring-1 ring-sky-100'
+                          : isDocked
+                            ? 'border-emerald-300'
+                            : 'border-slate-200'
+                    } ${arrangeMode && canManage ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                      dragKey === itemKey ? 'opacity-60' : ''
                     }`}
                   >
                     <div className="space-y-3">
+                      {arrangeMode && canManage ? (
+                        <CatalogArrangeControls
+                          label={plugin.manifest.name}
+                          position={idx}
+                          total={filteredCorePlugins.length}
+                          pinned={isPinned}
+                          onMoveUp={() =>
+                            saveCatalogOrganizationState(
+                              moveCatalogItem(orgState, coreOrderedKeys, itemKey, 'up')
+                            )
+                          }
+                          onMoveDown={() =>
+                            saveCatalogOrganizationState(
+                              moveCatalogItem(orgState, coreOrderedKeys, itemKey, 'down')
+                            )
+                          }
+                          onPinTop={() =>
+                            saveCatalogOrganizationState(
+                              moveCatalogItem(orgState, coreOrderedKeys, itemKey, 'top')
+                            )
+                          }
+                          onEdit={openEditor}
+                        />
+                      ) : null}
                       <FeaturedImageBanner
                         kernel={kernel}
                         input={coreSnapInput}
@@ -1580,9 +3408,22 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       />
                       <div className="space-y-2">
                       <div>
-                        <h2 className="text-base font-semibold text-slate-900">{plugin.manifest.name}</h2>
+                        <div className="flex items-start justify-between gap-2">
+                          <h2 className="text-base font-semibold text-slate-900">{plugin.manifest.name}</h2>
+                          {canManage ? (
+                            <button
+                              type="button"
+                              onClick={openEditor}
+                              title={`Edit tags & category for ${plugin.manifest.name}`}
+                              aria-label={`Edit tags and category for ${plugin.manifest.name}`}
+                              className="inline-flex items-center justify-center rounded border border-slate-200 bg-white p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0"
+                            >
+                              <Tag className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          {entry.coreSubsystem ?? entry.category} ·{' '}
+                          {effCat} ·{' '}
                           <span className="font-mono">v{plugin.manifest.version}</span> ·{' '}
                           {isDocked ? (
                             <span className="font-semibold text-emerald-700">
@@ -1598,15 +3439,12 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         </p>
                       </div>
                       <p className="text-sm text-slate-600">{plugin.manifest.description}</p>
-                      <p className="font-mono text-[11px] text-slate-400">
-                        {plugin.manifest.exclusiveDomain
-                          ? `domain:${plugin.manifest.exclusiveDomain} · `
-                          : ''}
-                        {plugin.manifest.conflicts && Object.keys(plugin.manifest.conflicts).length > 0
-                          ? `conflicts:${Object.keys(plugin.manifest.conflicts).join(',')} · `
-                          : ''}
-                        {entry.tags.join(' · ')}
-                      </p>
+                      <CatalogTagChips
+                        tags={effTags}
+                        activeTag={activeTag}
+                        onSelectTag={handleSelectTag}
+                        maxVisible={5}
+                      />
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
@@ -1700,17 +3538,25 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     </div>
                   </div>
                 );
-              })}
+              });
+              })()}
             </div>
           )}
         </div>
       ) : null}
 
       {/* Tab: Master Plugins */}
-      {activeTab === 'master-plugins' ? (
+      {effectiveShowMaster ? (
         <MasterPluginsCatalogTab
           search={search}
           categoryFilter={categoryFilter}
+          activeTag={activeTag}
+          sortMode={sortMode}
+          statusFilter={statusFilter}
+          suggestedTags={suggestedTags}
+          onSelectTag={handleSelectTag}
+          arrangeMode={arrangeMode}
+          onEditItem={canManage ? setOrganizerTarget : undefined}
           kernel={kernel}
           snapshot={snapshot}
           canManage={canManage}
@@ -1718,11 +3564,37 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       ) : null}
 
       {/* Tabs: Website & Dashboard Widgets */}
-      {activeTab === 'website-widgets' || activeTab === 'dashboard-widgets' ? (
+      {effectiveShowWebsiteWidgets &&
+      (widgetSurface !== 'all' || filteredWebsiteWidgets.length > 0 || filteredDashboardWidgets.length === 0) ? (
         <CatalogWidgetsTab
-          surface={activeTab === 'website-widgets' ? 'website' : 'dashboard'}
+          surface="website"
           search={search}
           categoryFilter={categoryFilter}
+          activeTag={activeTag}
+          sortMode={sortMode}
+          statusFilter={statusFilter}
+          suggestedTags={suggestedTags}
+          onSelectTag={handleSelectTag}
+          arrangeMode={arrangeMode}
+          onEditItem={canManage ? setOrganizerTarget : undefined}
+          kernel={kernel}
+          snapshot={snapshot}
+          canManage={canManage}
+        />
+      ) : null}
+      {effectiveShowDashboardWidgets &&
+      (widgetSurface !== 'all' || filteredDashboardWidgets.length > 0) ? (
+        <CatalogWidgetsTab
+          surface="dashboard"
+          search={search}
+          categoryFilter={categoryFilter}
+          activeTag={activeTag}
+          sortMode={sortMode}
+          statusFilter={statusFilter}
+          suggestedTags={suggestedTags}
+          onSelectTag={handleSelectTag}
+          arrangeMode={arrangeMode}
+          onEditItem={canManage ? setOrganizerTarget : undefined}
           kernel={kernel}
           snapshot={snapshot}
           canManage={canManage}
@@ -1730,7 +3602,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       ) : null}
 
       {/* Infinite Scroll Sentinel & Batch Status */}
-      {!isWidgetTab && !isMasterTab && totalCount > 0 ? (
+      {!isAllOverview && !isWidgetTab && !isMasterTab && totalCount > 0 ? (
         <div
           ref={sentinelRef}
           data-testid="catalog-infinite-sentinel"
@@ -1739,13 +3611,11 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           <p className="tabular-nums">
             Showing <strong className="text-slate-800">{Math.min(visibleCount, totalCount)}</strong> of{' '}
             <strong className="text-slate-800">{totalCount}</strong>{' '}
-            {activeTab === 'core'
+            {primarySection === 'core'
               ? 'core modules'
-              : activeTab === 'dashboard-themes'
-                ? 'dashboard themes'
-                : activeTab === 'dashboard-plugins'
-                  ? 'dashboard plugins'
-                  : activeTab}{' '}
+              : primarySection === 'themes'
+                ? 'themes'
+                : 'plugins'}{' '}
             in catalog
           </p>
           {hasMore ? (
@@ -1777,6 +3647,51 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           onClose={() => setDashApprovalModal(null)}
         />
       ) : null}
+
+      <CatalogItemOrganizerModal
+        target={organizerTarget}
+        state={orgState}
+        onClose={() => setOrganizerTarget(null)}
+        onSave={(key, payload) => {
+          saveCatalogOrganizationState(
+            updateCatalogItemOverride(orgState, key, {
+              tags: payload.tags,
+              category: payload.category,
+              themeSurface: payload.themeSurface,
+              pinned: payload.pinned,
+            })
+          );
+          kernel.notify({ title: 'Catalog item updated', variant: 'success' });
+        }}
+        onReset={(key) => {
+          saveCatalogOrganizationState(resetCatalogItemOverride(orgState, key));
+          kernel.notify({ title: 'Reset item to catalog defaults', variant: 'default' });
+        }}
+      />
+
+      <CatalogTaxonomyManagerModal
+        open={taxonomyModalOpen}
+        state={orgState}
+        descriptors={allCatalogDescriptors}
+        tagCounts={collectTagCounts(
+          allCatalogDescriptors.map((d) => {
+            const ov = orgState.overrides[d.key];
+            return ov?.tags !== undefined ? ov.tags : d.defaultTags;
+          })
+        )}
+        onClose={() => setTaxonomyModalOpen(false)}
+        onNotify={(title, variant) => kernel.notify({ title, variant: variant ?? 'default' })}
+        onTagRenamed={(oldTag, newTag) => {
+          if (activeTag && activeTag.toLowerCase() === oldTag.toLowerCase()) {
+            handleSelectTag(newTag);
+          }
+        }}
+        onTagDeleted={(tag) => {
+          if (activeTag && activeTag.toLowerCase() === tag.toLowerCase()) {
+            handleSelectTag('');
+          }
+        }}
+      />
     </div>
   );
 }
