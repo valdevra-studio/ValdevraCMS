@@ -40,7 +40,7 @@ import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/
 import { MASTER_PLUGIN_CATALOG } from '@/src/catalog/masterPluginsCatalog';
 import { getAccessibleForeground, getContrastRatio } from '@/src/core/colorContrast';
 import { navigateWithValdevra, useValdevraSearch } from '@/src/core/navigation';
-import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectPluginRoute, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { Globe, Server } from '@/src/valdevra/iconsReact';
 import { ProjectSwitcher } from './projects/ProjectSwitcher';
@@ -469,7 +469,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
               item.path !== '/admin/plugins'
           )
           .map((item) => {
-            let scopedPath = item.path;
+            let scopedPath: string;
             if (item.path === '/admin/api' || item.path.startsWith('/admin/api/')) {
               const rawTab = item.path.slice('/admin/api'.length).replace(/^\//, '');
               scopedPath = cmsRoutes.projectApi(
@@ -479,6 +479,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             } else if (item.path === '/admin/core' || item.path.startsWith('/admin/core/')) {
               const rawSec = item.path.slice('/admin/core'.length).replace(/^\//, '');
               scopedPath = cmsRoutes.projectCore(routeProjectId, rawSec || undefined);
+            } else {
+              scopedPath = resolveProjectPluginRoute(
+                snapshot.adminRoutes,
+                routeProjectId,
+                item.registeredBy!,
+                item.path
+              );
             }
             return {
               id: `proj-ext-${item.registeredBy}-${item.id}`,
@@ -826,7 +833,8 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           <div className="px-2.5 pt-2.5">
             <label className="relative block">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-60"
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                style={{ color: navMuted }}
                 aria-hidden="true"
               />
               <input
@@ -835,9 +843,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                 value={navSearch}
                 onChange={(e) => setNavSearch(e.target.value)}
                 placeholder="Search studio..."
-                className="h-8 w-full rounded-md border pl-8 pr-2 text-xs focus:outline-none"
+                className="h-8 w-full rounded-md border pl-8 pr-2 text-xs placeholder:text-slate-400 focus:outline-none"
                 style={{
-                  backgroundColor: 'var(--dash-surface-muted)',
+                  backgroundColor: `color-mix(in srgb, ${navText} 8%, ${navBg})`,
                   borderColor: navBorder,
                   color: navText,
                 }}

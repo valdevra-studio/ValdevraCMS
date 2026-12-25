@@ -1,5 +1,6 @@
 import React from 'react';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraUiStudioManifest } from './manifest';
 import { uiStudioSettingsConfig, type UiStudioSettings } from './settings';
 import { UiStudioView } from './components/UiStudioView';
@@ -33,7 +34,10 @@ export const valdevraUiStudioPlugin = defineValdevraPlugin<UiStudioSettings>({
       id: 'open-ui-studio',
       label: 'Open Valdevra UI Studio',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/ui-studio'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath('valdevra-ui-studio', 'ui-studio-page', '/admin/ui-studio')
+        ),
     },
   ],
 });

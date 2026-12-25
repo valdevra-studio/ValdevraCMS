@@ -1,5 +1,6 @@
 import React from 'react';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraMotionStudioManifest } from './manifest';
 import { motionStudioSettingsConfig, type MotionStudioSettings } from './settings';
 import { MotionStudioView } from './components/MotionStudioView';
@@ -33,7 +34,10 @@ export const valdevraMotionStudioPlugin = defineValdevraPlugin<MotionStudioSetti
       id: 'open-motion-studio',
       label: 'Open Valdevra Motion Studio',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/motion-studio'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath('valdevra-motion-studio', 'motion-studio-page', '/admin/motion-studio')
+        ),
     },
   ],
 });

@@ -82,28 +82,39 @@ export function ThemeCustomizationPanel() {
           </div>
         </div>
 
-        <label className="block space-y-1.5">
+        <div className="space-y-2">
           <span className="text-xs font-semibold" style={{ color: 'var(--dash-text)' }}>
             Dark Navy Surface Tone
           </span>
-          <select
-            aria-label="Dark navy surface tone"
-            value={prefs.surfaceTone}
-            onChange={(e) => update({ surfaceTone: e.target.value as AwbpSurfaceTone })}
-            className="h-9 w-full rounded-lg border px-2.5 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--dash-surface-muted)',
-              borderColor: 'var(--dash-border-strong)',
-              color: 'var(--dash-text)',
-            }}
-          >
-            {(Object.keys(AWBP_SURFACE_TONES) as AwbpSurfaceTone[]).map((toneKey) => (
-              <option key={toneKey} value={toneKey}>
-                {AWBP_SURFACE_TONES[toneKey].label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {(Object.keys(AWBP_SURFACE_TONES) as AwbpSurfaceTone[]).map((toneKey) => {
+              const tone = AWBP_SURFACE_TONES[toneKey];
+              const active = prefs.surfaceTone === toneKey;
+              return (
+                <button
+                  key={toneKey}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => update({ surfaceTone: toneKey })}
+                  className="flex flex-col items-start gap-2 rounded-lg border p-2.5 text-left transition-colors cursor-pointer"
+                  style={{
+                    borderColor: active ? 'var(--awbp-cyan-text, var(--dash-accent))' : 'var(--dash-border)',
+                    backgroundColor: active ? 'var(--dash-surface-hover)' : 'var(--dash-surface-muted)',
+                  }}
+                >
+                  <span className="flex items-center gap-1" aria-hidden="true">
+                    <span className="h-4 w-4 rounded-sm border border-white/15" style={{ backgroundColor: tone.bg }} />
+                    <span className="h-4 w-4 rounded-sm border border-white/15" style={{ backgroundColor: tone.surface }} />
+                    <span className="h-4 w-4 rounded-sm border border-white/15" style={{ backgroundColor: tone.surfaceHover }} />
+                  </span>
+                  <span className="text-[11px] font-medium leading-tight" style={{ color: 'var(--dash-text)' }}>
+                    {tone.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <label className="block space-y-1.5">
           <span className="text-xs font-semibold" style={{ color: 'var(--dash-text)' }}>

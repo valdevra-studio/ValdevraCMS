@@ -1,8 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
+  Check,
   Code2,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   FileCode2,
@@ -11,6 +14,7 @@ import {
   Layers,
   PanelLeftOpen,
   Radio,
+  Search,
   Send,
   Upload,
   Settings,
@@ -21,8 +25,13 @@ import {
   X,
 } from '@/src/valdevra/iconsReact';
 import { useValdevraRouter } from '@/src/core/navigation';
-import { cmsRoutes } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectPluginRoute } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
+import {
+  formatConversationMarkdown,
+  generateBuilderBlueprint,
+  type BuilderArtifactFile,
+} from '../blueprints';
 import {
   AI_BUILDER_MODES,
   AI_BUILDER_STACKS,
@@ -31,6 +40,25 @@ import {
   type AiBuilderModeId,
   type AiBuilderTemplate,
 } from '../catalog';
+import {
+  clearBuilderConversations,
+  loadBuilderConversations,
+  saveBuilderConversations,
+} from '../history';
+
+function downloadTextFile(filename: string, content: string, mimeType = 'text/plain;charset=utf-8') {
+  if (typeof window === 'undefined') return;
+  const safeBase = filename.split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || 'artifact.txt';
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = safeBase;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export interface BuilderMessageItem {
   id: string;
@@ -40,6 +68,8 @@ export interface BuilderMessageItem {
   mode?: AiBuilderModeId;
   stack?: string;
   codeSnippet?: { filename: string; language: string; code: string };
+  files?: BuilderArtifactFile[];
+  checklist?: string[];
   previewCard?: { title: string; summary: string; route?: string };
 }
 
@@ -62,18 +92,20 @@ export interface AttachedLocalFile {
 export function BuildModeSelector({
   value,
   onChange,
+  fullWidth = false,
 }: {
   value: AiBuilderModeId;
   onChange: (mode: AiBuilderModeId) => void;
+  fullWidth?: boolean;
 }) {
   return (
-    <label className="inline-flex items-center gap-1.5">
+    <label className={`items-center gap-1.5 ${fullWidth ? 'flex w-full' : 'inline-flex'}`}>
       <span className="sr-only">Build mode</span>
       <select
         aria-label="Build mode"
         value={value}
         onChange={(e) => onChange(e.target.value as AiBuilderModeId)}
-        className="h-8 rounded-lg border px-2 text-xs font-medium focus:outline-none"
+        className={`h-8 rounded-lg border px-2 text-xs font-medium focus:outline-none ${fullWidth ? 'w-full' : ''}`}
         style={{
           backgroundColor: 'var(--dash-surface-muted)',
           borderColor: 'var(--dash-border-strong)',
@@ -110,7 +142,7 @@ export function ModelSelector({
       style={{
         backgroundColor: webAiActive ? 'rgba(6, 182, 212, 0.12)' : 'var(--dash-surface-muted)',
         borderColor: webAiActive ? 'rgba(6, 182, 212, 0.4)' : 'var(--dash-border-strong)',
-        color: webAiActive ? '#22d3ee' : 'var(--dash-text-muted)',
+        color: webAiActive ? 'var(--awbp-cyan-text, #22d3ee)' : 'var(--dash-text-muted)',
       }}
     >
       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -143,64 +175,85 @@ export function AIBuilderHeader({
 }) {
   return (
     <header
-      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5 sm:px-4"
+      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border px-3 py-2.5 sm:px-4"
       style={{ backgroundColor: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
     >
-      <div className="flex items-center gap-2 min-w-0">
-        <button
-          type="button"
-          aria-pressed={historyOpen}
-          aria-label="Toggle conversation history"
-          onClick={onToggleHistory}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border shrink-0 cursor-pointer"
-          style={{
-            backgroundColor: historyOpen ? 'var(--dash-surface-hover)' : 'transparent',
-            borderColor: 'var(--dash-border-strong)',
-            color: 'var(--dash-text)',
-          }}
-        >
-          <History className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+      <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="hidden sm:inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: 'rgba(139, 92, 246, 0.16)', color: 'var(--awbp-accent-2, #8b5cf6)' }}
+          <button
+            type="button"
+            aria-pressed={historyOpen}
+            aria-label="Toggle conversation history"
+            onClick={onToggleHistory}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border shrink-0 cursor-pointer"
+            style={{
+              backgroundColor: historyOpen ? 'var(--dash-surface-hover)' : 'transparent',
+              borderColor: 'var(--dash-border-strong)',
+              color: 'var(--dash-text)',
+            }}
           >
-            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-          <span className="truncate text-sm font-bold" style={{ color: 'var(--dash-text)' }}>
-            AI Builder
-          </span>
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="hidden sm:inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+              style={{ backgroundColor: 'rgba(139, 92, 246, 0.16)', color: 'var(--awbp-accent-2, #8b5cf6)' }}
+            >
+              <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+            <span className="truncate text-sm font-bold" style={{ color: 'var(--dash-text)' }}>
+              AI Builder
+            </span>
+          </div>
         </div>
-        <BuildModeSelector value={mode} onChange={onModeChange} />
+        <div className="flex items-center gap-1.5 sm:hidden shrink-0">
+          <ModelSelector webAiActive={webAiActive} onConfigure={onOpenWebAi} />
+          <button
+            type="button"
+            aria-label="AI Builder theme settings"
+            onClick={onOpenSettings}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border shrink-0 cursor-pointer"
+            style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
+          >
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="hidden sm:block">
+          <BuildModeSelector value={mode} onChange={onModeChange} />
+        </div>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <ModelSelector webAiActive={webAiActive} onConfigure={onOpenWebAi} />
-        <button
-          type="button"
-          aria-pressed={inspectorOpen}
-          aria-label="Toggle preview inspector"
-          onClick={onToggleInspector}
-          className="hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap cursor-pointer"
-          style={{
-            backgroundColor: inspectorOpen ? 'var(--dash-surface-hover)' : 'transparent',
-            borderColor: 'var(--dash-border-strong)',
-            color: 'var(--dash-text)',
-          }}
-        >
-          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Preview</span>
-        </button>
-        <button
-          type="button"
-          aria-label="AI Builder theme settings"
-          onClick={onOpenSettings}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border shrink-0 cursor-pointer"
-          style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
-        >
-          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+      <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
+        <div className="sm:hidden w-full">
+          <BuildModeSelector value={mode} onChange={onModeChange} fullWidth />
+        </div>
+        <div className="hidden sm:flex items-center gap-2">
+          <ModelSelector webAiActive={webAiActive} onConfigure={onOpenWebAi} />
+          <button
+            type="button"
+            aria-pressed={inspectorOpen}
+            aria-label="Toggle preview inspector"
+            onClick={onToggleInspector}
+            className="hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+            style={{
+              backgroundColor: inspectorOpen ? 'var(--dash-surface-hover)' : 'transparent',
+              borderColor: 'var(--dash-border-strong)',
+              color: 'var(--dash-text)',
+            }}
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Preview</span>
+          </button>
+          <button
+            type="button"
+            aria-label="AI Builder theme settings"
+            onClick={onOpenSettings}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border shrink-0 cursor-pointer"
+            style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
+          >
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -217,7 +270,7 @@ export function AIBuilderBanner({
 }) {
   return (
     <section
-      className="rounded-2xl border p-5 sm:p-6 space-y-3"
+      className="rounded-2xl border p-4 sm:p-5 space-y-2.5"
       style={{
         backgroundColor: 'var(--dash-surface)',
         borderColor: 'var(--dash-border)',
@@ -229,7 +282,7 @@ export function AIBuilderBanner({
           style={{
             borderColor: 'rgba(6, 182, 212, 0.35)',
             backgroundColor: 'rgba(6, 182, 212, 0.1)',
-            color: '#22d3ee',
+            color: 'var(--awbp-cyan-text, #22d3ee)',
           }}
         >
           AI Web Builder Pro
@@ -325,7 +378,7 @@ export function TemplateCard({
       </div>
       <span
         className="mt-3 inline-flex items-center gap-1 text-xs font-semibold"
-        style={{ color: template.accentHex }}
+        style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
       >
         Use template
         <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -338,16 +391,24 @@ export function CodePreviewCard({
   filename,
   language,
   code,
+  files,
 }: {
   filename: string;
   language: string;
   code: string;
+  files?: BuilderArtifactFile[];
 }) {
+  const fileList: BuilderArtifactFile[] =
+    files && files.length > 0 ? files : [{ filename, language, code }];
+  const [activeIndex, setActiveIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+
+  const safeIndex = activeIndex < fileList.length ? activeIndex : 0;
+  const activeFile = fileList[safeIndex]!;
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(activeFile.code);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -358,34 +419,90 @@ export function CodePreviewCard({
   return (
     <div
       className="overflow-hidden rounded-xl border"
-      style={{ backgroundColor: 'var(--dash-bg)', borderColor: 'var(--dash-border)' }}
+      style={{
+        backgroundColor: 'var(--awbp-code-bg, #0b1221)',
+        borderColor: 'var(--awbp-code-border, #1e2d4a)',
+      }}
     >
+      {fileList.length > 1 ? (
+        <div
+          className="valdevra-scroll-strip flex items-center gap-1 border-b px-2 pt-2"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.96)', borderColor: 'var(--awbp-code-border, #1e2d4a)' }}
+        >
+          {fileList.map((file, idx) => {
+            const isSelected = idx === safeIndex;
+            const shortName = file.filename.split('/').pop() ?? file.filename;
+            return (
+              <button
+                key={file.filename}
+                type="button"
+                onClick={() => {
+                  setActiveIndex(idx);
+                  setCopied(false);
+                }}
+                className="rounded-t-md border border-b-0 px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: isSelected ? 'var(--awbp-code-bg, #0b1221)' : 'transparent',
+                  borderColor: isSelected ? 'var(--awbp-code-border, #1e2d4a)' : 'transparent',
+                  color: isSelected ? '#22d3ee' : 'var(--awbp-code-muted, #94a3b8)',
+                }}
+              >
+                {shortName}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div
         className="flex items-center justify-between gap-2 border-b px-3 py-2 text-[11px]"
-        style={{ backgroundColor: 'var(--dash-surface-muted)', borderColor: 'var(--dash-border)' }}
+        style={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'var(--awbp-code-border, #1e2d4a)' }}
       >
-        <span className="flex items-center gap-1.5 font-mono truncate" style={{ color: 'var(--dash-text)' }}>
-          <FileCode2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--dash-accent)' }} aria-hidden="true" />
-          {filename}
+        <span className="flex items-center gap-1.5 font-mono truncate min-w-0" style={{ color: 'var(--awbp-code-text, #e2e8f0)' }}>
+          <FileCode2 className="h-3.5 w-3.5 shrink-0" style={{ color: '#22d3ee' }} aria-hidden="true" />
+          <span className="truncate">{activeFile.filename}</span>
         </span>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="font-mono text-[10px] uppercase" style={{ color: 'var(--dash-text-muted)' }}>
-            {language}
+          <span className="hidden sm:inline font-mono text-[10px] uppercase" style={{ color: 'var(--awbp-code-muted, #94a3b8)' }}>
+            {activeFile.language}
           </span>
           <button
             type="button"
-            aria-label={`Copy ${filename}`}
+            aria-label={`Download ${activeFile.filename}`}
+            onClick={() => downloadTextFile(activeFile.filename, activeFile.code)}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium hover:brightness-125 cursor-pointer"
+            style={{ color: 'var(--awbp-code-muted, #cbd5e1)' }}
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            <span className="hidden sm:inline">Save</span>
+          </button>
+          <button
+            type="button"
+            aria-label={`Copy ${activeFile.filename}`}
             onClick={() => void handleCopy()}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium hover:brightness-125 cursor-pointer"
-            style={{ color: 'var(--dash-accent)' }}
+            style={{ color: '#22d3ee' }}
           >
-            <Copy className="h-3 w-3" aria-hidden="true" />
+            {copied ? <Check className="h-3 w-3" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
             {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
       </div>
-      <pre className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] leading-relaxed" style={{ color: '#e2e8f0' }}>
-        {code}
+      {activeFile.description ? (
+        <p
+          className="border-b px-3 py-1.5 text-[11px]"
+          style={{
+            borderColor: 'var(--awbp-code-border, #1e2d4a)',
+            color: 'var(--awbp-code-muted, #94a3b8)',
+          }}
+        >
+          {activeFile.description}
+        </p>
+      ) : null}
+      <pre
+        className="overflow-x-auto whitespace-pre p-3 font-mono text-[11px] leading-relaxed"
+        style={{ color: 'var(--awbp-code-text, #e2e8f0)' }}
+      >
+        {activeFile.code}
       </pre>
     </div>
   );
@@ -420,7 +537,7 @@ export function GeneratedContentCard({
           type="button"
           onClick={onOpen}
           className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-          style={{ borderColor: 'var(--dash-accent)', color: 'var(--dash-accent)' }}
+          style={{ borderColor: 'var(--awbp-cyan-text, var(--dash-accent))', color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
         >
           Open
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -463,24 +580,47 @@ export function AssistantMessage({
         className="w-full max-w-[92%] rounded-2xl border p-4 space-y-3"
         style={{ backgroundColor: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
       >
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--dash-accent)' }}>
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}>
+            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             AI Builder Plan
           </span>
-          <span className="font-mono tabular-nums" style={{ color: 'var(--dash-text-muted)' }}>
+          <span className="font-mono tabular-nums whitespace-nowrap" style={{ color: 'var(--dash-text-muted)' }}>
             {item.stack ?? 'Valdevra.js'} · {item.timestamp}
           </span>
         </div>
         <p className="text-sm whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--dash-text)' }}>
           {item.content}
         </p>
-        {item.codeSnippet ? (
+        {item.codeSnippet || (item.files && item.files.length > 0) ? (
           <CodePreviewCard
-            filename={item.codeSnippet.filename}
-            language={item.codeSnippet.language}
-            code={item.codeSnippet.code}
+            filename={item.codeSnippet?.filename ?? item.files?.[0]?.filename ?? 'artifact.ts'}
+            language={item.codeSnippet?.language ?? item.files?.[0]?.language ?? 'ts'}
+            code={item.codeSnippet?.code ?? item.files?.[0]?.code ?? ''}
+            files={item.files}
           />
+        ) : null}
+        {item.checklist && item.checklist.length > 0 ? (
+          <div
+            className="rounded-xl border p-3 space-y-1.5"
+            style={{ backgroundColor: 'var(--dash-surface-muted)', borderColor: 'var(--dash-border)' }}
+          >
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--dash-text-muted)' }}>
+              Implementation Checklist
+            </p>
+            <ul className="space-y-1 text-xs" style={{ color: 'var(--dash-text)' }}>
+              {item.checklist.map((step) => (
+                <li key={step} className="flex items-start gap-2">
+                  <Check
+                    className="h-3.5 w-3.5 mt-0.5 shrink-0"
+                    style={{ color: 'var(--awbp-emerald-text, #34d399)' }}
+                    aria-hidden="true"
+                  />
+                  <span className="leading-relaxed">{step}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         {item.previewCard ? (
           <GeneratedContentCard
@@ -512,58 +652,112 @@ export function ChatMessage({
 export function ConversationHistory({
   conversations,
   activeId,
+  scopeLabel,
   onSelect,
   onNew,
   onDelete,
+  onClearAll,
   onClose,
 }: {
   conversations: BuilderConversation[];
   activeId: string | null;
+  scopeLabel?: string;
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
+  onClearAll?: () => void;
   onClose?: () => void;
 }) {
+  const [query, setQuery] = useState('');
+  const trimmed = query.trim().toLowerCase();
+  const visible = trimmed
+    ? conversations.filter(
+        (c) =>
+          c.title.toLowerCase().includes(trimmed) ||
+          c.stack.toLowerCase().includes(trimmed) ||
+          c.mode.toLowerCase().includes(trimmed)
+      )
+    : conversations;
+
   return (
     <aside
       aria-label="Conversation history"
       className="flex h-full flex-col rounded-xl border p-3 space-y-3"
       style={{ backgroundColor: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--dash-text-muted)' }}>
-          History
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onNew}
-            className="rounded-md border px-2 py-1 text-[11px] font-semibold cursor-pointer"
-            style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
-          >
-            New
-          </button>
-          {onClose ? (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--dash-text-muted)' }}>
+            History
+          </span>
+          <div className="flex items-center gap-1">
+            {conversations.length > 0 && onClearAll ? (
+              <button
+                type="button"
+                onClick={onClearAll}
+                className="rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer"
+                style={{ borderColor: 'var(--dash-border)', color: 'var(--dash-text-muted)' }}
+              >
+                Clear
+              </button>
+            ) : null}
             <button
               type="button"
-              aria-label="Close history panel"
-              onClick={onClose}
-              className="rounded p-1 lg:hidden cursor-pointer"
-              style={{ color: 'var(--dash-text-muted)' }}
+              onClick={onNew}
+              className="rounded-md border px-2 py-1 text-[11px] font-semibold cursor-pointer"
+              style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              New
             </button>
-          ) : null}
+            {onClose ? (
+              <button
+                type="button"
+                aria-label="Close history panel"
+                onClick={onClose}
+                className="rounded p-1 lg:hidden cursor-pointer"
+                style={{ color: 'var(--dash-text-muted)' }}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
+        {scopeLabel ? (
+          <p className="truncate font-mono text-[10px]" style={{ color: 'var(--dash-text-muted)' }}>
+            Saved locally · {scopeLabel}
+          </p>
+        ) : null}
+        {conversations.length > 1 ? (
+          <label className="relative block">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2"
+              style={{ color: 'var(--dash-text-muted)' }}
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Search conversations"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter history..."
+              className="h-7 w-full rounded-md border pl-7 pr-2 text-[11px] focus:outline-none"
+              style={{
+                backgroundColor: 'var(--dash-surface-muted)',
+                borderColor: 'var(--dash-border)',
+                color: 'var(--dash-text)',
+              }}
+            />
+          </label>
+        ) : null}
       </div>
 
       <div className="space-y-1.5 overflow-y-auto flex-1">
-        {conversations.length === 0 ? (
+        {visible.length === 0 ? (
           <p className="py-6 text-center text-xs" style={{ color: 'var(--dash-text-muted)' }}>
-            No conversations yet. Start with a prompt or template.
+            {trimmed ? `No matches for "${query}".` : 'No conversations yet. Start with a prompt or template.'}
           </p>
         ) : (
-          conversations.map((conv) => {
+          visible.map((conv) => {
             const active = conv.id === activeId;
             return (
               <div
@@ -571,7 +765,7 @@ export function ConversationHistory({
                 className="flex items-center justify-between gap-1 rounded-lg border px-2.5 py-2"
                 style={{
                   backgroundColor: active ? 'var(--dash-surface-hover)' : 'var(--dash-surface-muted)',
-                  borderColor: active ? 'var(--dash-accent)' : 'var(--dash-border)',
+                  borderColor: active ? 'var(--awbp-cyan-text, var(--dash-accent))' : 'var(--dash-border)',
                 }}
               >
                 <button
@@ -688,7 +882,7 @@ export function AttachmentToolbar({
               ? {
                   backgroundColor: 'rgba(139, 92, 246, 0.16)',
                   borderColor: 'rgba(139, 92, 246, 0.45)',
-                  color: '#c4b5fd',
+                  color: 'var(--awbp-violet-text, #c4b5fd)',
                 }
               : {
                   borderColor: 'var(--dash-border)',
@@ -792,7 +986,7 @@ export function PromptComposer({
       ) : null}
 
       {voiceNotice ? (
-        <p className="text-[11px]" style={{ color: '#fcd34d' }}>
+        <p className="text-[11px]" style={{ color: 'var(--awbp-amber-text, #fcd34d)' }}>
           {voiceNotice}
         </p>
       ) : null}
@@ -809,34 +1003,35 @@ export function PromptComposer({
               onSend();
             }
           }}
-          placeholder="Describe the app or blueprint..."
-          className="flex-1 min-h-[38px] sm:min-h-[56px] resize-none rounded-xl border px-3 py-2 text-sm leading-snug focus:outline-none"
+          placeholder="Describe your app..."
+          className="flex-1 min-h-[40px] sm:min-h-[56px] resize-none rounded-xl border px-3 py-2.5 sm:py-2 text-sm leading-snug focus:outline-none"
           style={{
             backgroundColor: 'var(--dash-bg)',
             borderColor: 'var(--dash-border)',
             color: 'var(--dash-text)',
           }}
         />
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-1.5 shrink-0">
+        <div className="flex items-end gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onBuildApp}
-            className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer"
+            className="inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 sm:px-3 text-xs font-semibold whitespace-nowrap cursor-pointer"
             style={{
-              backgroundColor: 'rgba(139, 92, 246, 0.14)',
+              backgroundColor: 'rgba(139, 92, 246, 0.16)',
               borderColor: 'rgba(139, 92, 246, 0.45)',
-              color: '#ddd6fe',
+              color: 'var(--awbp-violet-text, #ddd6fe)',
             }}
           >
             <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Build App
+            <span className="sm:hidden">Build</span>
+            <span className="hidden sm:inline">Build App</span>
           </button>
           <button
             type="button"
             aria-label="Send prompt"
             disabled={!value.trim()}
             onClick={onSend}
-            className="inline-flex h-9 w-9 sm:w-auto items-center justify-center gap-1.5 rounded-lg px-0 sm:px-3.5 text-xs font-semibold disabled:opacity-40 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex h-9 w-9 sm:w-auto items-center justify-center gap-1.5 rounded-lg px-0 sm:px-3.5 text-xs font-semibold disabled:opacity-55 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
             style={{ backgroundColor: 'var(--dash-accent)', color: 'var(--dash-accent-text)' }}
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />
@@ -860,11 +1055,19 @@ export function PromptComposer({
 
 export function PreviewWorkspace({
   activeProjectName,
+  activeThemeId,
+  entriesCount,
+  enabledPluginsCount,
+  diagnosticsCount,
   mode,
   stack,
   onOpenProject,
 }: {
   activeProjectName: string | null;
+  activeThemeId?: string | null;
+  entriesCount?: number;
+  enabledPluginsCount?: number;
+  diagnosticsCount?: number;
   mode: AiBuilderModeId;
   stack: string;
   onOpenProject: () => void;
@@ -876,7 +1079,7 @@ export function PreviewWorkspace({
     >
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--dash-text)' }}>
-          <Code2 className="h-3.5 w-3.5" style={{ color: 'var(--dash-accent)' }} aria-hidden="true" />
+          <Code2 className="h-3.5 w-3.5" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }} aria-hidden="true" />
           Target Spec
         </span>
         <span className="font-mono text-[10px] uppercase" style={{ color: 'var(--dash-text-muted)' }}>
@@ -894,6 +1097,38 @@ export function PreviewWorkspace({
             {activeProjectName ?? 'Global Studio'}
           </dd>
         </div>
+        {activeThemeId ? (
+          <div className="flex justify-between gap-2">
+            <dt style={{ color: 'var(--dash-text-muted)' }}>Theme</dt>
+            <dd className="font-mono text-right truncate" style={{ color: 'var(--dash-text)' }}>
+              {activeThemeId}
+            </dd>
+          </div>
+        ) : null}
+        {entriesCount !== undefined ? (
+          <div className="flex justify-between gap-2">
+            <dt style={{ color: 'var(--dash-text-muted)' }}>Entries</dt>
+            <dd className="font-mono text-right tabular-nums" style={{ color: 'var(--dash-text)' }}>
+              {entriesCount}
+            </dd>
+          </div>
+        ) : null}
+        {enabledPluginsCount !== undefined ? (
+          <div className="flex justify-between gap-2">
+            <dt style={{ color: 'var(--dash-text-muted)' }}>Plugins</dt>
+            <dd className="font-mono text-right tabular-nums" style={{ color: 'var(--dash-text)' }}>
+              {enabledPluginsCount}
+            </dd>
+          </div>
+        ) : null}
+        {diagnosticsCount !== undefined ? (
+          <div className="flex justify-between gap-2">
+            <dt style={{ color: 'var(--dash-text-muted)' }}>Diagnostics</dt>
+            <dd className="font-mono text-right tabular-nums" style={{ color: 'var(--dash-text)' }}>
+              {diagnosticsCount}
+            </dd>
+          </div>
+        ) : null}
       </dl>
       {activeProjectName ? (
         <button
@@ -911,6 +1146,11 @@ export function PreviewWorkspace({
 
 export function InspectorPanel({
   activeProjectName,
+  activeThemeId,
+  entriesCount,
+  enabledPluginsCount,
+  diagnosticsCount,
+  latestFiles,
   mode,
   stack,
   webAiActive,
@@ -920,6 +1160,11 @@ export function InspectorPanel({
   onClose,
 }: {
   activeProjectName: string | null;
+  activeThemeId?: string | null;
+  entriesCount?: number;
+  enabledPluginsCount?: number;
+  diagnosticsCount?: number;
+  latestFiles?: BuilderArtifactFile[];
   mode: AiBuilderModeId;
   stack: string;
   webAiActive: boolean;
@@ -953,10 +1198,44 @@ export function InspectorPanel({
 
       <PreviewWorkspace
         activeProjectName={activeProjectName}
+        activeThemeId={activeThemeId}
+        entriesCount={entriesCount}
+        enabledPluginsCount={enabledPluginsCount}
+        diagnosticsCount={diagnosticsCount}
         mode={mode}
         stack={stack}
         onOpenProject={onOpenProject}
       />
+
+      {latestFiles && latestFiles.length > 0 ? (
+        <div
+          className="rounded-xl border p-3.5 space-y-2 text-xs"
+          style={{ backgroundColor: 'var(--dash-surface-muted)', borderColor: 'var(--dash-border)' }}
+        >
+          <p className="font-semibold" style={{ color: 'var(--dash-text)' }}>
+            Generated Files ({latestFiles.length})
+          </p>
+          <ul className="space-y-1.5">
+            {latestFiles.map((file) => (
+              <li key={file.filename} className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 min-w-0 font-mono text-[11px]" style={{ color: 'var(--dash-text)' }}>
+                  <FileCode2 className="h-3 w-3 shrink-0" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }} aria-hidden="true" />
+                  <span className="truncate">{file.filename.split('/').pop() ?? file.filename}</span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Download ${file.filename}`}
+                  onClick={() => downloadTextFile(file.filename, file.code)}
+                  className="shrink-0 rounded p-1 hover:opacity-80 cursor-pointer"
+                  style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
+                >
+                  <Download className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div
         className="rounded-xl border p-3.5 space-y-2 text-xs"
@@ -975,7 +1254,7 @@ export function InspectorPanel({
           type="button"
           onClick={onOpenWebAi}
           className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer"
-          style={{ borderColor: 'var(--dash-accent)', color: 'var(--dash-accent)' }}
+          style={{ borderColor: 'var(--awbp-cyan-text, var(--dash-accent))', color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
         >
           <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
           {webAiActive ? 'Manage Web AI' : 'Activate Web AI'}
@@ -983,33 +1262,6 @@ export function InspectorPanel({
       </div>
     </aside>
   );
-}
-
-function buildPlanResponse(
-  prompt: string,
-  mode: AiBuilderModeId,
-  stack: string,
-  projectName: string | null,
-  projectId: string | null
-): Omit<BuilderMessageItem, 'id' | 'role' | 'timestamp'> {
-  const scopeLabel = projectName ? `project "${projectName}"` : 'Valdevra Studio';
-  return {
-    content: `Blueprint queued locally (${mode} · ${stack}) for ${scopeLabel}. This plan references verified Valdevra public contracts and does not simulate external LLM output. To run live local models, open Valdevra Web AI.`,
-    mode,
-    stack,
-    codeSnippet: {
-      filename: 'plan.valdevra.ts',
-      language: 'ts',
-      code: `export const workspaceBlueprint = {\n  mode: '${mode}',\n  stack: '${stack}',\n  target: '${projectName ?? 'studio-global'}',\n  summary: ${JSON.stringify(prompt.slice(0, 120))},\n  theme: 'ai-web-builder-pro',\n};`,
-    },
-    previewCard: {
-      title: projectName ? `Continue in ${projectName}` : 'Create Isolated Project',
-      summary: projectName
-        ? 'Apply schemas, themes, and plugins strictly inside this project context.'
-        : 'Open the Project Wizard to scaffold a new isolated project.',
-      route: projectId ? cmsRoutes.project(projectId) : cmsRoutes.projectNew(),
-    },
-  };
 }
 
 export function ChatWorkspace() {
@@ -1023,18 +1275,52 @@ export function ChatWorkspace() {
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [conversations, setConversations] = useState<BuilderConversation[]>([]);
+  const scopeProjectId = snapshot?.activeProjectContextId ?? snapshot?.rootProjectId ?? null;
+  const [conversations, setConversations] = useState<BuilderConversation[]>(() =>
+    loadBuilderConversations(scopeProjectId)
+  );
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const loadedScopeRef = useRef<string | null>(scopeProjectId);
   const idSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (loadedScopeRef.current !== scopeProjectId) {
+      loadedScopeRef.current = scopeProjectId;
+      const loaded = loadBuilderConversations(scopeProjectId);
+      setConversations(loaded);
+      setActiveConvId(null);
+    }
+  }, [scopeProjectId]);
+
+  useEffect(() => {
+    if (loadedScopeRef.current === scopeProjectId) {
+      saveBuilderConversations(scopeProjectId, conversations);
+    }
+  }, [scopeProjectId, conversations]);
 
   if (!snapshot) return null;
 
   const webAiActive = snapshot.enabledPlugins.includes('valdevra-web-ai');
   const activeProject =
-    (snapshot.projects ?? []).find((p) => p.id === (snapshot.activeProjectContextId ?? snapshot.rootProjectId)) ??
-    null;
+    (snapshot.projects ?? []).find((p) => p.id === scopeProjectId) ?? null;
+  const activeBucket = activeProject ? snapshot.projectData?.[activeProject.id] : undefined;
+  const openWebAiRoute = webAiActive
+    ? resolveProjectPluginRoute(
+        snapshot.adminRoutes,
+        snapshot.activeProjectContextId ?? null,
+        'valdevra-web-ai',
+        '/admin/web-ai'
+      )
+    : snapshot.activeProjectContextId
+      ? `${cmsRoutes.projectCatalog(snapshot.activeProjectContextId, 'plugins')}?q=Valdevra+Web+AI`
+      : `${cmsRoutes.catalog('plugins')}?q=Valdevra+Web+AI`;
 
   const activeConversation = conversations.find((c) => c.id === activeConvId) ?? null;
+  const latestAssistantFiles = activeConversation
+    ? [...activeConversation.messages]
+        .reverse()
+        .find((m) => m.role === 'assistant' && m.files && m.files.length > 0)?.files ?? []
+    : [];
 
   const formatTime = () =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1044,27 +1330,66 @@ export function ChatWorkspace() {
     return `${prefix}-${idSeqRef.current}`;
   };
 
-  const submitPrompt = (overrideText?: string, overrideMode?: AiBuilderModeId) => {
+  const submitPrompt = (overrideText?: string, overrideMode?: AiBuilderModeId, overrideStack?: string) => {
     const text = (overrideText ?? draft).trim();
     if (!text) return;
     const useMode = overrideMode ?? mode;
+    const useStack = overrideStack ?? stack;
     const now = formatTime();
+    const attachNames = attachments.map((a) => a.name);
     const attachSuffix =
-      attachments.length > 0 ? `\n\nAttached references: ${attachments.map((a) => a.name).join(', ')}` : '';
+      attachNames.length > 0 ? `\n\nAttached references: ${attachNames.join(', ')}` : '';
     const userMsg: BuilderMessageItem = {
       id: nextId('u'),
       role: 'user',
       content: `${text}${attachSuffix}`,
       timestamp: now,
       mode: useMode,
-      stack,
+      stack: useStack,
     };
-    const reply = buildPlanResponse(text, useMode, stack, activeProject?.name ?? null, activeProject?.id ?? null);
+    const priorIterations = activeConversation
+      ? activeConversation.messages.filter((m) => m.role === 'assistant').length
+      : 0;
+    const priorFiles = activeConversation
+      ? Array.from(
+          new Set(
+            activeConversation.messages
+              .flatMap((m) => m.files ?? [])
+              .map((f) => f.filename.split('/').pop() ?? f.filename)
+          )
+        ).slice(0, 6)
+      : [];
+    const reply = generateBuilderBlueprint({
+      prompt: text,
+      mode: useMode,
+      stack: useStack,
+      projectId: activeProject?.id ?? null,
+      projectName: activeProject?.name ?? null,
+      projectSlug: activeProject?.slug ?? null,
+      activeThemeId: activeBucket?.activeThemeId ?? null,
+      entriesCount: activeBucket?.entries.length ?? 0,
+      enabledPluginsCount: activeBucket?.enabledPlugins.length ?? 0,
+      diagnosticsCount: snapshot.diagnostics.length,
+      collisionsCount: snapshot.routeCollisions.length,
+      attachments: attachNames,
+    });
+    const continuousSuffix =
+      continuousMode && priorIterations > 0
+        ? ` (Iteration ${priorIterations + 1} · continuous context${priorFiles.length > 0 ? ` from ${priorFiles.join(', ')}` : ''}.)`
+        : '';
     const assistantMsg: BuilderMessageItem = {
       id: nextId('a'),
       role: 'assistant',
       timestamp: now,
       ...reply,
+      content: `${reply.content}${continuousSuffix}`,
+      checklist:
+        continuousMode && priorIterations > 0 && priorFiles.length > 0
+          ? [
+              `Reconcile changes with prior thread files: ${priorFiles.join(', ')}.`,
+              ...reply.checklist,
+            ]
+          : reply.checklist,
     };
 
     if (activeConversation) {
@@ -1105,9 +1430,7 @@ export function ChatWorkspace() {
         onToggleHistory={() => setHistoryOpen((v) => !v)}
         inspectorOpen={inspectorOpen}
         onToggleInspector={() => setInspectorOpen((v) => !v)}
-        onOpenWebAi={() =>
-          router.push(webAiActive ? '/admin/web-ai' : `${cmsRoutes.catalog('plugins')}?q=Valdevra+Web+AI`)
-        }
+        onOpenWebAi={() => router.push(openWebAiRoute)}
         onOpenSettings={() => router.push(cmsRoutes.dashboardTheme('appearance'))}
       />
 
@@ -1118,8 +1441,14 @@ export function ChatWorkspace() {
             <ConversationHistory
               conversations={conversations}
               activeId={activeConvId}
+              scopeLabel={activeProject?.name ?? 'Studio'}
               onSelect={(id) => {
                 setActiveConvId(id);
+                const found = conversations.find((c) => c.id === id);
+                if (found) {
+                  setMode(found.mode);
+                  setStack(found.stack);
+                }
                 setHistoryOpen(false);
               }}
               onNew={() => {
@@ -1130,13 +1459,18 @@ export function ChatWorkspace() {
                 setConversations((prev) => prev.filter((c) => c.id !== id));
                 if (activeConvId === id) setActiveConvId(null);
               }}
+              onClearAll={() => {
+                clearBuilderConversations(scopeProjectId);
+                setConversations([]);
+                setActiveConvId(null);
+              }}
               onClose={() => setHistoryOpen(false)}
             />
           </div>
         ) : null}
 
         <div
-          className={`min-w-0 space-y-4 ${
+          className={`min-w-0 space-y-3 ${
             historyOpen && inspectorOpen
               ? 'lg:col-span-6 xl:col-span-7'
               : historyOpen || inspectorOpen
@@ -1148,31 +1482,29 @@ export function ChatWorkspace() {
             <>
               <AIBuilderBanner
                 webAiActive={webAiActive}
-                onOpenWebAi={() =>
-                  router.push(webAiActive ? '/admin/web-ai' : `${cmsRoutes.catalog('plugins')}?q=Valdevra+Web+AI`)
-                }
+                onOpenWebAi={() => router.push(openWebAiRoute)}
                 onOpenWorkspace={() => router.push('/admin/workspace')}
               />
 
-              <section className="space-y-2.5">
+              <section className="space-y-2">
                 <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--dash-text-muted)' }}>
                   Suggested Templates
                 </h2>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {AI_BUILDER_TEMPLATES.map((tpl) => (
                     <TemplateCard
                       key={tpl.id}
                       template={tpl}
                       onSelect={() => {
                         setStack(tpl.stack);
-                        submitPrompt(tpl.prompt, 'build');
+                        submitPrompt(tpl.prompt, 'build', tpl.stack);
                       }}
                     />
                   ))}
                 </div>
               </section>
 
-              <section className="space-y-2.5">
+              <section className="space-y-2 pb-1">
                 <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--dash-text-muted)' }}>
                   Quick Prompts
                 </h2>
@@ -1185,6 +1517,66 @@ export function ChatWorkspace() {
             </>
           ) : (
             <div className="space-y-4">
+              <div
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border px-3 py-2"
+                style={{ backgroundColor: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
+              >
+                <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveConvId(null)}
+                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                    style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
+                  >
+                    <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+                    Templates
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const md = formatConversationMarkdown(
+                        activeConversation,
+                        activeProject?.name ?? 'Valdevra Studio'
+                      );
+                      downloadTextFile(
+                        `${activeConversation.title.slice(0, 32).replace(/[^a-zA-Z0-9_-]+/g, '-') || 'blueprint'}.md`,
+                        md,
+                        'text/markdown;charset=utf-8'
+                      );
+                    }}
+                    className="sm:hidden inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                    style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    Export .md
+                  </button>
+                  <span className="hidden sm:inline truncate text-xs font-semibold" style={{ color: 'var(--dash-text)' }}>
+                    {activeConversation.title}
+                  </span>
+                </div>
+                <span className="sm:hidden truncate text-xs font-semibold" style={{ color: 'var(--dash-text)' }}>
+                  {activeConversation.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const md = formatConversationMarkdown(
+                      activeConversation,
+                      activeProject?.name ?? 'Valdevra Studio'
+                    );
+                    downloadTextFile(
+                      `${activeConversation.title.slice(0, 32).replace(/[^a-zA-Z0-9_-]+/g, '-') || 'blueprint'}.md`,
+                      md,
+                      'text/markdown;charset=utf-8'
+                    );
+                  }}
+                  className="hidden sm:inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium whitespace-nowrap cursor-pointer"
+                  style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
+                >
+                  <Download className="h-3 w-3" aria-hidden="true" />
+                  Export .md
+                </button>
+              </div>
               {activeConversation.messages.map((msg) => (
                 <ChatMessage key={msg.id} item={msg} onNavigate={(route) => router.push(route)} />
               ))}
@@ -1230,14 +1622,17 @@ export function ChatWorkspace() {
           <div className="hidden lg:block lg:col-span-3 xl:col-span-3 lg:sticky lg:top-16">
             <InspectorPanel
               activeProjectName={activeProject?.name ?? null}
+              activeThemeId={activeBucket?.activeThemeId ?? null}
+              entriesCount={activeBucket?.entries.length ?? 0}
+              enabledPluginsCount={activeBucket?.enabledPlugins.length ?? 0}
+              diagnosticsCount={snapshot.diagnostics.length}
+              latestFiles={latestAssistantFiles}
               mode={mode}
               stack={stack}
               webAiActive={webAiActive}
               continuousMode={continuousMode}
               onOpenProject={() => activeProject && router.push(cmsRoutes.project(activeProject.id))}
-              onOpenWebAi={() =>
-                router.push(webAiActive ? '/admin/web-ai' : `${cmsRoutes.catalog('plugins')}?q=Valdevra+Web+AI`)
-              }
+              onOpenWebAi={() => router.push(openWebAiRoute)}
               onClose={() => setInspectorOpen(false)}
             />
           </div>

@@ -15,6 +15,10 @@ import {
   type ValdevraPluginAPI,
 } from '@cmsvaldevra/sdk';
 import {
+  resolveScopedDashboardPath,
+  resolveScopedPluginPath,
+} from '@/src/valdevra/navigationScope';
+import {
   SOCIAL_MASTER_PLUGIN_ID,
   SOCIAL_MASTER_VERSION,
   valdevraSocialMasterManifest,
@@ -81,7 +85,7 @@ function SocialPublicHubRoute({ controller }: { controller: SocialMasterControll
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => navigateValdevra('/admin')}
+              onClick={() => navigateValdevra(resolveScopedDashboardPath())}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
@@ -97,7 +101,11 @@ function SocialPublicHubRoute({ controller }: { controller: SocialMasterControll
             </button>
             <button
               type="button"
-              onClick={() => navigateValdevra('/admin/social-master')}
+              onClick={() =>
+                navigateValdevra(
+                  resolveScopedPluginPath(SOCIAL_MASTER_PLUGIN_ID, 'social-master-workspace', '/admin/social-master')
+                )
+              }
               className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <Layers className="h-4 w-4" aria-hidden="true" />
@@ -261,7 +269,10 @@ export const valdevraSocialMasterPlugin = defineValdevraPlugin<SocialMasterSetti
       id: 'open-social-network-master',
       label: 'Open Social Network Master Console',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/social-master'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath(SOCIAL_MASTER_PLUGIN_ID, 'social-master-workspace', '/admin/social-master')
+        ),
     },
     {
       id: 'preview-social-network-theme',

@@ -2,7 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bot,
+  Check,
   Code2,
+  Copy,
+  Download,
   ExternalLink,
   FileCode2,
   FolderOpen,
@@ -29,6 +32,27 @@ import {
   type DeveloperToolCategory,
   type DeveloperToolDefinition,
 } from '../catalog';
+import {
+  STUDIO_CONSOLE_COMMANDS,
+  buildProjectConfigFiles,
+  runStudioConsoleCommand,
+  type LiveProjectConfigFile,
+  type StudioConsoleState,
+} from '../studioConsole';
+
+function downloadConfigFile(filename: string, code: string) {
+  if (typeof window === 'undefined') return;
+  const safeBase = filename.replace(/[^a-zA-Z0-9._-]/g, '_') || 'config.txt';
+  const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = safeBase;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const TOOL_ICON_MAP: Record<DeveloperToolDefinition['iconName'], LucideIcon> = {
   Layers,
@@ -94,7 +118,7 @@ export function ProjectCard({
           className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
           style={{
             backgroundColor: isRoot ? 'rgba(16, 185, 129, 0.14)' : 'var(--dash-surface-muted)',
-            color: isRoot ? '#34d399' : 'var(--dash-text-muted)',
+            color: isRoot ? 'var(--awbp-emerald-text, #34d399)' : 'var(--dash-text-muted)',
           }}
         >
           {isRoot ? 'Root' : status}
@@ -111,8 +135,8 @@ export function ProjectCard({
             onClick={onSelect}
             className="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer"
             style={{
-              borderColor: selected ? 'var(--dash-accent)' : 'var(--dash-border-strong)',
-              color: selected ? 'var(--dash-accent)' : 'var(--dash-text)',
+              borderColor: selected ? 'var(--awbp-cyan-text, var(--dash-accent))' : 'var(--dash-border-strong)',
+              color: selected ? 'var(--awbp-cyan-text, var(--dash-accent))' : 'var(--dash-text)',
             }}
           >
             {selected ? 'Selected' : 'Select'}
@@ -186,7 +210,7 @@ export function DeveloperToolCard({ tool, active, disabled, disabledReason, onCl
       title={disabled ? disabledReason : tool.shortDesc}
       aria-disabled={disabled}
       onClick={onClick}
-      className={`group flex h-full w-full flex-col justify-between rounded-xl border p-3.5 sm:p-4 text-left transition-colors ${
+      className={`awbp-card group flex h-full w-full flex-col justify-between rounded-xl border p-3.5 sm:p-4 text-left transition-colors ${
         disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:brightness-105'
       }`}
       style={{
@@ -230,7 +254,7 @@ export function DeveloperToolCard({ tool, active, disabled, disabledReason, onCl
         {tool.requiresProject ? (
           <span
             className="font-mono text-[10px] shrink-0"
-            style={{ color: disabled ? '#f59e0b' : '#34d399' }}
+            style={{ color: disabled ? 'var(--awbp-amber-text, #f59e0b)' : 'var(--awbp-emerald-text, #34d399)' }}
           >
             {disabled ? 'Project req.' : 'Scoped'}
           </span>
@@ -261,7 +285,9 @@ export function ToolCategory({ title, count, children }: ToolCategoryProps) {
           {count}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">{children}</div>
+      <div className={count === 2 ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-2 gap-3 lg:grid-cols-3'}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -334,7 +360,7 @@ export function SDKCard({ apiVersion, onOpen }: { apiVersion: string; onOpen: ()
     >
       <div>
         <div className="flex items-center gap-2">
-          <Code2 className="h-4 w-4" style={{ color: 'var(--dash-accent)' }} aria-hidden="true" />
+          <Code2 className="h-4 w-4" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }} aria-hidden="true" />
           <h3 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>Valdevra SDK</h3>
         </div>
         <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--dash-text-muted)' }}>
@@ -354,44 +380,135 @@ export function SDKCard({ apiVersion, onOpen }: { apiVersion: string; onOpen: ()
   );
 }
 
-export function CodeEditorPanel({ projectName, onOpen }: { projectName: string | null; onOpen: () => void }) {
+export function CodeEditorPanel({
+  projectName,
+  files = [],
+  onOpen,
+}: {
+  projectName: string | null;
+  files?: LiveProjectConfigFile[];
+  onOpen: () => void;
+}) {
+  const [tabIdx, setTabIdx] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const safeIdx = tabIdx < files.length ? tabIdx : 0;
+  const activeFile = files[safeIdx];
+
+  const handleCopy = async () => {
+    if (!activeFile) return;
+    try {
+      await navigator.clipboard.writeText(activeFile.code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
     <div
-      className="rounded-xl border p-4 space-y-3"
+      className="awbp-card flex flex-col justify-between rounded-xl border p-4 space-y-3"
       style={{ backgroundColor: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileCode2 className="h-4 w-4 shrink-0" style={{ color: 'var(--dash-accent)' }} aria-hidden="true" />
-          <h3 className="text-sm font-semibold truncate" style={{ color: 'var(--dash-text)' }}>
-            Code Editor
-          </h3>
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileCode2 className="h-4 w-4 shrink-0" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }} aria-hidden="true" />
+            <h3 className="text-sm font-semibold truncate" style={{ color: 'var(--dash-text)' }}>
+              Code Editor
+            </h3>
+          </div>
+          <span className="font-mono text-[10px] shrink-0" style={{ color: 'var(--dash-text-muted)' }}>
+            {projectName ? `${projectName} · read-only` : 'Unscoped'}
+          </span>
         </div>
-        <span className="font-mono text-[10px] shrink-0" style={{ color: 'var(--dash-text-muted)' }}>
-          {projectName ?? 'Unscoped'}
-        </span>
+
+        <div
+          className="overflow-hidden rounded-lg border"
+          style={{
+            backgroundColor: 'var(--awbp-code-bg, #0b1221)',
+            borderColor: 'var(--awbp-code-border, #1e2d4a)',
+          }}
+        >
+          {files.length > 0 ? (
+            <div
+              className="valdevra-scroll-strip flex items-center justify-between gap-2 border-b px-2 pt-1.5"
+              style={{ borderColor: 'var(--awbp-code-border, #1e2d4a)', backgroundColor: 'rgba(15, 23, 42, 0.94)' }}
+            >
+              <div className="flex items-center gap-1 min-w-0">
+                {files.map((file, idx) => {
+                  const selected = idx === safeIdx;
+                  return (
+                    <button
+                      key={file.filename}
+                      type="button"
+                      onClick={() => {
+                        setTabIdx(idx);
+                        setCopied(false);
+                      }}
+                      className="rounded-t-md border border-b-0 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap cursor-pointer"
+                      style={{
+                        backgroundColor: selected ? 'var(--awbp-code-bg, #0b1221)' : 'transparent',
+                        borderColor: selected ? 'var(--awbp-code-border, #1e2d4a)' : 'transparent',
+                        color: selected ? '#22d3ee' : 'var(--awbp-code-muted, #94a3b8)',
+                      }}
+                    >
+                      {file.filename}
+                    </button>
+                  );
+                })}
+              </div>
+              {activeFile ? (
+                <div className="flex items-center gap-1.5 pb-1 shrink-0">
+                  <button
+                    type="button"
+                    aria-label={`Download ${activeFile.filename}`}
+                    onClick={() => downloadConfigFile(activeFile.filename, activeFile.code)}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] hover:brightness-125 cursor-pointer"
+                    style={{ color: 'var(--awbp-code-muted, #cbd5e1)' }}
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    <span className="hidden sm:inline">Save</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Copy ${activeFile.filename}`}
+                    onClick={() => void handleCopy()}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] hover:brightness-125 cursor-pointer"
+                    style={{ color: '#22d3ee' }}
+                  >
+                    {copied ? <Check className="h-3 w-3" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
+                    {copied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <pre
+            className="max-h-56 overflow-auto p-3 font-mono text-[11px] leading-relaxed"
+            style={{ color: 'var(--awbp-code-text, #cbd5e1)' }}
+          >
+            {activeFile
+              ? activeFile.code
+              : '// Select a project above to inspect project.json, theme.config.ts, and routes.json.'}
+          </pre>
+        </div>
       </div>
-      <pre
-        className="overflow-x-auto rounded-lg border p-3 font-mono text-[11px] leading-relaxed"
-        style={{
-          backgroundColor: 'var(--dash-bg)',
-          borderColor: 'var(--dash-border)',
-          color: '#cbd5e1',
-        }}
-      >
-        {projectName
-          ? `// Scoped project context: ${projectName}\nexport const config = {\n  surface: 'admin',\n  theme: 'ai-web-builder-pro',\n  isolation: 'project-scoped',\n};`
-          : '// Select a project to open scoped content schemas and block code.'}
-      </pre>
-      <button
-        type="button"
-        disabled={!projectName}
-        onClick={onOpen}
-        className="rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-        style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
-      >
-        Open Content Studio
-      </button>
+
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px]" style={{ color: 'var(--dash-text-muted)' }}>
+          Live project snapshot · secrets excluded
+        </span>
+        <button
+          type="button"
+          disabled={!projectName}
+          onClick={onOpen}
+          className="rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+          style={{ borderColor: 'var(--dash-border-strong)', color: 'var(--dash-text)' }}
+        >
+          Open Content Studio
+        </button>
+      </div>
     </div>
   );
 }
@@ -420,7 +537,7 @@ export function FileExplorerPanel({
           disabled={!projectName}
           onClick={onOpenMedia}
           className="text-xs font-medium disabled:opacity-50 hover:underline cursor-pointer disabled:cursor-not-allowed"
-          style={{ color: 'var(--dash-accent)' }}
+          style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
         >
           Browse
         </button>
@@ -451,40 +568,173 @@ export function FileExplorerPanel({
 export function TerminalPanel({
   diagnosticsCount,
   collisionsCount,
+  consoleState,
   onOpenHealth,
 }: {
   diagnosticsCount: number;
   collisionsCount: number;
+  consoleState: StudioConsoleState;
   onOpenHealth: () => void;
 }) {
+  const [command, setCommand] = useState('');
+  const [history, setHistory] = useState<Array<{ id: string; command: string; lines: string[]; tone: string }>>(() => [
+    {
+      id: 'init',
+      command: 'status',
+      tone: 'default',
+      lines: [
+        `diagnostics.recorded: ${diagnosticsCount} · route.collisions: ${collisionsCount}`,
+        'Type "help" for read-only Studio inspection commands (no remote shell execution).',
+      ],
+    },
+  ]);
+  const [cmdHistory, setCmdHistory] = useState<string[]>([]);
+  const [histCursor, setHistCursor] = useState<number>(-1);
+
+  const execute = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const result = runStudioConsoleCommand(trimmed, consoleState);
+    if (result.tone === 'clear') {
+      setHistory([]);
+    } else {
+      setHistory((prev) => [
+        ...prev.slice(-14),
+        { id: `${Date.now()}-${prev.length}`, command: result.command, lines: result.lines, tone: result.tone },
+      ]);
+    }
+    setCmdHistory((prev) => [trimmed, ...prev.slice(0, 19)]);
+    setHistCursor(-1);
+    setCommand('');
+  };
+
   return (
     <div
-      className="rounded-xl border p-4 space-y-3"
+      className="awbp-card flex flex-col justify-between rounded-xl border p-4 space-y-3"
       style={{ backgroundColor: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4" style={{ color: '#94a3b8' }} aria-hidden="true" />
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>Runtime Diagnostics</h3>
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Terminal className="h-4 w-4" style={{ color: '#94a3b8' }} aria-hidden="true" />
+            <h3 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>Studio Console</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:inline font-mono text-[10px]" style={{ color: 'var(--dash-text-muted)' }}>
+              Read-only local inspector
+            </span>
+            <button
+              type="button"
+              onClick={onOpenHealth}
+              className="text-xs font-medium hover:underline cursor-pointer"
+              style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
+            >
+              Full Log
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenHealth}
-          className="text-xs font-medium hover:underline cursor-pointer"
-          style={{ color: 'var(--dash-accent)' }}
+
+        <div
+          className="rounded-lg border overflow-hidden"
+          style={{
+            backgroundColor: 'var(--awbp-code-bg, #0b1221)',
+            borderColor: 'var(--awbp-code-border, #1e2d4a)',
+          }}
         >
-          Full Log
-        </button>
+          <div className="max-h-48 overflow-y-auto p-3 space-y-2 font-mono text-[11px] tabular-nums">
+            {history.length === 0 ? (
+              <p style={{ color: 'var(--awbp-code-muted, #94a3b8)' }}>
+                Console cleared. Run &ldquo;help&rdquo; or &ldquo;status&rdquo;.
+              </p>
+            ) : (
+              history.map((entry) => (
+                <div key={entry.id} className="space-y-0.5">
+                  <p style={{ color: '#22d3ee' }}>$ {entry.command}</p>
+                  {entry.lines.map((line, i) => (
+                    <p
+                      key={i}
+                      className="whitespace-pre-wrap break-words"
+                      style={{
+                        color:
+                          entry.tone === 'error'
+                            ? '#fca5a5'
+                            : entry.tone === 'warn'
+                              ? '#fcd34d'
+                              : entry.tone === 'info'
+                                ? '#a5f3fc'
+                                : 'var(--awbp-code-text, #cbd5e1)',
+                      }}
+                    >
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              execute(command);
+            }}
+            className="flex items-center gap-2 border-t px-3 py-2"
+            style={{ borderColor: 'var(--awbp-code-border, #1e2d4a)' }}
+          >
+            <span className="font-mono text-xs shrink-0" style={{ color: '#22d3ee' }}>$</span>
+            <input
+              type="text"
+              aria-label="Studio console command"
+              value={command}
+              onChange={(e) => setCommand(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
+                  e.preventDefault();
+                  const next = Math.min(histCursor + 1, cmdHistory.length - 1);
+                  setHistCursor(next);
+                  setCommand(cmdHistory[next] ?? '');
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  const next = histCursor - 1;
+                  if (next < 0) {
+                    setHistCursor(-1);
+                    setCommand('');
+                  } else {
+                    setHistCursor(next);
+                    setCommand(cmdHistory[next] ?? '');
+                  }
+                }
+              }}
+              placeholder="status, projects, plugins, themes, diagnostics, clear..."
+              className="flex-1 bg-transparent font-mono text-[11px] focus:outline-none placeholder:opacity-60"
+              style={{ color: 'var(--awbp-code-text, #e2e8f0)' }}
+            />
+            <button
+              type="submit"
+              className="rounded px-2 py-0.5 font-mono text-[10px] font-semibold cursor-pointer"
+              style={{ backgroundColor: 'rgba(6, 182, 212, 0.18)', color: '#22d3ee' }}
+            >
+              Run
+            </button>
+          </form>
+        </div>
       </div>
-      <div
-        className="rounded-lg border p-3 font-mono text-[11px] space-y-1 tabular-nums"
-        style={{ backgroundColor: 'var(--dash-bg)', borderColor: 'var(--dash-border)', color: '#cbd5e1' }}
-      >
-        <p>diagnostics.recorded: {diagnosticsCount}</p>
-        <p>route.collisions: {collisionsCount}</p>
-        <p style={{ color: 'var(--dash-text-muted)' }}>
-          Live shell execution requires external server-side runner integration.
-        </p>
+
+      <div className="valdevra-scroll-strip flex items-center gap-1.5">
+        {STUDIO_CONSOLE_COMMANDS.filter((c) => c !== 'help').map((cmd) => (
+          <button
+            key={cmd}
+            type="button"
+            onClick={() => execute(cmd)}
+            className="rounded border px-2 py-0.5 font-mono text-[10px] whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
+            style={{
+              backgroundColor: 'var(--dash-surface-muted)',
+              borderColor: 'var(--dash-border)',
+              color: 'var(--dash-text-muted)',
+            }}
+          >
+            {cmd}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -583,7 +833,7 @@ export function SettingsCard({
       style={{ backgroundColor: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
     >
       <div className="flex items-center gap-2">
-        <Settings className="h-4 w-4" style={{ color: 'var(--dash-accent)' }} aria-hidden="true" />
+        <Settings className="h-4 w-4" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }} aria-hidden="true" />
         <h3 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>Settings & AI</h3>
       </div>
       <p className="text-xs" style={{ color: 'var(--dash-text-muted)' }}>
@@ -664,34 +914,38 @@ export function DeveloperWorkspace() {
             Modular Studio tools scoped cleanly to your active Valdevra project.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ProjectSelector
-            projects={projects}
-            selectedProjectId={selectedProject?.id ?? null}
-            onChange={setSelectedProjectId}
-          />
-          <button
-            type="button"
-            onClick={() => router.push('/admin/ai-builder')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
-            style={{ backgroundColor: 'var(--dash-accent)', color: 'var(--dash-accent-text)' }}
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Open AI Builder
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push(cmsRoutes.projectNew())}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer"
-            style={{
-              backgroundColor: 'var(--dash-surface)',
-              borderColor: 'var(--dash-border-strong)',
-              color: 'var(--dash-text)',
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            New Project
-          </button>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+          <div className="w-full sm:w-auto [&>label]:w-full [&_select]:w-full [&_select]:max-w-none sm:[&_select]:max-w-[240px]">
+            <ProjectSelector
+              projects={projects}
+              selectedProjectId={selectedProject?.id ?? null}
+              onChange={setSelectedProjectId}
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push('/admin/ai-builder')}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
+              style={{ backgroundColor: 'var(--dash-accent)', color: 'var(--dash-accent-text)' }}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Open AI Builder
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push(cmsRoutes.projectNew())}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer"
+              style={{
+                backgroundColor: 'var(--dash-surface)',
+                borderColor: 'var(--dash-border-strong)',
+                color: 'var(--dash-text)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New Project
+            </button>
+          </div>
         </div>
       </header>
 
@@ -701,9 +955,9 @@ export function DeveloperWorkspace() {
           role="status"
           className="rounded-xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2"
           style={{
-            backgroundColor: 'rgba(245, 158, 11, 0.1)',
+            backgroundColor: 'rgba(245, 158, 11, 0.12)',
             borderColor: 'rgba(245, 158, 11, 0.35)',
-            color: '#fcd34d',
+            color: 'var(--awbp-amber-text, #fcd34d)',
           }}
         >
           <span className="flex items-center gap-2">
@@ -747,7 +1001,7 @@ export function DeveloperWorkspace() {
               type="button"
               onClick={() => router.push(cmsRoutes.project(selectedProject.id))}
               className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
-              style={{ borderColor: 'var(--dash-accent)', color: 'var(--dash-accent)' }}
+              style={{ borderColor: 'var(--awbp-cyan-text, var(--dash-accent))', color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
             >
               Project Studio
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -848,51 +1102,112 @@ export function DeveloperWorkspace() {
         )}
       </div>
 
-      {/* Reusable Engineering Panels */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <CodeEditorPanel
-          projectName={selectedProject?.name ?? null}
-          onOpen={() => selectedProject && router.push(cmsRoutes.projectContent(selectedProject.id))}
-        />
-        <FileExplorerPanel
-          projectName={selectedProject?.name ?? null}
-          items={[
-            { label: 'Content Entries', count: bucket?.entries.length ?? 0 },
-            { label: 'Media Assets', count: bucket?.media.length ?? 0 },
-            { label: 'Navigation Menus', count: bucket?.menus.length ?? 0 },
-          ]}
-          onOpenMedia={() => selectedProject && router.push(cmsRoutes.projectMedia(selectedProject.id))}
-        />
-        <TerminalPanel
-          diagnosticsCount={snapshot.diagnostics.length}
-          collisionsCount={snapshot.routeCollisions.length}
-          onOpenHealth={() =>
-            router.push(
-              selectedProject
-                ? cmsRoutes.projectSection(selectedProject.id, 'monitoring')
-                : cmsRoutes.health()
-            )
-          }
-        />
-        <GitControlPanel
-          deploymentsCount={deploymentsCount}
-          projectName={selectedProject?.name ?? null}
-          onOpenDeployments={() =>
-            selectedProject && router.push(cmsRoutes.projectSection(selectedProject.id, 'deployments'))
-          }
-        />
-        <APIManagerPanel
-          activeKeysCount={activeKeysCount}
-          projectName={selectedProject?.name ?? null}
-          onOpenApis={() =>
-            selectedProject && router.push(cmsRoutes.projectSection(selectedProject.id, 'apis'))
-          }
-        />
-        <SettingsCard
-          themeName={kernel.getActiveDashboardTheme().manifest.name}
-          onOpenThemeSettings={() => router.push(cmsRoutes.dashboardTheme('appearance'))}
-        />
-      </div>
+      {/* Reusable Engineering Cockpit */}
+      {(() => {
+        const activeSummary = selectedProject
+          ? {
+              id: selectedProject.id,
+              name: selectedProject.name,
+              slug: selectedProject.slug,
+              status: selectedProject.status,
+              isRootProject: selectedProject.isRootProject,
+              entriesCount: bucket?.entries.length ?? 0,
+              enabledPluginsCount: bucket?.enabledPlugins.length ?? 0,
+              activeThemeId: bucket?.activeThemeId ?? null,
+              publicUrl: buildProjectPublicUrl(selectedProject, primaryRootDomain),
+            }
+          : null;
+        const configFiles = buildProjectConfigFiles(
+          activeSummary,
+          bucket?.enabledPlugins ?? [],
+          bucket?.media.length ?? 0,
+          bucket?.menus.length ?? 0
+        );
+        const consoleState: StudioConsoleState = {
+          activeProject: activeSummary,
+          projects: projects.map((p) => {
+            const pb = snapshot.projectData?.[p.id];
+            return {
+              id: p.id,
+              name: p.name,
+              slug: p.slug,
+              status: p.status,
+              isRootProject: p.isRootProject,
+              entriesCount: pb?.entries.length ?? 0,
+              enabledPluginsCount: pb?.enabledPlugins.length ?? 0,
+              activeThemeId: pb?.activeThemeId ?? null,
+              publicUrl: buildProjectPublicUrl(p, primaryRootDomain),
+            };
+          }),
+          enabledPlugins: snapshot.enabledPlugins,
+          catalogPluginsCount: kernel.getPluginCatalog().length,
+          catalogThemesCount: kernel.getThemeCatalog().length,
+          activeDashboardThemeId: kernel.getActiveDashboardTheme().manifest.id,
+          diagnosticsCount: snapshot.diagnostics.length,
+          routeCollisionsCount: snapshot.routeCollisions.length,
+          adminRoutePaths: snapshot.adminRoutes.map((r) => r.path),
+        };
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+              <div className="xl:col-span-2 min-w-0">
+                <CodeEditorPanel
+                  projectName={selectedProject?.name ?? null}
+                  files={configFiles}
+                  onOpen={() => selectedProject && router.push(cmsRoutes.projectContent(selectedProject.id))}
+                />
+              </div>
+              <FileExplorerPanel
+                projectName={selectedProject?.name ?? null}
+                items={[
+                  { label: 'Content Entries', count: bucket?.entries.length ?? 0 },
+                  { label: 'Media Assets', count: bucket?.media.length ?? 0 },
+                  { label: 'Navigation Menus', count: bucket?.menus.length ?? 0 },
+                ]}
+                onOpenMedia={() => selectedProject && router.push(cmsRoutes.projectMedia(selectedProject.id))}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+              <div className="xl:col-span-2 min-w-0">
+                <TerminalPanel
+                  diagnosticsCount={snapshot.diagnostics.length}
+                  collisionsCount={snapshot.routeCollisions.length}
+                  consoleState={consoleState}
+                  onOpenHealth={() =>
+                    router.push(
+                      selectedProject
+                        ? cmsRoutes.projectSection(selectedProject.id, 'monitoring')
+                        : cmsRoutes.health()
+                    )
+                  }
+                />
+              </div>
+              <GitControlPanel
+                deploymentsCount={deploymentsCount}
+                projectName={selectedProject?.name ?? null}
+                onOpenDeployments={() =>
+                  selectedProject && router.push(cmsRoutes.projectSection(selectedProject.id, 'deployments'))
+                }
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <APIManagerPanel
+                activeKeysCount={activeKeysCount}
+                projectName={selectedProject?.name ?? null}
+                onOpenApis={() =>
+                  selectedProject && router.push(cmsRoutes.projectSection(selectedProject.id, 'apis'))
+                }
+              />
+              <SettingsCard
+                themeName={kernel.getActiveDashboardTheme().manifest.name}
+                onOpenThemeSettings={() => router.push(cmsRoutes.dashboardTheme('appearance'))}
+              />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* AI & SDK Quick Integration Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -937,7 +1252,7 @@ export function DeveloperWorkspace() {
               type="button"
               onClick={() => router.push(cmsRoutes.projects())}
               className="text-xs font-medium hover:underline cursor-pointer"
-              style={{ color: 'var(--dash-accent)' }}
+              style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
             >
               All Projects
             </button>

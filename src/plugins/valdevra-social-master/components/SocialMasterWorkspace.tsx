@@ -14,6 +14,8 @@ import {
   Users,
 } from '@/src/valdevra/iconsReact';
 import { navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedDashboardPath, resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
+import { SOCIAL_MASTER_PLUGIN_ID } from '../manifest';
 import type { SocialMasterController } from '../core/socialController';
 import { SOCIAL_MODULES_CATALOG, getSocialModuleCategories } from '../modules/catalog';
 import { SOCIAL_NETWORK_PRESETS } from '../core/presets';
@@ -66,7 +68,11 @@ export function SocialMasterDashboardWidget({ controller }: SocialMasterWorkspac
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => navigateValdevra('/admin/social-master')}
+          onClick={() =>
+            navigateValdevra(
+              resolveScopedPluginPath(SOCIAL_MASTER_PLUGIN_ID, 'social-master-workspace', '/admin/social-master')
+            )
+          }
           className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap cursor-pointer"
         >
           <span>Manage Ecosystem</span>
@@ -178,7 +184,7 @@ export function SocialMasterWorkspace({ controller }: SocialMasterWorkspaceProps
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => navigateValdevra('/admin')}
+            onClick={() => navigateValdevra(resolveScopedDashboardPath())}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
           >
             <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />

@@ -4,6 +4,7 @@ import {
   navigateValdevra,
   type ValdevraPluginAPI,
 } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import {
   AI_ENG_BUILDER_PLUGIN_ID,
   AI_ENG_BUILDER_VERSION,
@@ -100,7 +101,10 @@ export const valdevraAiEngBuilderPlugin = defineValdevraPlugin<AiEngBuilderSetti
       id: 'open-ai-eng-builder',
       label: 'Open AI Software Engineering Builder',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/ai-engineering-builder'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath(AI_ENG_BUILDER_PLUGIN_ID, 'ai-eng-builder-workspace', '/admin/ai-engineering-builder')
+        ),
     },
     {
       id: 'preview-ai-eng-theme',

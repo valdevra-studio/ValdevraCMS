@@ -102,14 +102,14 @@ export function StudioHomeWorkspace() {
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--dash-accent)' }}>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}>
             Valdevra Studio · AI Web Builder Pro
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight" style={{ color: 'var(--dash-text)' }}>
             Studio Home
           </h1>
           <p className="mt-1 text-sm" style={{ color: 'var(--dash-text-muted)' }}>
-            Build isolated projects, launch developer tooling, and manage extensions from one dark workspace.
+            Build isolated projects, launch developer tooling, and manage extensions from one unified workspace.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -174,7 +174,7 @@ export function StudioHomeWorkspace() {
             type="button"
             onClick={() => router.push(cmsRoutes.dashboardTheme('appearance'))}
             className="text-xs font-medium hover:underline cursor-pointer"
-            style={{ color: 'var(--dash-accent)' }}
+            style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
           >
             Customize Theme
           </button>
@@ -208,7 +208,7 @@ export function StudioHomeWorkspace() {
                     {item.desc}
                   </p>
                 </div>
-                <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: item.accent }}>
+                <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}>
                   Open
                   <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </span>
@@ -228,7 +228,7 @@ export function StudioHomeWorkspace() {
             <div className="flex items-center justify-between gap-2">
               <span
                 className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
-                style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', color: '#34d399' }}
+                style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', color: 'var(--awbp-emerald-text, #34d399)' }}
               >
                 <Globe className="h-3 w-3" aria-hidden="true" />
                 Root Project
@@ -273,14 +273,14 @@ export function StudioHomeWorkspace() {
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-              <Layers className="h-4 w-4" style={{ color: 'var(--dash-accent)' }} aria-hidden="true" />
+              <Layers className="h-4 w-4" style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }} aria-hidden="true" />
               Recent Projects
             </h2>
             <button
               type="button"
               onClick={() => router.push(cmsRoutes.projects())}
               className="text-xs font-medium hover:underline cursor-pointer"
-              style={{ color: 'var(--dash-accent)' }}
+              style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
             >
               Manage All
             </button>

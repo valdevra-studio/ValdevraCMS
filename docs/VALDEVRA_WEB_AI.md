@@ -87,3 +87,19 @@ This plugin distinguishes between:
 | `POST /api/studio/projects/:projectId/web-ai/scan` | `401→404→projects:read` | Static security & policy scanner |
 | `POST /api/studio/projects/:projectId/web-ai/reuse` | `401→404→projects:read` | Ecosystem Reuse-Before-Create decision engine |
 
+---
+
+## 7. Verified Integration Updates (2026-12-25)
+
+- **Studio Bearer Auth Bridge Fix (`src/plugins/valdevra-web-ai/core/webAiController.ts`):** Attached `getStudioAuthHeaders()` from `@/src/valdevra/authBridge` (zero `src/core/*` imports) to all `/api/studio/*` Web AI requests so live server endpoints no longer return `401` when signed in (`studioAuth.ts` verifies `Authorization: Bearer` tokens exclusively).
+- **Complete Server Lifecycle Wiring:**
+  - `probeServerHardware()` tracks honest hardware source (`server-node-os` vs `browser-local`) and reports clear sign-in / error messages.
+  - `runServerCpuBenchmark()` invokes `POST /api/studio/web-ai/compute/benchmark` (strictly `cpu-native`, surfaced in `ComputeAndHardwareView`).
+  - `saveKnowledgeToServer()` inserts the server-returned redacted entry immediately into local project state and clears inputs on success.
+  - `deleteKnowledgeFromServer()` invokes `DELETE /api/studio/projects/:projectId/web-ai/knowledge/:entryId` for server-persisted note IDs.
+  - `syncKnowledgeFromServer()` also reports persisted server artifact count.
+  - `loadArtifactsFromServer()` fetches `GET /api/studio/projects/:projectId/web-ai/artifacts` with Bearer auth into a per-project cache cleared on project switch; `saveArtifactToServer()` prepends newly saved artifacts immediately; surfaced in `WebAiSubViews.tsx` (`RegistryView`) via the **Server-Persisted Project Artifacts** panel.
+- **Project-Scope Navigation Isolation:** Updated `WebAiWorkspace.tsx`'s project-mode header action from `Back to Studio` (`/admin/web-ai`) to `Back to Project` (`/admin/projects/:projectId`), keeping navigation inside Level 2 (`AdminShell` retains the single explicit `Back to Valdevra Studio` link).
+- **Verification:** `npm test` (28/28 files, 261/261 tests passed; `web-ai-client.vitest.test.ts` covers Bearer auth propagation, `loadArtifactsFromServer()`, `saveArtifactToServer()`, and `navigationScope.ts` helpers), `npm run typecheck` (0 errors), `discoverWorkspaceExtensions` (48/48 plugins compliant, 13/13 themes compliant).
+
+

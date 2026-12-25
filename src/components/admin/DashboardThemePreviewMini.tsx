@@ -4,9 +4,14 @@ import type { ValdevraDashboardTheme } from '@cmsvaldevra/sdk';
 interface DashboardThemePreviewMiniProps {
   theme: ValdevraDashboardTheme;
   active?: boolean;
+  fillContainer?: boolean;
 }
 
-export function DashboardThemePreviewMini({ theme, active = false }: DashboardThemePreviewMiniProps) {
+export function DashboardThemePreviewMini({
+  theme,
+  active = false,
+  fillContainer = false,
+}: DashboardThemePreviewMiniProps) {
   const { navStyle, appearance } = theme.manifest;
   const c = theme.tokens.colors;
   const isTopNav = navStyle === 'top-nav';
@@ -16,7 +21,9 @@ export function DashboardThemePreviewMini({ theme, active = false }: DashboardTh
   return (
     <div
       aria-hidden="true"
-      className={`relative h-24 w-full overflow-hidden rounded-md border ${
+      className={`relative w-full overflow-hidden rounded-md border ${
+        fillContainer ? 'h-full min-h-24' : 'h-24'
+      } ${
         active ? 'ring-2 ring-emerald-500 border-emerald-400' : 'border-slate-200'
       }`}
       style={{ backgroundColor: c.background }}
@@ -35,7 +42,7 @@ export function DashboardThemePreviewMini({ theme, active = false }: DashboardTh
             </div>
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.accent }} />
           </div>
-          <div className="grid flex-1 grid-cols-3 gap-1.5 p-2">
+          <div className="grid flex-1 grid-cols-3 grid-rows-[auto_1fr] gap-1.5 p-2">
             <div className="col-span-3 h-4 rounded-sm border" style={{ backgroundColor: c.surface, borderColor: c.border }} />
             <div className="h-full rounded-sm border" style={{ backgroundColor: c.surface, borderColor: c.border }} />
             <div className="h-full rounded-sm border" style={{ backgroundColor: c.surface, borderColor: c.border }} />
@@ -78,7 +85,7 @@ export function DashboardThemePreviewMini({ theme, active = false }: DashboardTh
               <span className="h-1 w-10 rounded-sm opacity-50" style={{ backgroundColor: c.textMuted }} />
               <span className="h-1.5 w-5 rounded-sm" style={{ backgroundColor: c.accent }} />
             </div>
-            <div className="flex-1 grid grid-cols-2 gap-1.5 p-2">
+            <div className="flex-1 grid grid-cols-2 grid-rows-[auto_1fr] gap-1.5 p-2">
               <div
                 className="col-span-2 h-4 rounded-sm border flex items-center gap-1 px-1"
                 style={{ backgroundColor: c.surface, borderColor: c.border }}

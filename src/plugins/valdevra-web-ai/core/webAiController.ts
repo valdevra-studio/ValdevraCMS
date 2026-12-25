@@ -1,4 +1,5 @@
 import type { ValdevraPluginAPI } from '@cmsvaldevra/sdk';
+import { getStudioAuthHeaders } from '@/src/valdevra/authBridge';
 import {
   createValdevraComputeEngine,
   type HardwareDeviceInfo,
@@ -38,6 +39,29 @@ export interface WebAiServerHardwarePayload {
   probedAt: string;
 }
 
+export interface WebAiBenchmarkResult {
+  backend: 'cpu-native';
+  source?: 'browser-cpu' | 'server-node-cpu';
+  matrixSize: number;
+  iterations: number;
+  operationsExecuted: number;
+  durationMs: number;
+  mflops: number;
+  checksum: number;
+  memoryUsedBytes: number;
+}
+
+export interface WebAiPersistedArtifact {
+  id: string;
+  name: string;
+  version: string;
+  target: string;
+  validationStatus: 'verified' | 'warning' | 'failed';
+  files: Array<{ path: string; content: string }>;
+  criticalFindingsCount: number;
+  savedAt: string;
+}
+
 export class WebAiController {
   readonly compute: ValdevraComputeEngine;
   readonly engine: WebAiModelEngine;
@@ -51,21 +75,15 @@ export class WebAiController {
   private readonly securityFindings: WebAiSecurityFinding[] = [];
   private readonly listeners = new Set<() => void>();
   private serverHardware: HardwareDeviceInfo[] | null = null;
+  private lastHardwareSource: 'server-node-os' | 'browser-local' = 'browser-local';
+  private lastHardwareProbeMessage: string | null = null;
   private activeProjectId = 'studio-global';
   private activeScope: 'studio' | 'project' = 'studio';
   private cachedSnapshot: WebAiOverviewSnapshot | null = null;
   private runtimeOverrides: Partial<WebAiSettings> = {};
   private lastSelfTestResults: Array<{ id: string; suite: string; status: 'verified' | 'failed'; detail: string; durationMs: number }> = [];
-  private lastBenchmarkResult: {
-    backend: 'cpu-native';
-    matrixSize: number;
-    iterations: number;
-    operationsExecuted: number;
-    durationMs: number;
-    mflops: number;
-    checksum: number;
-    memoryUsedBytes: number;
-  } | null = null;
+  private lastBenchmarkResult: WebAiBenchmarkResult | null = null;
+  private persistedArtifacts: WebAiPersistedArtifact[] = [];
 
   constructor(
     api: ValdevraPluginAPI | null,
@@ -180,6 +198,9 @@ export class WebAiController {
   setContext(scope: 'studio' | 'project', projectId?: string): void {
     const nextProject = scope === 'project' && projectId ? projectId : 'studio-global';
     if (this.activeScope === scope && this.activeProjectId === nextProject) return;
+    if (this.activeProjectId !== nextProject) {
+      this.persistedArtifacts = [];
+    }
     this.activeScope = scope;
     this.activeProjectId = nextProject;
     this.invalidate();
@@ -199,8 +220,23 @@ export class WebAiController {
     }
   }
 
-  getLastBenchmark(): typeof this.lastBenchmarkResult {
+  getLastBenchmark(): WebAiBenchmarkResult | null {
     return this.lastBenchmarkResult ? { ...this.lastBenchmarkResult } : null;
+  }
+
+  getLastHardwareSource(): 'server-node-os' | 'browser-local' {
+    return this.lastHardwareSource;
+  }
+
+  getLastHardwareProbeMessage(): string | null {
+    return this.lastHardwareProbeMessage;
+  }
+
+  getPersistedArtifacts(): WebAiPersistedArtifact[] {
+    return this.persistedArtifacts.map((a) => ({
+      ...a,
+      files: a.files.map((f) => ({ ...f })),
+    }));
   }
 
   getSnapshot = (): WebAiOverviewSnapshot => {
@@ -276,30 +312,45 @@ export class WebAiController {
 
   async probeServerHardware(): Promise<HardwareDeviceInfo[]> {
     if (typeof fetch === 'undefined') {
+      this.lastHardwareSource = 'browser-local';
+      this.lastHardwareProbeMessage = 'Using local runtime hardware discovery.';
       return this.compute.discoverHardware();
     }
     try {
       const res = await fetch('/api/studio/web-ai/hardware', {
         credentials: 'same-origin',
+        headers: { ...getStudioAuthHeaders() },
       });
       if (res.ok) {
         const data = (await res.json()) as WebAiServerHardwarePayload;
         if (data?.ok && Array.isArray(data.hardware) && data.hardware.length > 0) {
           this.serverHardware = data.hardware;
+          this.lastHardwareSource = 'server-node-os';
+          this.lastHardwareProbeMessage = `Verified server CPU probe via node:os (${data.hardware[0].logicalCores} logical cores, WebGPU disabled).`;
           this.appendAudit({
             scope: 'studio',
             actorId: 'web-ai-hardware-manager',
             action: 'hardware.probe',
             outcome: 'allowed',
-            detail: `Verified server CPU hardware probe (${data.hardware[0].logicalCores} logical cores, WebGPU disabled).`,
+            detail: this.lastHardwareProbeMessage,
           });
           this.invalidate();
           return data.hardware;
         }
       }
+      if (res.status === 401 || res.status === 403) {
+        this.lastHardwareSource = 'browser-local';
+        this.lastHardwareProbeMessage = 'Studio sign-in required for live server node:os probe — showing browser estimate.';
+        this.invalidate();
+        return this.compute.discoverHardware();
+      }
+      this.lastHardwareSource = 'browser-local';
+      this.lastHardwareProbeMessage = `Server hardware probe returned HTTP ${res.status} — showing browser estimate.`;
     } catch {
-      // Unauthenticated or non-server test environments use local discovery cleanly.
+      this.lastHardwareSource = 'browser-local';
+      this.lastHardwareProbeMessage = 'Server hardware route unreachable — showing browser estimate.';
     }
+    this.invalidate();
     return this.compute.discoverHardware();
   }
 
@@ -309,17 +360,57 @@ export class WebAiController {
       iterations,
       owner: `${this.activeScope}:${this.activeProjectId}`,
     });
-    this.lastBenchmarkResult = result;
+    this.lastBenchmarkResult = { ...result, source: 'browser-cpu' };
     this.appendAudit({
       scope: this.activeScope,
       projectId: this.activeScope === 'project' ? this.activeProjectId : undefined,
       actorId: 'web-ai-compute-engine',
       action: 'compute.benchmark',
       outcome: 'allowed',
-      detail: `CPU benchmark ${result.matrixSize}x${result.matrixSize}x${result.iterations}: ${result.durationMs}ms (${result.mflops} MFLOP/s).`,
+      detail: `Browser CPU benchmark ${result.matrixSize}x${result.matrixSize}x${result.iterations}: ${result.durationMs}ms (${result.mflops} MFLOP/s).`,
     });
     this.invalidate();
-    return result;
+    return this.lastBenchmarkResult;
+  }
+
+  async runServerCpuBenchmark(
+    matrixSize = 64,
+    iterations = 6
+  ): Promise<{ ok: true; result: WebAiBenchmarkResult } | { ok: false; message: string }> {
+    if (typeof fetch === 'undefined') {
+      return { ok: false, message: 'Server benchmark endpoint is unavailable in this environment.' };
+    }
+    try {
+      const res = await fetch('/api/studio/web-ai/compute/benchmark', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', ...getStudioAuthHeaders() },
+        body: JSON.stringify({ backend: 'cpu-native', matrixSize, iterations }),
+      });
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, message: 'Studio superadmin authentication required to run the Node.js server CPU benchmark.' };
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        result?: WebAiBenchmarkResult;
+      };
+      if (!res.ok || !data.result) {
+        return { ok: false, message: data.error ?? `Server benchmark failed (HTTP ${res.status}).` };
+      }
+      this.lastBenchmarkResult = { ...data.result, source: 'server-node-cpu' };
+      this.appendAudit({
+        scope: 'studio',
+        actorId: 'web-ai-compute-engine',
+        action: 'compute.server_benchmark',
+        outcome: 'allowed',
+        detail: `Server Node.js CPU benchmark ${data.result.matrixSize}x${data.result.matrixSize}x${data.result.iterations}: ${data.result.durationMs}ms (${data.result.mflops} MFLOP/s).`,
+      });
+      this.invalidate();
+      return { ok: true, result: this.lastBenchmarkResult };
+    } catch {
+      return { ok: false, message: 'Unable to reach server CPU benchmark route.' };
+    }
   }
 
   loadModel(modelId: string): WebAiModelProfile {
@@ -586,13 +677,14 @@ export class WebAiController {
     return true;
   }
 
-  async syncKnowledgeFromServer(): Promise<{ ok: boolean; message: string; count: number }> {
+  async syncKnowledgeFromServer(): Promise<{ ok: boolean; message: string; count: number; artifactCount?: number }> {
     if (this.activeScope !== 'project') {
       return { ok: false, message: 'Open a project workspace to sync project-isolated knowledge from the server.', count: 0 };
     }
     try {
       const res = await fetch(`/api/studio/projects/${encodeURIComponent(this.activeProjectId)}/web-ai/state`, {
         credentials: 'same-origin',
+        headers: { ...getStudioAuthHeaders() },
       });
       if (res.status === 401 || res.status === 403) {
         return { ok: false, message: 'Studio authentication required to read persisted project knowledge.', count: 0 };
@@ -603,9 +695,11 @@ export class WebAiController {
       const data = (await res.json()) as {
         state?: {
           notes?: Array<{ id: string; title: string; kind: WebAiProjectKnowledgeEntry['kind']; content: string; updatedAt: string }>;
+          artifacts?: Array<{ id: string }>;
         };
       };
       const notes = Array.isArray(data?.state?.notes) ? data.state.notes : [];
+      const artifactCount = Array.isArray(data?.state?.artifacts) ? data.state.artifacts.length : 0;
       this.intelligence.replaceProjectKnowledge(
         this.activeProjectId,
         notes.map((n) => ({
@@ -624,10 +718,15 @@ export class WebAiController {
         actorId: 'web-ai-knowledge',
         action: 'knowledge.sync_from_server',
         outcome: 'allowed',
-        detail: `Loaded ${notes.length} persisted knowledge note(s) for project "${this.activeProjectId}".`,
+        detail: `Loaded ${notes.length} persisted knowledge note(s) and ${artifactCount} saved artifact(s) for project "${this.activeProjectId}".`,
       });
       this.invalidate();
-      return { ok: true, message: `Synced ${notes.length} knowledge note(s) from server.`, count: notes.length };
+      return {
+        ok: true,
+        message: `Synced ${notes.length} knowledge note(s) from server (${artifactCount} saved artifact(s) on server).`,
+        count: notes.length,
+        artifactCount,
+      };
     } catch {
       return { ok: false, message: 'Unable to reach project Web AI server route.', count: 0 };
     }
@@ -637,7 +736,7 @@ export class WebAiController {
     title: string;
     kind: WebAiProjectKnowledgeEntry['kind'];
     content: string;
-  }): Promise<{ ok: boolean; message: string }> {
+  }): Promise<{ ok: boolean; message: string; entry?: WebAiProjectKnowledgeEntry }> {
     if (this.activeScope !== 'project') {
       return { ok: false, message: 'Open a project workspace to persist knowledge to the server.' };
     }
@@ -645,7 +744,7 @@ export class WebAiController {
       const res = await fetch(`/api/studio/projects/${encodeURIComponent(this.activeProjectId)}/web-ai/knowledge`, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...getStudioAuthHeaders() },
         body: JSON.stringify(input),
       });
       if (res.status === 401 || res.status === 403) {
@@ -654,9 +753,146 @@ export class WebAiController {
       if (!res.ok) {
         return { ok: false, message: `Server rejected save (HTTP ${res.status}).` };
       }
-      return { ok: true, message: 'Saved project knowledge atomically on server (trainingConsent=false).' };
+      const data = (await res.json().catch(() => ({}))) as {
+        entry?: { id: string; title: string; kind: WebAiProjectKnowledgeEntry['kind']; content: string; updatedAt: string };
+        redactedSecretsCount?: number;
+      };
+      let savedEntry: WebAiProjectKnowledgeEntry | undefined;
+      if (data.entry?.id) {
+        savedEntry = {
+          id: data.entry.id,
+          projectId: this.activeProjectId,
+          title: data.entry.title,
+          kind: data.entry.kind ?? input.kind,
+          content: data.entry.content,
+          trainingConsent: false,
+          updatedAt: data.entry.updatedAt,
+        };
+        const current = this.intelligence.getKnowledge(this.activeProjectId).filter((e) => e.id !== savedEntry!.id);
+        this.intelligence.replaceProjectKnowledge(this.activeProjectId, [savedEntry, ...current]);
+        this.appendAudit({
+          scope: 'project',
+          projectId: this.activeProjectId,
+          actorId: 'web-ai-knowledge',
+          action: 'knowledge.save_server',
+          outcome: 'allowed',
+          detail: `Saved "${savedEntry.title}" on server (trainingConsent=false, redacted=${data.redactedSecretsCount ?? 0}).`,
+        });
+        this.invalidate();
+      }
+      return {
+        ok: true,
+        message: `Saved project knowledge atomically on server (trainingConsent=false${data.redactedSecretsCount ? `, ${data.redactedSecretsCount} secret(s) redacted` : ''}).`,
+        entry: savedEntry,
+      };
     } catch {
       return { ok: false, message: 'Unable to reach project Web AI server route.' };
+    }
+  }
+
+  async deleteKnowledgeFromServer(entryId: string): Promise<{ ok: boolean; message: string }> {
+    if (this.activeScope !== 'project') {
+      return { ok: false, message: 'Open a project workspace to delete server-persisted knowledge.' };
+    }
+    try {
+      const res = await fetch(
+        `/api/studio/projects/${encodeURIComponent(this.activeProjectId)}/web-ai/knowledge/${encodeURIComponent(entryId)}`,
+        {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { ...getStudioAuthHeaders() },
+        }
+      );
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, message: 'Studio authentication with projects:write permission required to delete server notes.' };
+      }
+      if (res.status === 404) {
+        return { ok: false, message: 'Note was not stored on the server (removed locally if present).' };
+      }
+      if (!res.ok) {
+        return { ok: false, message: `Server rejected delete (HTTP ${res.status}).` };
+      }
+      this.intelligence.removeKnowledgeEntry(this.activeProjectId, entryId);
+      this.appendAudit({
+        scope: 'project',
+        projectId: this.activeProjectId,
+        actorId: 'web-ai-knowledge',
+        action: 'knowledge.delete_server',
+        outcome: 'allowed',
+        detail: `Deleted server knowledge entry "${entryId}".`,
+      });
+      this.invalidate();
+      return { ok: true, message: 'Deleted knowledge note from server.' };
+    } catch {
+      return { ok: false, message: 'Unable to reach project Web AI server route.' };
+    }
+  }
+
+  async loadArtifactsFromServer(): Promise<{
+    ok: boolean;
+    message: string;
+    count: number;
+    artifacts: WebAiPersistedArtifact[];
+  }> {
+    if (this.activeScope !== 'project') {
+      return {
+        ok: false,
+        message: 'Open a project workspace to load persisted project artifacts from the server.',
+        count: 0,
+        artifacts: [],
+      };
+    }
+    try {
+      const res = await fetch(
+        `/api/studio/projects/${encodeURIComponent(this.activeProjectId)}/web-ai/artifacts`,
+        {
+          credentials: 'same-origin',
+          headers: { ...getStudioAuthHeaders() },
+        }
+      );
+      if (res.status === 401 || res.status === 403) {
+        return {
+          ok: false,
+          message: 'Studio authentication with projects:read permission required to load saved artifacts.',
+          count: 0,
+          artifacts: [],
+        };
+      }
+      if (!res.ok) {
+        return {
+          ok: false,
+          message: `Server returned HTTP ${res.status} while loading saved artifacts.`,
+          count: 0,
+          artifacts: [],
+        };
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        artifacts?: WebAiPersistedArtifact[];
+      };
+      const artifacts = Array.isArray(data.artifacts) ? data.artifacts : [];
+      this.persistedArtifacts = artifacts;
+      this.appendAudit({
+        scope: 'project',
+        projectId: this.activeProjectId,
+        actorId: 'web-ai-registry',
+        action: 'artifact.load_from_server',
+        outcome: 'allowed',
+        detail: `Loaded ${artifacts.length} server-persisted artifact(s) for project "${this.activeProjectId}".`,
+      });
+      this.invalidate();
+      return {
+        ok: true,
+        message: `Loaded ${artifacts.length} saved artifact(s) from server.`,
+        count: artifacts.length,
+        artifacts: this.getPersistedArtifacts(),
+      };
+    } catch {
+      return {
+        ok: false,
+        message: 'Unable to reach project Web AI server route.',
+        count: 0,
+        artifacts: [],
+      };
     }
   }
 
@@ -668,7 +904,7 @@ export class WebAiController {
       const res = await fetch(`/api/studio/projects/${encodeURIComponent(this.activeProjectId)}/web-ai/artifacts`, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...getStudioAuthHeaders() },
         body: JSON.stringify({
           id: artifact.id,
           name: artifact.name,
@@ -683,7 +919,14 @@ export class WebAiController {
       if (!res.ok) {
         return { ok: false, message: `Server rejected artifact save (HTTP ${res.status}).` };
       }
-      const data = (await res.json()) as { artifact?: { validationStatus?: string; criticalFindingsCount?: number } };
+      const data = (await res.json()) as { artifact?: WebAiPersistedArtifact };
+      if (data.artifact?.id) {
+        this.persistedArtifacts = [
+          data.artifact,
+          ...this.persistedArtifacts.filter((a) => a.id !== data.artifact!.id),
+        ];
+        this.invalidate();
+      }
       return {
         ok: true,
         message: `Saved "${artifact.id}" to server (validation=${data.artifact?.validationStatus ?? artifact.validationStatus}, critical=${data.artifact?.criticalFindingsCount ?? 0}).`,
@@ -919,7 +1162,7 @@ export class WebAiController {
       const res = await fetch('/api/studio/web-ai/models/probe-local', {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...getStudioAuthHeaders() },
         body: JSON.stringify({ endpointUrl: parsed.toString(), kind }),
       });
       if (res.status === 401 || res.status === 403) {

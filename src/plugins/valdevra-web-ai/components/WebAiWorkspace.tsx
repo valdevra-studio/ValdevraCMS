@@ -261,11 +261,11 @@ export function WebAiWorkspace({ controller }: { controller: WebAiController }) 
         {snap.scope === 'project' && (
           <button
             type="button"
-            onClick={() => navigateValdevra('/admin/web-ai')}
+            onClick={() => navigateValdevra(`/admin/projects/${encodeURIComponent(snap.projectId)}`)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Studio
+            Back to Project
           </button>
         )}
       </header>
@@ -497,7 +497,13 @@ export function WebAiWorkspace({ controller }: { controller: WebAiController }) 
                       if (!knowledgeTitle.trim() || !knowledgeBody.trim()) return;
                       void controller
                         .saveKnowledgeToServer({ title: knowledgeTitle, kind: 'note', content: knowledgeBody })
-                        .then((r) => setKnowledgeSyncMsg(r.message));
+                        .then((r) => {
+                          setKnowledgeSyncMsg(r.message);
+                          if (r.ok) {
+                            setKnowledgeTitle('');
+                            setKnowledgeBody('');
+                          }
+                        });
                     }}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
                   >
@@ -544,7 +550,16 @@ export function WebAiWorkspace({ controller }: { controller: WebAiController }) 
                     <p className="font-semibold text-slate-900 dark:text-slate-100">{entry.title}</p>
                     <button
                       type="button"
-                      onClick={() => controller.removeKnowledge(entry.id)}
+                      onClick={() => {
+                        const isServerId = /^know-[0-9a-f]{12}$/.test(entry.id);
+                        if (snap.scope === 'project' && isServerId) {
+                          void controller.deleteKnowledgeFromServer(entry.id).then((r) => {
+                            setKnowledgeSyncMsg(r.message);
+                          });
+                        } else {
+                          controller.removeKnowledge(entry.id);
+                        }
+                      }}
                       className="rounded border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-400 cursor-pointer"
                     >
                       Delete

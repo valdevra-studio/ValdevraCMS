@@ -1,5 +1,6 @@
 import React from 'react';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraDeveloperToolsManifest } from './manifest';
 import { developerToolsSettingsConfig, type DeveloperToolsSettings } from './settings';
 import { DeveloperToolsView } from './components/DeveloperToolsView';
@@ -33,7 +34,10 @@ export const valdevraDeveloperToolsPlugin = defineValdevraPlugin<DeveloperToolsS
       id: 'open-developer-tools',
       label: 'Open Valdevra Developer Tools',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/developer-tools'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath('valdevra-developer-tools', 'developer-tools-page', '/admin/developer-tools')
+        ),
     },
   ],
 });

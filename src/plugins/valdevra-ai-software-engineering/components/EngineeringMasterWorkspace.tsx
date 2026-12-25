@@ -8,6 +8,8 @@ import {
   ShieldCheck,
 } from '@/src/valdevra/iconsReact';
 import { navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
+import { AI_ENG_MASTER_PLUGIN_ID } from '../manifest';
 import type { AiEngMasterController } from '../core/engineeringController';
 
 type EngineTab = 'modules' | 'agents' | 'pipeline' | 'workspaces' | 'security';
@@ -28,7 +30,11 @@ export function EngineeringDashboardWidget({ controller }: { controller: AiEngMa
         </div>
         <button
           type="button"
-          onClick={() => navigateValdevra('/admin/ai-engineering')}
+          onClick={() =>
+            navigateValdevra(
+              resolveScopedPluginPath(AI_ENG_MASTER_PLUGIN_ID, 'ai-eng-master-workspace', '/admin/ai-engineering')
+            )
+          }
           className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
         >
           <span>Manage</span>

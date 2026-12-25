@@ -80,3 +80,39 @@ No API keys or secrets are stored in theme preferences.
 - **Voice input** is rendered as a clearly labeled presentation control indicating browser microphone transcription is unavailable until explicitly configured.
 - **Model indicator** reflects actual active `valdevra-web-ai` / Studio availability without fabricating live LLM weights or fake inference telemetry.
 - **Git Control, Terminal, and Code Editor panels** operate cleanly on real project metadata, routes, and declared Studio APIs, clearly distinguishing live Studio records from external CLI/repo integrations that require server-side provider setup.
+
+## 7. Responsive & Contrast Verification (2026-12-25)
+
+- **Adaptive Light/Dark Contrast Tokens (`src/index.css`):** Added scoped `--awbp-cyan-text`, `--awbp-violet-text`, `--awbp-emerald-text`, `--awbp-amber-text`, and `--awbp-code-*` variables on `[data-valdevra-surface="admin"]` (with dark-mode overrides) so accent labels, badges, and code previews remain readable in both Light Mode and Dark Mode.
+- **Sidebar Search Contrast (`AdminShell.tsx`):** Switched the `Search studio...` input background to `color-mix(in srgb, ${navText} 8%, ${navBg})` with `navMuted` icon contrast so it matches the dark navy sidebar even when the main canvas is switched to Light Mode.
+- **Developer Workspace & AI Builder Polish:**
+  - Balanced `ToolCategory` grids (2-column exact row for 2-tool `WORKSPACE`, 3-column desktop rows for 3-tool categories) and mobile full-width project selector with 2-up action buttons.
+  - Refined `AIBuilderHeader` mobile layout (clean row 1 header + full-width row 2 `BuildModeSelector`), exposed the compact `Build` button on mobile `PromptComposer`, eliminated placeholder clipping (`Describe your app...` at `min-h-[40px]`), improved disabled `Send` button visibility, and prevented awkward wrapping on `AI Builder Plan` message headers.
+  - Updated `AgentWorkflowStudio.tsx` to resolve plugin launch routes via `resolveProjectPluginRoute(...)` so project scope is preserved.
+- **Verified In Real Browser (`playwright-cli` headless Chromium):** Inspected `/admin`, `/admin/workspace`, `/admin/ai-builder`, `/admin/agent-studio`, `/admin/projects/project-default`, and `/admin/projects/project-default/content` across desktop (`1440×900`), tablet (`768×1024`), and mobile (`390×844`) in both Dark Mode and Light Mode with **0 console errors** and **0 horizontal overflow**. Verified `Install & Activate` → `Activate Theme Only` modal switches the active Dashboard Theme cleanly without forcing optional plugins.
+- **Project-Scoped Persistent AI Builder History (`history.ts`):** Added sanitized per-project `localStorage` persistence with secret redaction (`redactBuilderText()`), bounded history (`25` conversations, `60` messages each), shape validation aligned to `AI_BUILDER_MODES`, scope badge & `Clear` button in `ConversationHistory`, and mode-neutral Studio Home copy (`"from one unified workspace."`).
+
+## 8. Multi-File Blueprint Composer, History Search & Live Inspector (2026-12-25)
+
+- **Deterministic Multi-File Blueprint Generator (`blueprints.ts`):** Generates tailored, SDK-compliant multi-file artifacts across all 4 modes (`build`, `plan`, `code`, `debug`) and 4 stacks (`Valdevra.js + React`, `Valdevra Plugin SDK`, `ValdevraCMS Blueprint`, `Express + TypeScript API`) with secret redaction, strict `postgresql`/`firestore` database provider listings, live diagnostic counters, and actionable checklists.
+- **Interactive Thread & Inspector Upgrades (`AIBuilderWorkspace.tsx`):**
+  - Multi-file tab bar inside `CodePreviewCard` with per-file `Copy` and safe `Blob` `Save` download controls.
+  - **Implementation Checklist** rendered cleanly beneath generated code artifacts.
+  - Thread toolbar with **Templates** back action and **Export .md** (`formatConversationMarkdown`) aligned cleanly on both desktop and mobile (`390×844`).
+  - **ConversationHistory** live search input (`Filter history...`) and mode/stack sync when reopening saved threads.
+  - **InspectorPanel** live project metrics (`Theme`, `Entries`, `Plugins`, `Diagnostics`) and **Generated Files** quick-download list.
+- **Template & Contrast Alignment:** Aligned all `AI_BUILDER_TEMPLATES` stack values strictly with `AI_BUILDER_STACKS` (enforced by unit test), fixed `Launch` button contrast in `AgentWorkflowStudio.tsx`, and applied adaptive `--awbp-cyan-text` across `AIBuilderWorkspace.tsx`, `AgentWorkflowStudio.tsx`, and `DeveloperWorkspace.tsx`.
+
+## 9. Interactive Studio Console, Live Config Viewer & Iterative Continuous Mode (2026-12-25)
+
+- **Read-Only Studio Console & Live Config Builder (`studioConsole.ts`):** Pure, zero-core-import helper exporting `STUDIO_CONSOLE_COMMANDS`, `runStudioConsoleCommand(...)` (`help`, `status`, `projects`, `plugins`, `themes`, `routes`, `diagnostics`, `clear` backed by live Valdevra snapshot data; unknown commands return `tone: 'error'`), and `buildProjectConfigFiles(...)` (`project.json` with strict `['postgresql', 'firestore']`, `theme.config.ts`, `routes.json`).
+- **Balanced Developer Workspace Cockpit (`DeveloperWorkspace.tsx`):**
+  - `CodeEditorPanel` upgraded to an interactive 3-tab read-only project snapshot viewer (`project.json`, `theme.config.ts`, `routes.json`) with **Copy** and safe `Blob` **Save** actions.
+  - `TerminalPanel` upgraded to an interactive **`Studio Console`** with keyboard history (`↑`/`↓`), quick-run chips, and an explicit `"Read-only local inspector · no remote shell execution"` note.
+  - Balanced cockpit layout (`xl:grid-cols-3` pairing wide `CodeEditorPanel`/`TerminalPanel` with `FileExplorerPanel`/`GitControlPanel`, plus `md:grid-cols-2` for `APIManagerPanel` and `SettingsCard`).
+- **Iterative Continuous Mode (`AIBuilderWorkspace.tsx`):** When `continuousMode` is enabled inside an active conversation, follow-up prompts track iteration count and prior thread files, note `(Iteration N · continuous context from ...)` in the response, and prepend a reconciliation checklist item.
+- **Visual Surface Tone Picker (`ThemeCustomizationPanel.tsx`):** Replaced the plain surface-tone `<select>` with 3 live palette swatch cards (`Obsidian Navy`, `Midnight Slate`, `Deep Indigo`).
+- **Density & Navigation Spacing Tokens (`src/index.css`):** Wired `--awbp-nav-item-py` and `--awbp-card-pad` under `[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"]` so sidebar and card density preferences apply live.
+- **Verified:** `npm test` (**28/28 files, 264/264 tests passed**), `npm run typecheck` (**exit 0**), live headless Chromium desktop (`1440×900`) & mobile (`390×844`) inspection with **0 console errors** and **0 horizontal overflow**.
+
+

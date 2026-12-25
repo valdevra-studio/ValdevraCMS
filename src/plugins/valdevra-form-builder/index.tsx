@@ -1,5 +1,6 @@
 import React from 'react';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraFormBuilderManifest } from './manifest';
 import { formBuilderSettingsConfig, type FormBuilderSettings } from './settings';
 import { FormBuilderView } from './components/FormBuilderView';
@@ -33,7 +34,10 @@ export const valdevraFormBuilderPlugin = defineValdevraPlugin<FormBuilderSetting
       id: 'open-form-builder',
       label: 'Open Valdevra Form Builder',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/form-builder'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath('valdevra-form-builder', 'form-builder-page', '/admin/form-builder')
+        ),
     },
   ],
 });

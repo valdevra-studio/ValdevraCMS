@@ -163,6 +163,7 @@ export function createSeedState(): ValdevraPersistedState {
       'valdevra-ai-agent-development-platform',
       'valdevra-social-master',
       'valdevra-loading-page',
+      'valdevra-return-to-project',
     ],
     enabledCorePlugins: [],
     coreLinkedModules: [],
@@ -174,6 +175,7 @@ export function createSeedState(): ValdevraPersistedState {
       'valdevra-ai-agent-development-platform',
       'valdevra-social-master',
       'valdevra-loading-page',
+      'valdevra-return-to-project',
     ],
     userPluginLibrary: {
       'user-superadmin': [
@@ -184,6 +186,7 @@ export function createSeedState(): ValdevraPersistedState {
         'valdevra-ai-agent-development-platform',
         'valdevra-social-master',
         'valdevra-loading-page',
+        'valdevra-return-to-project',
       ],
       'user-editor': [
         'valdevra-core-pro',
@@ -193,6 +196,7 @@ export function createSeedState(): ValdevraPersistedState {
         'valdevra-ai-agent-development-platform',
         'valdevra-social-master',
         'valdevra-loading-page',
+        'valdevra-return-to-project',
       ],
       'user-viewer': [
         'valdevra-core-pro',
@@ -202,6 +206,7 @@ export function createSeedState(): ValdevraPersistedState {
         'valdevra-ai-agent-development-platform',
         'valdevra-social-master',
         'valdevra-loading-page',
+        'valdevra-return-to-project',
       ],
     },
     userHiddenPlugins: {},

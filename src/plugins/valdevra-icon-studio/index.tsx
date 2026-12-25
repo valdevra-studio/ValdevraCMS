@@ -1,5 +1,6 @@
 import React from 'react';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraIconStudioManifest } from './manifest';
 import { iconStudioSettingsConfig, type IconStudioSettings } from './settings';
 import { IconStudioView } from './components/IconStudioView';
@@ -33,7 +34,10 @@ export const valdevraIconStudioPlugin = defineValdevraPlugin<IconStudioSettings>
       id: 'open-icon-studio',
       label: 'Open Valdevra Icon Studio',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/icon-studio'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath('valdevra-icon-studio', 'icon-studio-page', '/admin/icon-studio')
+        ),
     },
   ],
 });

@@ -13,6 +13,8 @@ export type ThemeDashboardTargetSection =
   | 'settings';
 
 export type ThemeDashboardButtonVariant = 'outline' | 'solid' | 'subtle';
+export type ThemeDashboardButtonPlacement = 'top-right' | 'header' | 'both';
+export type ThemeDashboardButtonSize = 'xs' | 'sm' | 'md';
 
 export interface ThemeProjectDashboardSettings {
   enabled: boolean;
@@ -20,14 +22,24 @@ export interface ThemeProjectDashboardSettings {
   targetSection: ThemeDashboardTargetSection;
   showProjectName: boolean;
   variant: ThemeDashboardButtonVariant;
+  placement: ThemeDashboardButtonPlacement;
+  size: ThemeDashboardButtonSize;
+  iconOnly: boolean;
+  offsetTopPx: number;
+  offsetRightPx: number;
 }
 
 export const DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS: ThemeProjectDashboardSettings = {
   enabled: true,
-  label: 'Project Dashboard',
+  label: 'Dashboard',
   targetSection: 'overview',
   showProjectName: false,
   variant: 'outline',
+  placement: 'top-right',
+  size: 'sm',
+  iconOnly: false,
+  offsetTopPx: 12,
+  offsetRightPx: 12,
 };
 
 const VALID_TARGET_SECTIONS = new Set<ThemeDashboardTargetSection>([
@@ -39,6 +51,13 @@ const VALID_TARGET_SECTIONS = new Set<ThemeDashboardTargetSection>([
 ]);
 
 const VALID_VARIANTS = new Set<ThemeDashboardButtonVariant>(['outline', 'solid', 'subtle']);
+const VALID_PLACEMENTS = new Set<ThemeDashboardButtonPlacement>(['top-right', 'header', 'both']);
+const VALID_SIZES = new Set<ThemeDashboardButtonSize>(['xs', 'sm', 'md']);
+
+function clampOffsetPx(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(8, Math.min(96, Math.round(value)));
+}
 
 function encodeProjectSegment(projectId: string): string {
   const cleaned = (projectId || '').trim() || 'project-default';
@@ -186,13 +205,146 @@ export function resolveThemeProjectDashboardSettings(
       ? (raw.variant as ThemeDashboardButtonVariant)
       : DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.variant;
 
+  const placement =
+    typeof raw.placement === 'string' &&
+    VALID_PLACEMENTS.has(raw.placement as ThemeDashboardButtonPlacement)
+      ? (raw.placement as ThemeDashboardButtonPlacement)
+      : DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.placement;
+
+  const size =
+    typeof raw.size === 'string' && VALID_SIZES.has(raw.size as ThemeDashboardButtonSize)
+      ? (raw.size as ThemeDashboardButtonSize)
+      : DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.size;
+
+  const iconOnly =
+    typeof raw.iconOnly === 'boolean'
+      ? raw.iconOnly
+      : DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.iconOnly;
+
+  const offsetTopPx = clampOffsetPx(
+    raw.offsetTopPx,
+    DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.offsetTopPx
+  );
+  const offsetRightPx = clampOffsetPx(
+    raw.offsetRightPx,
+    DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.offsetRightPx
+  );
+
   return {
     enabled,
     label,
     targetSection,
     showProjectName,
     variant,
+    placement,
+    size,
+    iconOnly,
+    offsetTopPx,
+    offsetRightPx,
   };
+}
+
+export interface ReturnToProjectPluginConfigInput {
+  enforceTopRight?: boolean;
+  requireDashboardPermission?: boolean;
+  allowThemeOverrides?: boolean;
+  defaultLabel?: string;
+  defaultSize?: ThemeDashboardButtonSize;
+  defaultVariant?: ThemeDashboardButtonVariant;
+  defaultOffsetTopPx?: number;
+  defaultOffsetRightPx?: number;
+}
+
+/**
+ * Resolves the effective button settings for a theme by combining global
+ * Return to Project plugin defaults with per-theme overrides (when permitted).
+ */
+export function resolveEffectiveDashboardSettings(
+  customizer?: Record<string, unknown> | null,
+  pluginConfig?: ReturnToProjectPluginConfigInput | null
+): ThemeProjectDashboardSettings {
+  const rawTheme =
+    customizer &&
+    typeof customizer[PROJECT_DASHBOARD_SETTINGS_KEY] === 'object' &&
+    customizer[PROJECT_DASHBOARD_SETTINGS_KEY] !== null
+      ? (customizer[PROJECT_DASHBOARD_SETTINGS_KEY] as Record<string, unknown>)
+      : {};
+
+  const pluginDefaults: Partial<ThemeProjectDashboardSettings> = {};
+  if (pluginConfig) {
+    if (typeof pluginConfig.defaultLabel === 'string' && pluginConfig.defaultLabel.trim()) {
+      pluginDefaults.label = pluginConfig.defaultLabel.trim().slice(0, 36);
+    }
+    if (pluginConfig.defaultSize && VALID_SIZES.has(pluginConfig.defaultSize)) {
+      pluginDefaults.size = pluginConfig.defaultSize;
+    }
+    if (pluginConfig.defaultVariant && VALID_VARIANTS.has(pluginConfig.defaultVariant)) {
+      pluginDefaults.variant = pluginConfig.defaultVariant;
+    }
+    if (pluginConfig.defaultOffsetTopPx !== undefined) {
+      pluginDefaults.offsetTopPx = clampOffsetPx(
+        pluginConfig.defaultOffsetTopPx,
+        DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.offsetTopPx
+      );
+    }
+    if (pluginConfig.defaultOffsetRightPx !== undefined) {
+      pluginDefaults.offsetRightPx = clampOffsetPx(
+        pluginConfig.defaultOffsetRightPx,
+        DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS.offsetRightPx
+      );
+    }
+  }
+
+  const allowOverrides = pluginConfig?.allowThemeOverrides !== false;
+  const mergedRaw = allowOverrides ? { ...pluginDefaults, ...rawTheme } : { ...pluginDefaults };
+  const resolved = resolveThemeProjectDashboardSettings({
+    [PROJECT_DASHBOARD_SETTINGS_KEY]: mergedRaw,
+  });
+
+  if (pluginConfig?.enforceTopRight) {
+    // When global enforcement is active and theme did not explicitly opt out with overrides,
+    // guarantee the button stays enabled in top-right (or both if the theme chose both).
+    if (!allowOverrides) {
+      return { ...resolved, enabled: true, placement: 'top-right' };
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Pure RBAC guard deciding whether the current user is allowed to see the
+ * "Return to Project Dashboard" button on a frontend theme.
+ *
+ * Anonymous users and read-only non-members are denied by default so the button
+ * is exposed strictly to users with rights to open that project's dashboard.
+ */
+export function canUserAccessProjectDashboard(options: {
+  projectId: string | undefined | null;
+  activeUserId: string | undefined | null;
+  isPlatformSuperAdmin: boolean;
+  hasWriteOrSettingsAccess: boolean;
+  projectMembers?: ReadonlyArray<{ projectId: string; userId: string; roleId: string }>;
+  requireDashboardPermission?: boolean;
+}): boolean {
+  const userId = (options.activeUserId ?? '').trim();
+  if (!userId) return false;
+
+  // If the plugin explicitly disabled strict RBAC, any signed-in user may see it.
+  if (options.requireDashboardPermission === false) return true;
+
+  // Platform superadmins always have access to every project dashboard.
+  if (options.isPlatformSuperAdmin) return true;
+
+  const projectId = (options.projectId ?? '').trim();
+  if (projectId && Array.isArray(options.projectMembers)) {
+    const isExplicitMember = options.projectMembers.some(
+      (m) => m.projectId === projectId && m.userId === userId
+    );
+    if (isExplicitMember) return true;
+  }
+
+  // Non-member fallback: require write or settings access (excludes read-only viewers).
+  return options.hasWriteOrSettingsAccess;
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   navigateValdevra,
   type ValdevraContentEntry,
 } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraSeoProManifest } from './manifest';
 import { seoProSettingsConfig, type SeoProSettings } from './settings';
 import { analyzeSeo, type SeoAnalysisResult, type SeoService } from './services';
@@ -49,7 +50,8 @@ export const valdevraSeoProPlugin = defineValdevraPlugin<SeoProSettings>({
       id: 'open-seo-suite',
       label: 'Open SEO Suite Audit',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/seo'),
+      action: () =>
+        navigateValdevra(resolveScopedPluginPath('valdevra-seo-pro', 'seo-suite', '/admin/seo')),
     },
   ],
   hooks: (_api, ctx) => ({

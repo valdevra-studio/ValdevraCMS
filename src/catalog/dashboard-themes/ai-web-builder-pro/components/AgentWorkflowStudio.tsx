@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowRight, Bot, Cpu, Network, Package, Puzzle, Sparkles } from '@/src/valdevra/iconsReact';
 import { useValdevraRouter } from '@/src/core/navigation';
-import { cmsRoutes } from '@/src/core/routes';
+import { cmsRoutes, resolveProjectPluginRoute } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 
 export function AgentWorkflowStudio() {
@@ -79,6 +79,12 @@ export function AgentWorkflowStudio() {
         {integrations.map((item) => {
           const Icon = item.icon;
           const isActive = enabled.has(item.id);
+          const resolvedRoute = resolveProjectPluginRoute(
+            snapshot.adminRoutes,
+            snapshot.activeProjectContextId,
+            item.id,
+            item.route
+          );
           return (
             <div
               key={item.id}
@@ -101,7 +107,7 @@ export function AgentWorkflowStudio() {
                     className="rounded px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
                     style={{
                       backgroundColor: isActive ? 'rgba(16, 185, 129, 0.14)' : 'var(--dash-surface-muted)',
-                      color: isActive ? '#34d399' : 'var(--dash-text-muted)',
+                      color: isActive ? 'var(--awbp-emerald-text, #34d399)' : 'var(--dash-text-muted)',
                     }}
                   >
                     {isActive ? 'Active' : 'Inactive'}
@@ -121,21 +127,31 @@ export function AgentWorkflowStudio() {
               </div>
               <div className="flex items-center justify-between gap-2 pt-3 border-t" style={{ borderColor: 'var(--dash-border)' }}>
                 <span className="font-mono text-[11px]" style={{ color: 'var(--dash-text-muted)' }}>
-                  {isActive ? item.route : 'Catalog install required'}
+                  {isActive ? resolvedRoute : 'Catalog install required'}
                 </span>
                 <button
                   type="button"
                   onClick={() =>
                     router.push(
                       isActive
-                        ? item.route
+                        ? resolvedRoute
                         : `${cmsRoutes.catalog('plugins')}?q=${encodeURIComponent(item.title.split(' ')[0])}`
                     )
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
                   style={
                     isActive
-                      ? { backgroundColor: item.accent, color: '#04151c' }
+                      ? {
+                          backgroundColor:
+                            item.accent === '#06b6d4'
+                              ? '#0e7490'
+                              : item.accent === '#10b981'
+                                ? '#047857'
+                                : item.accent === '#f59e0b'
+                                  ? '#b45309'
+                                  : '#6d28d9',
+                          color: '#ffffff',
+                        }
                       : {
                           border: '1px solid var(--dash-border-strong)',
                           color: 'var(--dash-text)',
@@ -172,7 +188,7 @@ export function AgentWorkflowStudio() {
           type="button"
           onClick={() => router.push('/admin/ai-builder')}
           className="font-semibold hover:underline cursor-pointer"
-          style={{ color: 'var(--dash-accent)' }}
+          style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
         >
           Open AI Builder
         </button>

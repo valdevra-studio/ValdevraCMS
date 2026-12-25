@@ -76,6 +76,29 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* Scoped AI Web Builder Pro semantic contrast tokens (both light & dark modes) */
+[data-valdevra-surface="admin"] {
+  --awbp-cyan-text: #0e7490;
+  --awbp-violet-text: #6d28d9;
+  --awbp-emerald-text: #047857;
+  --awbp-amber-text: #b45309;
+  --awbp-code-bg: #0b1221;
+  --awbp-code-border: #1e2d4a;
+  --awbp-code-text: #e2e8f0;
+  --awbp-code-muted: #94a3b8;
+}
+
+[data-valdevra-surface="admin"][data-dashboard-mode="dark"] {
+  --awbp-cyan-text: #22d3ee;
+  --awbp-violet-text: #ddd6fe;
+  --awbp-emerald-text: #34d399;
+  --awbp-amber-text: #fcd34d;
+  --awbp-code-bg: var(--dash-bg);
+  --awbp-code-border: var(--dash-border);
+  --awbp-code-text: #e2e8f0;
+  --awbp-code-muted: #94a3b8;
+}
+
 /* Scoped AI Web Builder Pro Theme Presentation (zero global !important overrides) */
 [data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"] {
   --awbp-accent-2: #8b5cf6;
@@ -398,4 +421,24 @@ body {
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.rtp-floating-btn {
+  top: var(--rtp-top, 12px);
+  right: var(--rtp-right, 12px);
+}
+
+@media (max-width: 639px) {
+  .rtp-floating-btn {
+    right: max(64px, var(--rtp-right, 12px));
+  }
+}
+
+[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"] aside nav :is(a, button) {
+  padding-top: var(--awbp-nav-item-py, 0.55rem);
+  padding-bottom: var(--awbp-nav-item-py, 0.55rem);
+}
+
+[data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"] .awbp-card {
+  padding: var(--awbp-card-pad, 1.125rem);
 }

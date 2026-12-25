@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_THEME_PROJECT_DASHBOARD_SETTINGS,
   PROJECT_DASHBOARD_SETTINGS_KEY,
+  canUserAccessProjectDashboard,
   getDefaultDashboardHrefForSettings,
   getProjectDashboardRoot,
   mergeThemeProjectDashboardSettings,
+  resolveEffectiveDashboardSettings,
   resolveThemeProjectDashboardSettings,
   resolveThemeProjectHref,
   scopeMenusToProject,
@@ -88,6 +90,11 @@ test('resolveThemeProjectDashboardSettings provides safe defaults and sanitizes 
       targetSection: 'themes',
       showProjectName: true,
       variant: 'solid',
+      placement: 'both',
+      size: 'xs',
+      iconOnly: true,
+      offsetTopPx: 4,
+      offsetRightPx: 250,
     },
   });
   assert.deepEqual(custom, {
@@ -96,6 +103,11 @@ test('resolveThemeProjectDashboardSettings provides safe defaults and sanitizes 
     targetSection: 'themes',
     showProjectName: true,
     variant: 'solid',
+    placement: 'both',
+    size: 'xs',
+    iconOnly: true,
+    offsetTopPx: 8,
+    offsetRightPx: 96,
   });
 
   const invalid = resolveThemeProjectDashboardSettings({
@@ -162,4 +174,107 @@ test('scopeMenusToProject rewrites /admin menu links without altering site links
       'https://example.com',
     ]
   );
+});
+
+test('canUserAccessProjectDashboard strictly gates button visibility to authorized users', () => {
+  const members = [{ projectId: 'proj-a', userId: 'u-viewer', roleId: 'viewer' }];
+
+  // Anonymous / signed-out visitors never see the button
+  assert.equal(
+    canUserAccessProjectDashboard({
+      projectId: 'proj-a',
+      activeUserId: null,
+      isPlatformSuperAdmin: false,
+      hasWriteOrSettingsAccess: false,
+      projectMembers: members,
+    }),
+    false
+  );
+
+  // Platform superadmin always sees it
+  assert.equal(
+    canUserAccessProjectDashboard({
+      projectId: 'proj-a',
+      activeUserId: 'u-admin',
+      isPlatformSuperAdmin: true,
+      hasWriteOrSettingsAccess: false,
+      projectMembers: [],
+    }),
+    true
+  );
+
+  // Explicit member of this project sees it
+  assert.equal(
+    canUserAccessProjectDashboard({
+      projectId: 'proj-a',
+      activeUserId: 'u-viewer',
+      isPlatformSuperAdmin: false,
+      hasWriteOrSettingsAccess: false,
+      projectMembers: members,
+    }),
+    true
+  );
+
+  // Same viewer on a DIFFERENT project without membership or write rights is denied
+  assert.equal(
+    canUserAccessProjectDashboard({
+      projectId: 'proj-b',
+      activeUserId: 'u-viewer',
+      isPlatformSuperAdmin: false,
+      hasWriteOrSettingsAccess: false,
+      projectMembers: members,
+    }),
+    false
+  );
+
+  // Editor with write/settings access sees it
+  assert.equal(
+    canUserAccessProjectDashboard({
+      projectId: 'proj-b',
+      activeUserId: 'u-editor',
+      isPlatformSuperAdmin: false,
+      hasWriteOrSettingsAccess: true,
+      projectMembers: [],
+    }),
+    true
+  );
+});
+
+test('resolveEffectiveDashboardSettings respects plugin defaults and override lock', () => {
+  const customizer = {
+    [PROJECT_DASHBOARD_SETTINGS_KEY]: {
+      label: 'Custom Back',
+      placement: 'header',
+      size: 'md',
+    },
+  };
+
+  // When overrides are allowed, per-theme settings win over plugin defaults
+  const allowed = resolveEffectiveDashboardSettings(customizer, {
+    enforceTopRight: true,
+    allowThemeOverrides: true,
+    defaultLabel: 'Plugin Back',
+    defaultSize: 'xs',
+  });
+  assert.equal(allowed.label, 'Custom Back');
+  assert.equal(allowed.placement, 'header');
+  assert.equal(allowed.size, 'md');
+
+  // When overrides are locked, plugin defaults and top-right enforcement win
+  const locked = resolveEffectiveDashboardSettings(customizer, {
+    enforceTopRight: true,
+    allowThemeOverrides: false,
+    defaultLabel: 'Plugin Back',
+    defaultSize: 'xs',
+    defaultVariant: 'solid',
+    defaultOffsetTopPx: 20,
+    defaultOffsetRightPx: 24,
+  });
+  assert.equal(locked.label, 'Plugin Back');
+  assert.equal(locked.placement, 'top-right');
+  assert.equal(locked.enabled, true);
+  assert.equal(locked.size, 'xs');
+  assert.equal(locked.variant, 'solid');
+  assert.equal(locked.offsetTopPx, 20);
+  assert.equal(locked.offsetRightPx, 24);
 });

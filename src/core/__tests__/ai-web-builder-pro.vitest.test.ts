@@ -13,12 +13,28 @@ import {
   AI_BUILDER_STACKS,
   AI_BUILDER_TEMPLATES,
   AI_WEB_BUILDER_PRO_THEME_ID,
+  AWBP_HISTORY_STORAGE_PREFIX,
+  AWBP_MAX_CONVERSATIONS,
+  AWBP_MAX_MESSAGES_PER_CONVERSATION,
   DEVELOPER_WORKSPACE_TOOLS,
+  STUDIO_CONSOLE_COMMANDS,
   aiWebBuilderProDashboardTheme,
+  buildProjectConfigFiles,
   buildScopedThemeStyleVars,
+  clearBuilderConversations,
+  formatConversationMarkdown,
+  generateBuilderBlueprint,
+  getConversationStorageKey,
   getDefaultAiBuilderProPrefs,
   isValidHexColor,
+  loadBuilderConversations,
   mergeAiBuilderProPrefs,
+  redactBuilderText,
+  runStudioConsoleCommand,
+  saveBuilderConversations,
+  toKebabSlug,
+  toPascalName,
+  type StoredBuilderConversation,
 } from '@/src/catalog/dashboard-themes/ai-web-builder-pro';
 import { ValdevraKernel } from '../kernel';
 import { cmsRoutes, parseAdminRoute } from '../routes';
@@ -142,6 +158,9 @@ describe('AI Web Builder Pro Dashboard Theme', () => {
     const codeTool = DEVELOPER_WORKSPACE_TOOLS.find((t) => t.id === 'code-editor')!;
     expect(codeTool.getRoute('proj-alpha')).toBe('/admin/projects/proj-alpha/content');
     expect(AI_BUILDER_TEMPLATES.length).toBeGreaterThanOrEqual(4);
+    for (const tpl of AI_BUILDER_TEMPLATES) {
+      expect(AI_BUILDER_STACKS).toContain(tpl.stack);
+    }
     expect(AI_BUILDER_MODES.length).toBe(4);
     expect(AI_BUILDER_STACKS.length).toBeGreaterThanOrEqual(4);
   });
@@ -154,5 +173,209 @@ describe('AI Web Builder Pro Dashboard Theme', () => {
     expect(parseAdminRoute('/admin/workspace')).toEqual({ kind: 'workspace' });
     expect(parseAdminRoute('/admin/ai-builder')).toEqual({ kind: 'ai-builder' });
     expect(parseAdminRoute('/admin/agent-studio')).toEqual({ kind: 'agent-studio' });
+  });
+
+  it('persists AI Builder conversations strictly per project with secret redaction and caps', () => {
+    const store = new Map<string, string>();
+    const memoryStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+
+    expect(getConversationStorageKey(null)).toBe(`${AWBP_HISTORY_STORAGE_PREFIX}studio-global`);
+    expect(getConversationStorageKey('../escape')).toBe(`${AWBP_HISTORY_STORAGE_PREFIX}studio-global`);
+    expect(getConversationStorageKey('new')).toBe(`${AWBP_HISTORY_STORAGE_PREFIX}studio-global`);
+    expect(getConversationStorageKey('proj-alpha')).toBe(`${AWBP_HISTORY_STORAGE_PREFIX}proj-alpha`);
+
+    expect(redactBuilderText('Use key sk-1234567890abcdef1234 and api_key="mysecretvalue99"'))
+      .toBe('Use key [REDACTED] and api_key="[REDACTED]"');
+
+    const alphaConv: StoredBuilderConversation = {
+      id: 'c1',
+      title: 'Alpha sk-1234567890abcdef1234 plan',
+      updatedAt: '12:00 PM',
+      mode: 'build',
+      stack: 'Valdevra.js + React',
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'Connect Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc.xyz',
+          timestamp: '12:00 PM',
+          mode: 'code',
+        },
+      ],
+    };
+    saveBuilderConversations('proj-alpha', [alphaConv], memoryStorage);
+
+    const loadedAlpha = loadBuilderConversations('proj-alpha', memoryStorage);
+    expect(loadedAlpha).toHaveLength(1);
+    expect(loadedAlpha[0].title).not.toContain('sk-1234567890');
+    expect(loadedAlpha[0].messages[0].content).toBe('Connect [REDACTED]');
+    // Strict project isolation
+    expect(loadBuilderConversations('proj-beta', memoryStorage)).toEqual([]);
+
+    // Malformed entries and JSON fail safely
+    store.set(getConversationStorageKey('proj-corrupt'), '{not-json');
+    expect(loadBuilderConversations('proj-corrupt', memoryStorage)).toEqual([]);
+
+    store.set(
+      getConversationStorageKey('proj-mixed'),
+      JSON.stringify([{ id: 'bad' }, { ...alphaConv, id: 'valid-one' }])
+    );
+    expect(loadBuilderConversations('proj-mixed', memoryStorage).map((c) => c.id)).toEqual(['valid-one']);
+
+    // Enforce conversation & message caps
+    const manyMessages = Array.from({ length: AWBP_MAX_MESSAGES_PER_CONVERSATION + 10 }, (_, idx) => ({
+      id: `msg-${idx}`,
+      role: 'user' as const,
+      content: `Prompt ${idx}`,
+      timestamp: '12:01 PM',
+    }));
+    const manyConvs = Array.from({ length: AWBP_MAX_CONVERSATIONS + 5 }, (_, idx) => ({
+      id: `conv-${idx}`,
+      title: `Conv ${idx}`,
+      updatedAt: '12:01 PM',
+      mode: 'plan' as const,
+      stack: 'Valdevra.js + React',
+      messages: manyMessages,
+    }));
+    saveBuilderConversations('proj-cap', manyConvs, memoryStorage);
+    const loadedCap = loadBuilderConversations('proj-cap', memoryStorage);
+    expect(loadedCap).toHaveLength(AWBP_MAX_CONVERSATIONS);
+    expect(loadedCap[0].messages).toHaveLength(AWBP_MAX_MESSAGES_PER_CONVERSATION);
+
+    // Clear only targets selected project
+    clearBuilderConversations('proj-alpha', memoryStorage);
+    expect(loadBuilderConversations('proj-alpha', memoryStorage)).toEqual([]);
+    expect(loadBuilderConversations('proj-cap', memoryStorage)).toHaveLength(AWBP_MAX_CONVERSATIONS);
+  });
+
+  it('generates tailored multi-file blueprints across stacks and modes with redaction and Markdown export', () => {
+    expect(toKebabSlug('Build SEO Checklist Plugin!')).toBe('seo-checklist-plugin');
+    expect(toPascalName('Build SEO Checklist Plugin!')).toBe('SeoChecklistPlugin');
+
+    const pluginPlan = generateBuilderBlueprint({
+      prompt: 'SEO checklist plugin using sk-1234567890abcdef1234',
+      mode: 'build',
+      stack: 'Valdevra Plugin SDK',
+      projectId: 'project-default',
+      projectName: 'Default Project',
+      activeThemeId: 'valdevra-cine-review',
+      entriesCount: 12,
+      enabledPluginsCount: 8,
+    });
+    expect(pluginPlan.files.length).toBe(3);
+    expect(pluginPlan.files.map((f) => f.filename.split('/').pop())).toEqual([
+      'manifest.ts',
+      'settings.ts',
+      'index.tsx',
+    ]);
+    expect(pluginPlan.files[0].code).toContain("permissions: ['settings:read', 'settings:write', 'hooks:read', 'services:register']");
+    expect(pluginPlan.files[0].code).not.toContain('sk-1234567890');
+    expect(pluginPlan.checklist.length).toBeGreaterThanOrEqual(3);
+    expect(pluginPlan.previewCard.route).toBe('/admin/projects/project-default/api/builder');
+
+    const cmsPlan = generateBuilderBlueprint({
+      prompt: 'Editorial publishing hub',
+      mode: 'plan',
+      stack: 'ValdevraCMS Blueprint',
+      projectId: 'project-default',
+      projectName: 'Default Project',
+      activeThemeId: 'valdevra-editorial',
+    });
+    expect(cmsPlan.files).toHaveLength(2);
+    const parsedBlueprint = JSON.parse(cmsPlan.files[0].code) as { databaseProviders: string[] };
+    expect(parsedBlueprint.databaseProviders).toEqual(['postgresql', 'firestore']);
+
+    const apiPlan = generateBuilderBlueprint({
+      prompt: 'Webhook relay endpoint',
+      mode: 'code',
+      stack: 'Express + TypeScript API',
+      projectId: 'project-alpha',
+      projectName: 'Alpha',
+    });
+    expect(apiPlan.files).toHaveLength(2);
+    expect(apiPlan.previewCard.route).toBe('/admin/projects/project-alpha/apis');
+
+    const debugPlan = generateBuilderBlueprint({
+      prompt: 'Audit collisions',
+      mode: 'debug',
+      stack: 'Valdevra.js + React',
+      projectId: 'project-default',
+      projectName: 'Default Project',
+      diagnosticsCount: 2,
+      collisionsCount: 1,
+    });
+    expect(debugPlan.files[0].code).toContain('"diagnosticsRecorded": 2');
+    expect(debugPlan.files[0].code).toContain('"routeCollisions": 1');
+    expect(debugPlan.previewCard.route).toBe('/admin/projects/project-default/monitoring');
+
+    const conv: StoredBuilderConversation = {
+      id: 'exp-1',
+      title: 'SEO Plugin Plan',
+      updatedAt: '04:30 PM',
+      mode: 'build',
+      stack: 'Valdevra Plugin SDK',
+      messages: [
+        { id: 'u1', role: 'user', content: 'Build SEO plugin', timestamp: '04:30 PM' },
+        { id: 'a1', role: 'assistant', timestamp: '04:30 PM', ...pluginPlan },
+      ],
+    };
+    const md = formatConversationMarkdown(conv, 'Default Project');
+    expect(md).toContain('# SEO Plugin Plan');
+    expect(md).toContain('manifest.ts');
+    expect(md).toContain('### Checklist');
+    expect(md).not.toContain('sk-1234567890');
+  });
+
+  it('runs read-only Studio console commands and builds live project config snapshots', () => {
+    const project = {
+      id: 'project-default',
+      name: 'Default Project',
+      slug: 'default',
+      status: 'active',
+      isRootProject: true,
+      entriesCount: 10,
+      enabledPluginsCount: 8,
+      activeThemeId: 'valdevra-cine-review',
+      publicUrl: 'https://domain.com',
+    };
+    const state = {
+      activeProject: project,
+      projects: [project],
+      enabledPlugins: ['valdevra-core-pro', 'valdevra-return-to-project'],
+      catalogPluginsCount: 57,
+      catalogThemesCount: 13,
+      activeDashboardThemeId: 'ai-web-builder-pro',
+      diagnosticsCount: 2,
+      routeCollisionsCount: 0,
+      adminRoutePaths: ['/admin/projects/project-default'],
+    };
+
+    expect(STUDIO_CONSOLE_COMMANDS).toContain('status');
+    expect(runStudioConsoleCommand('help', state).tone).toBe('info');
+    expect(runStudioConsoleCommand('status', state).lines.join('\n')).toContain('ai-web-builder-pro');
+    expect(runStudioConsoleCommand('projects', state).lines[0]).toContain('[ROOT]');
+    expect(runStudioConsoleCommand('plugins', state).lines.join('\n')).toContain('valdevra-return-to-project');
+    expect(runStudioConsoleCommand('themes', state).lines.join('\n')).toContain('valdevra-cine-review');
+    expect(runStudioConsoleCommand('routes', state).lines.join('\n')).toContain('/admin/projects/project-default');
+    expect(runStudioConsoleCommand('diagnostics', state).tone).toBe('warn');
+    expect(runStudioConsoleCommand('clear', state).tone).toBe('clear');
+    expect(runStudioConsoleCommand('rm -rf /', state).tone).toBe('error');
+
+    expect(buildProjectConfigFiles(null, [], 0, 0)).toEqual([]);
+    const files = buildProjectConfigFiles(project, ['valdevra-core-pro'], 4, 2);
+    expect(files.map((f) => f.filename)).toEqual(['project.json', 'theme.config.ts', 'routes.json']);
+    const parsed = JSON.parse(files[0].code) as { databaseProviders: string[]; counts: { entries: number } };
+    expect(parsed.databaseProviders).toEqual(['postgresql', 'firestore']);
+    expect(parsed.counts.entries).toBe(10);
+    expect(files[1].code).toContain('valdevra-cine-review');
+    expect(files[2].code).toContain('/admin/projects/project-default/apis');
   });
 });

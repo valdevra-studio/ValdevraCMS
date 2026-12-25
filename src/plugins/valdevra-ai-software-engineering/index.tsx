@@ -4,6 +4,7 @@ import {
   navigateValdevra,
   type ValdevraPluginAPI,
 } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import {
   AI_ENG_MASTER_PLUGIN_ID,
   AI_ENG_MASTER_VERSION,
@@ -100,7 +101,10 @@ export const valdevraAiEngMasterPlugin = defineValdevraPlugin<AiEngMasterSetting
       id: 'open-ai-eng-master',
       label: 'Open AI Software Engineering Master',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/ai-engineering'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath(AI_ENG_MASTER_PLUGIN_ID, 'ai-eng-master-workspace', '/admin/ai-engineering')
+        ),
     },
   ],
 });

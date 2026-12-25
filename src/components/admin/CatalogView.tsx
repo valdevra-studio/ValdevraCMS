@@ -1151,7 +1151,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       kernel={kernel}
                       input={dashSnapInput}
                       snapshotRecord={snapshots[buildSnapshotKey('dashboard-theme', entry.id)]}
-                      fallback={<DashboardThemePreviewMini theme={dt} active={isDashActive} />}
+                      fallback={<DashboardThemePreviewMini theme={dt} active={isDashActive} fillContainer />}
                     />
                     <div>
                       <div className="flex items-start justify-between gap-2">

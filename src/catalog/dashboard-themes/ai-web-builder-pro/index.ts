@@ -28,3 +28,33 @@ export {
   type DeveloperToolCategory,
   type DeveloperToolDefinition,
 } from './catalog';
+export {
+  AWBP_HISTORY_STORAGE_PREFIX,
+  AWBP_MAX_CONVERSATIONS,
+  AWBP_MAX_MESSAGES_PER_CONVERSATION,
+  clearBuilderConversations,
+  getConversationStorageKey,
+  loadBuilderConversations,
+  redactBuilderText,
+  saveBuilderConversations,
+  type StoredBuilderConversation,
+  type StoredBuilderMessage,
+} from './history';
+export {
+  formatConversationMarkdown,
+  generateBuilderBlueprint,
+  toKebabSlug,
+  toPascalName,
+  type BuilderArtifactFile,
+  type BuilderPlanContext,
+  type BuilderPlanOutput,
+} from './blueprints';
+export {
+  STUDIO_CONSOLE_COMMANDS,
+  buildProjectConfigFiles,
+  runStudioConsoleCommand,
+  type LiveProjectConfigFile,
+  type StudioConsoleProjectSummary,
+  type StudioConsoleResult,
+  type StudioConsoleState,
+} from './studioConsole';

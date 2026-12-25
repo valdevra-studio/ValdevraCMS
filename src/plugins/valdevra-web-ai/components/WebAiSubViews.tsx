@@ -374,12 +374,29 @@ export function ComputeAndHardwareView({
   mode: 'compute' | 'hardware';
 }) {
   const [running, setRunning] = useState(false);
+  const [serverRunning, setServerRunning] = useState(false);
+  const [probing, setProbing] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [matrixSize, setMatrixSize] = useState(64);
   const [iterations, setIterations] = useState(6);
   const lastBench = controller.getLastBenchmark();
+  const hardwareSource = controller.getLastHardwareSource();
+  const hardwareMessage = controller.getLastHardwareProbeMessage();
+
+  const handleProbe = async () => {
+    setProbing(true);
+    setActionMessage(null);
+    try {
+      await controller.probeServerHardware();
+      setActionMessage(controller.getLastHardwareProbeMessage());
+    } finally {
+      setProbing(false);
+    }
+  };
 
   const handleBenchmark = async () => {
     setRunning(true);
+    setActionMessage(null);
     try {
       await controller.runCpuBenchmark(matrixSize, iterations);
     } finally {
@@ -387,14 +404,33 @@ export function ComputeAndHardwareView({
     }
   };
 
+  const handleServerBenchmark = async () => {
+    setServerRunning(true);
+    setActionMessage(null);
+    try {
+      const res = await controller.runServerCpuBenchmark(matrixSize, iterations);
+      if (!res.ok) {
+        setActionMessage(res.message);
+      } else {
+        setActionMessage(`Completed Node.js server CPU benchmark (${res.result.mflops} MFLOP/s).`);
+      }
+    } finally {
+      setServerRunning(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-emerald-900 dark:text-emerald-200">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-900 dark:text-emerald-200">
           <Cpu className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             Active backend: <strong className="font-mono">cpu-native</strong> · WebGPU: <strong>Disabled (prohibited by policy, no fallback)</strong>
           </span>
+          <StatusBadge
+            label={hardwareSource === 'server-node-os' ? 'Source: server node:os' : 'Source: browser estimate'}
+            tone={hardwareSource === 'server-node-os' ? 'green' : 'amber'}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -419,10 +455,11 @@ export function ComputeAndHardwareView({
           </select>
           <button
             type="button"
-            onClick={() => void controller.probeServerHardware()}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+            disabled={probing}
+            onClick={() => void handleProbe()}
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-60 cursor-pointer"
           >
-            Probe Hardware
+            {probing ? 'Probing…' : 'Probe Hardware'}
           </button>
           <button
             type="button"
@@ -432,11 +469,29 @@ export function ComputeAndHardwareView({
           >
             {running ? 'Benchmarking…' : 'Run CPU Benchmark'}
           </button>
+          <button
+            type="button"
+            disabled={serverRunning}
+            onClick={() => void handleServerBenchmark()}
+            className="rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 disabled:opacity-60 cursor-pointer"
+          >
+            {serverRunning ? 'Server Run…' : 'Server CPU Benchmark'}
+          </button>
         </div>
       </div>
 
+      {(actionMessage || hardwareMessage) && (
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200">
+          {actionMessage ?? hardwareMessage}
+        </div>
+      )}
+
       {lastBench && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+          <div>
+            <p className="text-slate-500 dark:text-slate-400">Source</p>
+            <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">{lastBench.source ?? 'browser-cpu'}</p>
+          </div>
           <div>
             <p className="text-slate-500 dark:text-slate-400">Matrix Size</p>
             <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">{lastBench.matrixSize}×{lastBench.matrixSize}×{lastBench.iterations}</p>
@@ -550,13 +605,22 @@ export function RegistryView({
   const [genTarget, setGenTarget] = useState<DistributionTarget>('independent-plugin');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [serverSaveMsg, setServerSaveMsg] = useState<string | null>(null);
+  const [persistedMsg, setPersistedMsg] = useState<string | null>(null);
+  const [persistedLoading, setPersistedLoading] = useState(false);
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
+  const [selectedPersistedId, setSelectedPersistedId] = useState<string | null>(null);
+  const [selectedPersistedFile, setSelectedPersistedFile] = useState<string | null>(null);
 
   const records: RegistryComponentRecord[] =
     mode === 'plugin-registry' ? snap.globalRegistry : snap.masterRegistry;
 
   const projectInstalledIds = new Set(snap.projectRegistry.map((r) => r.id));
+  const persistedArtifacts = controller.getPersistedArtifacts();
+  const selectedPersisted =
+    persistedArtifacts.find((a) => a.id === selectedPersistedId) ??
+    persistedArtifacts[0] ??
+    null;
   const selectedArtifact =
     snap.generatedArtifacts.find((a) => a.id === selectedArtifactId) ??
     snap.generatedArtifacts[0] ??
@@ -832,6 +896,106 @@ export function RegistryView({
               {(selectedArtifact.files.find((f) => f.path === selectedFilePath) ?? selectedArtifact.files[0])?.content ?? ''}
             </pre>
           </div>
+        </div>
+      )}
+
+      {snap.scope === 'project' && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Server-Persisted Project Artifacts ({persistedArtifacts.length})
+              </h4>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Reload component artifacts saved to this project on the server across refreshes.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={persistedLoading}
+              onClick={() => {
+                setPersistedLoading(true);
+                void controller
+                  .loadArtifactsFromServer()
+                  .then((r) => {
+                    setPersistedMsg(r.message);
+                    if (r.ok && r.artifacts[0]) {
+                      setSelectedPersistedId(r.artifacts[0].id);
+                      setSelectedPersistedFile(r.artifacts[0].files[0]?.path ?? null);
+                    }
+                  })
+                  .finally(() => setPersistedLoading(false));
+              }}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            >
+              {persistedLoading ? 'Loading…' : 'Load Saved'}
+            </button>
+          </div>
+          {persistedMsg && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">{persistedMsg}</p>
+          )}
+          {selectedPersisted && (
+            <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Select persisted server artifact"
+                    value={selectedPersisted.id}
+                    onChange={(e) => {
+                      setSelectedPersistedId(e.target.value);
+                      const next = persistedArtifacts.find((a) => a.id === e.target.value);
+                      setSelectedPersistedFile(next?.files[0]?.path ?? null);
+                    }}
+                    className="rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs"
+                  >
+                    {persistedArtifacts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.id} · v{a.version})
+                      </option>
+                    ))}
+                  </select>
+                  <StatusBadge
+                    label={selectedPersisted.validationStatus}
+                    tone={
+                      selectedPersisted.validationStatus === 'verified'
+                        ? 'green'
+                        : selectedPersisted.validationStatus === 'warning'
+                          ? 'amber'
+                          : 'red'
+                    }
+                  />
+                </div>
+                <span className="font-mono text-[10px] text-slate-500">
+                  {selectedPersisted.target} · critical={selectedPersisted.criticalFindingsCount}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {selectedPersisted.files.map((f) => {
+                  const active = (selectedPersistedFile ?? selectedPersisted.files[0]?.path) === f.path;
+                  return (
+                    <button
+                      key={`srv-${f.path}`}
+                      type="button"
+                      onClick={() => setSelectedPersistedFile(f.path)}
+                      className={`rounded px-2.5 py-1 font-mono text-[11px] cursor-pointer ${
+                        active
+                          ? 'bg-slate-900 dark:bg-indigo-600 text-white'
+                          : 'border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {f.path}
+                    </button>
+                  );
+                })}
+              </div>
+              <pre className="max-h-56 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-[11px] text-slate-800 dark:text-slate-200">
+                {(
+                  selectedPersisted.files.find((f) => f.path === selectedPersistedFile) ??
+                  selectedPersisted.files[0]
+                )?.content ?? ''}
+              </pre>
+            </div>
+          )}
         </div>
       )}
 

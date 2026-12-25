@@ -25,9 +25,11 @@ import {
   ThemeProjectProvider,
 } from '@/src/themes/shared/projectDashboard';
 import {
+  canUserAccessProjectDashboard,
   getProjectDashboardRoot,
   resolveThemeProjectHref,
   scopeMenusToProject,
+  type ReturnToProjectPluginConfigInput,
 } from '@/src/themes/shared/projectDashboardLogic';
 
 export function FrontendRenderer() {
@@ -243,12 +245,41 @@ export function FrontendRenderer() {
   };
   const effectiveSiteSettings = scopedSiteSettings ?? snapshot.siteSettings;
 
+  // Return to Project plugin enforcement & strict RBAC check
+  const returnToProjectActive =
+    snapshot.enabledPlugins.includes('valdevra-return-to-project') ||
+    (projectBucket?.enabledPlugins ?? []).includes('valdevra-return-to-project');
+  const returnToProjectConfig = (
+    projectBucket?.pluginSettings?.['valdevra-return-to-project'] ??
+    snapshot.pluginSettings?.['valdevra-return-to-project'] ??
+    null
+  ) as ReturnToProjectPluginConfigInput | null;
+  const activeUser = snapshot.users.find((u) => u.id === snapshot.activeUserId);
+  const isPlatformSuperAdmin = activeUser?.roleId === 'role-superadmin';
+  const hasWriteOrSettingsAccess =
+    kernel.can('content:write') ||
+    kernel.can('settings:read') ||
+    kernel.can('settings:write');
+  const canAccessDashboard = canUserAccessProjectDashboard({
+    projectId: resolvedProjectId,
+    activeUserId: snapshot.activeUserId,
+    isPlatformSuperAdmin,
+    hasWriteOrSettingsAccess,
+    projectMembers: snapshot.projectMembers ?? [],
+    requireDashboardPermission: returnToProjectConfig?.requireDashboardPermission ?? true,
+  });
+  const enforceTopRightOverlay =
+    returnToProjectActive && returnToProjectConfig?.enforceTopRight !== false;
+
   if (effectiveSiteSettings.maintenanceMode) {
     return (
       <ThemeProjectProvider
         projectId={resolvedProjectId}
         projectName={resolvedProject?.name}
         customizer={customizer}
+        pluginConfig={returnToProjectActive ? returnToProjectConfig : null}
+        canAccessDashboard={canAccessDashboard}
+        enforceTopRightOverlay={enforceTopRightOverlay}
         onNavigate={(href) => router.push(resolveThemeProjectHref(resolvedProjectId, href))}
       >
         <div
@@ -408,9 +439,13 @@ export function FrontendRenderer() {
       projectId={resolvedProjectId}
       projectName={resolvedProject?.name}
       customizer={customizer}
+      pluginConfig={returnToProjectActive ? returnToProjectConfig : null}
+      canAccessDashboard={canAccessDashboard}
+      enforceTopRightOverlay={enforceTopRightOverlay}
       onNavigate={(href) => router.push(resolveThemeProjectHref(resolvedProjectId, href))}
     >
       <div data-valdevra-surface="frontend" data-vwf-renderer="valdevra-react" dir={frontendDir} style={tokenStyles}>
+        <ProjectDashboardButton floating />
         <ValdevraErrorBoundary
           key={`${activeTheme.manifest.id}:${resolvedProjectId}:${resolvedProjectPath}`}
           sourceLabel={`Theme "${activeTheme.manifest.id}"`}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraDesignSystemStudioManifest } from './manifest';
 import {
   designSystemStudioSettingsConfig,
@@ -36,7 +37,14 @@ export const valdevraDesignSystemStudioPlugin = defineValdevraPlugin<DesignSyste
       id: 'open-design-system-studio',
       label: 'Open Valdevra Design System Studio',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/design-system-studio'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath(
+            'valdevra-design-system-studio',
+            'design-system-studio-page',
+            '/admin/design-system-studio'
+          )
+        ),
     },
   ],
 });

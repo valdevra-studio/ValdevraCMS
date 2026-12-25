@@ -38,6 +38,7 @@ import { valdevraCookieConsentPlugin } from '@/src/plugins/valdevra-cookie-conse
 import { valdevraRedirectManagerPlugin } from '@/src/plugins/valdevra-redirect-manager';
 import { valdevraMaintenanceModePlugin } from '@/src/plugins/valdevra-maintenance-mode';
 import { valdevraAccessibilityKitPlugin } from '@/src/plugins/valdevra-accessibility-kit';
+import { valdevraReturnToProjectPlugin } from '@/src/plugins/valdevra-return-to-project';
 import { valdevraDashEditorialCalendarPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-editorial-calendar';
 import { valdevraDashContentInsightsPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-content-insights';
 import { valdevraDashQuickDockPlugin } from '@/src/catalog/dashboard-plugins/valdevra-dash-quick-dock';
@@ -98,6 +99,7 @@ export {
   valdevraRedirectManagerPlugin,
   valdevraMaintenanceModePlugin,
   valdevraAccessibilityKitPlugin,
+  valdevraReturnToProjectPlugin,
   valdevraDashEditorialCalendarPlugin,
   valdevraDashContentInsightsPlugin,
   valdevraDashQuickDockPlugin,
@@ -356,6 +358,13 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     tags: ['accessibility', 'a11y', 'wcag', 'contrast', 'text-size', 'toolbar'],
     settingsConfig: valdevraAccessibilityKitPlugin.settingsConfig,
     plugin: valdevraAccessibilityKitPlugin,
+  },
+  {
+    id: valdevraReturnToProjectPlugin.manifest.id,
+    category: 'Site Utilities',
+    tags: ['dashboard', 'project', 'navigation', 'rbac', 'floating-button', 'themes'],
+    settingsConfig: valdevraReturnToProjectPlugin.settingsConfig,
+    plugin: valdevraReturnToProjectPlugin,
   },
   {
     id: valdevraDashEditorialCalendarPlugin.manifest.id,

@@ -19,6 +19,8 @@ import {
   XCircle,
 } from '@/src/valdevra/iconsReact';
 import { navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
+import { AI_ENG_BUILDER_PLUGIN_ID } from '../manifest';
 import type { AiEngBuilderController } from '../core/builderController';
 import { compareReleases, computeTopologicalOrder } from '../core/codeGenerator';
 import type { BlueprintSubPluginSpec } from '../core/contracts';
@@ -48,7 +50,11 @@ export function BuilderDashboardWidget({ controller }: { controller: AiEngBuilde
         </div>
         <button
           type="button"
-          onClick={() => navigateValdevra('/admin/ai-engineering-builder')}
+          onClick={() =>
+            navigateValdevra(
+              resolveScopedPluginPath(AI_ENG_BUILDER_PLUGIN_ID, 'ai-eng-builder-workspace', '/admin/ai-engineering-builder')
+            )
+          }
           className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-indigo-500 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <span>Open</span>
@@ -242,7 +248,11 @@ export function BuilderWorkspace({ controller }: { controller: AiEngBuilderContr
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => navigateValdevra('/admin/ai-engineering')}
+            onClick={() =>
+              navigateValdevra(
+                resolveScopedPluginPath('valdevra-ai-software-engineering', 'ai-eng-master-workspace', '/admin/ai-engineering')
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -393,7 +403,11 @@ export function BuilderWorkspace({ controller }: { controller: AiEngBuilderContr
               </p>
               <button
                 type="button"
-                onClick={() => navigateValdevra('/admin/ai-engineering')}
+                onClick={() =>
+                  navigateValdevra(
+                    resolveScopedPluginPath('valdevra-ai-software-engineering', 'ai-eng-master-workspace', '/admin/ai-engineering')
+                  )
+                }
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline pt-2 cursor-pointer"
               >
                 <span>Open Engineering Engine</span>

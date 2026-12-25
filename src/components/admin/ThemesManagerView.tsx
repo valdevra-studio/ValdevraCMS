@@ -364,7 +364,7 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                         input={dashSnapInput}
                         snapshotRecord={dashSnapRec}
                         compact
-                        fallback={<DashboardThemePreviewMini theme={dt} active={isDashActive} />}
+                        fallback={<DashboardThemePreviewMini theme={dt} active={isDashActive} fillContainer />}
                       />
                       <div className="space-y-1">
                         <div className="flex items-start justify-between gap-2">

@@ -1,0 +1,959 @@
+VALDEVRA WEB AI
+ULTIMATE MASTER PLUGIN DEVELOPMENT SPECIFICATION
+Independent AI/LLM Engine · Native Compute Engine · Reusable Plugin Ecosystem · Professional Web Application Engineering
+Plugin ID: valdevra-web-ai
+Product: Valdevra Studio
+Category: Master Plugin / Specialized Local AI Development Platform
+Primary mission: Build, operate and continuously improve a specialized local AI platform capable of engineering complete professional web applications using the Valdevra ecosystem and other supported web technologies.
+
+PART I — FUNDAMENTAL ARCHITECTURE
+1. CORE MISSION
+Transform Valdevra Web AI into a complete, professional AI-powered web development system.
+It must combine:
+A specialized AI/LLM engine.
+A Valdevra-owned compute engine.
+A model management and inference runtime.
+A web engineering intelligence framework.
+An independent plugin and package development system.
+A master-plugin registry.
+Reusable AI agents and development workflows.
+Model training, fine-tuning and evaluation.
+Project understanding and repository analysis.
+Complete application generation.
+Testing, debugging, security and optimization.
+Integration with existing Valdevra Studio plugins and services.
+The objective is to create an AI system that can understand, architect, develop, test, debug and improve complete professional web applications.
+Do not limit the system to basic CRUD applications, simple code generation or isolated code snippets.
+2. NON-NEGOTIABLE ARCHITECTURAL PRINCIPLE
+Valdevra Web AI must participate in the independent Valdevra plugin ecosystem.
+There are three distinct component types:
+A. Independent plugins
+Reusable components that can operate independently and be consumed by different master plugins.
+Each plugin must have:
+Its own identity.
+Its own version.
+Its own manifest.
+Its own public API.
+Its own lifecycle.
+Its own permissions.
+Its own configuration.
+Its own dependencies.
+Its own documentation.
+Independent installation and testing.
+B. Independent packages
+Reusable libraries, modules, adapters, drivers, templates, utilities and services.
+Packages may be:
+Internal to a master plugin.
+Reusable across master plugins.
+Registered globally.
+Installed into individual projects.
+C. Master plugins
+Complete systems that assemble and coordinate independent plugins, packages and specialized services.
+A master plugin must be able to:
+Discover existing plugins.
+Reuse compatible components.
+Configure existing plugins through public APIs.
+Extend existing functionality through supported extension mechanisms.
+Create new independent plugins.
+Create reusable packages.
+Maintain its own component registry.
+Publish approved components to the global registry.
+Coordinate complete applications and workflows.
+Never turn every master-plugin feature into an inseparable internal module.
+Internal modules must have independent contracts and must be designed for future extraction whenever technically appropriate.
+
+PART II — REGISTRY AND COMPONENT ECOSYSTEM
+3. THREE REGISTRY LEVELS
+3.1 Global Valdevra Registry
+The platform-wide registry must provide:
+Plugin discovery.
+Package discovery.
+Versions and releases.
+Dependencies.
+Compatibility metadata.
+Documentation.
+Provenance.
+Security verification.
+Publication and distribution.
+Update management.
+3.2 Valdevra Web AI Registry
+Web AI must maintain its own registry.
+It must manage:
+AI-owned plugins.
+AI-generated plugins.
+AI-generated packages.
+Internal modules.
+Model adapters.
+Integration adapters.
+External plugin references.
+Component versions.
+Dependency relationships.
+Build configurations.
+Validation results.
+Publication requests.
+Clearly distinguish owned components from external components that Web AI merely consumes.
+3.3 Project Registry
+Every project must maintain its own component inventory.
+It must manage:
+Installed plugins.
+Installed packages.
+Enabled components.
+Project-specific configuration.
+Versions.
+Dependencies.
+Permissions.
+Integration status.
+Resource allocations.
+Upgrade and rollback information.
+All project data and operations must remain isolated.
+4. PLUGIN DISCOVERY AND REUSE ENGINE
+Before developing new functionality, Web AI must inspect available components.
+Use the following decision process:
+Decision
+Meaning
+REUSE
+Existing component already provides the capability.
+CONFIGURE
+Existing functionality needs configuration.
+EXTEND
+A supported extension point provides the solution.
+ADAPT
+A separate integration adapter is needed.
+IMPROVE
+The original plugin needs an authorized enhancement.
+CREATE
+No appropriate component exists.
+
+Never duplicate functionality unnecessarily.
+Never modify another plugin's private implementation.
+Never silently deactivate, replace or take ownership of an existing plugin.
+5. COMPONENT GENERATION ENGINE
+Web AI must generate independent plugins and packages.
+Every generated component must pass:
+Requirements analysis.
+Architecture planning.
+Manifest generation.
+Public API design.
+Dependency resolution.
+Code generation.
+Static validation.
+Security analysis.
+Automated testing.
+Compatibility validation.
+Documentation generation.
+Registry registration.
+Support these output types:
+Internal master-plugin module.
+Reusable package.
+Independent CMS plugin.
+Companion plugin.
+Integration adapter.
+Theme.
+Development tool.
+AI agent.
+Specialized service.
+A generated component must be independently installable when its design requires it.
+
+PART III — VALDEVRA AI / LLM ENGINE
+6. CORE AI ENGINE
+Web AI must own and operate its specialized AI/LLM infrastructure.
+The engine must expose documented public service contracts so other authorized master plugins can consume its capabilities without depending on Web AI's private implementation.
+Required capabilities:
+Local model management.
+Model discovery.
+Model loading and unloading.
+Tokenization.
+Prompt processing.
+Inference.
+Streaming responses.
+Context-window management.
+Session management.
+KV cache management.
+Resource allocation.
+Model routing.
+Concurrent inference.
+Model adapters.
+Model profiles.
+Performance monitoring.
+Runtime diagnostics.
+Error handling.
+Model evaluation.
+The engine must support a modular backend architecture.
+Do not assume that one model format, inference backend or hardware type is sufficient for all deployments.
+7. MODEL MANAGER
+Build a complete model management system.
+Features:
+Model registry.
+Model metadata.
+Model architecture identification.
+Supported model formats.
+Quantization information.
+Context-window information.
+Hardware compatibility.
+Model versioning.
+Download and import workflows.
+Model integrity verification.
+Model loading and unloading.
+Memory estimation.
+Resource requirements.
+Model health monitoring.
+Allow administrators to choose suitable models according to available hardware and workload.
+8. MODEL SPECIALIZATION
+Prioritize specialized coding models and suitable open-weight base models.
+The system must support:
+Supervised fine-tuning.
+LoRA.
+QLoRA.
+Adapter management.
+Dataset preparation.
+Training orchestration.
+Checkpoint management.
+Model evaluation.
+Version comparison.
+Rollback.
+Do not attempt to train a massive foundation model from scratch as the initial implementation.
+Prioritize a practical specialized coding model with curated, licensed and technically relevant training material.
+Separate:
+Model training.
+Fine-tuning.
+Retrieval-augmented generation.
+Project knowledge.
+Session context.
+Never treat project documents or private source code as training data without explicit authorization.
+9. SPECIALIZED WEB DEVELOPMENT KNOWLEDGE
+Prioritize the following languages:
+Primary
+TypeScript.
+JavaScript.
+HTML.
+CSS.
+SQL.
+Supporting
+JSON.
+YAML.
+GraphQL.
+API specifications.
+Web configuration formats.
+Prioritize the following technologies:
+Valdevra.js.
+ValdevraCMS.
+@cmsvaldevra/sdk.
+React 19.
+PostgreSQL.
+Firebase.
+Support other technologies through validated specialist profiles and adapters.
+The AI must understand actual framework APIs and existing project conventions rather than inventing methods or configuration fields.
+
+PART IV — VALDEVRA COMPUTE ENGINE
+10. NATIVE COMPUTE ARCHITECTURE
+Create a Valdevra-owned compute architecture.
+The Compute Engine must be independent of Web AI at its public API level.
+It must be reusable by:
+Valdevra Web AI.
+Other master plugins.
+Independent Valdevra services.
+Future specialized systems.
+Required subsystems:
+Hardware discovery.
+Device and backend registry.
+CPU execution backend.
+Memory management.
+Resource allocation.
+Execution scheduler.
+Work queues.
+Operation management.
+Pipeline management.
+Parallel workload orchestration.
+Synchronization.
+Execution lifecycle.
+Diagnostics.
+Performance monitoring.
+Backend adapters.
+10.1 Native architecture requirement
+Design Valdevra-owned APIs, abstractions, execution contracts, scheduling, memory/resource management and pipelines.
+Do not use WebGPU or browser GPU APIs as the foundation.
+Do not introduce a hidden WebGPU fallback.
+Do not claim to implement GPU, NPU or other acceleration until the relevant backend is operational and tested.
+Do not reinvent hardware drivers, processor instruction sets or vendor-specific optimized kernels unnecessarily.
+Use documented system and hardware interfaces behind Valdevra-owned adapters.
+10.2 CPU-first execution
+A working CPU backend is mandatory.
+The engine must:
+Operate without a GPU.
+Respect memory limits.
+Support workload scheduling.
+Manage concurrent operations.
+Provide measurable performance.
+Report unsupported operations accurately.
+Future accelerator backends must be independently validated.
+
+PART V — WEB ENGINEERING INTELLIGENCE
+11. DEVELOPMENT INTELLIGENCE FRAMEWORK
+Build specialized intelligence for professional web engineering.
+Required domains:
+Architecture.
+Frontend.
+Backend.
+Database.
+APIs.
+Full-stack development.
+Framework specialization.
+Web standards.
+Application security.
+Performance.
+Accessibility.
+Production readiness.
+The AI must understand relationships between files, modules, dependencies, APIs, schemas, components and business logic.
+12. PROJECT UNDERSTANDING ENGINE
+Before making changes, analyze the actual project.
+Inspect:
+Directory structure.
+Framework and runtime.
+Dependencies.
+Existing plugins.
+Existing themes.
+Database configuration.
+API architecture.
+Authentication.
+Authorization.
+Routing.
+UI components.
+Existing business logic.
+Tests.
+Build configuration.
+Project-specific conventions.
+Maintain a structured project knowledge model.
+Do not overwrite existing architecture simply because a generated alternative is easier.
+13. ARCHITECTURE PLANNER
+The planner must generate:
+Application architecture.
+Module architecture.
+Dependency graphs.
+Database architecture.
+API contracts.
+Security architecture.
+Implementation plans.
+Testing plans.
+Migration plans.
+Identify dependencies and implementation order before editing files.
+14. COMPLETE APPLICATION BUILDER
+Build an end-to-end application development engine.
+It must generate and integrate:
+Frontend.
+Backend.
+Database.
+Authentication.
+Authorization.
+APIs.
+Business logic.
+Validation.
+Error handling.
+File management.
+Administrative interfaces.
+Responsive layouts.
+Accessibility.
+Tests.
+Build configuration.
+Support iterative development without unnecessarily rebuilding working components.
+15. FRONTEND SPECIALIST
+Support:
+React 19.
+TypeScript.
+JavaScript.
+HTML.
+CSS.
+Responsive design.
+Component architecture.
+Design systems.
+Accessibility.
+State management.
+Forms.
+Routing.
+UI testing.
+Performance.
+16. BACKEND SPECIALIST
+Support:
+Service architecture.
+Business logic.
+API development.
+Authentication.
+Authorization.
+Validation.
+Background operations.
+Error handling.
+Logging.
+Security.
+Performance.
+17. DATABASE SPECIALIST
+Initial supported database priorities:
+PostgreSQL.
+Firebase.
+Capabilities:
+Schema analysis.
+Database design.
+Query generation.
+Query optimization.
+Data validation.
+Migrations.
+Index analysis.
+Transactions where supported.
+Security rules.
+Backup and recovery planning.
+Data integrity.
+Do not introduce additional database platforms as mandatory dependencies.
+18. API SPECIALIST
+Support:
+REST.
+GraphQL.
+API contracts.
+Authentication.
+Authorization.
+Validation.
+Documentation.
+Integration adapters.
+Error handling.
+Versioning.
+
+PART VI — PLUGIN, THEME AND PACKAGE DEVELOPMENT
+19. PLUGIN BUILDER
+Develop a specialist engine for building Valdevra plugins.
+It must:
+Inspect the real SDK.
+Generate compatible plugin structures.
+Generate manifests using verified schemas.
+Implement public lifecycle contracts.
+Register services.
+Declare permissions.
+Resolve dependencies.
+Generate settings.
+Generate administration interfaces.
+Validate compatibility.
+Test installation and activation.
+Generate documentation.
+Never invent SDK APIs.
+20. THEME BUILDER
+Develop a theme creation engine.
+Capabilities:
+Theme architecture.
+Component systems.
+Layout generation.
+Responsive design.
+Design tokens.
+Theme settings.
+Preview.
+Compatibility checks.
+Accessibility.
+Versioning.
+21. INTEGRATION BUILDER
+Build reusable integration adapters for:
+Existing CMS plugins.
+Database services.
+API providers.
+Authentication systems.
+Storage services.
+Development tools.
+External services.
+Integrations must use documented public contracts.
+Do not introduce mandatory dependencies on unrelated plugins.
+
+PART VII — AI AGENTS AND WORKFLOWS
+22. SPECIALIST AGENT SYSTEM
+Create independently managed specialist agents.
+Examples:
+Architecture Agent.
+Project Analysis Agent.
+Frontend Agent.
+Backend Agent.
+Database Agent.
+API Agent.
+Plugin Development Agent.
+Theme Development Agent.
+Testing Agent.
+Debugging Agent.
+Security Agent.
+Performance Agent.
+Documentation Agent.
+Agents must use shared project context through authorized interfaces.
+They must not create conflicting changes without coordination.
+23. WORKFLOW ORCHESTRATOR
+Support complete development workflows:
+Analyze the request.
+Inspect the project.
+Discover existing plugins and packages.
+Plan the architecture.
+Resolve dependencies.
+Generate implementation tasks.
+Execute approved changes.
+Run tests.
+Analyze errors.
+Apply verified corrections.
+Review security and performance.
+Report results.
+Support cancellation, approvals, retries and rollback.
+24. MULTI-AGENT COORDINATION
+Implement:
+Task ownership.
+Shared execution plans.
+Dependency management.
+Context exchange.
+Conflict detection.
+Change tracking.
+Agent permissions.
+Execution budgets.
+Result validation.
+Do not duplicate model weights or compute resources unnecessarily.
+
+PART VIII — QUALITY, SECURITY AND VALIDATION
+25. TESTING ENGINE
+Support:
+Unit tests.
+Integration tests.
+End-to-end tests.
+Regression tests.
+API tests.
+Database tests.
+Component tests.
+Performance tests.
+Compatibility tests.
+26. DEBUGGING ENGINE
+The debugging system must:
+Analyze errors.
+Trace execution where supported.
+Identify root causes.
+Inspect related files.
+Propose corrections.
+Validate changes.
+Avoid unrelated modifications.
+Never report a problem as fixed until the relevant validation has actually succeeded.
+27. CODE REVIEW ENGINE
+Review:
+Architecture.
+Readability.
+Maintainability.
+Dependency quality.
+Security.
+Performance.
+Accessibility.
+Framework compatibility.
+Code duplication.
+28. SECURITY ENGINE
+Implement:
+Threat analysis.
+Input validation.
+Authentication review.
+Authorization review.
+Dependency scanning.
+Secret detection.
+Permission analysis.
+Secure coding checks.
+Audit logging.
+Do not expose API tokens or secrets to model prompts unnecessarily.
+29. PRODUCTION VALIDATOR
+Validate:
+Build configuration.
+Runtime compatibility.
+Environment configuration.
+Dependencies.
+Database migrations.
+API configuration.
+Security.
+Accessibility.
+Performance.
+Deployment readiness.
+Distinguish between verified, failed, skipped and untested checks.
+
+PART IX — EXISTING VALDEVRA PLUGIN INTEGRATION
+30. INTEGRATION PRINCIPLE
+Web AI must first inspect the actual existing Valdevra plugin ecosystem.
+It must identify which existing components can be reused.
+Potential integration categories include:
+Plugin management.
+Registry management.
+Project management.
+Database management.
+Theme management.
+Authentication and permissions.
+File management.
+Development tools.
+Testing tools.
+Logging and monitoring.
+These are integration categories, not assumptions that particular plugins already exist.
+For every discovered plugin:
+Inspect its actual manifest.
+Inspect its public API.
+Inspect its dependencies.
+Inspect permissions.
+Inspect its lifecycle.
+Inspect its project compatibility.
+Identify reusable capabilities.
+Determine whether an adapter or extension is necessary.
+Never copy another plugin's private implementation.
+31. IMPROVING EXISTING PLUGINS
+Where improvements are needed:
+Identify the actual limitation.
+Inspect the responsible implementation.
+Determine whether a public extension point exists.
+Prefer backward-compatible improvements.
+Preserve existing functionality.
+Add tests.
+Document API changes.
+Validate other dependent plugins.
+Improvements must not make existing plugins dependent on Web AI.
+
+PART X — PROJECT ISOLATION AND ADMINISTRATION
+32. PROJECT-CONTained OPERATION
+When Web AI is opened inside a project, all project-specific operations must remain inside that project's administration environment.
+This includes:
+AI configuration.
+Project model profiles.
+Project knowledge.
+Project files.
+Project sessions.
+Project agents.
+Project workflows.
+Project plugins.
+Project integrations.
+Project permissions.
+Project resource quotas.
+Project execution logs.
+Never redirect project-specific settings to the global Studio administration environment.
+Provide an explicit return-to-Studio navigation action.
+33. STUDIO-LEVEL SETTINGS
+Studio-level settings manage shared infrastructure, where appropriate:
+Available AI models.
+Shared model runtime.
+Hardware resources.
+Global registry.
+Global permissions.
+Shared infrastructure.
+System-wide resource limits.
+Project-level settings manage project-specific configurations.
+Secrets must be stored securely and scoped to their intended owner.
+34. RESOURCE MANAGEMENT
+Implement:
+CPU limits.
+Memory limits.
+Model resource requirements.
+Inference concurrency.
+Project quotas.
+Execution budgets.
+Session limits.
+Cancellation.
+Resource monitoring.
+A project must not consume resources allocated to another project without explicit authorization.
+
+PART XI — INTERNAL MODULE ARCHITECTURE
+35. LOGICAL MODULES
+Design the following logical modules with independent contracts.
+These are not automatically 45 separate CMS plugins. They may initially be packaged inside Web AI and extracted later when useful.
+Group A — AI infrastructure
+web-ai-core
+web-ai-model-manager
+web-ai-runtime
+web-ai-model-router
+web-ai-compute-engine
+web-ai-hardware-manager
+web-ai-session-manager
+Group B — Web engineering intelligence
+web-ai-architect
+web-ai-frontend
+web-ai-backend
+web-ai-database
+web-ai-api
+web-ai-fullstack
+web-ai-framework-specialist
+web-ai-web-standards
+Group C — Application generation
+web-ai-project-understanding
+web-ai-planner
+web-ai-code-generator
+web-ai-component-generator
+web-ai-application-builder
+web-ai-code-editor
+web-ai-extension-builder
+web-ai-theme-builder
+web-ai-integration-builder
+Group D — Training and knowledge
+web-ai-training
+web-ai-datasets
+web-ai-finetuning
+web-ai-knowledge
+web-ai-code-knowledge
+web-ai-evaluation
+web-ai-model-versioning
+Group E — Quality and security
+web-ai-testing
+web-ai-debugging
+web-ai-code-review
+web-ai-security
+web-ai-performance
+web-ai-accessibility
+web-ai-production-validator
+Group F — Administration and operations
+web-ai-agents
+web-ai-workflows
+web-ai-integrations
+web-ai-project-isolation
+web-ai-resources
+web-ai-observability
+web-ai-configuration
+Each module must have:
+A documented responsibility.
+Explicit dependencies.
+Public contracts.
+Independent tests.
+Versioning.
+Error boundaries.
+Permission requirements.
+The master plugin owns orchestration and lifecycle coordination.
+A failed optional module must not crash the entire Web AI system.
+Avoid duplicated implementations of shared capabilities.
+
+PART XII — ADMINISTRATION INTERFACE
+36. WEB AI DASHBOARD
+Build a professional administration interface.
+Main sections:
+Overview.
+AI Models.
+Model Runtime.
+Compute Engine.
+Hardware and Resources.
+Plugin Registry.
+Package Registry.
+AI Agents.
+Development Workflows.
+Project Analysis.
+Knowledge Management.
+Training and Fine-tuning.
+Evaluation.
+Testing and Debugging.
+Security.
+Performance.
+Integrations.
+Permissions.
+Logs and Monitoring.
+Configuration.
+Use the existing Valdevra administration design and navigation conventions.
+37. MODEL DASHBOARD
+Display:
+Available models.
+Loaded models.
+Model status.
+Resource consumption.
+Context capacity.
+Inference activity.
+Model performance.
+Backend compatibility.
+Training status.
+38. REGISTRY DASHBOARD
+Display:
+Available plugins.
+Available packages.
+Installed components.
+Generated components.
+Component ownership.
+Version information.
+Dependencies.
+Compatibility.
+Validation results.
+Publication status.
+39. PROJECT DEVELOPMENT INTERFACE
+Provide an integrated environment for:
+Project analysis.
+AI conversations.
+Architecture plans.
+Multi-file changes.
+Code review.
+Test results.
+Error diagnosis.
+Workflow approvals.
+Execution history.
+All project interactions must remain scoped to the active project.
+
+PART XIII — TECHNICAL IMPLEMENTATION RULES
+40. REPOSITORY-FIRST DEVELOPMENT
+Before implementing any functionality:
+Inspect the actual repositories and current source.
+Required review:
+ValdevraCMS.
+Valdevra.js.
+Public plugin SDK.
+Plugin lifecycle.
+Registry implementation.
+Project management.
+Authentication and permissions.
+Database integrations.
+Theme architecture.
+Existing development tools.
+Create a compatibility report.
+For every proposed integration, classify it as:
+VERIFIED EXISTING.
+VERIFIED WITH LIMITATIONS.
+REQUIRES EXTENSION.
+REQUIRES ADAPTER.
+NEW IMPLEMENTATION.
+NOT SUPPORTED.
+Never invent:
+SDK methods.
+Manifest fields.
+Plugin identifiers.
+Source paths.
+Existing capabilities.
+Database contracts.
+Lifecycle events.
+Use the actual repository implementation as the source of truth.
+If repository access is unavailable, clearly identify the missing information and do not claim source verification.
+41. TECHNOLOGY AND DEPENDENCY POLICY
+Preserve the existing technology stack where technically appropriate.
+Do not introduce unnecessary frameworks, duplicate services or mandatory external dependencies.
+Keep AI runtime, Compute Engine and Web AI intelligence architecturally independent.
+Use documented public interfaces between them.
+42. EXECUTION SAFETY
+AI-generated code must not execute with unrestricted system permissions.
+Implement:
+Sandboxed execution.
+Explicit capabilities.
+Project-scoped file access.
+Resource limits.
+Approval requirements.
+Audit logs.
+Controlled dependency installation.
+Rollback.
+Execution cancellation.
+
+PART XIV — IMPLEMENTATION ROADMAP
+43. PHASE 1 — SOURCE AUDIT
+Inspect ValdevraCMS.
+Inspect Valdevra.js.
+Inspect the SDK.
+Inventory existing plugins.
+Inspect registry contracts.
+Inspect project isolation.
+Identify integration opportunities.
+Produce a verified compatibility matrix.
+Do not begin by replacing existing infrastructure.
+44. PHASE 2 — MASTER PLUGIN FOUNDATION
+Create the Web AI master plugin.
+Implement master-plugin registration.
+Implement internal module registry.
+Implement dependency management.
+Implement public service contracts.
+Implement permissions.
+Implement project isolation.
+Implement administration interface.
+45. PHASE 3 — AI AND COMPUTE ENGINES
+Implement AI model manager.
+Implement runtime contracts.
+Implement CPU inference backend.
+Implement session management.
+Implement tokenization integration.
+Implement resource management.
+Implement Compute Engine.
+Validate actual model execution.
+46. PHASE 4 — WEB DEVELOPMENT INTELLIGENCE
+Implement project understanding.
+Implement architecture planning.
+Implement frontend and backend specialists.
+Implement database and API specialists.
+Implement code generation.
+Implement application building.
+Implement plugin and theme builders.
+47. PHASE 5 — REUSABLE ECOSYSTEM
+Integrate existing plugins.
+Build integration adapters.
+Implement package generation.
+Implement independent plugin generation.
+Implement master-plugin registry.
+Implement global publication workflow.
+Validate cross-master-plugin reuse.
+48. PHASE 6 — AGENTS AND QUALITY
+Implement specialist agents.
+Implement workflow orchestration.
+Implement testing.
+Implement debugging.
+Implement security review.
+Implement performance analysis.
+Implement production validation.
+49. PHASE 7 — MODEL SPECIALIZATION
+Prepare curated datasets.
+Implement training orchestration.
+Implement fine-tuning.
+Implement model evaluation.
+Implement model versioning.
+Benchmark specialized coding performance.
+50. PHASE 8 — COMPLETE VALIDATION
+Validate:
+Installation.
+Activation.
+Deactivation.
+Uninstallation.
+Project isolation.
+Registry consistency.
+Plugin reuse.
+Component generation.
+Model loading.
+CPU inference.
+Compute workloads.
+Multi-file generation.
+Testing workflows.
+Security boundaries.
+Resource limits.
+Rollback.
+Performance.
+Do not declare completion based on interface appearance alone.
+
+PART XV — FINAL ACCEPTANCE CRITERIA
+51. ECOSYSTEM ACCEPTANCE
+The system must demonstrate that:
+Independent plugins work independently.
+Multiple master plugins can reuse compatible plugins.
+Master plugins can create their own registries.
+Approved components can be published globally.
+Generated packages can be reused.
+Component ownership is preserved.
+Project registries are isolated.
+Dependencies are verifiable.
+Existing plugins are not silently modified.
+52. AI ENGINE ACCEPTANCE
+The system must demonstrate:
+Real local model loading.
+Real inference.
+Token generation.
+Context management.
+Streaming.
+Session management.
+Resource monitoring.
+Model selection.
+CPU backend operation.
+Accurate capability reporting.
+53. WEB AI ACCEPTANCE
+The system must demonstrate that it can:
+Understand an existing web project.
+Generate an architecture.
+Build a complete application.
+Generate multiple coordinated files.
+Integrate a database.
+Generate APIs.
+Develop plugins.
+Develop themes.
+Run tests.
+Diagnose errors.
+Validate fixes.
+Review security.
+Prepare production builds.
+54. FINAL PRODUCT DEFINITION
+Valdevra Web AI is a specialized local AI development platform operating inside Valdevra Studio.
+It owns its specialized AI/LLM and Compute Engine infrastructure, but it does not own or absorb the entire Valdevra plugin ecosystem.
+It discovers and reuses independent components, improves them through supported mechanisms, generates new independent plugins and packages, and coordinates everything through its master-plugin architecture.
+Its capabilities must be reusable by other authorized master plugins through documented public services.
+The final objective is to make Valdevra Web AI capable of building complete professional web applications while making every reusable component available to the wider Valdevra ecosystem.
+FINAL DEVELOPMENT DIRECTIVE
+Do not replace the existing Valdevra platform.
+Do not create a monolithic Web AI implementation.
+Do not duplicate existing plugin functionality.
+Do not invent framework or SDK APIs.
+Do not compromise project isolation.
+Do not claim unimplemented model, compute or hardware capabilities.
+First verify the real source architecture, then implement the system incrementally, preserving existing functionality and validating every integration.
+Build the engine, build the intelligence, build the reusable ecosystem, and make all three work together as one professional Valdevra Web AI master plugin.
+

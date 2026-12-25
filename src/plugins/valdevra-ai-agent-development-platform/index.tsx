@@ -4,6 +4,7 @@ import {
   navigateValdevra,
   type ValdevraPluginAPI,
 } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { AI_PLATFORM_PLUGIN_ID, valdevraAiPlatformManifest } from './manifest';
 import { aiPlatformSettingsConfig, type AiPlatformSettings } from './settings';
 import { AiPlatformController } from './core/platformController';
@@ -84,7 +85,10 @@ export const valdevraAiPlatformPlugin = defineValdevraPlugin<AiPlatformSettings>
       id: 'open-ai-agent-platform',
       label: 'Open Valdevra AI Agent Development Platform',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/ai-platform'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath(AI_PLATFORM_PLUGIN_ID, 'ai-platform-workspace', '/admin/ai-platform')
+        ),
     },
   ],
 });

@@ -1,5 +1,6 @@
 import React from 'react';
 import { defineValdevraPlugin, navigateValdevra } from '@cmsvaldevra/sdk';
+import { resolveScopedPluginPath } from '@/src/valdevra/navigationScope';
 import { valdevraStateInspectorManifest } from './manifest';
 import { stateInspectorSettingsConfig, type StateInspectorSettings } from './settings';
 import { StateInspectorView } from './components/StateInspectorView';
@@ -33,7 +34,10 @@ export const valdevraStateInspectorPlugin = defineValdevraPlugin<StateInspectorS
       id: 'open-state-inspector',
       label: 'Open Valdevra State Inspector',
       group: 'Extensions',
-      action: () => navigateValdevra('/admin/state-inspector'),
+      action: () =>
+        navigateValdevra(
+          resolveScopedPluginPath('valdevra-state-inspector', 'state-inspector-page', '/admin/state-inspector')
+        ),
     },
   ],
 });
