@@ -15,6 +15,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import express, { type Express, type Request, type Response } from 'express';
 import type { ProjectPermission } from '../../packages/cms/projects/src/index.ts';
@@ -45,6 +46,7 @@ import {
   sanitizePackageKey,
 } from './packageTarball.ts';
 import type { StudioAuthService } from './studioAuth.ts';
+import { isBlockedProbeAddress } from './tlsProbe.ts';
 
 const SAFE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/;
 const SAFE_TAG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -285,6 +287,36 @@ function assertContained(rootDir: string, candidatePath: string): string {
   return resolvedCandidate;
 }
 
+function assertSafeExternalHttpsUrl(rawUrl: string): { ok: true; url: URL } | { ok: false; error: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { ok: false, error: 'External registry URL is invalid.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'External registry URL must use https://.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'Embedded credentials are not allowed in external registry URLs.' };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal'
+  ) {
+    return { ok: false, error: 'Private or local registry hostnames are blocked.' };
+  }
+  if (net.isIP(host) !== 0 && isBlockedProbeAddress(host)) {
+    return { ok: false, error: 'Private, loopback, or link-local registry IP addresses are blocked.' };
+  }
+  return { ok: true, url: parsed };
+}
+
 function extractBearerToken(req: Request): string | null {
   const auth = req.headers.authorization;
   if (!auth || typeof auth !== 'string') return null;
@@ -480,7 +512,8 @@ export function mountPackageRegistryRoutes(
 
   const computeDependencyClosure = (
     pkgName: string,
-    requestedVersion?: string
+    requestedVersion?: string,
+    canReadPrivate: (pkg: AccountPackageRecord) => boolean = () => true
   ): {
     ok: boolean;
     root: string;
@@ -522,8 +555,9 @@ export function mountPackageRegistryRoutes(
         return;
       }
       const pkg = getPackageByNameOrKey(name);
-      const ver = pkg ? resolveBestVersion(pkg, range) : null;
-      if (!pkg || !ver) {
+      const allowed = !pkg || pkg.visibility !== 'private' || canReadPrivate(pkg);
+      const ver = pkg && allowed ? resolveBestVersion(pkg, range) : null;
+      if (!pkg || !allowed || !ver) {
         missing.push({
           parent,
           dependency: name,
@@ -763,6 +797,7 @@ export function mountPackageRegistryRoutes(
     category?: string;
     distTag?: string;
     originalSource?: string;
+    expectedPackageName?: string;
   }): { ok: true; pkg: AccountPackageRecord; version: AccountPackageVersionRecord } | { ok: false; status: number; code: string; error: string } => {
     let inspected;
     try {
@@ -777,6 +812,14 @@ export function mountPackageRegistryRoutes(
     }
 
     const { manifest, integrity, fileCount } = inspected;
+    if (params.expectedPackageName && manifest.name !== params.expectedPackageName) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'PACKAGE_NAME_MISMATCH',
+        error: `Tarball package.json name "${manifest.name}" does not match target package "${params.expectedPackageName}".`,
+      };
+    }
     const requestedOrigin =
       params.origin ?? (manifest.name.startsWith(`${VALDEVRA_ORGANIZATION_SCOPE}/`) ? 'framework' : 'account-owned');
     const orgCheck = validatePackageOrganizationScope(manifest.name, requestedOrigin);
@@ -1094,13 +1137,16 @@ export function mountPackageRegistryRoutes(
       res.status(400).json({ code: 'INVALID_INPUT', error: 'Valid npm package name is required.' });
       return;
     }
-    if (!/^https:\/\//i.test(sourceRegistry)) {
-      res.status(400).json({ code: 'INVALID_INPUT', error: 'External registry URL must use https://.' });
+    const safeSource = assertSafeExternalHttpsUrl(sourceRegistry);
+    if (!safeSource.ok) {
+      res.status(400).json({ code: 'INVALID_INPUT', error: safeSource.error });
       return;
     }
     const doFetch = options.fetchFn ?? fetch;
     try {
-      const metaRes = await doFetch(`${sourceRegistry}/${encodeURIComponent(pkgName)}`);
+      const metaRes = await doFetch(`${sourceRegistry}/${encodeURIComponent(pkgName)}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!metaRes.ok) {
         res.status(502).json({ code: 'UPSTREAM_ERROR', error: `Upstream registry returned HTTP ${metaRes.status}.` });
         return;
@@ -1116,7 +1162,14 @@ export function mountPackageRegistryRoutes(
         res.status(404).json({ code: 'NOT_FOUND', error: `Version "${version}" not found upstream.` });
         return;
       }
-      const tgzRes = await doFetch(dist.tarball);
+      const safeTarballUrl = assertSafeExternalHttpsUrl(dist.tarball);
+      if (!safeTarballUrl.ok) {
+        res.status(400).json({ code: 'INVALID_INPUT', error: safeTarballUrl.error });
+        return;
+      }
+      const tgzRes = await doFetch(dist.tarball, {
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!tgzRes.ok) {
         res.status(502).json({ code: 'UPSTREAM_ERROR', error: `Tarball download failed with HTTP ${tgzRes.status}.` });
         return;
@@ -1232,7 +1285,7 @@ export function mountPackageRegistryRoutes(
       res.status(404).json({ code: 'NOT_FOUND', error: 'Package not found.' });
       return;
     }
-    if (!actor.isSuperAdmin && pkg.visibility === 'private') {
+    if (!actor.isSuperAdmin && pkg.visibility === 'private' && pkg.ownerId !== actor.actorId) {
       res.status(403).json({ code: 'FORBIDDEN', error: 'Private package access denied.' });
       return;
     }
@@ -1258,8 +1311,16 @@ export function mountPackageRegistryRoutes(
     const actor = requireAuthenticatedUser(req, res);
     if (!actor) return;
     const pkg = getPackageByNameOrKey(String(req.params.pkgKey));
+    if (pkg && !actor.isSuperAdmin && pkg.visibility === 'private' && pkg.ownerId !== actor.actorId) {
+      res.status(403).json({ code: 'FORBIDDEN', error: 'Private package access denied.' });
+      return;
+    }
     const lookupName = pkg ? pkg.name : String(req.params.pkgKey);
-    const closure = computeDependencyClosure(lookupName, String(req.params.version));
+    const closure = computeDependencyClosure(
+      lookupName,
+      String(req.params.version),
+      (dep) => actor.isSuperAdmin || dep.ownerId === actor.actorId
+    );
     res.json(closure);
   });
 
@@ -1309,26 +1370,46 @@ export function mountPackageRegistryRoutes(
     }
     if (body.sha256) {
       const check = crypto.createHash('sha256').update(JSON.stringify(backup), 'utf8').digest('hex');
-      if (check !== body.sha256) {
+      const provided = typeof body.sha256 === 'string' ? body.sha256.trim().toLowerCase() : '';
+      const a = Buffer.from(check, 'utf8');
+      const b = Buffer.from(provided, 'utf8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
         res.status(422).json({ code: 'CHECKSUM_MISMATCH', error: 'Backup SHA-256 verification failed.' });
         return;
       }
     }
     const artifacts = (backup.artifacts ?? {}) as Record<string, unknown>;
-    let restoredArtifacts = 0;
+    const validatedArtifacts: Array<{ abs: string; buf: Buffer }> = [];
     for (const [relPath, b64] of Object.entries(artifacts)) {
-      if (typeof b64 !== 'string' || relPath.includes('..') || path.isAbsolute(relPath)) {
+      if (
+        typeof b64 !== 'string' ||
+        relPath.includes('..') ||
+        relPath.includes('\\') ||
+        relPath.includes('\0') ||
+        path.isAbsolute(relPath)
+      ) {
         res.status(400).json({ code: 'INVALID_BACKUP', error: `Unsafe artifact path in backup: "${relPath}".` });
         return;
       }
-      const abs = resolveArtifactPath(relPath);
+      let abs: string;
+      try {
+        abs = resolveArtifactPath(relPath);
+      } catch {
+        res.status(400).json({ code: 'INVALID_BACKUP', error: `Unsafe artifact path in backup: "${relPath}".` });
+        return;
+      }
+      validatedArtifacts.push({ abs, buf: Buffer.from(b64, 'base64') });
+    }
+    let restoredArtifacts = 0;
+    for (const { abs, buf } of validatedArtifacts) {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, Buffer.from(b64, 'base64'), { mode: 0o600 });
+      fs.writeFileSync(abs, buf, { mode: 0o600 });
       restoredArtifacts += 1;
     }
     const pkgs = (backup.packages ?? {}) as Record<string, AccountPackageRecord>;
     let restoredPackages = 0;
     for (const [name, rec] of Object.entries(pkgs)) {
+      if (name === '__proto__' || name === 'constructor' || name === 'prototype') continue;
       if (!isValidNpmPackageName(name) || !rec || typeof rec !== 'object') continue;
       state.packages[name] = rec;
       restoredPackages += 1;
@@ -1441,7 +1522,7 @@ export function mountPackageRegistryRoutes(
       action: 'catalog-migration-rollback',
       target: state.migration.source,
       outcome: 'allowed',
-      detail: 'Rolled back Framework Packages Catalog projection metadata. Master Plugin Registry and projects untouched.',
+      detail: 'Rolled back Packages Catalog projection metadata. Master Plugin Registry and projects untouched.',
     });
     persistNow();
     res.json({ ok: true, migration: state.migration });
@@ -1509,6 +1590,10 @@ export function mountPackageRegistryRoutes(
         res.status(404).json({ error: 'Not found' });
         return;
       }
+      if (!npmActor.isSuperAdmin && pkg.visibility === 'private') {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
       if (req.method === 'GET' && !tag) {
         res.json(pkg.distTags);
         return;
@@ -1572,7 +1657,7 @@ export function mountPackageRegistryRoutes(
         res.status(404).json({ error: 'Not found' });
         return;
       }
-      if (!npmActor.isSuperAdmin && pkg.visibility === 'private' && !npmActor.projectId) {
+      if (!npmActor.isSuperAdmin && pkg.visibility === 'private') {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
@@ -1609,6 +1694,10 @@ export function mountPackageRegistryRoutes(
         const pkg = getPackageByNameOrKey(pkgName);
         if (!pkg) {
           res.status(404).json({ error: 'Not found' });
+          return;
+        }
+        if (!npmActor.isSuperAdmin && pkg.visibility === 'private') {
+          res.status(403).json({ error: 'Forbidden' });
           return;
         }
         const registryBase = getRegistryBaseUrl(req);
@@ -1675,6 +1764,13 @@ export function mountPackageRegistryRoutes(
           res.status(400).json({ error: 'Missing _attachments tarball data.' });
           return;
         }
+        if (pkgName.startsWith(`${VALDEVRA_ORGANIZATION_SCOPE}/`) && !npmActor.isSuperAdmin) {
+          res.status(403).json({
+            code: 'RESERVED_FIRST_PARTY_SCOPE',
+            error: `Only account owners can publish under "${VALDEVRA_ORGANIZATION_SCOPE}".`,
+          });
+          return;
+        }
         const distTag = Object.keys(body['dist-tags'] ?? {})[0] || 'latest';
         const stored = storeVersionFromTarball({
           tgzBuffer: Buffer.from(firstAttachment.data, 'base64'),
@@ -1683,9 +1779,10 @@ export function mountPackageRegistryRoutes(
           visibility: 'published',
           origin: pkgName.startsWith('@valdevra/') ? 'framework' : 'account-owned',
           distTag,
+          expectedPackageName: pkgName,
         });
         if (!stored.ok) {
-          res.status(stored.status).json({ error: stored.error });
+          res.status(stored.status).json({ code: stored.code, error: stored.error });
           return;
         }
         pushAudit({
@@ -1715,7 +1812,7 @@ export function mountPackageRegistryRoutes(
     req: Request,
     res: Response,
     permission: ProjectPermission
-  ): { projectId: string; actorId: string } | null => {
+  ): { projectId: string; actorId: string; isSuperAdmin: boolean } | null => {
     const projectId = safeId(req.params.id);
     // Authenticate FIRST (401 before 404)
     const authActor = requireAuthenticatedUser(req, res);
@@ -1726,7 +1823,7 @@ export function mountPackageRegistryRoutes(
     }
     const perm = options.authorizeProjectPermission(req, res, projectId, permission);
     if (!perm.ok) return null;
-    return { projectId, actorId: perm.actorId };
+    return { projectId, actorId: perm.actorId, isSuperAdmin: authActor.isSuperAdmin };
   };
 
   app.get('/api/studio/projects/:id/packages', (req: Request, res: Response) => {
@@ -1890,9 +1987,8 @@ export function mountPackageRegistryRoutes(
     let discovered = 0;
     const now = new Date().toISOString();
     for (const pkg of Object.values(state.packages)) {
-      if (pkg.visibility === 'private' && pkg.ownerId !== auth.actorId && !auth.actorId.includes('superadmin')) {
-        // Still allow if repo points to internal registry with configured credential
-        if (!repo.credentialConfigured) continue;
+      if (pkg.visibility === 'private' && !auth.isSuperAdmin && pkg.ownerId !== auth.actorId) {
+        continue;
       }
       const scopeMatches = repo.scopes.some((s) => pkg.name.startsWith(`${s}/`) || s === '*');
       if (!scopeMatches && repo.scopes.length > 0) continue;
@@ -1946,6 +2042,10 @@ export function mountPackageRegistryRoutes(
     const pkg = getPackageByNameOrKey(pkgName);
     if (!pkg) {
       res.status(404).json({ code: 'NOT_FOUND', error: `Package "${pkgName}" not found in internal repository.` });
+      return;
+    }
+    if (pkg.visibility === 'private' && !auth.isSuperAdmin && pkg.ownerId !== auth.actorId) {
+      res.status(403).json({ code: 'FORBIDDEN', error: 'Private package access denied.' });
       return;
     }
     const repos = state.repositories[auth.projectId] ?? [];
@@ -2027,6 +2127,10 @@ export function mountPackageRegistryRoutes(
       res.status(404).json({ code: 'NOT_FOUND', error: `Package "${pkgName}" not found in internal repository.` });
       return;
     }
+    if (pkg.visibility === 'private' && !auth.isSuperAdmin && pkg.ownerId !== auth.actorId) {
+      res.status(403).json({ code: 'FORBIDDEN', error: 'Private package access denied.' });
+      return;
+    }
     const repos = state.repositories[auth.projectId] ?? [];
     if (repos.length === 0) {
       res.status(400).json({
@@ -2042,7 +2146,11 @@ export function mountPackageRegistryRoutes(
     }
 
     // Strict dependency closure check — NO silent external fallback in offline/internal mode
-    const closure = computeDependencyClosure(pkg.name, ver.version);
+    const closure = computeDependencyClosure(
+      pkg.name,
+      ver.version,
+      (dep) => auth.isSuperAdmin || dep.ownerId === auth.actorId
+    );
     if (!closure.ok) {
       const reason =
         closure.circular.length > 0

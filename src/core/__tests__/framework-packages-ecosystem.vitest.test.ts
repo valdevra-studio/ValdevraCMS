@@ -1015,4 +1015,239 @@ describe('Framework Packages Catalog & Closed Ecosystem Suite', () => {
       await stopServer(server);
     }
   });
+
+  it('blocks private package leaks, mismatched npm publish names, external import SSRF, and malformed octal tar headers', async () => {
+    // 1. Strict octal rejection in tar headers
+    const goodTar = buildNpmTarball({
+      'package.json': JSON.stringify({ name: '@valdevra/octal-ok', version: '1.0.0' }),
+    });
+    const zlib = await import('node:zlib');
+    const badRawTar = Buffer.from(zlib.gunzipSync(goodTar));
+    // Corrupt mode octal field (offset 100..108) with trailing non-octal characters
+    badRawTar.write('0644xyz\0', 100, 8, 'ascii');
+    const badOctalTgz = zlib.gzipSync(badRawTar);
+    expect(() => inspectNpmTarball(badOctalTgz)).toThrow(/octal/i);
+
+    const { app } = createStack();
+    const { server, baseUrl } = await startServer(app);
+    try {
+      const setupRes = await fetch(`${baseUrl}/api/studio/auth/setup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: 'admin-sec-strong-pass-123!' }),
+      });
+      expect(setupRes.status).toBe(201);
+      const adminToken = (await setupRes.json()).token as string;
+      const adminHeaders = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+
+      // Create project & single-project viewer + project-scoped read token
+      const projRes = await fetch(`${baseUrl}/api/studio/projects`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ name: 'Sec Proj', slug: 'sec-proj', blueprintId: 'corporate-website', domainStrategy: 'path' }),
+      });
+      const projId = (await projRes.json()).project.id as string;
+
+      const acctCreateRes = await fetch(`${baseUrl}/api/studio/auth/accounts`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          userId: 'user-sec-viewer',
+          email: 'sec-viewer@pkg.local',
+          displayName: 'Sec Viewer',
+          password: 'viewer-sec-password-456!',
+        }),
+      });
+      expect(acctCreateRes.status).toBe(201);
+      const vLogin = await fetch(`${baseUrl}/api/studio/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'sec-viewer@pkg.local', password: 'viewer-sec-password-456!' }),
+      });
+      expect(vLogin.status).toBe(200);
+      const viewerHeaders = { Authorization: `Bearer ${(await vLogin.json()).token}` };
+
+      const tokRes = await fetch(`${baseUrl}/api/studio/packages/tokens`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ label: 'sec-proj-tok', projectId: projId, scopes: ['read'] }),
+      });
+      expect(tokRes.status).toBe(201);
+      const projToken = (await tokRes.json()).token as string;
+      const projTokHeaders = { Authorization: `Bearer ${projToken}` };
+
+      // Upload a strictly private package
+      const privRes = await fetch(`${baseUrl}/api/studio/packages/account/upload`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          visibility: 'private',
+          origin: 'framework',
+          manifest: { name: '@valdevra/secret-kit', version: '1.0.0', description: 'Private kit' },
+          entryCode: 'export const secret = 1;\n',
+        }),
+      });
+      expect(privRes.status).toBe(201);
+      const privKey = (await privRes.json()).package.key as string;
+
+      // 2. Non-superadmin viewer and project-scoped read token MUST get 403 across packument, dist-tags, tarball, and closure
+      for (const hdrs of [viewerHeaders, projTokHeaders]) {
+        expect((await fetch(`${baseUrl}/api/studio/npm/@valdevra/secret-kit`, { headers: hdrs })).status).toBe(403);
+        expect((await fetch(`${baseUrl}/api/studio/npm/-/package/@valdevra/secret-kit/dist-tags`, { headers: hdrs })).status).toBe(403);
+        expect((await fetch(`${baseUrl}/api/studio/npm/@valdevra/secret-kit/-/secret-kit-1.0.0.tgz`, { headers: hdrs })).status).toBe(403);
+      }
+      expect((await fetch(`${baseUrl}/api/studio/packages/closure/${encodeURIComponent(privKey)}/1.0.0`, { headers: viewerHeaders })).status).toBe(403);
+
+      // 3. Superadmin PUT publish with mismatched tarball name vs URL target MUST fail with 400 PACKAGE_NAME_MISMATCH
+      const wrongTar = buildNpmTarball({
+        'package.json': JSON.stringify({ name: '@valdevra/other-pkg', version: '1.0.0' }),
+      });
+      const mismatchRes = await fetch(`${baseUrl}/api/studio/npm/@valdevra/target-pkg`, {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          'dist-tags': { latest: '1.0.0' },
+          _attachments: { 'target-pkg-1.0.0.tgz': { data: wrongTar.toString('base64') } },
+        }),
+      });
+      expect(mismatchRes.status).toBe(400);
+      expect((await mismatchRes.json()).code).toBe('PACKAGE_NAME_MISMATCH');
+
+      // 4. Enable external import explicitly, then verify loopback/metadata SSRF hosts are blocked
+      await fetch(`${baseUrl}/api/studio/packages/settings`, {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: JSON.stringify({ offlineMode: false, allowExternalImport: true }),
+      });
+      for (const blockedUrl of ['https://127.0.0.1:443', 'https://169.254.169.254', 'https://localhost:8443']) {
+        const ssrfRes = await fetch(`${baseUrl}/api/studio/packages/account/import`, {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({ name: 'left-pad', registryUrl: blockedUrl }),
+        });
+        expect(ssrfRes.status, blockedUrl).toBe(400);
+      }
+
+      // 5. Non-superadmin developer whose userId contains "superadmin" MUST NOT sync/download/install private package
+      const fakeSuperAcct = await fetch(`${baseUrl}/api/studio/auth/accounts`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          userId: 'fake-superadmin-dev',
+          email: 'dev-sub@pkg.local',
+          displayName: 'Dev Sub',
+          password: 'dev-sub-password-789!',
+        }),
+      });
+      expect(fakeSuperAcct.status).toBe(201);
+      await fetch(`${baseUrl}/api/studio/projects/${projId}/members`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ userId: 'fake-superadmin-dev', roleId: 'developer' }),
+      });
+      const devLogin = await fetch(`${baseUrl}/api/studio/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'dev-sub@pkg.local', password: 'dev-sub-password-789!' }),
+      });
+      expect(devLogin.status).toBe(200);
+      const devHeaders = {
+        Authorization: `Bearer ${(await devLogin.json()).token}`,
+        'Content-Type': 'application/json',
+      };
+      const addDevRepo = await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/repositories`, {
+        method: 'POST',
+        headers: devHeaders,
+        body: JSON.stringify({
+          name: 'Dev Internal',
+          registryUrl: `${baseUrl}/api/studio/npm`,
+          scopes: ['@valdevra'],
+          authMode: 'none',
+        }),
+      });
+      expect(addDevRepo.status).toBe(201);
+      const devRepoId = (await addDevRepo.json()).repository.id as string;
+      const syncJson = await (
+        await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/repositories/${devRepoId}/sync`, {
+          method: 'POST',
+          headers: devHeaders,
+        })
+      ).json();
+      expect(syncJson.discovered).toBe(0);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/download`, {
+            method: 'POST',
+            headers: devHeaders,
+            body: JSON.stringify({ name: '@valdevra/secret-kit', version: '1.0.0' }),
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/install`, {
+            method: 'POST',
+            headers: devHeaders,
+            body: JSON.stringify({ name: '@valdevra/secret-kit', version: '1.0.0' }),
+          })
+        ).status
+      ).toBe(403);
+
+      // 6. Public package depending on private @valdevra/secret-kit MUST NOT leak private metadata in /closure
+      //    and MUST fail closed (422 DEPENDENCY_CLOSURE_FAILED) on non-superadmin project install
+      const pubWrapRes = await fetch(`${baseUrl}/api/studio/packages/account/upload`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          visibility: 'published',
+          origin: 'framework',
+          manifest: {
+            name: '@valdevra/public-wrapper',
+            version: '1.0.0',
+            description: 'Public wrapper',
+            dependencies: { '@valdevra/secret-kit': '1.0.0' },
+          },
+          entryCode: 'export const wrapped = true;\n',
+        }),
+      });
+      expect(pubWrapRes.status).toBe(201);
+      const pubWrapKey = (await pubWrapRes.json()).package.key as string;
+      const devClosureRes = await fetch(
+        `${baseUrl}/api/studio/packages/closure/${encodeURIComponent(pubWrapKey)}/1.0.0`,
+        { headers: devHeaders }
+      );
+      expect(devClosureRes.status).toBe(200);
+      const devClosure = await devClosureRes.json();
+      expect(devClosure.ok).toBe(false);
+      expect(devClosure.resolved.some((r: { name: string }) => r.name === '@valdevra/secret-kit')).toBe(false);
+      expect(devClosure.missing.some((m: { dependency: string }) => m.dependency === '@valdevra/secret-kit')).toBe(true);
+      const devInstallWrap = await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/install`, {
+        method: 'POST',
+        headers: devHeaders,
+        body: JSON.stringify({ name: '@valdevra/public-wrapper', version: '1.0.0' }),
+      });
+      expect(devInstallWrap.status).toBe(422);
+      expect((await devInstallWrap.json()).code).toBe('DEPENDENCY_CLOSURE_FAILED');
+
+      // 7. Backup restore rejects unsafe backslash artifact paths before writing any file
+      const badBackupRes = await fetch(`${baseUrl}/api/studio/packages/restore`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          backup: {
+            schema: 'valdevra-package-ecosystem-backup-v1',
+            packages: {},
+            artifacts: {
+              'valid-first.tgz': Buffer.from('x').toString('base64'),
+              '..\\escape.tgz': Buffer.from('y').toString('base64'),
+            },
+          },
+        }),
+      });
+      expect(badBackupRes.status).toBe(400);
+    } finally {
+      await stopServer(server);
+    }
+  });
 });
+

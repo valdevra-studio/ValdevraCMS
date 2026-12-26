@@ -515,7 +515,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             { id: 'proj-cat-plugins', label: 'Plugin Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'plugins'), icon: Puzzle },
             { id: 'proj-cat-themes', label: 'Theme Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'themes'), icon: Palette },
             { id: 'proj-cat-master', label: 'Master Plugins', path: cmsRoutes.projectCatalog(routeProjectId, 'master-plugins'), icon: Boxes },
-            { id: 'proj-cat-framework-packages', label: 'Framework Packages', path: cmsRoutes.projectCatalog(routeProjectId, 'framework-packages'), icon: Package },
+            { id: 'proj-cat-framework-packages', label: 'Packages', path: cmsRoutes.projectCatalog(routeProjectId, 'framework-packages'), icon: Package },
           ],
         };
       }

@@ -44,7 +44,7 @@ const KIND_LABELS: Record<CatalogItemKind, string> = {
   'website-widget': 'Website Widget',
   'dashboard-widget': 'Dashboard Widget',
   core: 'Core Module',
-  'framework-package': 'Framework Package',
+  'framework-package': 'Package',
 };
 
 function OrganizerForm({

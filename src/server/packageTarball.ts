@@ -233,8 +233,11 @@ function readTarString(buf: Buffer, start: number, end: number): string {
 function readTarOctal(buf: Buffer, start: number, end: number): number {
   const raw = readTarString(buf, start, end).trim();
   if (!raw) return 0;
+  if (!/^[0-7]+$/.test(raw)) {
+    throw new Error(`Invalid octal header value in tar archive: "${raw}".`);
+  }
   const val = Number.parseInt(raw, 8);
-  if (!Number.isFinite(val) || val < 0) {
+  if (!Number.isSafeInteger(val) || val < 0) {
     throw new Error(`Invalid octal header value in tar archive: "${raw}".`);
   }
   return val;
@@ -299,22 +302,27 @@ export function inspectNpmTarball(tgzBuffer: Buffer): InspectedTarball {
       continue;
     }
 
+    if (entries.length + 1 > MAX_TARBALL_ENTRIES) {
+      throw new Error(`Tarball exceeds maximum allowed entries (${MAX_TARBALL_ENTRIES}).`);
+    }
+    if (typeFlag === '0') {
+      if (totalUncompressed + size > MAX_TARBALL_UNCOMPRESSED_BYTES) {
+        throw new Error(`Tarball exceeds uncompressed limit (${MAX_TARBALL_UNCOMPRESSED_BYTES} bytes).`);
+      }
+      totalUncompressed += size;
+    }
+
+    const entryContent =
+      typeFlag === '5' ? Buffer.alloc(0) : Buffer.from(tarBuf.subarray(offset, offset + size));
     entries.push({
       name: cleanName,
       type: typeFlag === '5' ? 'directory' : 'file',
       mode: mode & 0o777,
       size,
-      content: typeFlag === '5' ? Buffer.alloc(0) : Buffer.from(tarBuf.subarray(offset, offset + size)),
+      content: entryContent,
     });
-    if (entries.length > MAX_TARBALL_ENTRIES) {
-      throw new Error(`Tarball exceeds maximum allowed entries (${MAX_TARBALL_ENTRIES}).`);
-    }
 
     if (typeFlag === '0') {
-      totalUncompressed += size;
-      if (totalUncompressed > MAX_TARBALL_UNCOMPRESSED_BYTES) {
-        throw new Error(`Tarball exceeds uncompressed limit (${MAX_TARBALL_UNCOMPRESSED_BYTES} bytes).`);
-      }
       const lower = cleanName.toLowerCase();
       if (lower === 'package/package.json') {
         manifestBuf = entries[entries.length - 1]!.content;

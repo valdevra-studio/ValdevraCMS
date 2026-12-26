@@ -127,7 +127,7 @@ const ORIGIN_BACK_MAP: Record<RouteOriginKey, RouteBackTarget> = {
   'catalog-plugins': { label: 'Plugin Catalog', href: '/admin/catalog/plugins' },
   'catalog-master-plugins': { label: 'Master Plugins', href: '/admin/catalog/master-plugins' },
   'catalog-framework-packages': {
-    label: 'Framework Packages',
+    label: 'Packages',
     href: '/admin/catalog/framework-packages',
   },
   'catalog-core': { label: 'Core Catalog', href: '/admin/catalog/core' },
@@ -217,7 +217,7 @@ export function resolveProjectBackTarget(
   }
   if (fromParam === 'catalog-framework-packages') {
     return {
-      label: 'Framework Packages',
+      label: 'Packages',
       href: cmsRoutes.projectCatalog(projectId, 'framework-packages'),
     };
   }

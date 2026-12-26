@@ -250,7 +250,8 @@ export function ValdevraRuntimeProvider({ children }: { children: React.ReactNod
             return (
               <div
                 key={toast.id}
-                className={`flex items-start gap-3 rounded-lg border p-3.5 shadow-sm ${tone}`}
+                data-valdevra-toast={toast.variant}
+                className={`flex items-start gap-3 rounded-lg border p-3.5 shadow-lg backdrop-blur-md ${tone}`}
               >
                 <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div className="min-w-0 flex-1 text-xs">

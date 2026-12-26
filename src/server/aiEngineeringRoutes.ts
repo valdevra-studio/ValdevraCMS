@@ -53,6 +53,25 @@ function readJsonSafe<T>(filePath: string): T | null {
   }
 }
 
+const UNSAFE_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasUnsafeKey(value: unknown, depth = 0): boolean {
+  if (depth > 12 || value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some((item) => hasUnsafeKey(item, depth + 1));
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    if (UNSAFE_JSON_KEYS.has(key)) return true;
+    if (hasUnsafeKey((value as Record<string, unknown>)[key], depth + 1)) return true;
+  }
+  return false;
+}
+
+function isSafeWorkspaceFilePath(rawPath: string): boolean {
+  if (!rawPath || rawPath.length > 260) return false;
+  if (rawPath.includes('..') || rawPath.includes('\\') || rawPath.includes('\0')) return false;
+  if (rawPath.startsWith('/') || /^[a-zA-Z]:/.test(rawPath)) return false;
+  return true;
+}
+
 export function mountAiEngineeringRoutes(app: Express, options: AiEngineeringRoutesOptions): { routes: string[] } {
   const rootDir = options.dataDir ?? path.resolve(process.cwd(), '.valdevra-data', 'ai-engineering');
   const builderFile = path.join(rootDir, 'builder-state.json');
@@ -131,6 +150,10 @@ export function mountAiEngineeringRoutes(app: Express, options: AiEngineeringRou
       res.status(400).json({ error: 'Request body must include a valid "state" object.' });
       return;
     }
+    if (hasUnsafeKey(body.state)) {
+      res.status(400).json({ code: 'UNSAFE_PAYLOAD', error: 'Rejected unsafe object key in JSON payload.' });
+      return;
+    }
     writeJsonAtomic(builderFile, body.state);
     res.status(200).json({ ok: true, savedAt: new Date().toISOString() });
   });
@@ -150,11 +173,15 @@ export function mountAiEngineeringRoutes(app: Express, options: AiEngineeringRou
       res.status(400).json({ error: 'Valid "workspace" object with files array is required.' });
       return;
     }
+    if (hasUnsafeKey(body.workspace)) {
+      res.status(400).json({ code: 'UNSAFE_PAYLOAD', error: 'Rejected unsafe object key in JSON payload.' });
+      return;
+    }
     const sanitized: ProjectWorkspaceState = {
       ...body.workspace,
       projectId: ctx.projectId,
       files: body.workspace.files
-        .filter((f) => f && typeof f.path === 'string' && !f.path.includes('..') && typeof f.content === 'string')
+        .filter((f) => f && typeof f.path === 'string' && isSafeWorkspaceFilePath(f.path) && typeof f.content === 'string')
         .slice(0, 200),
       updatedAt: new Date().toISOString(),
     };

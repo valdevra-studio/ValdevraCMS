@@ -663,7 +663,7 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                   </div>
                   <p className="font-mono text-[10px] opacity-70">{env.domain}</p>
                   <p className="text-[11px] opacity-75">DB Target: <span className="font-mono">{env.databaseTarget}</span></p>
-                  <p className="text-[11px] opacity-75">Storage: <span className="font-mono">{env.storageBucket}</span></p>
+                  <p className="text-[11px] opacity-75 truncate" title={`Storage: ${env.storageBucket}`}>Storage: <span className="font-mono">{env.storageBucket}</span></p>
                   <div className="pt-1 space-y-1">
                     <p className="font-semibold text-[10px] uppercase opacity-60">Public Variables</p>
                     {Object.entries(env.publicVars).map(([k, v]) => (

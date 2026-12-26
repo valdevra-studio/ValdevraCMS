@@ -1,4 +1,4 @@
-import { ValdevraDatabaseError } from '../../valdevra/database.ts';
+import { ValdevraDatabaseError, normalizeDatabaseError } from '../../valdevra/database.ts';
 import { FIRESTORE_PROVIDER_ID } from '../../plugins/valdevra-multi-database/core/providerCatalog.ts';
 import {
   hasForbiddenRepositoryKey,
@@ -149,22 +149,48 @@ export class FirestoreCmsRepository implements ProjectCmsRepository {
     }
   }
 
+  private async fetchWithTimeout(
+    url: string,
+    init: RequestInit,
+    timeoutMs = 8_000
+  ): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      throw normalizeDatabaseError(err, FIRESTORE_PROVIDER_ID);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private mapHttpError(status: number, context: string): ValdevraDatabaseError {
+    const code =
+      status === 401 || status === 403
+        ? 'AUTHENTICATION_FAILURE'
+        : status === 429
+          ? 'RATE_LIMIT'
+          : 'PROVIDER_UNAVAILABLE';
+    return new ValdevraDatabaseError(
+      code,
+      `${context} failed with HTTP ${status}.`,
+      { providerId: FIRESTORE_PROVIDER_ID, status }
+    );
+  }
+
   private async listCollectionDocs(subcollection: string): Promise<FirestoreDocument[]> {
     const docs: FirestoreDocument[] = [];
     let pageToken = '';
     for (let page = 0; page < 20; page++) {
       const qs = new URLSearchParams({ pageSize: '100' });
       if (pageToken) qs.set('pageToken', pageToken);
-      const res = await fetch(`${this.rootDocumentsUrl}/${subcollection}?${qs.toString()}`, {
+      const res = await this.fetchWithTimeout(`${this.rootDocumentsUrl}/${subcollection}?${qs.toString()}`, {
         headers: this.headers(),
       });
       if (res.status === 404) return [];
       if (!res.ok) {
-        throw new ValdevraDatabaseError(
-          res.status === 429 ? 'RATE_LIMIT' : 'PROVIDER_UNAVAILABLE',
-          `Firestore list "${subcollection}" failed with HTTP ${res.status}.`,
-          { providerId: FIRESTORE_PROVIDER_ID, status: res.status }
-        );
+        throw this.mapHttpError(res.status, `Firestore list "${subcollection}"`);
       }
       const data = (await res.json()) as { documents?: FirestoreDocument[]; nextPageToken?: string };
       docs.push(...(data.documents ?? []));
@@ -181,33 +207,25 @@ export class FirestoreCmsRepository implements ProjectCmsRepository {
     for (const [k, v] of Object.entries(rawFields)) {
       fields[k] = encodeValue(v);
     }
-    const res = await fetch(`${this.rootDocumentsUrl}/${subcollection}/${encodeURIComponent(docId)}`, {
+    const res = await this.fetchWithTimeout(`${this.rootDocumentsUrl}/${subcollection}/${encodeURIComponent(docId)}`, {
       method: 'PATCH',
       headers: this.headers(),
       body: JSON.stringify({ fields }),
     });
     if (!res.ok) {
-      throw new ValdevraDatabaseError(
-        res.status === 429 ? 'RATE_LIMIT' : 'PROVIDER_UNAVAILABLE',
-        `Firestore upsert "${subcollection}/${docId}" failed with HTTP ${res.status}.`,
-        { providerId: FIRESTORE_PROVIDER_ID, status: res.status }
-      );
+      throw this.mapHttpError(res.status, `Firestore upsert "${subcollection}/${docId}"`);
     }
   }
 
   private async deleteDoc(subcollection: string, docId: string): Promise<void> {
     this.assertWritable();
     this.assertSafeDocId(docId);
-    const res = await fetch(`${this.rootDocumentsUrl}/${subcollection}/${encodeURIComponent(docId)}`, {
+    const res = await this.fetchWithTimeout(`${this.rootDocumentsUrl}/${subcollection}/${encodeURIComponent(docId)}`, {
       method: 'DELETE',
       headers: this.headers(),
     });
     if (!res.ok && res.status !== 404) {
-      throw new ValdevraDatabaseError(
-        'PROVIDER_UNAVAILABLE',
-        `Firestore delete "${subcollection}/${docId}" failed with HTTP ${res.status}.`,
-        { providerId: FIRESTORE_PROVIDER_ID, status: res.status }
-      );
+      throw this.mapHttpError(res.status, `Firestore delete "${subcollection}/${docId}"`);
     }
   }
 
@@ -248,16 +266,12 @@ export class FirestoreCmsRepository implements ProjectCmsRepository {
   }
 
   async getSettings(): Promise<CmsSettingsRecord | null> {
-    const res = await fetch(`${this.rootDocumentsUrl}/cms_settings/default`, {
+    const res = await this.fetchWithTimeout(`${this.rootDocumentsUrl}/cms_settings/default`, {
       headers: this.headers(),
     });
     if (res.status === 404) return null;
     if (!res.ok) {
-      throw new ValdevraDatabaseError(
-        'PROVIDER_UNAVAILABLE',
-        `Firestore settings read failed with HTTP ${res.status}.`,
-        { providerId: FIRESTORE_PROVIDER_ID, status: res.status }
-      );
+      throw this.mapHttpError(res.status, 'Firestore settings read');
     }
     const doc = (await res.json()) as FirestoreDocument;
     const f = decodeFields(doc.fields);

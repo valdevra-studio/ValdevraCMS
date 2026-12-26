@@ -34,6 +34,7 @@ import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { getStudioAuthHeaders } from '@/src/valdevra/authBridge';
+import { StudioAuthPanel } from './StudioAuthPanel';
 
 interface FrameworkPackagesCatalogTabProps {
   search: string;
@@ -131,6 +132,7 @@ export function FrameworkPackagesCatalogTab({
   const [visibleLimit, setVisibleLimit] = useState(24);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
 
   // Server-backed account repository state
   const [accountFilter, setAccountFilter] = useState<'all' | 'my' | 'published' | 'private' | 'framework' | 'imported'>('all');
@@ -216,10 +218,8 @@ export function FrameworkPackagesCatalogTab({
       setAccountStats(null);
       setTokens([]);
       setAuditEntries([]);
-      setFeedback({
-        type: 'err',
-        text: 'Sign in with a Studio account to manage your Account Repository, tokens, and audit logs.',
-      });
+      setAuthRequired(true);
+      setFeedback(null);
       return;
     }
     setBusy(true);
@@ -231,6 +231,12 @@ export function FrameworkPackagesCatalogTab({
         authFetch('/api/studio/packages/migration/status'),
         authFetch('/api/studio/packages/audit'),
       ]);
+      if (accRes.status === 401) {
+        setAuthRequired(true);
+        setFeedback(null);
+        return;
+      }
+      setAuthRequired(false);
       if (accRes.ok) {
         const d = await accRes.json();
         setAccountPackages(d.packages ?? []);
@@ -256,7 +262,7 @@ export function FrameworkPackagesCatalogTab({
         setAuditEntries(d.audit ?? []);
       }
     } catch {
-      setFeedback({ type: 'err', text: 'Sign in with a Studio account to manage repository packages and tokens.' });
+      setFeedback({ type: 'err', text: 'Failed to load account package repository.' });
     } finally {
       setBusy(false);
     }
@@ -509,20 +515,20 @@ export function FrameworkPackagesCatalogTab({
   return (
     <div className="space-y-4">
       {/* Zero-Impact Guarantee Banner */}
-      <div className="rounded-lg border border-sky-200 bg-sky-50/80 px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="rounded-lg border border-sky-200 bg-sky-50/80 dark:border-sky-500/30 dark:bg-sky-950/40 px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-2.5 min-w-0">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-sky-950">
-              {VALDEVRA_ORGANIZATION_NAME} Organization ({VALDEVRA_ORGANIZATION_SCOPE}) · Framework Packages Catalog
+            <p className="text-xs font-semibold text-sky-950 dark:text-sky-100">
+              {VALDEVRA_ORGANIZATION_NAME} Organization ({VALDEVRA_ORGANIZATION_SCOPE}) · Packages Catalog
             </p>
-            <p className="text-[11px] text-sky-900/80">
+            <p className="text-[11px] text-sky-900/80 dark:text-sky-200/85">
               Official first-party scope:{' '}
-              <code className="rounded bg-white/80 px-1 py-0.5 font-mono text-[10px] font-semibold">
+              <code className="rounded bg-white/80 dark:bg-sky-900/50 dark:text-sky-100 px-1 py-0.5 font-mono text-[10px] font-semibold">
                 {VALDEVRA_ORGANIZATION_SCOPE}
               </code>
               . Inert metadata discovery tagged{' '}
-              <code className="rounded bg-white/80 px-1 py-0.5 font-mono text-[10px]">
+              <code className="rounded bg-white/80 dark:bg-sky-900/50 dark:text-sky-100 px-1 py-0.5 font-mono text-[10px]">
                 {FRAMEWORK_PACKAGE_CATALOG_TAG}
               </code>
               . Zero automatic Studio runtime impact; Master Plugin Registry remains independent.
@@ -536,7 +542,7 @@ export function FrameworkPackagesCatalogTab({
               cmsRoutes.projectPackages(activeProjectId || targetProjectId || 'project-default')
             )
           }
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 cursor-pointer whitespace-nowrap"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 dark:border-sky-400/40 dark:bg-sky-900/60 dark:text-sky-100 dark:hover:bg-sky-800/70 cursor-pointer whitespace-nowrap"
         >
           <Package className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Project Packages</span>
@@ -593,13 +599,23 @@ export function FrameworkPackagesCatalogTab({
         ) : null}
       </div>
 
+      {subTab !== 'discovery' && authRequired ? (
+        <StudioAuthPanel
+          title="Sign in to manage your Account Repository"
+          onAuthenticated={() => {
+            setAuthRequired(false);
+            void loadAccountData();
+          }}
+        />
+      ) : null}
+
       {feedback ? (
         <div
           role="status"
           className={`flex items-start justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
             feedback.type === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/40 dark:text-emerald-200'
+              : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/35 dark:bg-rose-950/40 dark:text-rose-200'
           }`}
         >
           <div className="flex items-start gap-2">
@@ -649,34 +665,36 @@ export function FrameworkPackagesCatalogTab({
               </button>
             ))}
 
-            <select
-              aria-label="Filter framework package category"
-              value={pkgCategory}
-              onChange={(e) => {
-                setPkgCategory(e.target.value);
-                setVisibleLimit(24);
-              }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800"
-            >
-              <option value="all">All Categories</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.label} ({cat.count})
-                </option>
-              ))}
-            </select>
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+              <select
+                aria-label="Filter package category"
+                value={pkgCategory}
+                onChange={(e) => {
+                  setPkgCategory(e.target.value);
+                  setVisibleLimit(24);
+                }}
+                className="min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800"
+              >
+                <option value="all">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.label} ({cat.count})
+                  </option>
+                ))}
+              </select>
 
-            <select
-              aria-label="Sort framework packages"
-              value={pkgSort}
-              onChange={(e) => setPkgSort(e.target.value as 'name' | 'version' | 'updated' | 'organization')}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800"
-            >
-              <option value="name">Sort: Name</option>
-              <option value="organization">Sort: Organization</option>
-              <option value="version">Sort: Version</option>
-              <option value="updated">Sort: Recently Updated</option>
-            </select>
+              <select
+                aria-label="Sort packages"
+                value={pkgSort}
+                onChange={(e) => setPkgSort(e.target.value as 'name' | 'version' | 'updated' | 'organization')}
+                className="min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800"
+              >
+                <option value="name">Sort: Name</option>
+                <option value="organization">Sort: Organization</option>
+                <option value="version">Sort: Version</option>
+                <option value="updated">Sort: Recently Updated</option>
+              </select>
+            </div>
           </div>
 
           {selectedPkg ? (
@@ -689,7 +707,7 @@ export function FrameworkPackagesCatalogTab({
                     <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700">
                       {selectedPkg.npmName}@{selectedPkg.version}
                     </span>
-                    <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-800">
+                    <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-800 dark:border-sky-500/35 dark:bg-sky-950/50 dark:text-sky-200">
                       {FRAMEWORK_PACKAGE_CATALOG_TAG}
                     </span>
                   </div>
@@ -771,18 +789,18 @@ export function FrameworkPackagesCatalogTab({
                   </div>
                   <p className="text-xs text-slate-600 line-clamp-2">{pkg.description}</p>
                   <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                    <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-950/50 dark:text-emerald-300">
                       {pkg.scope}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
+                    <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:border dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-200">
                       <Tag className="h-2.5 w-2.5" aria-hidden="true" />
                       {FRAMEWORK_PACKAGE_CATALOG_TAG}
                     </span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       {pkg.categoryLabel}
                     </span>
                     {pkg.legacyWorkspaceName ? (
-                      <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                      <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/50 dark:text-amber-200">
                         Alias → {pkg.canonicalNpmName}
                       </span>
                     ) : null}
@@ -826,7 +844,7 @@ export function FrameworkPackagesCatalogTab({
       ) : null}
 
       {/* SUBTAB 2: ACCOUNT-OWNED REPOSITORY */}
-      {subTab === 'account' ? (
+      {subTab === 'account' && !authRequired ? (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -879,7 +897,7 @@ export function FrameworkPackagesCatalogTab({
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Official {VALDEVRA_ORGANIZATION_SCOPE}</p>
-                <p className="mt-0.5 text-sm font-bold text-emerald-800">{accountStats.officialCount}</p>
+                <p className="mt-0.5 text-sm font-bold text-emerald-800 dark:text-emerald-300">{accountStats.officialCount}</p>
                 <p className="text-[10px] text-slate-500">First-party packages</p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
@@ -890,7 +908,7 @@ export function FrameworkPackagesCatalogTab({
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Downloads / Deprecated</p>
                 <p className="mt-0.5 text-sm font-bold text-slate-900">
-                  {accountStats.totalDownloads} <span className="text-xs font-medium text-amber-700">/ {accountStats.deprecatedVersions} dep</span>
+                  {accountStats.totalDownloads} <span className="text-xs font-medium text-amber-700 dark:text-amber-300">/ {accountStats.deprecatedVersions} dep</span>
                 </p>
                 <p className="text-[10px] text-slate-500">{accountStats.totalPackages} total package(s)</p>
               </div>
@@ -901,8 +919,8 @@ export function FrameworkPackagesCatalogTab({
             <div
               className={`rounded-lg border px-3.5 py-2.5 text-xs ${
                 closureResult.ok
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                  : 'border-amber-200 bg-amber-50 text-amber-900'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/40 dark:text-emerald-200'
+                  : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-200'
               }`}
             >
               <strong>Dependency Closure ({closureResult.name}):</strong> {closureResult.detail}
@@ -970,7 +988,7 @@ export function FrameworkPackagesCatalogTab({
                 accept=".tgz,application/gzip"
                 aria-label="Upload .tgz tarball"
                 onChange={(e) => setTgzFile(e.target.files?.[0] ?? null)}
-                className="text-xs text-slate-600 file:mr-2 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-2 file:py-1 file:text-xs"
+                className="text-xs text-slate-600 file:mr-2 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-2 file:py-1 file:text-xs file:text-slate-700 hover:file:bg-slate-100 dark:text-slate-300 dark:file:border-slate-600 dark:file:bg-slate-800 dark:file:text-slate-100 dark:hover:file:bg-slate-700"
               />
             </div>
             {!tgzFile ? (
@@ -1061,8 +1079,8 @@ export function FrameworkPackagesCatalogTab({
                         <span
                           className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                             pkg.isFirstParty || pkg.name.startsWith(`${VALDEVRA_ORGANIZATION_SCOPE}/`)
-                              ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : 'border border-slate-200 bg-slate-100 text-slate-600'
+                              ? 'border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'border border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                           }`}
                         >
                           {pkg.isFirstParty || pkg.name.startsWith(`${VALDEVRA_ORGANIZATION_SCOPE}/`)
@@ -1074,8 +1092,8 @@ export function FrameworkPackagesCatalogTab({
                         <span
                           className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
                             pkg.visibility === 'published'
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:border-emerald-500/35 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200 dark:border-amber-500/35 dark:bg-amber-950/50 dark:text-amber-200'
                           }`}
                         >
                           {pkg.visibility === 'private' ? <Lock className="h-2.5 w-2.5" aria-hidden="true" /> : null}
@@ -1225,7 +1243,7 @@ export function FrameworkPackagesCatalogTab({
                               setFeedback({ type: 'err', text: d.error || 'Could not deprecate version.' });
                             }
                           }}
-                          className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
+                          className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60 cursor-pointer"
                         >
                           Deprecate
                         </button>
@@ -1250,7 +1268,7 @@ export function FrameworkPackagesCatalogTab({
       ) : null}
 
       {/* SUBTAB 3: PROJECT-SCOPED ACCESS TOKENS */}
-      {subTab === 'tokens' ? (
+      {subTab === 'tokens' && !authRequired ? (
         <div className="space-y-4">
           <form onSubmit={handleCreateToken} className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
             <h3 className="text-sm font-bold text-slate-900">Mint Scoped Registry Token</h3>
@@ -1298,16 +1316,16 @@ export function FrameworkPackagesCatalogTab({
           </form>
 
           {freshToken ? (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-1.5">
-              <p className="text-xs font-semibold text-amber-950">Copy your new token now (shown once):</p>
+            <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-950/40 p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-amber-950 dark:text-amber-100">Copy your new token now (shown once):</p>
               <div className="flex items-center gap-2">
-                <code className="flex-1 rounded bg-white px-2 py-1 font-mono text-[11px] text-slate-900 break-all border border-amber-200">
+                <code className="flex-1 rounded bg-white dark:bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-900 dark:text-slate-100 break-all border border-amber-200 dark:border-amber-500/35">
                   {freshToken}
                 </code>
                 <button
                   type="button"
                   onClick={() => void navigator.clipboard?.writeText(freshToken)}
-                  className="inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 dark:border-amber-400/40 dark:bg-amber-900/60 dark:text-amber-100 cursor-pointer"
                 >
                   <Copy className="h-3 w-3" aria-hidden="true" />
                   Copy
@@ -1332,7 +1350,7 @@ export function FrameworkPackagesCatalogTab({
                   <button
                     type="button"
                     onClick={() => void handleRevokeToken(tok.id)}
-                    className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-950/50 dark:text-rose-200 dark:hover:bg-rose-900/60 cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" aria-hidden="true" />
                     Revoke
@@ -1345,14 +1363,14 @@ export function FrameworkPackagesCatalogTab({
       ) : null}
 
       {/* SUBTAB 4: MIGRATION & AUDIT */}
-      {subTab === 'migration' ? (
+      {subTab === 'migration' && !authRequired ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Controlled Catalog Migration Verification</h3>
                 <p className="text-xs text-slate-500">
-                  Migrated from retired plugin <code>valdevra-packages-registry</code> → <code>Catalog → Framework Packages (@valdevra)</code>. Registry packages now live exclusively in Catalog; Master Plugin Registry remains independent.
+                  Migrated from retired plugin <code>valdevra-packages-registry</code> → <code>Catalog → Packages (@valdevra)</code>. Registry packages now live exclusively in Catalog; Master Plugin Registry remains independent.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1369,7 +1387,7 @@ export function FrameworkPackagesCatalogTab({
                   <button
                     type="button"
                     onClick={() => void handleMigrationAction('rollback')}
-                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60 cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
                     Rollback Metadata
@@ -1394,7 +1412,7 @@ export function FrameworkPackagesCatalogTab({
               </div>
               <div className="rounded border border-slate-100 bg-slate-50 p-3">
                 <span className="text-slate-500 block">Integrity Check</span>
-                <span className="font-bold text-emerald-700">
+                <span className="font-bold text-emerald-700 dark:text-emerald-300">
                   {migrationCheck.uniqueIds && migrationCheck.missingIds.length === 0 ? 'PASSED' : 'CHECK'}
                 </span>
               </div>

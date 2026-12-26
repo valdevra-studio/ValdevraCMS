@@ -19,6 +19,7 @@ import { navigateWithValdevra } from '@/src/core/navigation';
 import { cmsRoutes } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { getStudioAuthHeaders } from '@/src/valdevra/authBridge';
+import { StudioAuthPanel } from '../StudioAuthPanel';
 
 interface ProjectPackagesViewProps {
   projectId: string;
@@ -88,6 +89,7 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
   const [offlineMode, setOfflineMode] = useState(true);
   const [npmrcText, setNpmrcText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Add repository form
@@ -96,6 +98,13 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
   const [repoScopes, setRepoScopes] = useState('@valdevra');
 
   const loadData = useCallback(async () => {
+    const authHeaders = getStudioAuthHeaders();
+    if (!authHeaders.Authorization && Object.keys(authHeaders).length === 0) {
+      setAuthRequired(true);
+      setFeedback(null);
+      setBusy(false);
+      return;
+    }
     setBusy(true);
     try {
       const [pkgRes, rcRes] = await Promise.all([
@@ -103,6 +112,7 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
         authFetch(`/api/studio/projects/${encodeURIComponent(projectId)}/packages/npmrc`),
       ]);
       if (pkgRes.ok) {
+        setAuthRequired(false);
         const d = await pkgRes.json();
         setRepositories(d.repositories ?? []);
         setPackages(d.packages ?? []);
@@ -113,9 +123,12 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
           setInternalRegistryUrl(d.internalRegistryUrl);
           setRepoUrl((prev) => prev || d.internalRegistryUrl);
         }
+      } else if (pkgRes.status === 401) {
+        setAuthRequired(true);
+        setFeedback(null);
       } else {
         const d = await pkgRes.json().catch(() => ({}));
-        setFeedback({ type: 'err', text: d.error || 'Sign in to manage this project’s packages.' });
+        setFeedback({ type: 'err', text: d.error || 'Failed to load project package state.' });
       }
       if (rcRes.ok) {
         const d = await rcRes.json();
@@ -270,7 +283,7 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
             <h1 className="text-xl font-bold tracking-tight text-slate-900">
               {project?.name ?? projectId} · Packages
             </h1>
-            <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-800">
+            <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-800 dark:border-sky-500/35 dark:bg-sky-950/60 dark:text-sky-200">
               {offlineMode ? 'Internal / Offline Mode' : 'Internal + Import'}
             </span>
           </div>
@@ -286,37 +299,49 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
           className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer whitespace-nowrap"
         >
           <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-          Browse Framework Catalog
+          Browse Packages Catalog
         </button>
       </div>
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <p className="text-[11px] font-medium text-slate-500 uppercase">Repositories</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{repositories.length}</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <p className="text-[11px] font-medium text-slate-500 uppercase">Installed</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{installedList.length}</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <p className="text-[11px] font-medium text-slate-500 uppercase">Disabled (Default)</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700">{disabledList.length}</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-          <p className="text-[11px] font-medium text-slate-500 uppercase">Updates Available</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-sky-700">{updatesList.length}</p>
-        </div>
-      </div>
+      {authRequired ? (
+        <StudioAuthPanel
+          title="Sign in to manage project packages"
+          onAuthenticated={() => {
+            setAuthRequired(false);
+            void loadData();
+          }}
+        />
+      ) : null}
+
+      {!authRequired ? (
+        <>
+          {/* Summary Stats */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+              <p className="text-[11px] font-medium text-slate-500 uppercase">Repositories</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{repositories.length}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+              <p className="text-[11px] font-medium text-slate-500 uppercase">Installed</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{installedList.length}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+              <p className="text-[11px] font-medium text-slate-500 uppercase">Disabled (Default)</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{disabledList.length}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+              <p className="text-[11px] font-medium text-slate-500 uppercase">Updates Available</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-sky-700 dark:text-sky-300">{updatesList.length}</p>
+            </div>
+          </div>
 
       {feedback ? (
         <div
           role="status"
           className={`flex items-start justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
             feedback.type === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/40 dark:text-emerald-200'
+              : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/35 dark:bg-rose-950/40 dark:text-rose-200'
           }`}
         >
           <div className="flex items-start gap-2">
@@ -442,7 +467,7 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
                   <button
                     type="button"
                     onClick={() => void handleRemoveRepo(repo.id)}
-                    className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-950/50 dark:text-rose-200 dark:hover:bg-rose-900/60 cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" aria-hidden="true" />
                     Remove
@@ -452,7 +477,7 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
             ))}
             {repositories.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                No repositories registered for this project yet. Add one above or from Catalog → Framework Packages.
+                No repositories registered for this project yet. Add one above or from Catalog → Packages.
               </div>
             ) : null}
           </div>
@@ -489,16 +514,16 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
                   <span
                     className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
                       pkg.state === 'ENABLED'
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-950/50 dark:text-emerald-300'
                         : pkg.state === 'INSTALLED_DISABLED' || pkg.state === 'DISABLED'
-                          ? 'border-amber-200 bg-amber-50 text-amber-800'
-                          : 'border-slate-200 bg-slate-50 text-slate-700'
+                          ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/50 dark:text-amber-200'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
                     {getPackageLifecycleLabel(pkg.state)}
                   </span>
                   {pkg.updateAvailable && pkg.latestAvailableVersion ? (
-                    <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900">
+                    <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900 dark:bg-sky-950/60 dark:text-sky-200">
                       Update: v{pkg.latestAvailableVersion}
                     </span>
                   ) : null}
@@ -545,7 +570,7 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
                         type="button"
                         disabled={busy}
                         onClick={() => void handlePackageAction('disable', pkg)}
-                        className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 cursor-pointer"
+                        className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:border-amber-500/35 dark:bg-amber-950/50 dark:text-amber-200 cursor-pointer"
                       >
                         Disable
                       </button>
@@ -574,7 +599,7 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
                       type="button"
                       disabled={busy}
                       onClick={() => void handlePackageAction('uninstall', pkg)}
-                      className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 dark:border-rose-500/35 dark:bg-rose-950/50 dark:text-rose-200 cursor-pointer"
                     >
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
                       Uninstall
@@ -619,6 +644,8 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
             ) : null}
           </div>
         </div>
+      ) : null}
+        </>
       ) : null}
     </div>
   );

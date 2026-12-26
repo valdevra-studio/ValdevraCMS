@@ -483,7 +483,7 @@ export const PACKAGES_150_CATALOG: readonly RegistryPackageSpec[] = Object.freez
           : {}),
         documentationSummary: hasExecutableRuntime
           ? `${name} — Verified @valdevra framework package catalog entry. Inert metadata only until a project explicitly adds the repository and installs it.`
-          : `${name} specification (${String(ordinal).padStart(3, '0')}/150). ${existingOverlapNote ? `Audit note: ${existingOverlapNote}. ` : ''}Inactive by default and tracked inside Catalog → Framework Packages.`,
+          : `${name} specification (${String(ordinal).padStart(3, '0')}/150). ${existingOverlapNote ? `Audit note: ${existingOverlapNote}. ` : ''}Inactive by default and tracked inside Catalog → Packages.`,
         changelog: [
           {
             version,

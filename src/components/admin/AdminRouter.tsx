@@ -592,7 +592,7 @@ export function AdminRouter() {
             : route.tab === 'master-plugins'
               ? 'Catalog / Master'
               : route.tab === 'framework-packages'
-                ? 'Catalog / Framework Packages'
+                ? 'Catalog / Packages'
                 : route.tab === 'themes'
                 ? 'Catalog / Themes'
                 : route.tab === 'dashboard-themes'

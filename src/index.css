@@ -450,3 +450,25 @@ body {
 [data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"] .awbp-card {
   padding: var(--awbp-card-pad, 1.125rem);
 }
+
+/* Global toast notifications adapt to dark admin surfaces (including AI Web Builder Pro) */
+body:has([data-valdevra-surface="admin"].dark) [data-valdevra-toast="success"] {
+  background-color: rgba(9, 20, 28, 0.96);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #d1fae5;
+}
+body:has([data-valdevra-surface="admin"].dark) [data-valdevra-toast="warning"] {
+  background-color: rgba(24, 18, 9, 0.96);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fef3c7;
+}
+body:has([data-valdevra-surface="admin"].dark) [data-valdevra-toast="error"] {
+  background-color: rgba(28, 11, 15, 0.96);
+  border-color: rgba(244, 63, 94, 0.45);
+  color: #ffe4e6;
+}
+body:has([data-valdevra-surface="admin"].dark) [data-valdevra-toast="info"] {
+  background-color: rgba(13, 20, 36, 0.96);
+  border-color: rgba(100, 116, 139, 0.45);
+  color: #e2e8f0;
+}

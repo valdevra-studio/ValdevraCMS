@@ -299,7 +299,7 @@ export function buildDeterministicResponse(input: {
     '',
     '1. Ecosystem-first check:',
     input.ecosystemSummary ??
-      'Inspect PLUGIN_CATALOG_DATABASE, Catalog → Framework Packages (@valdevra, 150+ packages), valdevra-ai-software-engineering, and valdevra-multi-database before creating new plugins.',
+      'Inspect PLUGIN_CATALOG_DATABASE, Catalog → Packages (@valdevra, 150+ packages), valdevra-ai-software-engineering, and valdevra-multi-database before creating new plugins.',
     '',
     '2. Recommended execution plan:',
     '- Confirm project scope & isolation boundary before writing files or configuration.',

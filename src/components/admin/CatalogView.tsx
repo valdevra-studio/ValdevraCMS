@@ -183,6 +183,27 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
   const resolvedRoute = resolveCatalogPrimarySection(activeTab);
   const primarySection = resolvedRoute.section;
+  const catalogTabListRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = catalogTabListRef.current;
+    if (!container) return;
+    const centerActiveTab = () => {
+      const activeTab = container.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+      if (!activeTab || container.scrollWidth <= container.clientWidth) return;
+      const containerRect = container.getBoundingClientRect();
+      const tabRect = activeTab.getBoundingClientRect();
+      const delta = tabRect.left - containerRect.left - container.clientWidth / 2 + tabRect.width / 2;
+      container.scrollLeft = Math.max(0, container.scrollLeft + delta);
+    };
+    const rafId = window.requestAnimationFrame(centerActiveTab);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(centerActiveTab) : null;
+    ro?.observe(container);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+    };
+  }, [primarySection]);
   const rawSurface = query.surface;
   const themeSurface: CatalogThemeSurface = isValidThemeSurface(rawSurface)
     ? rawSurface
@@ -1059,7 +1080,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">Catalog</h1>
             </div>
             <p className="mt-1 text-sm text-slate-600">
-              Unified catalog for plugins, themes, master suites, framework packages, widgets, and Core SDK Pro modules. Organize tags, categories, and order manually.
+              Unified catalog for plugins, themes, master suites, packages, widgets, and Core SDK Pro modules. Organize tags, categories, and order manually.
             </p>
           </div>
           {canManage ? (
@@ -1139,6 +1160,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         ) : null}
 
         <div
+          ref={catalogTabListRef}
           role="tablist"
           aria-label="Catalog sections"
           className="valdevra-scroll-strip flex w-full sm:w-fit max-w-full overflow-x-auto flex-nowrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
@@ -1172,7 +1194,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               {
                 id: 'framework-packages' as const,
                 target: 'framework-packages' as CatalogTab,
-                label: 'Framework Packages',
+                label: 'Packages',
                 Icon: Package,
               },
               {
@@ -1420,8 +1442,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           ) : (
             <p className="hidden lg:block flex-1 self-center text-xs text-slate-500">
               {effectiveShowFrameworkPackages
-                ? `Showing ${filteredFrameworkPackagesCount} inert framework package metadata entries (zero Studio runtime impact).`
-                : `Showing ${totalCount} catalog items across Plugins, Themes, Master, Framework Packages, Widgets, and Core.`}
+                ? `Showing ${filteredFrameworkPackagesCount} inert package metadata entries (zero Studio runtime impact).`
+                : `Showing ${totalCount} catalog items across Plugins, Themes, Master, Packages, Widgets, and Core.`}
             </p>
           )}
 
@@ -1429,7 +1451,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <input
               type="search"
-              aria-label={`Search ${primarySection === 'master-plugins' ? 'master' : primarySection === 'framework-packages' ? 'framework packages' : primarySection} catalog`}
+              aria-label={`Search ${primarySection === 'master-plugins' ? 'master' : primarySection === 'framework-packages' ? 'packages' : primarySection} catalog`}
               value={search}
               onChange={(e) => {
                 updateCatalogQuery({ q: e.target.value });
@@ -3602,7 +3624,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         />
       ) : null}
 
-      {/* Tab: Framework Packages (Inert Metadata Discovery & Account Repository) */}
+      {/* Tab: Packages (Inert Metadata Discovery & Account Repository) */}
       {effectiveShowFrameworkPackages ? (
         <FrameworkPackagesCatalogTab
           search={search}

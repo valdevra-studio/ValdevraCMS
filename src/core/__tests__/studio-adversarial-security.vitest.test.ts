@@ -325,6 +325,43 @@ describe('Studio Adversarial Security & Multi-Project Isolation Suite', () => {
       // Viewer's spoofed userId must NOT record an audit entry impersonating user-superadmin
       expect(events.some((e) => e.actorId === 'user-superadmin')).toBe(false);
 
+      // 9b. AI Engineering routes reject prototype-pollution keys and filter unsafe file paths
+      const protoBuilderRes = await fetch(`${baseUrl}/api/ai-engineering/builder/state`, {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: '{"state":{"__proto__":{"polluted":true}}}',
+      });
+      expect(protoBuilderRes.status).toBe(400);
+      expect((await protoBuilderRes.json()).code).toBe('UNSAFE_PAYLOAD');
+
+      const protoWsRes = await fetch(`${baseUrl}/api/ai-engineering/projects/${alphaId}/workspace`, {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: '{"workspace":{"files":[],"__proto__":{"polluted":true}}}',
+      });
+      expect(protoWsRes.status).toBe(400);
+      expect((await protoWsRes.json()).code).toBe('UNSAFE_PAYLOAD');
+
+      const unsafePathsRes = await fetch(`${baseUrl}/api/ai-engineering/projects/${alphaId}/workspace`, {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          workspace: {
+            activeBranch: 'main',
+            files: [
+              { path: 'src/ok.ts', content: 'export const ok = true;' },
+              { path: '..\\escape.ts', content: 'bad' },
+              { path: '/etc/passwd', content: 'bad' },
+              { path: 'C:\\Windows\\win.ini', content: 'bad' },
+            ],
+            commits: [],
+            audits: [],
+          },
+        }),
+      });
+      expect(unsafePathsRes.status).toBe(200);
+      expect((await unsafePathsRes.json()).fileCount).toBe(1);
+
       // 10. Disabling the member account immediately revokes active Bearer tokens
       const disableRes = await fetch(`${baseUrl}/api/studio/auth/accounts/user-alpha-viewer`, {
         method: 'PATCH',

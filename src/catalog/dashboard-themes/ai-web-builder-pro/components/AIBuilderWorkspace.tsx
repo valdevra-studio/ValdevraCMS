@@ -270,7 +270,7 @@ export function AIBuilderBanner({
 }) {
   return (
     <section
-      className="rounded-2xl border p-4 sm:p-5 space-y-2.5"
+      className="rounded-2xl border p-3.5 sm:p-4 space-y-2"
       style={{
         backgroundColor: 'var(--dash-surface)',
         borderColor: 'var(--dash-border)',
@@ -352,7 +352,7 @@ export function TemplateCard({
     <button
       type="button"
       onClick={onSelect}
-      className="flex h-full flex-col justify-between rounded-xl border p-4 text-left transition-colors hover:brightness-105 cursor-pointer"
+      className="flex h-full flex-col justify-between rounded-xl border p-3 text-left transition-colors hover:brightness-105 cursor-pointer"
       style={{
         backgroundColor: 'var(--dash-surface)',
         borderColor: 'var(--dash-border)',
@@ -369,15 +369,15 @@ export function TemplateCard({
             {template.stack}
           </span>
         </div>
-        <h3 className="mt-2.5 text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+        <h3 className="mt-1.5 text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
           {template.title}
         </h3>
-        <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--dash-text-muted)' }}>
+        <p className="mt-0.5 text-xs leading-snug" style={{ color: 'var(--dash-text-muted)' }}>
           {template.description}
         </p>
       </div>
       <span
-        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold"
+        className="mt-2 inline-flex items-center gap-1 text-xs font-semibold"
         style={{ color: 'var(--awbp-cyan-text, var(--dash-accent))' }}
       >
         Use template
@@ -953,7 +953,7 @@ export function PromptComposer({
   return (
     <div
       data-testid="ai-builder-composer"
-      className="fixed lg:sticky bottom-[calc(3.6rem+env(safe-area-inset-bottom))] lg:bottom-4 inset-x-3 lg:inset-x-auto z-20 rounded-2xl border p-2.5 sm:p-3 shadow-2xl space-y-2"
+      className="fixed lg:sticky bottom-[calc(3.6rem+env(safe-area-inset-bottom))] lg:bottom-3 inset-x-3 lg:inset-x-auto z-20 rounded-2xl border p-2.5 shadow-2xl backdrop-blur-md space-y-2"
       style={{
         backgroundColor: 'var(--dash-surface)',
         borderColor: 'var(--dash-border-strong)',
@@ -1470,7 +1470,7 @@ export function ChatWorkspace() {
         ) : null}
 
         <div
-          className={`min-w-0 space-y-3 ${
+          className={`min-w-0 space-y-2.5 ${
             historyOpen && inspectorOpen
               ? 'lg:col-span-6 xl:col-span-7'
               : historyOpen || inspectorOpen

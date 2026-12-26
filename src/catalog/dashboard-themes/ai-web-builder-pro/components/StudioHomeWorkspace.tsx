@@ -67,7 +67,7 @@ export function StudioHomeWorkspace() {
       href: cmsRoutes.catalog('plugins'),
     },
     {
-      label: 'Framework Packages',
+      label: 'Packages',
       desc: 'Official @valdevra catalog & internal registry',
       icon: Package,
       accent: '#f59e0b',

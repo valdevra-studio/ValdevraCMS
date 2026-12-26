@@ -169,7 +169,7 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="inline-flex items-start gap-1.5 text-sm font-bold">
-            <Database className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+            <Database className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
             <span>Server-Persisted Snapshots & Retention Policy</span>
           </h3>
           <p className="mt-0.5 text-xs opacity-70">
@@ -177,11 +177,11 @@ export function ServerBackupsPanel({ projectId }: ServerBackupsPanelProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-700">
-            <ShieldCheck className="h-3 w-3 text-emerald-700" />
+          <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-700 dark:border dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+            <ShieldCheck className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
             {storageMode}
           </span>
-          <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+          <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:border dark:border-amber-500/35 dark:bg-amber-950/60 dark:text-amber-300">
             Offsite: Not Configured
           </span>
         </div>

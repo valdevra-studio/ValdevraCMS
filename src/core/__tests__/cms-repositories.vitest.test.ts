@@ -247,6 +247,23 @@ describe('Phase 6 — Project-Scoped CMS Repositories & Dry-Run Sync', () => {
           )
         )
       ).rejects.toMatchObject({ code: 'DATA_VALIDATION_FAILURE' });
+
+      // Verify HTTP 401/403 maps to AUTHENTICATION_FAILURE and network aborts normalize safely
+      const origFetch = globalThis.fetch;
+      try {
+        globalThis.fetch = (async () =>
+          new Response('{}', { status: 401, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+        await expect(repoA.getSettings()).rejects.toMatchObject({ code: 'AUTHENTICATION_FAILURE' });
+        await expect(repoA.listContent()).rejects.toMatchObject({ code: 'AUTHENTICATION_FAILURE' });
+
+        globalThis.fetch = (async (_url, init) => {
+          expect(init?.signal).toBeInstanceOf(AbortSignal);
+          throw new Error('request timeout exceeded');
+        }) as typeof fetch;
+        await expect(repoA.getSettings()).rejects.toMatchObject({ code: 'CONNECTION_TIMEOUT' });
+      } finally {
+        globalThis.fetch = origFetch;
+      }
     } finally {
       await new Promise<void>((resolve) => mock.server.close(() => resolve()));
     }
