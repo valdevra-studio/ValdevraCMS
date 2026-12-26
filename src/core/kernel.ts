@@ -1,4 +1,6 @@
 import { getStudioAuthHeaders } from './studioAuthClient';
+import { purgeProjectBrowserScope } from '@/src/valdevra/navigationScope';
+import { evictComponentSnapshotsScope } from './componentSnapshots';
 import {
   VALDEVRA_SDK_VERSION,
   createMemoryCacheAdapter,
@@ -6710,7 +6712,7 @@ export class ValdevraKernel {
     this.state.workingContextProjectId = this.activeProjectContextId ?? null;
     await this.adapter.saveState(this.state);
     await this.boot({ safeMode: this.safeMode });
-    this.sync.publish('STATE_UPDATED', 'backup-imported');
+    this.sync.publish('STATE_UPDATED', 'backup-imported', targetProjectId);
   }
 
   getActiveTheme(): ValdevraTheme {
@@ -7220,8 +7222,14 @@ export class ValdevraKernel {
     ValdevraMediaItem,
     ValdevraMenu
   > {
+    const existingInstalled =
+      this.activeProjectContextId &&
+      this.state.projectData?.[this.activeProjectContextId]?.installedThemes
+        ? this.state.projectData[this.activeProjectContextId]!.installedThemes!
+        : [];
     const installedThemes = Array.from(
       new Set([
+        ...existingInstalled,
         ...(this.state.activeThemeId ? [this.state.activeThemeId] : []),
         ...Object.keys(this.state.themeCustomizers ?? {}),
       ])
@@ -7515,7 +7523,7 @@ export class ValdevraKernel {
         defaultLocale: 'en',
         postsPerPage: 10,
         maintenanceMode: false,
-        submenuLayout: this.state.siteSettings.submenuLayout ?? 'accordion',
+        submenuLayout: 'accordion',
       },
       contentTypes: [],
       entries,
@@ -7706,12 +7714,32 @@ export class ValdevraKernel {
         | 'hostingProvider'
         | 'dnsProvider'
       >
-    >
+    > & { status?: 'active' | 'paused' }
   ): Promise<ProjectLifecycleResult> {
     this.ensureProjectsInitialized();
     const target = this.getProjectById(projectId);
     if (!target) {
       return { ok: false, code: 'NOT_FOUND', error: 'Project not found.' };
+    }
+    const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    if (patch.status !== undefined) {
+      if (target.status === 'archived') {
+        return {
+          ok: false,
+          code: 'INVALID_STATE',
+          error: 'Archived projects must be restored before changing active/paused status.',
+        };
+      }
+      if (
+        patch.status === 'paused' &&
+        (target.id === rootId || target.isRootProject || target.protectedRoot)
+      ) {
+        return {
+          ok: false,
+          code: 'ROOT_PROTECTED',
+          error: 'Cannot pause the active Root Project. Assign another project to the root domain first.',
+        };
+      }
     }
     const now = new Date().toISOString();
     this.state.projects = (this.state.projects ?? []).map((p) =>
@@ -7722,12 +7750,25 @@ export class ValdevraKernel {
         action: 'project-updated',
         projectId,
         actorId: this.state.activeUserId,
-        summary: `Updated project "${patch.name ?? target.name}".`,
+        summary:
+          patch.status !== undefined && patch.status !== target.status
+            ? `${patch.status === 'paused' ? 'Paused' : 'Resumed'} project "${patch.name ?? target.name}".`
+            : `Updated project "${patch.name ?? target.name}".`,
       })
     );
     await this.persist('STATE_UPDATED', `project:update:${projectId}`);
     this.emit();
     return { ok: true };
+  }
+
+  async togglePauseProject(projectId: string): Promise<ProjectLifecycleResult> {
+    this.ensureProjectsInitialized();
+    const target = this.getProjectById(projectId);
+    if (!target) {
+      return { ok: false, code: 'NOT_FOUND', error: 'Project not found.' };
+    }
+    const nextStatus = target.status === 'paused' ? 'active' : 'paused';
+    return this.updateProject(projectId, { status: nextStatus });
   }
 
   async setRootProject(targetProjectId: string): Promise<RootReassignmentResult> {
@@ -7851,8 +7892,10 @@ export class ValdevraKernel {
         ? (await this.createProjectBackup(projectId, `Pre-deletion Archive (${target!.name})`))?.id ?? null
         : null;
 
-    // Clear project-scoped cache namespace so orphaned keys never linger.
+    // Clear project-scoped cache namespace and browser storage so orphaned keys never linger.
     await this.cache.delByPrefix?.(buildScopedCachePrefix(`project:${projectId}`));
+    evictComponentSnapshotsScope(projectId);
+    purgeProjectBrowserScope(projectId);
 
     this.state.projects = (this.state.projects ?? []).filter((p) => p.id !== projectId);
     if (this.state.projectData) delete this.state.projectData[projectId];
@@ -9195,7 +9238,7 @@ export class ValdevraKernel {
       this.state.workingContextProjectId = this.activeProjectContextId;
     }
     await this.adapter.saveState(this.state);
-    this.sync.publish(event, detail);
+    this.sync.publish(event, detail, this.activeProjectContextId);
   }
 
   private async reloadFromAdapter(): Promise<void> {
@@ -9216,13 +9259,16 @@ export class ValdevraKernel {
       JSON.stringify(this.state.coreLinkedModules ?? []);
 
     this.state = nextState;
+    const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
     if (activeCtx && this.state.projectData?.[activeCtx]) {
       this.applyWorkingProjectState(this.state.projectData[activeCtx]!);
-    } else if (!activeCtx) {
-      const rootId = this.state.rootProjectId ?? DEFAULT_ROOT_PROJECT_ID;
+    } else if (activeCtx && !(this.state.projects ?? []).some((p) => p.id === activeCtx)) {
+      this.activeProjectContextId = null;
       if (this.state.projectData?.[rootId]) {
         this.applyWorkingProjectState(this.state.projectData[rootId]!);
       }
+    } else if (!activeCtx && this.state.projectData?.[rootId]) {
+      this.applyWorkingProjectState(this.state.projectData[rootId]!);
     }
 
     const themeChanged = this.state.activeThemeId !== prevThemeId;

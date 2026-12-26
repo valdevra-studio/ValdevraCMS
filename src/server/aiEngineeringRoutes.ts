@@ -72,7 +72,10 @@ function isSafeWorkspaceFilePath(rawPath: string): boolean {
   return true;
 }
 
-export function mountAiEngineeringRoutes(app: Express, options: AiEngineeringRoutesOptions): { routes: string[] } {
+export function mountAiEngineeringRoutes(
+  app: Express,
+  options: AiEngineeringRoutesOptions
+): { routes: string[]; purgeProjectData: (projectId: string) => boolean } {
   const rootDir = options.dataDir ?? path.resolve(process.cwd(), '.valdevra-data', 'ai-engineering');
   const builderFile = path.join(rootDir, 'builder-state.json');
   const projectsDir = path.join(rootDir, 'projects');
@@ -265,6 +268,17 @@ export function mountAiEngineeringRoutes(app: Express, options: AiEngineeringRou
     });
   });
 
+  const purgeProjectData = (projectId: string): boolean => {
+    const filePath = resolveProjectFile(projectId);
+    if (!filePath || !fs.existsSync(filePath)) return false;
+    try {
+      fs.unlinkSync(filePath);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   return {
     routes: [
       'GET /api/ai-engineering/builder/state',
@@ -275,5 +289,6 @@ export function mountAiEngineeringRoutes(app: Express, options: AiEngineeringRou
       'POST /api/ai-engineering/projects/:projectId/safe-command',
       'GET /api/ai-engineering/projects/:projectId/audit',
     ],
+    purgeProjectData,
   };
 }

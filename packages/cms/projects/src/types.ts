@@ -312,6 +312,7 @@ export interface ValdevraProject {
   status: ProjectStatus;
   ownerId: string;
   isRootProject: boolean;
+  isAccountDefault?: boolean;
   protectedRoot: boolean;
   domainStrategy: ProjectDomainStrategy;
   primaryDomain: string;
@@ -387,6 +388,7 @@ export interface CreateProjectInput {
   category?: string;
   ownerId: string;
   initialAdminIds?: string[];
+  isAccountDefault?: boolean;
   blueprintId: string;
   themeId?: string;
   pluginIds?: string[];

@@ -669,6 +669,7 @@ export interface RuntimeEnvConfigService {
     projectId?: string,
     profileId?: string
   ) => ConfigPlatformSnapshot;
+  purgeProjectData: (projectId: string) => boolean;
   getPersistenceMode: () => 'disk-json' | 'memory';
   mountRoutes: (
     app: Express,
@@ -1110,6 +1111,23 @@ export function createRuntimeEnvConfigService(
     });
     persist();
     return { ok: true, variables: getProjectInventory(projectId), updatedKeys: res.updatedKeys };
+  };
+
+  const purgeProjectData = (projectId: string): boolean => {
+    if (!SAFE_PROJECT_ID.test(projectId) || FORBIDDEN_KEYS.has(projectId)) return false;
+    let changed = false;
+    if (Object.prototype.hasOwnProperty.call(state.projects, projectId)) {
+      delete state.projects[projectId];
+      changed = true;
+    }
+    if (Object.prototype.hasOwnProperty.call(state.scopes.projects, projectId)) {
+      delete state.scopes.projects[projectId];
+      changed = true;
+    }
+    if (changed) {
+      persist();
+    }
+    return changed;
   };
 
   // --- v2 CRUD / Profile / History / Import / Export operations ---
@@ -2282,6 +2300,7 @@ export function createRuntimeEnvConfigService(
     updateStudioVars,
     updateProjectVars,
     getConfigSnapshot,
+    purgeProjectData,
     getPersistenceMode: () => (persistencePath ? 'disk-json' : 'memory'),
     mountRoutes,
   };

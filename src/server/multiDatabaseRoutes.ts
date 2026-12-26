@@ -2410,9 +2410,20 @@ export function mountMultiDatabaseRoutes(app: Express, options: MultiDatabaseRou
     }
   });
 
+  const purgeProjectData = (projectId: string): boolean => {
+    const cleanId = projectId.trim();
+    if (!cleanId) return false;
+    const deleted = projectStates.delete(cleanId);
+    if (deleted) {
+      persistState();
+    }
+    return deleted;
+  };
+
   return {
     base,
     providers,
     getProjectOverview: buildOverview,
+    purgeProjectData,
   };
 }

@@ -38,7 +38,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
   const { kernel, snapshot } = useValdevraStore();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused' | 'archived'>('all');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [sortBy, setSortBy] = useState<'recent' | 'name' | 'created'>('recent');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -314,7 +314,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
               <select
                 aria-label="Filter by project status"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'archived')}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'paused' | 'archived')}
                 className="rounded-lg border px-2.5 py-1.5 text-xs"
                 style={{
                   borderColor: 'var(--dash-border, #cbd5e1)',
@@ -323,6 +323,7 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
               >
                 <option value="all">All statuses</option>
                 <option value="active">Active</option>
+                <option value="paused">Paused</option>
                 <option value="archived">Archived</option>
               </select>
               <select
@@ -507,8 +508,13 @@ export function ProjectsStudioView({ mode = 'projects' }: ProjectsStudioViewProp
                             Root
                           </span>
                         ) : null}
+                        {project.status === 'paused' ? (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                            Paused
+                          </span>
+                        ) : null}
                         {project.status === 'archived' ? (
-                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-700">
+                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                             Archived
                           </span>
                         ) : null}

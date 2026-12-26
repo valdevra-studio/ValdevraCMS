@@ -1,4 +1,5 @@
 import type React from 'react';
+import { getScopedStorageId } from '@/src/valdevra/navigationScope';
 
 export type AwbpSurfaceTone = 'obsidian-navy' | 'midnight-slate' | 'deep-indigo';
 export type AwbpSidebarWidth = 'compact' | 'standard' | 'wide';
@@ -16,6 +17,10 @@ export interface AiWebBuilderProPreferences {
 }
 
 export const AWBP_PREFS_STORAGE_KEY = 'ai-web-builder-pro:prefs:v1';
+
+export function getPrefsStorageKey(projectId?: string | null): string {
+  return `${AWBP_PREFS_STORAGE_KEY}:${getScopedStorageId(projectId)}`;
+}
 
 export const AWBP_SECONDARY_ACCENT_PRESETS: readonly { label: string; value: string }[] = Object.freeze([
   { label: 'Violet', value: '#8b5cf6' },
@@ -140,12 +145,12 @@ export function mergeAiBuilderProPrefs(
   };
 }
 
-export function loadAiBuilderProPrefs(): AiWebBuilderProPreferences {
+export function loadAiBuilderProPrefs(projectId?: string | null): AiWebBuilderProPreferences {
   if (typeof window === 'undefined' || !window.localStorage) {
     return getDefaultAiBuilderProPrefs();
   }
   try {
-    const raw = window.localStorage.getItem(AWBP_PREFS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getPrefsStorageKey(projectId));
     if (!raw) return getDefaultAiBuilderProPrefs();
     return mergeAiBuilderProPrefs(JSON.parse(raw) as Partial<AiWebBuilderProPreferences>);
   } catch {
@@ -153,19 +158,25 @@ export function loadAiBuilderProPrefs(): AiWebBuilderProPreferences {
   }
 }
 
-export function saveAiBuilderProPrefs(prefs: AiWebBuilderProPreferences): void {
+export function saveAiBuilderProPrefs(
+  prefs: AiWebBuilderProPreferences,
+  projectId?: string | null
+): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.setItem(AWBP_PREFS_STORAGE_KEY, JSON.stringify(mergeAiBuilderProPrefs(prefs)));
+    window.localStorage.setItem(
+      getPrefsStorageKey(projectId),
+      JSON.stringify(mergeAiBuilderProPrefs(prefs))
+    );
     window.dispatchEvent(new CustomEvent('awbp:prefs-updated'));
   } catch {
     // Ignore storage quota or private-mode errors cleanly
   }
 }
 
-export function resetAiBuilderProPrefs(): AiWebBuilderProPreferences {
+export function resetAiBuilderProPrefs(projectId?: string | null): AiWebBuilderProPreferences {
   const defaults = getDefaultAiBuilderProPrefs();
-  saveAiBuilderProPrefs(defaults);
+  saveAiBuilderProPrefs(defaults, projectId);
   return defaults;
 }
 

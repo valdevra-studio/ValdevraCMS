@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { ValdevraDashboardNavStyle, ValdevraSettingsSchema } from '@cmsvaldevra/sdk';
 import type { KernelSnapshot, ValdevraKernel } from './kernel';
 import { inspectZodObject } from '@/src/components/admin/SchemaForm';
+import { getScopedStorageId } from '@/src/valdevra/navigationScope';
 
 export const SNAPSHOT_STUDIO_PLUGIN_ID = 'valdevra-dash-snapshot-studio';
 
@@ -235,9 +236,17 @@ const SNAPSHOT_WIDTH = 960;
 const SNAPSHOT_HEIGHT = 540;
 const MAX_DATA_URL_BYTES = 1_800_000;
 
+export function getComponentSnapshotsStorageKey(projectId?: string | null): string {
+  return `${STORAGE_KEY}:${getScopedStorageId(projectId)}`;
+}
+
+export function getAutoMediaPrefStorageKey(projectId?: string | null): string {
+  return `${AUTO_MEDIA_PREF_KEY}:${getScopedStorageId(projectId)}`;
+}
+
 type Listener = () => void;
 
-let memoryCache: Record<string, ComponentSnapshotRecord> | null = null;
+const memoryCacheByScope = new Map<string, Record<string, ComponentSnapshotRecord>>();
 const listeners = new Set<Listener>();
 
 export function buildSnapshotKey(kind: ComponentSnapshotKind, id: string): string {
@@ -273,22 +282,27 @@ function parseRadiusPx(radius: string | undefined, fallback = 8): number {
   return fallback;
 }
 
-function readStorage(): Record<string, ComponentSnapshotRecord> {
-  if (memoryCache) return memoryCache;
+function readStorage(projectId?: string | null): Record<string, ComponentSnapshotRecord> {
+  const scopeId = getScopedStorageId(projectId);
+  const cached = memoryCacheByScope.get(scopeId);
+  if (cached) return cached;
   if (typeof window === 'undefined' || !window.localStorage) {
-    memoryCache = {};
-    return memoryCache;
+    const empty: Record<string, ComponentSnapshotRecord> = {};
+    memoryCacheByScope.set(scopeId, empty);
+    return empty;
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(getComponentSnapshotsStorageKey(scopeId));
     if (!raw) {
-      memoryCache = {};
-      return memoryCache;
+      const empty: Record<string, ComponentSnapshotRecord> = {};
+      memoryCacheByScope.set(scopeId, empty);
+      return empty;
     }
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      memoryCache = {};
-      return memoryCache;
+      const empty: Record<string, ComponentSnapshotRecord> = {};
+      memoryCacheByScope.set(scopeId, empty);
+      return empty;
     }
     const clean: Record<string, ComponentSnapshotRecord> = {};
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
@@ -298,11 +312,12 @@ function readStorage(): Record<string, ComponentSnapshotRecord> {
         clean[k] = rec;
       }
     }
-    memoryCache = clean;
-    return memoryCache;
+    memoryCacheByScope.set(scopeId, clean);
+    return clean;
   } catch {
-    memoryCache = {};
-    return memoryCache;
+    const empty: Record<string, ComponentSnapshotRecord> = {};
+    memoryCacheByScope.set(scopeId, empty);
+    return empty;
   }
 }
 
@@ -317,12 +332,17 @@ function enforceBudget(store: Record<string, ComponentSnapshotRecord>): Record<s
   return next;
 }
 
-function writeStorage(next: Record<string, ComponentSnapshotRecord>): void {
+function writeStorage(
+  next: Record<string, ComponentSnapshotRecord>,
+  projectId?: string | null
+): void {
+  const scopeId = getScopedStorageId(projectId);
   const pruned = enforceBudget(next);
-  memoryCache = pruned;
+  memoryCacheByScope.set(scopeId, pruned);
   if (typeof window !== 'undefined' && window.localStorage) {
+    const storageKey = getComponentSnapshotsStorageKey(scopeId);
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pruned));
+      window.localStorage.setItem(storageKey, JSON.stringify(pruned));
     } catch {
       // If quota is exceeded, trim only the persisted localStorage copy so the active session retains all generated images.
       const entries = Object.values(pruned).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
@@ -331,7 +351,7 @@ function writeStorage(next: Record<string, ComponentSnapshotRecord>): void {
         trimmed[item.key] = item;
       }
       try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+        window.localStorage.setItem(storageKey, JSON.stringify(trimmed));
       } catch {
         // Keep in memory only if browser storage is full.
       }
@@ -344,52 +364,85 @@ function writeStorage(next: Record<string, ComponentSnapshotRecord>): void {
 
 export function getComponentSnapshot(
   kind: ComponentSnapshotKind,
-  id: string
+  id: string,
+  projectId?: string | null
 ): ComponentSnapshotRecord | undefined {
-  return readStorage()[buildSnapshotKey(kind, id)];
+  return readStorage(projectId)[buildSnapshotKey(kind, id)];
 }
 
-export function getAllComponentSnapshots(): Record<string, ComponentSnapshotRecord> {
-  return readStorage();
+export function getAllComponentSnapshots(
+  projectId?: string | null
+): Record<string, ComponentSnapshotRecord> {
+  return readStorage(projectId);
 }
 
-export function saveComponentSnapshot(record: ComponentSnapshotRecord): ComponentSnapshotRecord {
+export function saveComponentSnapshot(
+  record: ComponentSnapshotRecord,
+  projectId?: string | null
+): ComponentSnapshotRecord {
   if (!isValidSnapshotDataUrl(record.dataUrl)) {
     throw new Error('Snapshot must be a valid base64 PNG or WebP image.');
   }
   if (record.sizeBytes > MAX_DATA_URL_BYTES) {
     throw new Error('Snapshot exceeds maximum allowed size (1.8 MB).');
   }
-  const current = readStorage();
-  writeStorage({
-    ...current,
-    [record.key]: record,
-  });
+  const current = readStorage(projectId);
+  writeStorage(
+    {
+      ...current,
+      [record.key]: record,
+    },
+    projectId
+  );
   return record;
 }
 
-export function removeComponentSnapshot(kind: ComponentSnapshotKind, id: string): void {
+export function removeComponentSnapshot(
+  kind: ComponentSnapshotKind,
+  id: string,
+  projectId?: string | null
+): void {
   const key = buildSnapshotKey(kind, id);
-  const current = readStorage();
+  const current = readStorage(projectId);
   if (!(key in current)) return;
   const next = { ...current };
   delete next[key];
-  writeStorage(next);
+  writeStorage(next, projectId);
 }
 
-export function clearComponentSnapshots(kind?: ComponentSnapshotKind): void {
+export function clearComponentSnapshots(
+  kind?: ComponentSnapshotKind,
+  projectId?: string | null
+): void {
   if (!kind) {
-    writeStorage({});
+    writeStorage({}, projectId);
     return;
   }
-  const current = readStorage();
+  const current = readStorage(projectId);
   const next: Record<string, ComponentSnapshotRecord> = {};
   for (const [k, v] of Object.entries(current)) {
     if (v.kind !== kind) {
       next[k] = v;
     }
   }
-  writeStorage(next);
+  writeStorage(next, projectId);
+}
+
+export function evictComponentSnapshotsScope(projectId: string): void {
+  const scopeId = getScopedStorageId(projectId);
+  if (scopeId === 'studio-global') return;
+  memoryCacheByScope.delete(scopeId);
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.removeItem(getComponentSnapshotsStorageKey(scopeId));
+      window.localStorage.removeItem(getAutoMediaPrefStorageKey(scopeId));
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 export function subscribeComponentSnapshots(listener: Listener): () => void {
@@ -397,27 +450,29 @@ export function subscribeComponentSnapshots(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useComponentSnapshots(): Record<string, ComponentSnapshotRecord> {
+export function useComponentSnapshots(
+  projectId?: string | null
+): Record<string, ComponentSnapshotRecord> {
   return useSyncExternalStore(
     subscribeComponentSnapshots,
-    getAllComponentSnapshots,
-    getAllComponentSnapshots
+    () => getAllComponentSnapshots(projectId),
+    () => getAllComponentSnapshots(projectId)
   );
 }
 
-export function getAutoSaveSnapshotsToMediaPref(): boolean {
+export function getAutoSaveSnapshotsToMediaPref(projectId?: string | null): boolean {
   if (typeof window === 'undefined' || !window.localStorage) return false;
   try {
-    return window.localStorage.getItem(AUTO_MEDIA_PREF_KEY) === 'true';
+    return window.localStorage.getItem(getAutoMediaPrefStorageKey(projectId)) === 'true';
   } catch {
     return false;
   }
 }
 
-export function setAutoSaveSnapshotsToMediaPref(enabled: boolean): void {
+export function setAutoSaveSnapshotsToMediaPref(enabled: boolean, projectId?: string | null): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.setItem(AUTO_MEDIA_PREF_KEY, enabled ? 'true' : 'false');
+    window.localStorage.setItem(getAutoMediaPrefStorageKey(projectId), enabled ? 'true' : 'false');
   } catch {
     // Ignore storage errors for preferences.
   }

@@ -1112,6 +1112,26 @@ export function ProjectOperationsView({ projectId, section }: ProjectOperationsV
                       Set as Root Project
                     </button>
                   ) : null}
+                  {project.status !== 'archived' ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await kernel.togglePauseProject(project.id);
+                        notifyLocal(
+                          res.ok ? 'ok' : 'err',
+                          res.ok
+                            ? project.status === 'paused'
+                              ? 'Project resumed.'
+                              : 'Project paused.'
+                            : res.error ?? 'Blocked.'
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border px-3.5 py-2 text-xs font-semibold cursor-pointer"
+                      style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                    >
+                      {project.status === 'paused' ? 'Resume' : 'Pause'}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={async () => {

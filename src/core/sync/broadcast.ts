@@ -9,6 +9,7 @@ export interface ValdevraSyncMessage {
   senderId: string;
   timestamp: number;
   detail?: string;
+  projectId?: string | null;
 }
 
 const CHANNEL_NAME = 'cmsvaldevra-live-sync';
@@ -32,13 +33,14 @@ export class CrossTabSync {
     }
   }
 
-  publish(type: ValdevraSyncEventType, detail?: string): void {
+  publish(type: ValdevraSyncEventType, detail?: string, projectId?: string | null): void {
     if (!this.channel) return;
     const msg: ValdevraSyncMessage = {
       type,
       senderId: this.tabId,
       timestamp: Date.now(),
       detail,
+      projectId: projectId ?? null,
     };
     this.channel.postMessage(msg);
   }

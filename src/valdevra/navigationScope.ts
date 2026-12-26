@@ -53,3 +53,83 @@ export function resolveScopedDashboardPath(pathname?: string): string {
   if (!projectId) return '/admin';
   return `/admin/projects/${encodeURIComponent(projectId)}`;
 }
+
+/**
+ * Returns a strict, path-safe storage scope identifier for browser persistence
+ * and in-memory caches. Uses the explicit projectId when provided, otherwise
+ * falls back to the active project route segment, or 'studio-global'.
+ */
+export function getScopedStorageId(projectId?: string | null): string {
+  const candidate =
+    projectId !== undefined ? projectId : extractActiveProjectId();
+  const raw = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!raw || raw === 'new' || raw.includes('..') || raw.includes('/') || raw.includes('\\')) {
+    return 'studio-global';
+  }
+  const safe = raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  return safe || 'studio-global';
+}
+
+const KNOWN_SCOPED_STORAGE_EXACT_PREFIXES = [
+  'valdevra-social-network:appearance-v1:',
+  'valdevra:loading-page:v1:',
+  'ai-web-builder-pro:prefs:v1:',
+  'ai-web-builder-pro:history:v1:',
+  'valdevra.componentSnapshots.v1:',
+  'valdevra.componentSnapshots.autoMedia.v1:',
+] as const;
+
+const KNOWN_SCOPED_STORAGE_MIDDLE_PREFIXES = [
+  'valdevra:dashboard-widget-style:',
+] as const;
+
+/**
+ * Purges browser localStorage entries owned by a deleted project and notifies
+ * active runtime caches (via CustomEvent) to evict any in-memory copies.
+ * Never removes 'studio-global' entries.
+ */
+export function purgeProjectBrowserScope(projectId: string): number {
+  const scopeId = getScopedStorageId(projectId);
+  if (scopeId === 'studio-global') return 0;
+  let removed = 0;
+  if (typeof window !== 'undefined') {
+    try {
+      const storage = window.localStorage;
+      if (storage) {
+        for (const prefix of KNOWN_SCOPED_STORAGE_EXACT_PREFIXES) {
+          const key = `${prefix}${scopeId}`;
+          if (storage.getItem(key) !== null) {
+            storage.removeItem(key);
+            removed += 1;
+          }
+        }
+        if (typeof storage.length === 'number' && typeof storage.key === 'function') {
+          const toDelete: string[] = [];
+          for (let i = 0; i < storage.length; i += 1) {
+            const k = storage.key(i);
+            if (!k) continue;
+            for (const midPrefix of KNOWN_SCOPED_STORAGE_MIDDLE_PREFIXES) {
+              if (k.startsWith(`${midPrefix}${scopeId}:`)) {
+                toDelete.push(k);
+              }
+            }
+          }
+          for (const k of toDelete) {
+            storage.removeItem(k);
+            removed += 1;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('valdevra:project-deleted', { detail: { projectId: scopeId } }));
+    } catch {
+      // Ignore event dispatch restrictions
+    }
+  }
+  return removed;
+}
+
+

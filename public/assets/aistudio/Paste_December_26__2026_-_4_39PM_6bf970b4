@@ -1,0 +1,1420 @@
+VALDEVRA STUDIO
+
+ULTIMATE MASTER ENGINEERING PROMPT
+
+COMPLETE PROJECT ISOLATION · ACCOUNT OWNERSHIP · DEFAULT PROJECT NORMALIZATION · INDEPENDENT APPLICATION RUNTIMES · PROJECT-OWNED THEMES AND PLUGINS
+
+Organization: Valdevra
+Platform: Valdevra Studio
+CMS Repository: https://github.com/valdevra-studio/valdevracms
+Framework Repository: https://github.com/valdevra-studio/valdevra.js
+
+---
+
+PRIMARY MISSION
+
+Transform and complete the existing ValdevraCMS / Valdevra Studio architecture into a professionally engineered, strictly isolated multi-project development platform.
+
+The fundamental architecture is:
+
+ONE VALDEVRA STUDIO → MULTIPLE ACCOUNTS → MULTIPLE INDEPENDENT PROJECTS → EACH PROJECT OWNS ITS COMPLETE APPLICATION ENVIRONMENT.
+
+Valdevra Studio is the parent management platform.
+
+Every project is an independent application with its own administration, frontend, themes, plugins, configurations, database resources, storage, users, permissions, runtime and lifecycle.
+
+A project is not an extension of Studio.
+
+A project must never inherit mutable resources from another account or project.
+
+The global catalog may distribute reusable packages, but package availability must never imply installation, activation or execution.
+
+NON-NEGOTIABLE PRINCIPLE: SHARED PACKAGE DISTRIBUTION, INDEPENDENT PROJECT OWNERSHIP, STRICT RUNTIME ISOLATION.
+
+Do not replace ValdevraCMS.
+Do not rebuild existing working subsystems unnecessarily.
+Extend the actual existing architecture, preserve public contracts and implement the missing isolation guarantees.
+
+---
+
+PART I — MANDATORY REPOSITORY-FIRST ENGINEERING
+
+1. Inspect both repositories before implementation
+
+Inspect the latest actual repository state:
+
+- https://github.com/valdevra-studio/valdevracms
+- https://github.com/valdevra-studio/valdevra.js
+
+Inspect:
+
+- Current branches and latest commits.
+- Complete workspace and package structure.
+- Package manifests and dependency versions.
+- Source code and public exports.
+- Existing project management implementation.
+- Project creation and provisioning.
+- Account ownership and authentication.
+- Project administration navigation.
+- Plugin SDK and plugin registry.
+- Theme engine and rendering pipeline.
+- Database and storage adapters.
+- Configuration and secret management.
+- Dependency injection and execution context.
+- Routing, middleware and authorization.
+- Jobs, events and background execution.
+- Browser persistence and cache systems.
+- Tests, migrations and documentation.
+
+For ValdevraCMS, pay special attention to:
+
+- packages/cms/*
+- src/sdk/*
+- src/core/*
+- src/server/*
+- src/modules/*
+- src/core-plugins/*
+- src/plugins/*
+- src/themes/*
+- src/components/*
+- Project provisioning and management.
+- Plugin installation and activation.
+- Theme installation and activation.
+- Project administration and navigation.
+
+For Valdevra.js, investigate:
+
+- @valdevra/types
+- @valdevra/core
+- @valdevra/server
+- @valdevra/react
+- @valdevra/cli
+- Native multi-tenancy.
+- Dependency injection.
+- Execution scopes.
+- Configuration and secret management.
+- Database registries and connection pools.
+- Routing and middleware.
+- Authentication and authorization.
+- Storage abstractions.
+- Background execution.
+- Testing and security utilities.
+
+Inspect actual implementations, not only README descriptions.
+
+Never invent source paths, routes, APIs, functions, interfaces or method signatures.
+
+2. Produce an architecture audit before modifying code
+
+Create a verified report identifying:
+
+Area| Required verification
+Accounts| Identity, authentication and ownership
+Projects| Identity, membership and lifecycle
+Default Project| Creation and ownership model
+Provisioning| Actual creation pipeline
+Administration| Studio and project administration
+Plugin SDK| Existing extension contracts
+Plugin registry| Installation and activation ownership
+Theme engine| Installation, activation and rendering
+Configuration| Global and project scopes
+Secrets| Encryption and access control
+Database| Project connection ownership
+Storage| Project file ownership
+Runtime| Execution context and isolation
+Routing| Project-aware resolution
+Jobs| Project ownership and execution
+Cache| Project namespace isolation
+Browser| Persistence and context switching
+Tests| Cross-account and cross-project coverage
+
+Classify every finding:
+
+1. Implemented and verified.
+2. Implemented but not verified.
+3. Partially implemented.
+4. Missing.
+5. Incompatible or requiring correction.
+
+Separate verified facts from hypotheses.
+
+Do not claim isolation merely because a project ID appears in a database record.
+
+---
+
+PART II — FUNDAMENTAL OWNERSHIP ARCHITECTURE
+
+3. Establish four distinct ownership levels
+
+A. Valdevra Studio ownership
+
+Valdevra Studio owns:
+
+- Platform identity and authentication.
+- Account management.
+- Project creation and registration.
+- Project catalog.
+- Global package catalog.
+- Package distribution.
+- Package versions and metadata.
+- Project provisioning.
+- Authorized project management.
+- Infrastructure health.
+- Platform-wide monitoring.
+- Studio administration.
+
+Studio must not automatically execute individual project plugins or themes.
+
+B. Account ownership
+
+Every account owns its authorized projects.
+
+Account responsibilities include:
+
+- Project ownership.
+- Project memberships.
+- Account-specific permissions.
+- Authorized project creation.
+- Account-level resource quotas.
+- Project access and management.
+
+Account ownership must never imply that every project shares the same mutable configuration.
+
+C. Project ownership
+
+Every project independently owns:
+
+- Project administration.
+- Application configuration.
+- Frontend.
+- Active theme.
+- Installed themes.
+- Active plugins.
+- Installed plugins.
+- Plugin settings.
+- Theme settings.
+- Database resources.
+- Storage resources.
+- Environment variables.
+- Secrets and credentials.
+- Application users.
+- Project permissions.
+- Routes and services.
+- Jobs and events.
+- Cache and sessions.
+- Media and assets.
+- Deployment configuration.
+- Logs and backups.
+- AI integrations.
+- Generated applications and artifacts.
+
+D. Package ownership and distribution
+
+Reusable themes and plugins belong to the approved package distribution ecosystem.
+
+The same package version may be installed in multiple projects.
+
+However, every project installation must have its own:
+
+- Installation record.
+- Version selection.
+- Activation state.
+- Configuration.
+- Permissions.
+- Runtime registration.
+- Data ownership.
+- Update history.
+- Rollback history.
+
+Package identity may be shared.
+
+Mutable installation state must not be shared.
+
+---
+
+PART III — DEFAULT PROJECT NORMALIZATION
+
+4. Default Project is an ordinary independent project
+
+This is a critical requirement.
+
+The Default Project must use exactly the same architecture as every other project.
+
+It must not be:
+
+- A global Studio project.
+- A shared account project.
+- A global theme container.
+- A global plugin container.
+- A shared runtime.
+- A fallback environment for other projects.
+- A project that inherits another account's configuration.
+- A project that bypasses normal provisioning.
+- A special project with a different ownership model.
+
+4.1 Unique identity
+
+If Default Project is account-specific:
+
+- Generate a unique immutable project ID for every account.
+- Associate it with the correct account owner.
+- Create independent membership and permissions.
+- Maintain independent installation records.
+- Never use the literal name "default" as a project identity.
+- Never resolve ownership using the project name or slug alone.
+
+The display name may remain Default Project.
+
+Its internal identity must be unique.
+
+If the current product instead defines a platform-wide demonstration project, explicitly separate that model from account-owned Default Projects. Never silently combine them.
+
+4.2 Identical provisioning
+
+Default Project and newly created projects MUST use the same:
+
+- Project creation service.
+- Provisioning pipeline.
+- Identity resolver.
+- Ownership validation.
+- Database initialization.
+- Storage initialization.
+- Configuration initialization.
+- Theme installation service.
+- Plugin installation service.
+- Permission initialization.
+- Cache initialization.
+- Runtime initialization.
+- Lifecycle and cleanup services.
+
+Do not create a second Default Project engine.
+
+Do not introduce a special initialization shortcut.
+
+4.3 No inherited themes
+
+Default Project must never automatically take:
+
+- Another account's theme.
+- Another project's active theme.
+- Another project's theme settings.
+- Another project's assets.
+- Another project's customizations.
+- The last globally active theme.
+
+If no valid active theme exists, use a project-owned installation of the approved core default theme.
+
+Never silently fall back to another account's theme.
+
+4.4 No inherited plugins
+
+Default Project must never automatically load plugins from:
+
+- Another account.
+- Another project.
+- A global account installation list.
+- A previous browser session.
+- The last activated project.
+- A shared mutable runtime registry.
+
+Only explicitly installed and activated plugins belonging to the current project may execute.
+
+4.5 No inherited configuration
+
+Never inherit mutable configuration from another account or project.
+
+This includes:
+
+- API keys.
+- Environment variables.
+- Plugin settings.
+- Theme settings.
+- Database connections.
+- Storage configuration.
+- User preferences.
+- Runtime registrations.
+- AI provider settings.
+- Generated application settings.
+
+Immutable package defaults may be shared.
+
+Mutable installation configuration must be project-owned.
+
+---
+
+PART IV — STRICT PROJECT IDENTITY AND AUTHORIZATION
+
+5. Stable project identity
+
+Reuse the existing project model where possible.
+
+Each project must have:
+
+- Immutable internal project ID.
+- Account owner.
+- Project name.
+- Project slug.
+- Membership records.
+- Project status.
+- Project configuration.
+- Environment profiles.
+- Resource ownership.
+- Installation records.
+- Lifecycle metadata.
+
+Do not introduce a competing project entity unnecessarily.
+
+Preserve existing distinctions between accounts, organizations, workspaces, tenants and projects.
+
+Create explicit mappings between CMS project identity and Valdevra.js execution or tenancy context.
+
+6. Server-enforced authorization
+
+Every project request must establish:
+
+1. Authenticated account identity.
+2. Active project identity.
+3. Project ownership or membership.
+4. Project status.
+5. Required role.
+6. Required capability.
+7. Resource ownership.
+8. Environment authorization.
+9. Requested operation.
+
+Never trust project identifiers submitted by the browser.
+
+Every protected operation must validate ownership on the server.
+
+Reject unauthorized cross-account and cross-project access.
+
+Use existing authentication, RBAC and capability systems.
+
+Frontend visibility is never sufficient authorization.
+
+7. Fail-closed resolution
+
+Never resolve a project using:
+
+- Last opened project.
+- First available account.
+- Global active project.
+- Last globally active theme.
+- Last globally active plugin.
+- Unverified browser preferences.
+- An arbitrary fallback account.
+- A project slug without ownership validation.
+
+If project context cannot be validated, reject the operation.
+
+Require explicit authorized project selection.
+
+Never silently substitute another project.
+
+---
+
+PART V — PROJECT-CONTAINED ADMINISTRATION
+
+8. Project administration environment
+
+When a user opens a project from Studio, enter that project's administration environment.
+
+All project operations must remain inside that environment.
+
+Include:
+
+- Project dashboard.
+- Plugins.
+- Plugin settings.
+- Themes.
+- Theme settings.
+- Environment.
+- Database.
+- Storage.
+- Users and permissions.
+- Application settings.
+- Deployment.
+- Logs.
+- Monitoring.
+- Backups.
+- AI tools.
+- Engineering tools.
+- Generated applications.
+
+Reuse existing ValdevraCMS Admin components.
+
+Do not create an unrelated second administration framework.
+
+9. Project navigation
+
+Build on the actual existing administration architecture.
+
+Provide:
+
+- Project identity and name.
+- Project-aware navigation.
+- Project dashboard.
+- Breadcrumbs.
+- Project notifications.
+- Project-specific loading and error states.
+- Responsive layout.
+- Explicit Back to Valdevra Studio action.
+
+The Frontend theme must never unexpectedly replace the Admin interface.
+
+The Studio interface must remain independent of project themes.
+
+10. Plugin and theme settings
+
+All plugin and theme configuration pages must remain inside the current project.
+
+Saving configuration must:
+
+- Preserve active project context.
+- Validate ownership.
+- Validate permissions.
+- Save to the correct project.
+- Display project-specific status.
+- Keep the user inside the project.
+
+Refresh, browser back and forward, and direct URL access must preserve authorized project context.
+
+11. Back to Valdevra Studio
+
+Provide a persistent explicit action.
+
+It must:
+
+- Return to the Studio project dashboard.
+- Preserve authentication.
+- Preserve saved changes.
+- Warn about unsaved changes.
+- Respect Studio permissions.
+- Avoid exposing project secrets.
+- Avoid changing project settings.
+
+Normal project navigation must never require returning to Studio.
+
+---
+
+PART VI — PROJECT-SCOPED PLUGIN ECOSYSTEM
+
+12. Reuse the existing plugin architecture
+
+Preserve:
+
+- Frozen @cmsvaldevra/sdk extension boundary.
+- Existing capability-based API.
+- Transactional activation rollback.
+- Existing extension contracts.
+- Existing lifecycle and permissions.
+
+Do not create another plugin SDK.
+
+13. Installation ownership
+
+Distinguish:
+
+- Studio extensions.
+- Project extensions.
+- Catalog packages.
+
+A package in the global catalog is not automatically installed.
+
+An installed project plugin is not automatically activated.
+
+A disabled plugin is not deleted.
+
+Every installation must belong to exactly the appropriate owner.
+
+14. Plugin lifecycle
+
+Support:
+
+1. Available in catalog.
+2. Selected for a project.
+3. Installed in that project.
+4. Configured in that project.
+5. Validated for compatibility and permissions.
+6. Activated in that project.
+7. Running in that project.
+8. Disabled in that project.
+9. Uninstalled from that project.
+
+Uninstalling in Project A must not uninstall the same package in Project B.
+
+Failed installation must roll back only the affected installation.
+
+Failed activation must use existing transactional rollback.
+
+Inactive plugins must not register active routes, listeners, jobs or services.
+
+15. Plugin configuration
+
+Every installation must own its independent configuration.
+
+Example:
+
+Plugin Alpha:
+
+- Project A: endpoint A, credentials A, settings A.
+- Project B: endpoint B, credentials B, settings B.
+- Project C: not installed.
+
+Never share one global mutable configuration object across project installations.
+
+Use existing configuration schema validation.
+
+16. Plugin runtime isolation
+
+Scope:
+
+- Services.
+- Routes.
+- Middleware.
+- Events.
+- Listeners.
+- Jobs.
+- Scheduled tasks.
+- Cache.
+- Sessions.
+- Database.
+- Storage.
+- Configuration.
+- Secrets.
+- Telemetry.
+
+Prevent project-specific mutable state from leaking through global singletons.
+
+Use Valdevra.js dependency injection and execution scopes where compatible.
+
+Use appropriate worker, process or container isolation for untrusted or high-risk extensions.
+
+Do not claim process-level isolation when only logical scoping exists.
+
+---
+
+PART VII — PROJECT-SCOPED THEME ENGINE
+
+17. Reuse the existing theme system
+
+Preserve:
+
+- Existing theme lifecycle.
+- Existing rendering pipeline.
+- Six mandatory ValdevraSlot zones.
+- Separate Admin and Frontend surfaces.
+- Existing theme contracts.
+
+Do not create a second theme engine.
+
+18. Theme installation ownership
+
+Every project independently owns:
+
+- Installed theme records.
+- Theme versions.
+- Active theme.
+- Theme configuration.
+- Assets.
+- Customizations.
+- Compatibility state.
+- Update history.
+- Rollback history.
+
+The same package may be installed in multiple projects without sharing mutable state.
+
+19. Theme resolution
+
+Theme rendering must:
+
+1. Resolve the authenticated project.
+2. Validate ownership and access.
+3. Load project-owned theme installations.
+4. Resolve the active theme.
+5. Validate version and compatibility.
+6. Load project-owned configuration.
+7. Resolve project-owned assets.
+8. Render using the current project context.
+
+Activating a theme in Project A must not change Project B, Project C or Studio.
+
+A broken theme must not unnecessarily interrupt other projects.
+
+---
+
+PART VIII — CONFIGURATION, ENVIRONMENTS AND SECRETS
+
+20. Project-owned environments
+
+Every project manages its own:
+
+- Development environment.
+- Staging environment.
+- Production environment.
+
+Environment values must remain independent.
+
+Do not move project secrets into a global mutable backend configuration.
+
+Studio may provide authorized provisioning operations but must preserve project ownership and access boundaries.
+
+21. Secret security
+
+Use Valdevra.js secret-management capabilities where compatible.
+
+Requirements:
+
+- Encryption at rest.
+- Secure retrieval.
+- Access-control enforcement.
+- Project ownership validation.
+- Environment separation.
+- Rotation support.
+- Audit trails.
+- Log redaction.
+- No exposure in browser bundles.
+- No secrets in ordinary project listings.
+
+A plugin may access only explicitly authorized credentials belonging to its project.
+
+22. Configuration precedence
+
+Define and document configuration precedence using actual existing contracts.
+
+Rules:
+
+- Immutable framework defaults may be shared.
+- Package defaults may be shared.
+- Project settings are project-owned.
+- Plugin overrides are installation-owned.
+- Theme settings are installation-owned.
+- Environment values are environment-owned.
+- Secrets are independently protected.
+
+Never silently override one environment with another.
+
+---
+
+PART IX — DATABASE AND STORAGE ISOLATION
+
+23. Supported database targets
+
+Preserve the agreed supported targets:
+
+- PostgreSQL.
+- Firebase.
+
+Do not introduce another provider without explicit approval.
+
+Inspect the actual adapters and connection registry before implementation.
+
+Use the most appropriate supported isolation strategy:
+
+- Dedicated database.
+- Dedicated schema.
+- Secure row-level isolation where compatible.
+
+Choose based on actual architecture and deployment requirements.
+
+Do not assume project IDs alone provide database isolation.
+
+24. Database security
+
+Every operation must:
+
+- Resolve authorized project context.
+- Resolve the correct connection.
+- Validate ownership.
+- Restrict database access.
+- Use transactions where necessary.
+- Audit privileged operations.
+- Reject cross-project access.
+
+For PostgreSQL, verify RLS and ensure runtime roles cannot bypass policies.
+
+For Firebase, verify actual security rules and backend access architecture.
+
+25. Storage ownership
+
+Every project owns its:
+
+- Uploads.
+- Media.
+- Documents.
+- Generated assets.
+- Plugin files.
+- Theme customizations.
+- Backups.
+- Export files.
+
+Use project-specific namespaces or isolated storage locations.
+
+Validate ownership on:
+
+- Upload.
+- Download.
+- Preview.
+- Modification.
+- Deletion.
+
+Prevent path traversal and manipulated project identifiers.
+
+---
+
+PART X — RUNTIME AND EXECUTION ISOLATION
+
+26. Project runtime context
+
+Every project execution must receive a validated project context.
+
+It must propagate to:
+
+- Routes.
+- Controllers.
+- Services.
+- Plugins.
+- Themes.
+- Database operations.
+- Storage operations.
+- Background jobs.
+- Scheduled tasks.
+- Events.
+- Cache.
+- Sessions.
+
+Use existing Valdevra.js execution context and dependency injection.
+
+Do not introduce competing context propagation systems.
+
+27. Cache and sessions
+
+All mutable project-specific state must use collision-resistant ownership-aware keys.
+
+Isolate:
+
+- Project caches.
+- Sessions.
+- Plugin state.
+- Theme state.
+- Runtime metadata.
+- Build artifacts.
+- Authentication context.
+
+Never reuse globally shared mutable cache keys for project settings.
+
+28. Jobs and background execution
+
+Every job must retain:
+
+- Project ID.
+- Account ownership context.
+- Plugin installation identity, when applicable.
+- Environment.
+- Required permissions.
+- Execution metadata.
+
+Before execution validate that the project and extension remain authorized and active.
+
+Disabling or uninstalling a plugin must deactivate its project-specific scheduled work.
+
+A Project A job must never execute with Project B credentials or database connections.
+
+29. Failure isolation
+
+A project extension failure must not unnecessarily interrupt Studio or unrelated projects.
+
+Use:
+
+- Error boundaries.
+- Transactional rollback.
+- Health checks.
+- Safe mode.
+- Worker isolation.
+- Diagnostics.
+- Recovery.
+- Rollback.
+
+Document actual isolation guarantees and limitations.
+
+---
+
+PART XI — BROWSER AND CLIENT-SIDE ISOLATION
+
+30. Audit all browser persistence
+
+Inspect:
+
+- localStorage.
+- sessionStorage.
+- IndexedDB.
+- Cache API.
+- Service workers.
+- BroadcastChannel.
+- Browser database adapters.
+- Client-side runtime caches.
+- Application state stores.
+
+All project-owned records must be associated with the validated project identity.
+
+Use ownership-aware keys.
+
+Invalidate stale project state when switching projects or accounts.
+
+Prevent:
+
+- Theme leakage.
+- Plugin state leakage.
+- Credential leakage.
+- Cached configuration leakage.
+- Incorrect active project restoration.
+- Cross-account browser state reuse.
+
+Never treat browser persistence as an authorization authority.
+
+31. Project switching
+
+When switching projects:
+
+1. Validate membership.
+2. Close or isolate the previous project context.
+3. Invalidate project-specific stale state.
+4. Resolve the new project's identity.
+5. Load only its configuration.
+6. Load its theme and plugin installation records.
+7. Initialize the correct runtime.
+8. Update project navigation.
+
+When switching accounts, repeat the complete identity and authorization validation.
+
+A browser refresh must restore only an authorized project.
+
+---
+
+PART XII — PLUGIN MASTER, ENGINEERING BUILDER AND PACKAGE REGISTRY
+
+32. Development tools
+
+Plugin Master and Engineering Builder must respect project ownership.
+
+When used in Project A:
+
+- Generated plugins belong to Project A unless explicitly exported.
+- Generated themes belong to Project A unless explicitly exported.
+- Generated configuration belongs to Project A.
+- Generated routes and services belong to Project A.
+- Generated assets belong to Project A.
+
+Generating an extension must never silently install it in Studio or another project.
+
+33. Web Application Packages Registry
+
+The 150-package Registry is a reusable internal package catalog.
+
+Its responsibilities:
+
+- Package definitions.
+- Versions.
+- Compatibility.
+- Dependency validation.
+- Documentation.
+- Package provenance.
+- Security metadata.
+- Distribution.
+- Installation into selected projects.
+- Project-scoped updates.
+- Project-scoped rollback.
+
+All packages must follow the Valdevra organization and existing package naming conventions.
+
+The Registry is not a global application runtime.
+
+Package availability does not imply project installation.
+
+A package installation must be independently owned by its target project.
+
+Do not rebuild the Registry or package architecture unnecessarily.
+
+---
+
+PART XIII — AI ENGINEERING AND GENERATED APPLICATIONS
+
+34. Project-scoped AI platform
+
+Use the existing Valdevra AI Agent Development Platform.
+
+Do not duplicate:
+
+- Model registry.
+- Agent runtime.
+- Agent sessions.
+- Memory.
+- Orchestration.
+- MCP.
+- A2A.
+- Evaluations.
+- Observability.
+
+AI configuration, provider credentials, agents, workflows, memory and generated artifacts must respect project ownership.
+
+Studio may manage authorized platform-level infrastructure but must not merge project-specific AI state.
+
+---
+
+PART XIV — PROJECT LIFECYCLE
+
+35. Independent lifecycle
+
+Every project must independently support:
+
+- Creation.
+- Provisioning.
+- Activation.
+- Suspension.
+- Backup.
+- Restore.
+- Export.
+- Import.
+- Archiving.
+- Deletion.
+
+Each operation must affect only the selected project.
+
+Deletion must have explicit confirmation, authorization, retention and recovery rules.
+
+36. Disposable extensions
+
+A project must independently:
+
+- Disable plugins.
+- Uninstall plugins.
+- Remove plugin configuration.
+- Remove plugin registrations.
+- Cancel plugin jobs.
+- Remove project-owned plugin assets.
+- Uninstall themes.
+- Replace themes.
+- Remove theme configuration.
+- Roll back theme versions.
+
+Never delete shared catalog packages when removing a project installation.
+
+Never remove resources belonging to another project.
+
+---
+
+PART XV — STUDIO MANAGEMENT
+
+37. Studio responsibilities
+
+Studio may display:
+
+- Project identity.
+- Project status.
+- Project health.
+- Active theme and version.
+- Installed plugins and versions.
+- Environment status.
+- Deployment status.
+- Resource usage.
+- Backup status.
+- Update availability.
+- Errors and warnings.
+
+Studio must use authorized project-management APIs.
+
+Studio must not automatically load all project plugin runtimes or merge project configurations.
+
+38. Project management interface
+
+Provide:
+
+- Project creation.
+- Project selection.
+- Project status.
+- Project health.
+- Project lifecycle.
+- Authorized provisioning.
+- Project monitoring.
+- Backup and restore management.
+- Package distribution.
+- Account and membership management.
+
+Actual project settings must remain inside the owning project's administration environment.
+
+---
+
+PART XVI — MANDATORY CROSS-ACCOUNT AND CROSS-PROJECT TESTING
+
+39. Test architecture
+
+Create at least three independent test accounts:
+
+Account A:
+
+- Default Project A.
+- Project A2.
+- Theme A.
+- Plugin A.
+- Configuration A.
+
+Account B:
+
+- Default Project B.
+- Project B2.
+- Theme B.
+- Plugin B.
+- Configuration B.
+
+Account C:
+
+- Default Project C.
+- Project C2.
+- Theme C.
+- Plugin C.
+- Configuration C.
+
+All must use different identities, themes, plugins, settings and application data.
+
+40. Account isolation tests
+
+Verify:
+
+1. Accounts have unique identities.
+2. Account A cannot access B or C private resources.
+3. Account A cannot modify B or C projects.
+4. Membership validation is server-enforced.
+5. Account switching clears or invalidates stale project context.
+6. Unauthorized account access is rejected.
+7. Account deletion follows the correct ownership and retention policy.
+
+41. Default Project tests
+
+Verify:
+
+8. Each account has its own unique Default Project.
+9. Default Projects use the same provisioning pipeline as regular projects.
+10. Default Project never inherits another account's theme.
+11. Default Project never inherits another account's plugins.
+12. Default Project never inherits another project's configuration.
+13. Default Project uses the same authorization model.
+14. Default Project uses the same project runtime model.
+15. Deleting one Default Project does not affect another.
+
+42. Plugin isolation tests
+
+Verify:
+
+16. Installing a plugin in A does not install it in B or C.
+17. Activating a plugin in A does not activate it elsewhere.
+18. Plugin configuration cannot cross project boundaries.
+19. Plugin secrets cannot cross project boundaries.
+20. Plugin routes cannot register in another project.
+21. Plugin jobs cannot execute using another project's context.
+22. Uninstalling in A leaves B and C unchanged.
+23. Failed activation cannot damage unrelated projects.
+24. Disabled plugins have no active registrations.
+
+43. Theme isolation tests
+
+Verify:
+
+25. Activating a theme in A does not change B, C or Studio.
+26. Theme settings cannot cross project boundaries.
+27. Theme assets cannot cross project boundaries.
+28. Theme preview uses the correct project context.
+29. Theme rollback affects only the selected project.
+30. Broken themes do not unnecessarily interrupt other projects.
+
+44. Database, storage and configuration tests
+
+Verify:
+
+31. Project configuration cannot cross project boundaries.
+32. Production credentials cannot be exposed to development.
+33. Project A cannot query Project B database resources.
+34. Direct API requests cannot bypass ownership checks.
+35. Firebase security rules prevent unauthorized access.
+36. Storage validates project ownership.
+37. Cache and session namespaces do not collide.
+38. Browser persistence cannot expose another project's state.
+
+45. Navigation tests
+
+Verify:
+
+39. Opening plugin settings stays inside the project.
+40. Saving plugin settings stays inside the project.
+41. Opening theme settings stays inside the project.
+42. Saving theme settings stays inside the project.
+43. Plugin installation stays inside the project.
+44. Theme activation stays inside the project.
+45. Environment settings stay inside the project.
+46. Refresh preserves project context.
+47. Direct URLs validate ownership.
+48. Browser back and forward work.
+49. Back to Valdevra Studio returns to Studio.
+50. Normal project administration never unexpectedly redirects to global Studio settings.
+
+46. Runtime and lifecycle tests
+
+Verify:
+
+51. Project A jobs execute with Project A context.
+52. Project deletion does not delete unrelated resources.
+53. Plugin failure does not unnecessarily interrupt Studio.
+54. Theme failure does not unnecessarily interrupt other projects.
+55. Uninstallation cleans up only owned resources.
+56. Backup and restore preserve ownership.
+57. Export does not include unrelated secrets.
+58. Restore cannot overwrite another project.
+59. Suspended projects cannot execute unauthorized application operations.
+60. No mutable global runtime registration leaks between projects.
+
+Tests must use real persistence, runtime and authorization boundaries wherever possible.
+
+Mocks may supplement tests but must not replace integration and security tests.
+
+---
+
+PART XVII — CONTROLLED IMPLEMENTATION PHASES
+
+47. Implementation sequence
+
+Phase 1 — Repository audit
+
+Inspect both repositories and document the actual architecture.
+
+Do not modify code before identifying the existing contracts and implementation.
+
+Phase 2 — Account and project ownership
+
+Verify identity, project ownership, memberships, permissions and context resolution.
+
+Phase 3 — Default Project normalization
+
+Correct Default Project so it uses exactly the same creation, provisioning, ownership and runtime pipeline as every other project.
+
+Phase 4 — Project-contained navigation
+
+Complete the project administration shell and Back to Studio navigation.
+
+Phase 5 — Plugin isolation
+
+Extend existing plugin installation, configuration, activation, registration and execution mechanisms.
+
+Phase 6 — Theme isolation
+
+Extend the existing theme installation, activation, settings, asset and rendering mechanisms.
+
+Phase 7 — Configuration and secrets
+
+Complete environment ownership, secure secret storage and access control.
+
+Phase 8 — Database and storage
+
+Implement and verify database and file ownership.
+
+Phase 9 — Runtime isolation
+
+Complete project-scoped services, routes, middleware, jobs, events, sessions and caches.
+
+Phase 10 — Browser isolation
+
+Correct client persistence and project switching.
+
+Phase 11 — Registry and Engineering Builder integration
+
+Verify project-owned package installations and generated applications.
+
+Phase 12 — Security and regression testing
+
+Execute the complete cross-account and cross-project test suite.
+
+Phase 13 — Production verification
+
+Build, type-check, lint and run all relevant tests.
+
+Document migration and rollback procedures.
+
+---
+
+PART XVIII — BACKWARD COMPATIBILITY AND MIGRATION
+
+48. Preserve existing functionality
+
+Mandatory:
+
+- Keep the existing ValdevraCMS monorepo.
+- Keep existing @valdevra-cms package boundaries unless a verified reason requires change.
+- Preserve frozen @cmsvaldevra/sdk.
+- Preserve capability-based plugin APIs.
+- Preserve transactional activation rollback.
+- Preserve six mandatory ValdevraSlot zones.
+- Preserve separate Admin and Frontend surfaces.
+- Reuse existing database, storage, security, configuration and scheduler systems.
+- Reuse Valdevra.js native capabilities.
+
+Do not introduce duplicate engines.
+
+49. Safe migration
+
+Inspect actual database schemas and installation records before changing ownership structures.
+
+For existing global records, determine whether each is:
+
+- A Studio extension.
+- A catalog package.
+- An account-owned resource.
+- A project installation.
+
+Preserve package identity and versions.
+
+Assign project ownership only when the relationship is verified.
+
+Never arbitrarily assign existing installations.
+
+Detect ambiguous ownership.
+
+Require explicit resolution where necessary.
+
+Preserve valid configuration.
+
+Do not silently migrate secrets.
+
+Create backups and reversible migrations.
+
+Never delete data merely to simplify the new architecture.
+
+---
+
+PART XIX — FINAL ACCEPTANCE CRITERIA
+
+50. Required final architecture
+
+Valdevra Studio
+
+- Manages accounts and projects.
+- Maintains global package catalogs.
+- Manages authorized project provisioning.
+- Provides project monitoring.
+- Does not execute customer project extensions as Studio extensions.
+
+Account A and Account B
+
+- Have separate account identities.
+- Have independently owned projects.
+- Cannot access one another's private resources.
+- Can use the same reusable packages without sharing mutable state.
+
+Default Project
+
+- Is an ordinary independently owned project.
+- Uses the same provisioning engine.
+- Uses the same authorization model.
+- Has its own theme installations.
+- Has its own plugin installations.
+- Has its own configuration.
+- Has its own database and storage ownership.
+- Has its own runtime context.
+
+Every regular and future project
+
+- Owns its own administration.
+- Owns its own active theme.
+- Owns its own plugins.
+- Owns its own settings.
+- Owns its own secrets.
+- Owns its own database resources.
+- Owns its own files.
+- Owns its own routes and services.
+- Owns its own jobs and runtime.
+- Is unaffected by unrelated project changes.
+
+---
+
+PART XX — REQUIRED FINAL ENGINEERING REPORT
+
+51. Implementation report
+
+After completing the work, provide:
+
+1. Repository and branch inspected.
+2. Latest commits inspected.
+3. Existing architecture reused.
+4. Confirmed isolation defects.
+5. Default Project defects and corrections.
+6. Files changed.
+7. New files created.
+8. Database migrations.
+9. API and SDK changes.
+10. Plugin architecture changes.
+11. Theme architecture changes.
+12. Runtime isolation changes.
+13. Browser persistence changes.
+14. Tests actually executed.
+15. Exact test results.
+16. Build and type-check results.
+17. Security findings.
+18. Migration instructions.
+19. Rollback instructions.
+20. Remaining limitations.
+
+Never report a test as passing unless it was actually executed and passed.
+
+Never report implementation as complete merely because the UI appears correct.
+
+If repository access, infrastructure or execution is unavailable, clearly identify the unverified items.
+
+Do not silently skip failed tests.
+
+---
+
+FINAL NON-NEGOTIABLE ENGINEERING PRINCIPLE
+
+VALDEVRA STUDIO MANAGES PROJECTS.
+
+ACCOUNTS OWN THEIR PROJECTS.
+
+PROJECTS OWN THEIR APPLICATIONS.
+
+PACKAGES ARE DISTRIBUTED CENTRALLY.
+
+INSTALLATIONS ARE OWNED INDEPENDENTLY.
+
+THEMES ARE PROJECT-SCOPED.
+
+PLUGINS ARE PROJECT-SCOPED.
+
+CONFIGURATION IS PROJECT-SCOPED.
+
+SECRETS ARE PROJECT-SCOPED.
+
+DATABASE AND STORAGE ACCESS IS PROJECT-SCOPED.
+
+RUNTIME EXECUTION IS PROJECT-SCOPED.
+
+THE DEFAULT PROJECT IS NOT AN EXCEPTION.
+
+NO ACCOUNT INHERITANCE.
+
+NO CROSS-PROJECT THEME LEAKAGE.
+
+NO CROSS-PROJECT PLUGIN EXECUTION.
+
+NO GLOBAL MUTABLE PROJECT CONFIGURATION.
+
+NO UNAUTHORIZED DATABASE OR STORAGE ACCESS.
+
+NO SHARED PROJECT RUNTIME STATE.
+
+NO SPECIAL DEFAULT PROJECT ENGINE.
+
+ONE STUDIO.
+MULTIPLE ACCOUNTS.
+MULTIPLE INDEPENDENT PROJECTS.
+ONE CONSISTENT PROVISIONING ARCHITECTURE.
+SHARED PACKAGE DISTRIBUTION.
+STRICT RESOURCE OWNERSHIP.
+VERIFIED SECURITY.
+COMPLETE PROJECT ISOLATION.

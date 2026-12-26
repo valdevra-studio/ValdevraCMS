@@ -66,7 +66,7 @@ async function startServer() {
     projectExists: (projectId) => studioRoutes.getProjects().some((p) => p.id === projectId),
     authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
   });
-  mountMultiDatabaseRoutes(app, {
+  const multiDatabaseRoutes = mountMultiDatabaseRoutes(app, {
     getProjects: () => studioRoutes.getProjects(),
     authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
     getProjectCmsSnapshot: studioRoutes.getProjectCmsSnapshot,
@@ -89,6 +89,16 @@ async function startServer() {
     projectExists: (projectId) => studioRoutes.getProjects().some((p) => p.id === projectId),
     authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
     logger: runtime.logger,
+  });
+  studioRoutes.onProjectDeleted((deletedProjectId) => {
+    runtimeEnvConfig.purgeProjectData(deletedProjectId);
+    multiDatabaseRoutes.purgeProjectData(deletedProjectId);
+    aiEngRoutes.purgeProjectData(deletedProjectId);
+    webAiRoutes.purgeProjectData(deletedProjectId);
+    packageRegistryRoutes.purgeProjectData(deletedProjectId);
+  });
+  studioAuth.onAccountDeleted((deletedUserId) => {
+    studioRoutes.removeUserMemberships(deletedUserId);
   });
   const aiRoutes = mountServerAiRoutes(app, {
     release: '1.1.0',

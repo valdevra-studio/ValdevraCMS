@@ -5,6 +5,7 @@ import {
   deleteStudioMemberAccount,
   getStudioAuthState,
   listStudioMemberAccounts,
+  provisionAccountDefaultProject,
   refreshStudioAuthSession,
   subscribeStudioAuth,
   updateStudioMemberAccount,
@@ -40,6 +41,7 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
   const [resetUserId, setResetUserId] = useState<string | null>(null);
   const [resetPassword, setResetPassword] = useState('');
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [provisioningUserId, setProvisioningUserId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = subscribeStudioAuth(setAuth);
@@ -169,6 +171,23 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
     setConfirmDeleteUserId(null);
     setNotice(`Removed sign-in credentials for ${targetUserId} and revoked active sessions.`);
     await loadAccounts();
+  };
+
+  const handleProvisionDefaultProject = async (account: StudioMemberAccountRecord) => {
+    setError(null);
+    setNotice(null);
+    setProvisioningUserId(account.userId);
+    const res = await provisionAccountDefaultProject(account.userId);
+    setProvisioningUserId(null);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setNotice(
+      res.created
+        ? `Provisioned isolated Default Project "${res.project.id}" for ${account.email}.`
+        : `Account ${account.email} already owns isolated Default Project "${res.project.id}".`
+    );
   };
 
   return (
@@ -340,13 +359,23 @@ export function MemberCredentialsPanel({ users }: MemberCredentialsPanelProps) {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
+                        disabled={provisioningUserId === acc.userId}
+                        aria-label={`Provision Default Project for ${acc.email}`}
+                        onClick={() => void handleProvisionDefaultProject(acc)}
+                        className="rounded border px-2 py-1 text-[11px] font-semibold hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800 cursor-pointer"
+                        style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
+                      >
+                        {provisioningUserId === acc.userId ? 'Provisioning…' : 'Default Project'}
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Reset password for ${acc.email}`}
                         onClick={() => {
                           setResetUserId(resetUserId === acc.userId ? null : acc.userId);
                           setResetPassword('');
                           setConfirmDeleteUserId(null);
                         }}
-                        className="rounded border px-2 py-1 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer"
+                        className="rounded border px-2 py-1 text-[11px] font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                         style={{ borderColor: 'var(--dash-border, #cbd5e1)' }}
                       >
                         Reset Password

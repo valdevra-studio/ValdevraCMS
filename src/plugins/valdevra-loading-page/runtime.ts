@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { getScopedStorageId } from '@/src/valdevra/navigationScope';
 import {
   DEFAULT_LOADING_PAGE_SETTINGS,
   SPINNER_STYLE_IDS,
@@ -7,6 +8,10 @@ import {
 } from './settings';
 
 export const LOADING_PAGE_STORAGE_KEY = 'valdevra:loading-page:v1';
+
+export function getLoadingPageStorageKey(projectId?: string | null): string {
+  return `${LOADING_PAGE_STORAGE_KEY}:${getScopedStorageId(projectId)}`;
+}
 
 export type LoadingPageScope =
   | 'initial-boot'
@@ -108,12 +113,12 @@ export function normalizeLoadingPageSettings(raw: unknown): LoadingPageSettings 
   };
 }
 
-function readPersistedState(): LoadingPageRuntimeState {
+function readPersistedState(projectId?: string | null): LoadingPageRuntimeState {
   if (typeof window === 'undefined') {
     return { active: true, settings: DEFAULT_LOADING_PAGE_SETTINGS };
   }
   try {
-    const raw = window.localStorage.getItem(LOADING_PAGE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getLoadingPageStorageKey(projectId));
     if (!raw) return { active: true, settings: DEFAULT_LOADING_PAGE_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<LoadingPageRuntimeState>;
     return {
@@ -125,42 +130,56 @@ function readPersistedState(): LoadingPageRuntimeState {
   }
 }
 
-let memoryState: LoadingPageRuntimeState = readPersistedState();
+const memoryStateByScope = new Map<string, LoadingPageRuntimeState>();
 const listeners = new Set<() => void>();
 
 function emitChange(): void {
   listeners.forEach((fn) => fn());
 }
 
-export function resolveLoadingPageState(): LoadingPageRuntimeState {
-  return memoryState;
+function getOrLoadScopeState(projectId?: string | null): LoadingPageRuntimeState {
+  const scopeId = getScopedStorageId(projectId);
+  const existing = memoryStateByScope.get(scopeId);
+  if (existing) return existing;
+  const loaded = readPersistedState(scopeId);
+  memoryStateByScope.set(scopeId, loaded);
+  return loaded;
 }
 
-export function syncLoadingPageRuntime(next: {
-  active: boolean;
-  settings?: Partial<LoadingPageSettings> | Record<string, unknown>;
-}): LoadingPageRuntimeState {
+export function resolveLoadingPageState(projectId?: string | null): LoadingPageRuntimeState {
+  return getOrLoadScopeState(projectId);
+}
+
+export function syncLoadingPageRuntime(
+  next: {
+    active: boolean;
+    settings?: Partial<LoadingPageSettings> | Record<string, unknown>;
+  },
+  projectId?: string | null
+): LoadingPageRuntimeState {
+  const scopeId = getScopedStorageId(projectId);
+  const current = getOrLoadScopeState(scopeId);
   const normalized: LoadingPageRuntimeState = {
     active: Boolean(next.active),
-    settings: normalizeLoadingPageSettings(next.settings ?? memoryState.settings),
+    settings: normalizeLoadingPageSettings(next.settings ?? current.settings),
   };
 
-  const prevJson = JSON.stringify(memoryState);
+  const prevJson = JSON.stringify(current);
   const nextJson = JSON.stringify(normalized);
-  if (prevJson === nextJson) return memoryState;
+  if (prevJson === nextJson) return current;
 
-  memoryState = normalized;
+  memoryStateByScope.set(scopeId, normalized);
 
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(LOADING_PAGE_STORAGE_KEY, nextJson);
+      window.localStorage.setItem(getLoadingPageStorageKey(scopeId), nextJson);
     } catch {
       // Ignore quota / privacy mode storage errors
     }
   }
 
   emitChange();
-  return memoryState;
+  return normalized;
 }
 
 export function subscribeLoadingPageState(listener: () => void): () => void {
@@ -170,11 +189,34 @@ export function subscribeLoadingPageState(listener: () => void): () => void {
   };
 }
 
-export function useLoadingPageState(): LoadingPageRuntimeState {
+export function evictLoadingPageScope(projectId: string): void {
+  const scopeId = getScopedStorageId(projectId);
+  if (scopeId === 'studio-global') return;
+  memoryStateByScope.delete(scopeId);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage?.removeItem(getLoadingPageStorageKey(scopeId));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  emitChange();
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('valdevra:project-deleted', (ev: Event) => {
+    const pid = (ev as CustomEvent<{ projectId?: string }>).detail?.projectId;
+    if (typeof pid === 'string' && pid) {
+      evictLoadingPageScope(pid);
+    }
+  });
+}
+
+export function useLoadingPageState(projectId?: string | null): LoadingPageRuntimeState {
   return useSyncExternalStore(
     subscribeLoadingPageState,
-    resolveLoadingPageState,
-    resolveLoadingPageState
+    () => resolveLoadingPageState(projectId),
+    () => resolveLoadingPageState(projectId)
   );
 }
 

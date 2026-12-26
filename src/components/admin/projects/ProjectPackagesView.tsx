@@ -156,58 +156,80 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
     e.preventDefault();
     setBusy(true);
     setFeedback(null);
-    const res = await authFetch(`/api/studio/projects/${encodeURIComponent(projectId)}/packages/repositories`, {
-      method: 'POST',
-      body: JSON.stringify({
-        name: repoName.trim() || 'Valdevra Internal Registry',
-        registryUrl: repoUrl.trim() || internalRegistryUrl,
-        scopes: repoScopes
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        authMode: 'none',
-      }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setFeedback({ type: 'err', text: data.error || 'Could not add repository.' });
-      return;
+    try {
+      const res = await authFetch(`/api/studio/projects/${encodeURIComponent(projectId)}/packages/repositories`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: repoName.trim() || 'Valdevra Internal Registry',
+          registryUrl: repoUrl.trim() || internalRegistryUrl,
+          scopes: repoScopes
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          authMode: 'none',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: 'err', text: data.error || 'Could not add repository.' });
+        return;
+      }
+      setFeedback({
+        type: 'ok',
+        text: `Repository "${data.repository.name}" registered for this project only. Sync metadata to discover available packages.`,
+      });
+      await loadData();
+    } catch {
+      setFeedback({ type: 'err', text: 'Network error while adding repository.' });
+    } finally {
+      setBusy(false);
     }
-    setFeedback({
-      type: 'ok',
-      text: `Repository "${data.repository.name}" registered for this project only. Sync metadata to discover available packages.`,
-    });
-    await loadData();
   };
 
   const handleSyncRepo = async (repoId: string) => {
     setBusy(true);
-    const res = await authFetch(
-      `/api/studio/projects/${encodeURIComponent(projectId)}/packages/repositories/${encodeURIComponent(repoId)}/sync`,
-      { method: 'POST' }
-    );
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setFeedback({ type: 'err', text: data.error || 'Sync failed.' });
-      return;
+    setFeedback(null);
+    try {
+      const res = await authFetch(
+        `/api/studio/projects/${encodeURIComponent(projectId)}/packages/repositories/${encodeURIComponent(repoId)}/sync`,
+        { method: 'POST' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: 'err', text: data.error || 'Sync failed.' });
+        return;
+      }
+      setFeedback({
+        type: 'ok',
+        text: `Synced ${data.discovered} available package(s). Zero packages downloaded, installed, or enabled.`,
+      });
+      await loadData();
+    } catch {
+      setFeedback({ type: 'err', text: 'Network error while syncing repository.' });
+    } finally {
+      setBusy(false);
     }
-    setFeedback({
-      type: 'ok',
-      text: `Synced ${data.discovered} available package(s). Zero packages downloaded, installed, or enabled.`,
-    });
-    await loadData();
   };
 
   const handleRemoveRepo = async (repoId: string) => {
-    const res = await authFetch(
-      `/api/studio/projects/${encodeURIComponent(projectId)}/packages/repositories/${encodeURIComponent(repoId)}`,
-      { method: 'DELETE' }
-    );
-    if (res.ok) {
-      setFeedback({ type: 'ok', text: 'Repository removed from this project.' });
-      await loadData();
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await authFetch(
+        `/api/studio/projects/${encodeURIComponent(projectId)}/packages/repositories/${encodeURIComponent(repoId)}`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) {
+        setFeedback({ type: 'ok', text: 'Repository removed from this project.' });
+        await loadData();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setFeedback({ type: 'err', text: data.error || 'Could not remove repository.' });
+      }
+    } catch {
+      setFeedback({ type: 'err', text: 'Network error while removing repository.' });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -218,37 +240,42 @@ export function ProjectPackagesView({ projectId }: ProjectPackagesViewProps) {
   ) => {
     setBusy(true);
     setFeedback(null);
-    let res: Response;
-    if (action === 'download' || action === 'install') {
-      res = await authFetch(`/api/studio/projects/${encodeURIComponent(projectId)}/packages/${action}`, {
-        method: 'POST',
-        body: JSON.stringify({ name: pkg.name, version: targetVersion || pkg.version }),
+    try {
+      let res: Response;
+      if (action === 'download' || action === 'install') {
+        res = await authFetch(`/api/studio/projects/${encodeURIComponent(projectId)}/packages/${action}`, {
+          method: 'POST',
+          body: JSON.stringify({ name: pkg.name, version: targetVersion || pkg.version }),
+        });
+      } else if (action === 'uninstall') {
+        res = await authFetch(
+          `/api/studio/projects/${encodeURIComponent(projectId)}/packages/${encodeURIComponent(pkg.key)}`,
+          { method: 'DELETE' }
+        );
+      } else {
+        res = await authFetch(
+          `/api/studio/projects/${encodeURIComponent(projectId)}/packages/${encodeURIComponent(pkg.key)}/${action}`,
+          { method: 'POST' }
+        );
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: 'err', text: data.error || `Package ${action} failed.` });
+        return;
+      }
+      setFeedback({
+        type: 'ok',
+        text:
+          action === 'install'
+            ? `Installed ${pkg.name}@${targetVersion || pkg.version} inside project storage (DISABLED by default).`
+            : `Completed "${action}" for ${pkg.name}.`,
       });
-    } else if (action === 'uninstall') {
-      res = await authFetch(
-        `/api/studio/projects/${encodeURIComponent(projectId)}/packages/${encodeURIComponent(pkg.key)}`,
-        { method: 'DELETE' }
-      );
-    } else {
-      res = await authFetch(
-        `/api/studio/projects/${encodeURIComponent(projectId)}/packages/${encodeURIComponent(pkg.key)}/${action}`,
-        { method: 'POST' }
-      );
+      await loadData();
+    } catch {
+      setFeedback({ type: 'err', text: `Network error during package ${action}.` });
+    } finally {
+      setBusy(false);
     }
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setFeedback({ type: 'err', text: data.error || `Package ${action} failed.` });
-      return;
-    }
-    setFeedback({
-      type: 'ok',
-      text:
-        action === 'install'
-          ? `Installed ${pkg.name}@${targetVersion || pkg.version} inside project storage (DISABLED by default).`
-          : `Completed "${action}" for ${pkg.name}.`,
-    });
-    await loadData();
   };
 
   const installedList = packages.filter((p) => p.installedAt);

@@ -1,6 +1,11 @@
 import type { SocialColorMode } from './contracts';
+import { getScopedStorageId } from '@/src/valdevra/navigationScope';
 
 export const SOCIAL_PRESET_STORAGE_KEY = 'valdevra-social-network:appearance-v1';
+
+export function getSocialPresetStorageKey(projectId?: string | null): string {
+  return `${SOCIAL_PRESET_STORAGE_KEY}:${getScopedStorageId(projectId)}`;
+}
 
 export interface SocialThemePreset {
   id: string;
@@ -263,10 +268,12 @@ export interface StoredSocialAppearance {
   overrides?: Record<string, string | boolean>;
 }
 
-export function readStoredSocialAppearance(): StoredSocialAppearance | null {
+export function readStoredSocialAppearance(
+  projectId?: string | null
+): StoredSocialAppearance | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(SOCIAL_PRESET_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getSocialPresetStorageKey(projectId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSocialAppearance>;
     if (!isSocialColorMode(parsed.colorMode)) return null;
@@ -288,10 +295,13 @@ export function readStoredSocialAppearance(): StoredSocialAppearance | null {
   }
 }
 
-export function writeStoredSocialAppearance(state: StoredSocialAppearance): void {
+export function writeStoredSocialAppearance(
+  state: StoredSocialAppearance,
+  projectId?: string | null
+): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(SOCIAL_PRESET_STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(getSocialPresetStorageKey(projectId), JSON.stringify(state));
   } catch {
     // Ignore storage quota / privacy mode errors
   }

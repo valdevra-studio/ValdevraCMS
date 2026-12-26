@@ -1245,6 +1245,114 @@ describe('Framework Packages Catalog & Closed Ecosystem Suite', () => {
         }),
       });
       expect(badBackupRes.status).toBe(400);
+
+      // 8. Prototype-unsafe dist-tags ("constructor", "prototype") are rejected cleanly
+      const badTagRes = await fetch(
+        `${baseUrl}/api/studio/npm/-/package/${encodeURIComponent('@valdevra/public-wrapper')}/dist-tags/constructor`,
+        {
+          method: 'PUT',
+          headers: adminHeaders,
+          body: JSON.stringify('1.0.0'),
+        }
+      );
+      expect(badTagRes.status).toBe(400);
+
+      // 9. Repository URLs with embedded credentials are rejected (never persisted to .npmrc)
+      const credRepoRes = await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/repositories`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: 'Leaky Repo',
+          registryUrl: 'https://user:supersecret@registry.example.com',
+          scopes: ['@custom'],
+        }),
+      });
+      expect(credRepoRes.status).toBe(400);
+
+      // 10. Package installed while public then turned private MUST NOT leak newer version metadata
+      //     to non-owners in GET /api/studio/projects/:id/packages, and rollback MUST return 403
+      const privTogglePkg = await fetch(`${baseUrl}/api/studio/packages/account/upload`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          visibility: 'published',
+          origin: 'framework',
+          manifest: { name: '@valdevra/visibility-flip', version: '1.0.0', description: 'Initial public' },
+          entryCode: 'export const v = "1.0.0";\n',
+        }),
+      });
+      expect(privTogglePkg.status).toBe(201);
+      const flipKey = (await privTogglePkg.json()).package.key as string;
+      expect(
+        (
+          await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/install`, {
+            method: 'POST',
+            headers: devHeaders,
+            body: JSON.stringify({ name: '@valdevra/visibility-flip', version: '1.0.0' }),
+          })
+        ).status
+      ).toBe(201);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/studio/packages/account/upload`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              visibility: 'published',
+              origin: 'framework',
+              manifest: { name: '@valdevra/visibility-flip', version: '2.0.0', description: 'Upgrade' },
+              entryCode: 'export const v = "2.0.0";\n',
+            }),
+          })
+        ).status
+      ).toBe(201);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/studio/projects/${projId}/packages/install`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({ name: '@valdevra/visibility-flip', version: '2.0.0' }),
+          })
+        ).status
+      ).toBe(201);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/studio/packages/account/upload`, {
+            method: 'POST',
+            headers: adminHeaders,
+            body: JSON.stringify({
+              visibility: 'published',
+              origin: 'framework',
+              manifest: { name: '@valdevra/visibility-flip', version: '3.0.0', description: 'Secret release' },
+              entryCode: 'export const v = "3.0.0";\n',
+            }),
+          })
+        ).status
+      ).toBe(201);
+      expect(
+        (
+          await fetch(`${baseUrl}/api/studio/packages/account/${encodeURIComponent(flipKey)}`, {
+            method: 'PATCH',
+            headers: adminHeaders,
+            body: JSON.stringify({ visibility: 'private' }),
+          })
+        ).status
+      ).toBe(200);
+
+      const devListRes = await fetch(`${baseUrl}/api/studio/projects/${projId}/packages`, {
+        headers: devHeaders,
+      });
+      expect(devListRes.status).toBe(200);
+      const devListJson = await devListRes.json();
+      const flipEntry = devListJson.packages.find((p: { name: string }) => p.name === '@valdevra/visibility-flip');
+      expect(flipEntry.latestAvailableVersion).toBe('2.0.0');
+      expect(flipEntry.updateAvailable).toBe(false);
+
+      const devRollbackRes = await fetch(
+        `${baseUrl}/api/studio/projects/${projId}/packages/${encodeURIComponent(flipKey)}/rollback`,
+        { method: 'POST', headers: devHeaders }
+      );
+      expect(devRollbackRes.status).toBe(403);
     } finally {
       await stopServer(server);
     }

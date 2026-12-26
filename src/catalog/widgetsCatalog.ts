@@ -2,6 +2,7 @@ import {
   CORE_DASHBOARD_WIDGET_REGISTRY,
   type CoreDashboardWidgetDescriptor,
 } from './dashboardThemesCatalog';
+import { getScopedStorageId } from '@/src/valdevra/navigationScope';
 
 export type WidgetSurface = 'dashboard' | 'website';
 
@@ -460,10 +461,20 @@ export function isWebsiteWidgetCompatible(
   return widget.compatibleThemes === 'all' || widget.compatibleThemes.includes(websiteThemeId);
 }
 
-export function getDashboardWidgetStylePreset(themeId: string): DashboardWidgetStylePreset {
+export function getDashboardWidgetStylePresetKey(
+  themeId: string,
+  projectId?: string | null
+): string {
+  return `valdevra:dashboard-widget-style:${getScopedStorageId(projectId)}:${themeId}`;
+}
+
+export function getDashboardWidgetStylePreset(
+  themeId: string,
+  projectId?: string | null
+): DashboardWidgetStylePreset {
   if (typeof window === 'undefined') return 'theme-default';
   try {
-    const raw = window.localStorage.getItem(`valdevra:dashboard-widget-style:${themeId}`);
+    const raw = window.localStorage.getItem(getDashboardWidgetStylePresetKey(themeId, projectId));
     if (
       raw === 'theme-default' ||
       raw === 'minimal' ||
@@ -480,11 +491,12 @@ export function getDashboardWidgetStylePreset(themeId: string): DashboardWidgetS
 
 export function setDashboardWidgetStylePreset(
   themeId: string,
-  preset: DashboardWidgetStylePreset
+  preset: DashboardWidgetStylePreset,
+  projectId?: string | null
 ): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`valdevra:dashboard-widget-style:${themeId}`, preset);
+    window.localStorage.setItem(getDashboardWidgetStylePresetKey(themeId, projectId), preset);
   } catch {
     // Ignore storage access restrictions
   }

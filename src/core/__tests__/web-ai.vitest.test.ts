@@ -587,6 +587,35 @@ describe('Web AI Express Server Routes Security & Hardware Probe', () => {
       expect(artList.status).toBe(200);
       const artListJson = (await artList.json()) as { artifacts: Array<{ id: string }> };
       expect(artListJson.artifacts.some((a) => a.id === 'valdevra-bad-art')).toBe(true);
+
+      // Unsafe artifact file paths rejected cleanly with 400 INVALID_FILE_PATH
+      const artBadPath = await fetch(`${base}/api/studio/projects/proj-a/web-ai/artifacts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test-actor': 'editor' },
+        body: JSON.stringify({
+          id: 'valdevra-traversal-art',
+          name: 'Traversal Artifact',
+          version: '0.1.0',
+          target: 'independent-plugin',
+          files: [{ path: '../escape/index.ts', content: 'export const bad = true;' }],
+        }),
+      });
+      expect(artBadPath.status).toBe(400);
+      expect(((await artBadPath.json()) as { code: string }).code).toBe('INVALID_FILE_PATH');
+
+      const artWinPath = await fetch(`${base}/api/studio/projects/proj-a/web-ai/artifacts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test-actor': 'editor' },
+        body: JSON.stringify({
+          id: 'valdevra-win-art',
+          name: 'Backslash Artifact',
+          version: '0.1.0',
+          target: 'independent-plugin',
+          files: [{ path: 'src\\escape.ts', content: 'export const bad = true;' }],
+        }),
+      });
+      expect(artWinPath.status).toBe(400);
+      expect(((await artWinPath.json()) as { code: string }).code).toBe('INVALID_FILE_PATH');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

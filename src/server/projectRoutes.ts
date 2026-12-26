@@ -171,6 +171,62 @@ const SAFE_PROJECT_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/;
 const DEFAULT_PERSISTENCE_PATH = path.resolve(process.cwd(), '.valdevra-data', 'studio-projects.json');
 const SUPERADMIN_ACTOR_ID = 'user-superadmin';
 
+const READ_ONLY_PROJECT_PERMISSIONS = new Set<ProjectPermission>([
+  'projects:read',
+  'projects:content:read',
+  'projects:media:read',
+  'projects:settings:read',
+  'projects:domains:read',
+  'projects:users:read',
+]);
+
+function buildInitialProjectMeta(
+  project: ValdevraProject,
+  overrides?: {
+    themeId?: string;
+    pluginIds?: string[];
+    siteTitle?: string;
+    tagline?: string;
+  }
+): StoredProjectMeta {
+  const bp =
+    defaultBlueprintRegistry.get(project.blueprintId) ??
+    defaultBlueprintRegistry.get('custom-application')!;
+  const initialThemeId = overrides?.themeId || bp.recommendedThemeId || 'valdevra-core-theme';
+  const initialPlugins = Array.from(
+    new Set(['valdevra-core-pro', ...(bp.requiredPluginIds ?? []), ...(overrides?.pluginIds ?? [])])
+  );
+  return {
+    activeThemeId: initialThemeId,
+    installedThemes: [initialThemeId],
+    enabledPlugins: initialPlugins,
+    installedPlugins: [...initialPlugins],
+    pluginSettings: {},
+    themeCustomizers: {},
+    siteTitle: overrides?.siteTitle || project.name,
+    tagline: overrides?.tagline || bp.defaultSiteTagline,
+  };
+}
+
+function buildDefaultProjectContent(
+  project: ValdevraProject,
+  nowIso: string
+): IsolatedContentEntry[] {
+  const bp =
+    defaultBlueprintRegistry.get(project.blueprintId) ??
+    defaultBlueprintRegistry.get('custom-application')!;
+  return bp.defaultPages.map((pg, idx) => ({
+    id: `${project.id}-page-${idx + 1}`,
+    projectId: project.id,
+    typeId: 'page',
+    title: pg.title,
+    slug: normalizePath(pg.slug),
+    status: 'published',
+    excerpt: pg.excerpt,
+    updatedAt: nowIso,
+  }));
+}
+
 function sanitizeText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLen);
@@ -184,6 +240,20 @@ function safeId(raw: unknown): string | null {
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasUnsafeObjectKey(value: unknown, depth = 0): boolean {
+  if (depth > 16 || value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasUnsafeObjectKey(item, depth + 1));
+  }
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key)) return true;
+    if (hasUnsafeObjectKey((value as Record<string, unknown>)[key], depth + 1)) return true;
+  }
+  return false;
 }
 
 function readLegacyHeaderActor(req: Request): { actorId: string; isSuperAdmin: boolean } {
@@ -330,6 +400,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   const projectSecretsMap = new Map<string, Record<string, Record<string, EncryptedVaultEnvelope>>>(
     Object.entries(loaded?.projectSecrets ?? {})
   );
+  const projectDeletedHooks: Array<(projectId: string) => void> = [];
 
   const getBackupPolicy = (projectId: string): ProjectBackupPolicy => {
     return (
@@ -360,8 +431,11 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     });
   }
 
-  // Migrate initial root-level content from booted server kernel only when not already hydrated
+  // Migrate initial root-level content only when not already hydrated; initialize
+  // theme/plugin metadata through the exact same blueprint initializer as every other project
+  // so Default Root Project never inherits mutable global kernel theme/plugin state.
   if (!projectContentMap.has(rootProjectId)) {
+    const rootProject = projects.find((p) => p.id === rootProjectId);
     const kernelSnap = options.getKernel?.()?.getSnapshot?.();
     const initialEntries: IsolatedContentEntry[] = (kernelSnap?.entries ?? []).map((e) => ({
       id: e.id,
@@ -374,13 +448,14 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       updatedAt: e.updatedAt || new Date().toISOString(),
     }));
     projectContentMap.set(rootProjectId, initialEntries);
-    if (!projectMetaMap.has(rootProjectId)) {
-      projectMetaMap.set(rootProjectId, {
-        activeThemeId: kernelSnap?.activeThemeId || 'valdevra-core-theme',
-        enabledPlugins: [...(kernelSnap?.enabledPlugins ?? ['valdevra-core-pro'])],
-        siteTitle: kernelSnap?.siteSettings?.siteTitle || 'Default Project',
-        tagline: kernelSnap?.siteSettings?.tagline || 'Primary root project hosted on ValdevraCMS Studio.',
-      });
+    if (!projectMetaMap.has(rootProjectId) && rootProject) {
+      projectMetaMap.set(
+        rootProjectId,
+        buildInitialProjectMeta(rootProject, {
+          siteTitle: kernelSnap?.siteSettings?.siteTitle || rootProject.name,
+          tagline: kernelSnap?.siteSettings?.tagline || undefined,
+        })
+      );
     }
     if (initialEntries.length > 0) {
       auditLog.unshift(
@@ -391,6 +466,11 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
           summary: `Migrated ${initialEntries.length} root-level content entries into Default Project.`,
         })
       );
+    }
+  } else if (!projectMetaMap.has(rootProjectId)) {
+    const rootProject = projects.find((p) => p.id === rootProjectId);
+    if (rootProject) {
+      projectMetaMap.set(rootProjectId, buildInitialProjectMeta(rootProject));
     }
   }
 
@@ -457,7 +537,8 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     req: Request,
     res: Response,
     projectId: string,
-    permission: ProjectPermission
+    permission: ProjectPermission,
+    authOptions?: { allowInactive?: boolean }
   ): { ok: true; actorId: string } | { ok: false } => {
     const authActor = requireAuthenticatedActor(req, res);
     if (!authActor) return { ok: false };
@@ -476,7 +557,89 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       });
       return { ok: false };
     }
+    if (!authOptions?.allowInactive && !READ_ONLY_PROJECT_PERMISSIONS.has(permission)) {
+      const targetProject = projects.find((p) => p.id === projectId);
+      if (targetProject && (targetProject.status === 'paused' || targetProject.status === 'archived')) {
+        const isArchived = targetProject.status === 'archived';
+        res.status(isArchived ? 409 : 403).json({
+          code: isArchived ? 'PROJECT_ARCHIVED' : 'PROJECT_PAUSED',
+          error: `Project "${projectId}" is ${targetProject.status}. Mutating operations are blocked until the project is reactivated.`,
+        });
+        return { ok: false };
+      }
+    }
     return { ok: true, actorId };
+  };
+
+  const createProjectFromInput = (input: CreateProjectInput) => {
+    const result = createProjectRecord(input, projects, getPrimaryRootDomain());
+    if (!result.ok) {
+      return { ok: false as const, error: result.error };
+    }
+    const now = new Date().toISOString();
+    projects = [...projects, result.project];
+    projectMembers = [...projectMembers, ...result.members];
+    projectContentMap.set(result.project.id, buildDefaultProjectContent(result.project, now));
+    projectMetaMap.set(
+      result.project.id,
+      buildInitialProjectMeta(result.project, {
+        themeId: input.themeId,
+        pluginIds: input.pluginIds,
+      })
+    );
+    pushAudit(result.auditEvent);
+    persistNow();
+    options.logger?.info('Created Studio project', {
+      projectId: result.project.id,
+      slug: result.project.slug,
+      ownerId: result.project.ownerId,
+      isAccountDefault: Boolean(result.project.isAccountDefault),
+    });
+    return result;
+  };
+
+  const provisionAccountDefaultProject = (
+    ownerId: string,
+    opts?: { blueprintId?: string; name?: string }
+  ):
+    | { ok: true; created: boolean; project: ValdevraProject; members: ValdevraProjectMember[]; auditEvent?: ValdevraProjectAuditEvent }
+    | { ok: false; error: string } => {
+    if (!SAFE_PROJECT_ID.test(ownerId)) {
+      return { ok: false, error: 'Invalid account owner identifier.' };
+    }
+    const existing = projects.find((p) => p.ownerId === ownerId && p.isAccountDefault === true);
+    if (existing) {
+      return {
+        ok: true,
+        created: false,
+        project: existing,
+        members: projectMembers.filter((m) => m.projectId === existing.id),
+      };
+    }
+    const ownerDigest = crypto.createHash('sha256').update(ownerId, 'utf8').digest('hex').slice(0, 8);
+    let slug = `acct-${ownerDigest}-default`;
+    if (projects.some((p) => p.slug === slug || p.id === `project-${slug}`)) {
+      slug = `acct-${ownerDigest}-${crypto.randomBytes(3).toString('hex')}-default`;
+    }
+    const created = createProjectFromInput({
+      name: sanitizeText(opts?.name, 120) || 'Default Project',
+      slug,
+      description: 'Independent account-owned Default Project provisioned through the standard project pipeline.',
+      ownerId,
+      isAccountDefault: true,
+      blueprintId: sanitizeText(opts?.blueprintId, 80) || 'custom-application',
+      domainStrategy: 'path',
+    });
+    if (!created.ok) {
+      return created;
+    }
+    return {
+      ok: true,
+      created: true,
+      project: created.project,
+      members: created.members,
+      auditEvent: created.auditEvent,
+    };
   };
 
   const jsonBody = express.json({ limit: '2mb' });
@@ -558,13 +721,30 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       return;
     }
     const actorId = authActor.actorId;
+    let ownerId = actorId;
+    if (req.body.ownerId !== undefined && req.body.ownerId !== null && req.body.ownerId !== '') {
+      const candidateOwner = safeId(req.body.ownerId);
+      if (!candidateOwner) {
+        res.status(400).json({ code: 'INVALID_OWNER_ID', error: 'Invalid ownerId identifier.' });
+        return;
+      }
+      if (
+        options.authService &&
+        candidateOwner !== SUPERADMIN_ACTOR_ID &&
+        !options.authService.listMemberAccounts().some((acc) => acc.userId === candidateOwner)
+      ) {
+        res.status(404).json({ code: 'OWNER_NOT_FOUND', error: `Account "${candidateOwner}" does not exist.` });
+        return;
+      }
+      ownerId = candidateOwner;
+    }
     const input: CreateProjectInput = {
       name,
       slug,
       description: sanitizeText(req.body.description, 500) || undefined,
       icon: sanitizeText(req.body.icon, 40) || undefined,
       category: sanitizeText(req.body.category, 60) || undefined,
-      ownerId: actorId,
+      ownerId,
       blueprintId,
       themeId: sanitizeText(req.body.themeId, 80) || undefined,
       pluginIds: Array.isArray(req.body.pluginIds)
@@ -577,49 +757,70 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       dnsProvider: VALID_DNS.has(rawDns) ? rawDns : 'manual',
     };
 
-    const result = createProjectRecord(input, projects, getPrimaryRootDomain());
+    const result = createProjectFromInput(input);
     if (!result.ok) {
       res.status(400).json({ error: result.error });
       return;
     }
-
-    const bp =
-      defaultBlueprintRegistry.get(result.project.blueprintId) ??
-      defaultBlueprintRegistry.get('custom-application')!;
-    const now = new Date().toISOString();
-    projects = [...projects, result.project];
-    projectMembers = [...projectMembers, ...result.members];
-    projectContentMap.set(
-      result.project.id,
-      bp.defaultPages.map((pg, idx) => ({
-        id: `${result.project.id}-page-${idx + 1}`,
-        projectId: result.project.id,
-        typeId: 'page',
-        title: pg.title,
-        slug: normalizePath(pg.slug),
-        status: 'published',
-        excerpt: pg.excerpt,
-        updatedAt: now,
-      }))
-    );
-    const initialThemeId = input.themeId || bp.recommendedThemeId || 'valdevra-core-theme';
-    const initialPlugins = Array.from(
-      new Set(['valdevra-core-pro', ...(bp.requiredPluginIds ?? []), ...(input.pluginIds ?? [])])
-    );
-    projectMetaMap.set(result.project.id, {
-      activeThemeId: initialThemeId,
-      installedThemes: [initialThemeId],
-      enabledPlugins: initialPlugins,
-      installedPlugins: [...initialPlugins],
-      pluginSettings: {},
-      themeCustomizers: {},
-      siteTitle: result.project.name,
-      tagline: bp.defaultSiteTagline,
-    });
-    pushAudit(result.auditEvent);
-    persistNow();
-    options.logger?.info('Created Studio project', { projectId: result.project.id, slug: result.project.slug });
     res.status(201).json({ project: result.project, members: result.members, auditEvent: result.auditEvent });
+  };
+
+  const getMyDefaultProjectHandler = (req: Request, res: Response) => {
+    const authActor = requireAuthenticatedActor(req, res);
+    if (!authActor) return;
+    const owned = projects.find((p) => p.ownerId === authActor.actorId && p.isAccountDefault === true);
+    if (!owned) {
+      res.status(404).json({
+        code: 'NO_DEFAULT_PROJECT',
+        error: 'No account-owned Default Project has been provisioned for this account yet.',
+      });
+      return;
+    }
+    const meta = projectMetaMap.get(owned.id);
+    const content = projectContentMap.get(owned.id) ?? [];
+    res.json({
+      project: owned,
+      runtime: meta ?? null,
+      entryCount: content.length,
+      members: projectMembers.filter((m) => m.projectId === owned.id),
+    });
+  };
+
+  const provisionAccountDefaultProjectHandler = (req: Request, res: Response) => {
+    const authActor = requireAuthenticatedActor(req, res);
+    if (!authActor) return;
+    if (!authActor.isSuperAdmin) {
+      res.status(403).json({
+        code: 'FORBIDDEN',
+        error: 'Only Studio superadmins can provision account Default Projects.',
+      });
+      return;
+    }
+    const userId = safeId(req.params.userId);
+    if (!userId) {
+      res.status(400).json({ code: 'INVALID_USER_ID', error: 'Invalid account userId.' });
+      return;
+    }
+    if (
+      options.authService &&
+      userId !== SUPERADMIN_ACTOR_ID &&
+      !options.authService.listMemberAccounts().some((acc) => acc.userId === userId)
+    ) {
+      res.status(404).json({ code: 'ACCOUNT_NOT_FOUND', error: `Account "${userId}" does not exist.` });
+      return;
+    }
+    const blueprintId = isObjectRecord(req.body) ? sanitizeText(req.body.blueprintId, 80) || undefined : undefined;
+    const result = provisionAccountDefaultProject(userId, { blueprintId });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.status(result.created ? 201 : 200).json({
+      created: result.created,
+      project: result.project,
+      members: result.members,
+      auditEvent: result.auditEvent,
+    });
   };
 
   const patchProjectHandler = (req: Request, res: Response) => {
@@ -634,10 +835,38 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(404).json({ error: 'Project not found.' });
       return;
     }
-    const auth = authorizeProject(req, res, id, 'projects:settings:write');
+    const auth = authorizeProject(req, res, id, 'projects:settings:write', { allowInactive: true });
     if (!auth.ok) return;
     if (!isObjectRecord(req.body)) {
       res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    if (hasUnsafeObjectKey(req.body)) {
+      res.status(400).json({ code: 'UNSAFE_PAYLOAD', error: 'Rejected forbidden object key in JSON payload.' });
+      return;
+    }
+
+    const requestedStatus =
+      req.body.status === 'active' || req.body.status === 'paused' ? req.body.status : undefined;
+    if (existing.status === 'archived') {
+      res.status(409).json({
+        code: 'PROJECT_ARCHIVED',
+        error: 'Archived projects must be restored via POST /api/studio/projects/:id/archive before editing.',
+      });
+      return;
+    }
+    if (existing.status === 'paused' && requestedStatus !== 'active') {
+      res.status(403).json({
+        code: 'PROJECT_PAUSED',
+        error: `Project "${existing.id}" is paused. Reactivate it (status: "active") before editing settings.`,
+      });
+      return;
+    }
+    if (requestedStatus === 'paused' && (existing.id === rootProjectId || existing.isRootProject || existing.protectedRoot)) {
+      res.status(409).json({
+        code: 'ROOT_PROTECTED',
+        error: 'Cannot pause the active Root Project. Assign another project to the root domain first.',
+      });
       return;
     }
 
@@ -666,6 +895,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       name: patchName.length >= 2 ? patchName : existing.name,
       description: patchDesc !== undefined ? patchDesc : existing.description,
       category: patchCat || existing.category,
+      status: requestedStatus ?? existing.status,
       isolationStrategy: VALID_ISOLATION.has(patchIsolation) ? patchIsolation : existing.isolationStrategy,
       hostingProvider: VALID_HOSTING.has(patchHosting) ? patchHosting : existing.hostingProvider,
       dnsProvider: VALID_DNS.has(patchDns) ? patchDns : existing.dnsProvider,
@@ -694,7 +924,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     const target = projects.find((p) => p.id === id);
     let actorId: string;
     if (target) {
-      const auth = authorizeProject(req, res, id, 'projects:delete');
+      const auth = authorizeProject(req, res, id, 'projects:delete', { allowInactive: true });
       if (!auth.ok) return;
       actorId = auth.actorId;
     } else {
@@ -735,6 +965,16 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     });
     pushAudit(ev);
     persistNow();
+    for (const hook of projectDeletedHooks) {
+      try {
+        hook(id);
+      } catch (err) {
+        options.logger?.warn('Project deletion cleanup hook failed', {
+          projectId: id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
     res.json({ ok: true, deletedProjectId: id, auditEvent: ev });
   };
 
@@ -747,7 +987,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     const target = projects.find((p) => p.id === id);
     let actorId: string;
     if (target) {
-      const auth = authorizeProject(req, res, id, 'projects:write');
+      const auth = authorizeProject(req, res, id, 'projects:write', { allowInactive: true });
       if (!auth.ok) return;
       actorId = auth.actorId;
     } else {
@@ -1137,7 +1377,8 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Invalid project identifier.' });
       return;
     }
-    if (!requireAuthenticatedActor(req, res)) return;
+    const authActor = requireAuthenticatedActor(req, res);
+    if (!authActor) return;
     if (!projects.some((p) => p.id === id)) {
       res.status(404).json({ error: 'Project not found.' });
       return;
@@ -1150,7 +1391,24 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Valid userId and roleId are required.' });
       return;
     }
+    const existingProject = projects.find((p) => p.id === id);
     const existing = projectMembers.find((m) => m.projectId === id && m.userId === userId);
+    const callerIsOwner =
+      authActor.isSuperAdmin ||
+      projectMembers.some((m) => m.projectId === id && m.userId === auth.actorId && m.roleId === 'owner');
+    if (
+      !callerIsOwner &&
+      (roleId === 'owner' ||
+        existing?.roleId === 'owner' ||
+        userId === existingProject?.ownerId ||
+        userId === SUPERADMIN_ACTOR_ID)
+    ) {
+      res.status(403).json({
+        code: 'OWNER_REQUIRED',
+        error: 'Only the project owner or a Studio superadmin can assign or modify the owner role.',
+      });
+      return;
+    }
     const member: ValdevraProjectMember = existing
       ? { ...existing, roleId }
       : {
@@ -1185,12 +1443,17 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     }
     const auth = authorizeProject(req, res, id, 'projects:users:manage');
     if (!auth.ok) return;
+    const existingProject = projects.find((p) => p.id === id);
     const existing = projectMembers.find((m) => m.projectId === id && m.userId === userId);
     if (!existing) {
       res.status(404).json({ error: 'Member not found.' });
       return;
     }
-    if (existing.roleId === 'owner') {
+    if (
+      existing.roleId === 'owner' ||
+      userId === existingProject?.ownerId ||
+      userId === SUPERADMIN_ACTOR_ID
+    ) {
       res.status(409).json({ error: 'Cannot remove the project owner.' });
       return;
     }
@@ -1485,7 +1748,7 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(404).json({ error: 'Project not found.' });
       return;
     }
-    if (!authorizeProject(req, res, id, 'projects:backups:manage').ok) return;
+    if (!authorizeProject(req, res, id, 'projects:backups:manage', { allowInactive: true }).ok) return;
 
     const backup = (projectBackupMap.get(id) ?? []).find((b) => b.id === backupId);
     if (!backup) {
@@ -1551,6 +1814,10 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       parsed = JSON.parse(backup.snapshotJson) as typeof parsed;
     } catch {
       res.status(409).json({ code: 'CORRUPT_SNAPSHOT', error: 'Restore aborted: snapshot JSON could not be parsed.' });
+      return;
+    }
+    if (hasUnsafeObjectKey(parsed)) {
+      res.status(409).json({ code: 'UNSAFE_SNAPSHOT', error: 'Restore aborted: snapshot contains forbidden object keys.' });
       return;
     }
 
@@ -1996,6 +2263,10 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       res.status(400).json({ error: 'Configuration body must be a JSON object.' });
       return;
     }
+    if (hasUnsafeObjectKey(req.body)) {
+      res.status(400).json({ code: 'UNSAFE_PAYLOAD', error: 'Rejected forbidden object key in plugin configuration.' });
+      return;
+    }
     const meta = ensureProjectMeta(id);
     const nextConfig = {
       ...(meta.pluginSettings?.[pluginId] ?? {}),
@@ -2107,6 +2378,10 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     if (!auth.ok) return;
     if (!isObjectRecord(req.body)) {
       res.status(400).json({ error: 'Theme config body must be a JSON object.' });
+      return;
+    }
+    if (hasUnsafeObjectKey(req.body)) {
+      res.status(400).json({ code: 'UNSAFE_PAYLOAD', error: 'Rejected forbidden object key in theme configuration.' });
       return;
     }
     const meta = ensureProjectMeta(id);
@@ -2363,6 +2638,8 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
 
   app.get('/api/studio/projects', listProjectsHandler);
   app.post('/api/studio/projects', jsonBody, createProjectHandler);
+  app.get('/api/studio/projects/my-default', getMyDefaultProjectHandler);
+  app.post('/api/studio/auth/accounts/:userId/default-project', jsonBody, provisionAccountDefaultProjectHandler);
   app.get('/api/studio/projects/:id', getProjectHandler);
   app.patch('/api/studio/projects/:id', jsonBody, patchProjectHandler);
   app.delete('/api/studio/projects/:id', deleteProjectHandler);
@@ -2410,6 +2687,8 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     routes: [
       'GET /api/studio/projects',
       'POST /api/studio/projects',
+      'GET /api/studio/projects/my-default',
+      'POST /api/studio/auth/accounts/:userId/default-project',
       'GET /api/studio/projects/:id',
       'PATCH /api/studio/projects/:id',
       'DELETE /api/studio/projects/:id',
@@ -2462,6 +2741,36 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       return decryptVaultSecret(envelope, secretAad(projectId, envName, normalizedKey));
     },
     authorizeProjectPermission: authorizeProject,
+    provisionAccountDefaultProject,
+    onProjectDeleted: (handler: (projectId: string) => void): (() => void) => {
+      projectDeletedHooks.push(handler);
+      return () => {
+        const idx = projectDeletedHooks.indexOf(handler);
+        if (idx >= 0) projectDeletedHooks.splice(idx, 1);
+      };
+    },
+    removeUserMemberships: (userId: string): number => {
+      const cleanId = safeId(userId);
+      if (!cleanId || cleanId === SUPERADMIN_ACTOR_ID) return 0;
+      const before = projectMembers.length;
+      const removedProjects = projectMembers
+        .filter((m) => m.userId === cleanId)
+        .map((m) => m.projectId);
+      if (removedProjects.length === 0) return 0;
+      projectMembers = projectMembers.filter((m) => m.userId !== cleanId);
+      for (const projId of removedProjects) {
+        pushAudit(
+          createProjectAuditEvent({
+            action: 'project-member-updated',
+            projectId: projId,
+            actorId: SUPERADMIN_ACTOR_ID,
+            summary: `Removed stale memberships for deleted account "${cleanId}".`,
+          })
+        );
+      }
+      persistNow();
+      return before - projectMembers.length;
+    },
     getProjectCmsSnapshot: (projectId: string): ProjectCmsSnapshot | null => {
       const proj = projects.find((p) => p.id === projectId);
       if (!proj) return null;

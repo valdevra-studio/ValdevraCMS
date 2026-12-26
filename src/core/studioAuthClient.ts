@@ -249,3 +249,60 @@ export async function deleteStudioMemberAccount(
   }
   return { ok: true };
 }
+
+export interface ProvisionedDefaultProjectSummary {
+  id: string;
+  name: string;
+  slug: string;
+  ownerId: string;
+  status: string;
+  isAccountDefault?: boolean;
+  isRootProject?: boolean;
+}
+
+export async function provisionAccountDefaultProject(
+  userId: string,
+  blueprintId?: string
+): Promise<
+  | { ok: true; created: boolean; project: ProvisionedDefaultProjectSummary }
+  | { ok: false; error: string }
+> {
+  const res = await fetch(
+    `/api/studio/auth/accounts/${encodeURIComponent(userId)}/default-project`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getStudioAuthHeaders() },
+      body: JSON.stringify(blueprintId ? { blueprintId } : {}),
+    }
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    created?: boolean;
+    project?: ProvisionedDefaultProjectSummary;
+    error?: string;
+  };
+  if (!res.ok || !data.project) {
+    return { ok: false, error: data.error || 'Could not provision Default Project.' };
+  }
+  return { ok: true, created: Boolean(data.created), project: data.project };
+}
+
+export async function getMyDefaultProject(): Promise<
+  { ok: true; project: ProvisionedDefaultProjectSummary } | { ok: false; status: number; error: string }
+> {
+  const res = await fetch('/api/studio/projects/my-default', {
+    headers: getStudioAuthHeaders(),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    project?: ProvisionedDefaultProjectSummary;
+    error?: string;
+  };
+  if (!res.ok || !data.project) {
+    return {
+      ok: false,
+      status: res.status,
+      error: data.error || 'No Default Project has been provisioned for this account yet.',
+    };
+  }
+  return { ok: true, project: data.project };
+}
+

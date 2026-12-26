@@ -38,6 +38,7 @@ import {
   type EncryptedVaultEnvelope,
 } from './configVaultCrypto.ts';
 import {
+  MAX_TARBALL_COMPRESSED_BYTES,
   buildNpmTarball,
   computeTarballIntegrity,
   extractNpmTarballSafely,
@@ -50,7 +51,30 @@ import { isBlockedProbeAddress } from './tlsProbe.ts';
 
 const SAFE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/;
 const SAFE_TAG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const DEFAULT_DATA_DIR = path.resolve(process.cwd(), '.valdevra-data');
+
+function isSafeDistTag(tag: string): boolean {
+  return SAFE_TAG_RE.test(tag) && !FORBIDDEN_KEYS.has(tag);
+}
+
+function hasUnsafeKey(value: unknown, depth = 0): boolean {
+  if (depth > 16 || value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasUnsafeKey(item, depth + 1));
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (FORBIDDEN_KEYS.has(key)) return true;
+    if (hasUnsafeKey((value as Record<string, unknown>)[key], depth + 1)) return true;
+  }
+  return false;
+}
+
+function timingSafeHexEqual(aHex: string, bHex: string): boolean {
+  const a = Buffer.from(aHex, 'utf8');
+  const b = Buffer.from(bHex, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 export type AccountPackageScopeFilter =
   | 'all'
@@ -749,7 +773,7 @@ export function mountPackageRegistryRoutes(
     const bearer = extractBearerToken(req);
     if (bearer && bearer.startsWith('vdrpkg_')) {
       const digest = hashToken(bearer);
-      const tok = state.tokens.find((t) => t.tokenHash === digest);
+      const tok = state.tokens.find((t) => timingSafeHexEqual(t.tokenHash, digest));
       if (!tok || tok.revokedAt) {
         return { ok: false, status: 401, code: 'TOKEN_INVALID', error: 'Package registry token is invalid or revoked.' };
       }
@@ -881,7 +905,7 @@ export function mountPackageRegistryRoutes(
       publishedAt: now,
     };
 
-    const distTag = params.distTag && SAFE_TAG_RE.test(params.distTag) ? params.distTag : 'latest';
+    const distTag = params.distTag && isSafeDistTag(params.distTag) ? params.distTag : 'latest';
     const pkgRec: AccountPackageRecord = existingPkg
       ? {
           ...existingPkg,
@@ -1145,6 +1169,7 @@ export function mountPackageRegistryRoutes(
     const doFetch = options.fetchFn ?? fetch;
     try {
       const metaRes = await doFetch(`${sourceRegistry}/${encodeURIComponent(pkgName)}`, {
+        redirect: 'error',
         signal: AbortSignal.timeout(10_000),
       });
       if (!metaRes.ok) {
@@ -1168,13 +1193,32 @@ export function mountPackageRegistryRoutes(
         return;
       }
       const tgzRes = await doFetch(dist.tarball, {
+        redirect: 'error',
         signal: AbortSignal.timeout(10_000),
       });
       if (!tgzRes.ok) {
         res.status(502).json({ code: 'UPSTREAM_ERROR', error: `Tarball download failed with HTTP ${tgzRes.status}.` });
         return;
       }
+      const contentLenHeader = tgzRes.headers?.get?.('content-length');
+      if (contentLenHeader) {
+        const declaredSize = Number(contentLenHeader);
+        if (Number.isFinite(declaredSize) && declaredSize > MAX_TARBALL_COMPRESSED_BYTES) {
+          res.status(413).json({
+            code: 'ARCHIVE_TOO_LARGE',
+            error: `Upstream tarball exceeds maximum compressed size (${MAX_TARBALL_COMPRESSED_BYTES} bytes).`,
+          });
+          return;
+        }
+      }
       const tgzBuffer = Buffer.from(await tgzRes.arrayBuffer());
+      if (tgzBuffer.length > MAX_TARBALL_COMPRESSED_BYTES) {
+        res.status(413).json({
+          code: 'ARCHIVE_TOO_LARGE',
+          error: `Upstream tarball exceeds maximum compressed size (${MAX_TARBALL_COMPRESSED_BYTES} bytes).`,
+        });
+        return;
+      }
       if (dist.integrity) {
         const computed = computeTarballIntegrity(tgzBuffer).integrity;
         if (computed !== dist.integrity) {
@@ -1226,7 +1270,7 @@ export function mountPackageRegistryRoutes(
     }
     if (body.distTags && typeof body.distTags === 'object' && !Array.isArray(body.distTags)) {
       for (const [tag, ver] of Object.entries(body.distTags as Record<string, unknown>)) {
-        if (SAFE_TAG_RE.test(tag) && typeof ver === 'string' && pkg.versions[ver]) {
+        if (isSafeDistTag(tag) && typeof ver === 'string' && pkg.versions[ver]) {
           pkg.distTags[tag] = ver;
         }
       }
@@ -1409,8 +1453,23 @@ export function mountPackageRegistryRoutes(
     const pkgs = (backup.packages ?? {}) as Record<string, AccountPackageRecord>;
     let restoredPackages = 0;
     for (const [name, rec] of Object.entries(pkgs)) {
-      if (name === '__proto__' || name === 'constructor' || name === 'prototype') continue;
+      if (FORBIDDEN_KEYS.has(name) || hasUnsafeKey(rec)) continue;
       if (!isValidNpmPackageName(name) || !rec || typeof rec !== 'object') continue;
+      const versions = rec.versions && typeof rec.versions === 'object' ? rec.versions : {};
+      let unsafeArtifact = false;
+      for (const v of Object.values(versions)) {
+        if (!v || typeof v !== 'object' || typeof v.artifactFile !== 'string') {
+          unsafeArtifact = true;
+          break;
+        }
+        try {
+          resolveArtifactPath(v.artifactFile);
+        } catch {
+          unsafeArtifact = true;
+          break;
+        }
+      }
+      if (unsafeArtifact) continue;
       state.packages[name] = rec;
       restoredPackages += 1;
     }
@@ -1599,7 +1658,7 @@ export function mountPackageRegistryRoutes(
         return;
       }
       if ((req.method === 'PUT' || req.method === 'POST') && tag) {
-        if (!SAFE_TAG_RE.test(tag)) {
+        if (!isSafeDistTag(tag)) {
           res.status(400).json({ error: 'Invalid dist-tag.' });
           return;
         }
@@ -1623,6 +1682,10 @@ export function mountPackageRegistryRoutes(
         return;
       }
       if (req.method === 'DELETE' && tag && tag !== 'latest') {
+        if (!isSafeDistTag(tag)) {
+          res.status(400).json({ error: 'Invalid dist-tag.' });
+          return;
+        }
         const previousVersion = pkg.distTags[tag];
         delete pkg.distTags[tag];
         pkg.updatedAt = new Date().toISOString();
@@ -1832,7 +1895,11 @@ export function mountPackageRegistryRoutes(
     const repos = (state.repositories[auth.projectId] ?? []).map(sanitizeRepoResponse);
     const pkgMap = state.projectPackages[auth.projectId] ?? {};
     const packages = Object.values(pkgMap).map((rec) => {
-      const accountPkg = getPackageByNameOrKey(rec.name);
+      const rawAccountPkg = getPackageByNameOrKey(rec.name);
+      const canSeeAccountPkg =
+        rawAccountPkg &&
+        (auth.isSuperAdmin || rawAccountPkg.visibility !== 'private' || rawAccountPkg.ownerId === auth.actorId);
+      const accountPkg = canSeeAccountPkg ? rawAccountPkg : null;
       const latestVersion = accountPkg?.distTags.latest ?? rec.version;
       const updateAvailable = Boolean(
         accountPkg && latestVersion && latestVersion !== rec.version && rec.installedAt
@@ -1865,8 +1932,22 @@ export function mountPackageRegistryRoutes(
     const registryUrl = typeof body.registryUrl === 'string' && body.registryUrl.trim()
       ? body.registryUrl.trim().replace(/\/+$/, '')
       : getRegistryBaseUrl(req);
-    if (!/^https?:\/\//i.test(registryUrl)) {
+    let parsedRepoUrl: URL;
+    try {
+      parsedRepoUrl = new URL(registryUrl);
+    } catch {
+      res.status(400).json({ code: 'INVALID_INPUT', error: 'Repository URL is invalid.' });
+      return;
+    }
+    if (parsedRepoUrl.protocol !== 'http:' && parsedRepoUrl.protocol !== 'https:') {
       res.status(400).json({ code: 'INVALID_INPUT', error: 'Repository URL must start with http:// or https://.' });
+      return;
+    }
+    if (parsedRepoUrl.username || parsedRepoUrl.password) {
+      res.status(400).json({
+        code: 'INVALID_INPUT',
+        error: 'Embedded credentials are not allowed in repository URLs. Use authMode instead.',
+      });
       return;
     }
     const rawScopes = Array.isArray(body.scopes) ? body.scopes : ['@valdevra'];
@@ -1915,7 +1996,7 @@ export function mountPackageRegistryRoutes(
       registryUrl,
       scopes,
       authMode,
-      tokenRefId: typeof body.tokenRefId === 'string' ? body.tokenRefId : undefined,
+      tokenRefId: authMode === 'project-token' && typeof body.tokenRefId === 'string' ? body.tokenRefId : undefined,
       encryptedCredential,
       credentialConfigured,
       status: 'active',
@@ -2048,11 +2129,11 @@ export function mountPackageRegistryRoutes(
       res.status(403).json({ code: 'FORBIDDEN', error: 'Private package access denied.' });
       return;
     }
-    const repos = state.repositories[auth.projectId] ?? [];
-    if (repos.length === 0) {
+    const activeRepos = (state.repositories[auth.projectId] ?? []).filter((r) => r.status === 'active');
+    if (activeRepos.length === 0) {
       res.status(400).json({
         code: 'REPOSITORY_REQUIRED',
-        error: 'Add a package repository to this project before downloading packages.',
+        error: 'Add an active package repository to this project before downloading packages.',
       });
       return;
     }
@@ -2087,7 +2168,7 @@ export function mountPackageRegistryRoutes(
     pkgMap[pkg.key] = {
       name: pkg.name,
       key: pkg.key,
-      repositoryId: repos[0]!.id,
+      repositoryId: activeRepos[0]!.id,
       version: ver.version,
       integrity: ver.integrity,
       state: prev?.installedAt ? prev.state : 'DOWNLOADED',
@@ -2131,11 +2212,11 @@ export function mountPackageRegistryRoutes(
       res.status(403).json({ code: 'FORBIDDEN', error: 'Private package access denied.' });
       return;
     }
-    const repos = state.repositories[auth.projectId] ?? [];
-    if (repos.length === 0) {
+    const activeRepos = (state.repositories[auth.projectId] ?? []).filter((r) => r.status === 'active');
+    if (activeRepos.length === 0) {
       res.status(400).json({
         code: 'REPOSITORY_REQUIRED',
-        error: 'Register a package repository in this project before installing packages.',
+        error: 'Register an active package repository in this project before installing packages.',
       });
       return;
     }
@@ -2239,7 +2320,7 @@ export function mountPackageRegistryRoutes(
     pkgMap[pkg.key] = {
       name: pkg.name,
       key: pkg.key,
-      repositoryId: repos[0]!.id,
+      repositoryId: activeRepos[0]!.id,
       version: ver.version,
       integrity: ver.integrity,
       state: 'INSTALLED_DISABLED',
@@ -2335,16 +2416,61 @@ export function mountPackageRegistryRoutes(
     }
     const [snap, ...rest] = rec.rollbackSnapshots;
     const pkg = getPackageByNameOrKey(rec.name);
-    const ver = pkg?.versions[snap!.version];
-    if (!pkg || !ver) {
+    if (!pkg) {
+      res.status(404).json({ code: 'ARTIFACT_MISSING', error: `Rollback package "${rec.name}" not found.` });
+      return;
+    }
+    if (pkg.visibility === 'private' && !auth.isSuperAdmin && pkg.ownerId !== auth.actorId) {
+      res.status(403).json({ code: 'FORBIDDEN', error: 'Private package access denied.' });
+      return;
+    }
+    const ver = pkg.versions[snap!.version];
+    if (!ver) {
       res.status(404).json({ code: 'ARTIFACT_MISSING', error: `Rollback artifact "${snap!.version}" not found.` });
+      return;
+    }
+    const artifactAbs = resolveArtifactPath(ver.artifactFile);
+    if (!fs.existsSync(artifactAbs)) {
+      res.status(404).json({ code: 'ARTIFACT_MISSING', error: `Rollback artifact file for "${snap!.version}" is missing.` });
+      return;
+    }
+    const rollbackBuf = fs.readFileSync(artifactAbs);
+    if (computeTarballIntegrity(rollbackBuf).integrity !== ver.integrity) {
+      res.status(422).json({ code: 'INTEGRITY_MISMATCH', error: 'Rollback archive failed SHA-512 integrity check.' });
+      return;
+    }
+    let inspected;
+    try {
+      inspected = inspectNpmTarball(rollbackBuf);
+    } catch (err) {
+      res.status(400).json({ code: 'INVALID_ARCHIVE', error: err instanceof Error ? err.message : 'Corrupted rollback tarball.' });
       return;
     }
     const projRoot = resolveProjectPackagesRoot(auth.projectId);
     const installDir = assertContained(projRoot, path.join(projRoot, 'installed', rec.key));
-    const inspected = inspectNpmTarball(fs.readFileSync(resolveArtifactPath(ver.artifactFile)));
-    if (fs.existsSync(installDir)) fs.rmSync(installDir, { recursive: true, force: true });
-    extractNpmTarballSafely(inspected, installDir);
+    const backupDir = `${installDir}.rollback-bak.${Date.now()}`;
+    const hadPrev = fs.existsSync(installDir);
+    try {
+      if (hadPrev) fs.renameSync(installDir, backupDir);
+      extractNpmTarballSafely(inspected, installDir);
+      if (hadPrev) fs.rmSync(backupDir, { recursive: true, force: true });
+    } catch (err) {
+      if (fs.existsSync(installDir)) fs.rmSync(installDir, { recursive: true, force: true });
+      if (hadPrev && fs.existsSync(backupDir)) fs.renameSync(backupDir, installDir);
+      const errMsg = err instanceof Error ? err.message : 'Rollback extraction failed.';
+      pushProjectHistory(auth.projectId, {
+        packageName: rec.name,
+        action: 'rollback',
+        fromVersion: rec.version,
+        toVersion: ver.version,
+        outcome: 'failed',
+        actorId: auth.actorId,
+        detail: `Contained rollback failure; preserved previous installed files: ${errMsg}`,
+      });
+      persistNow();
+      res.status(500).json({ code: 'ROLLBACK_FAILED', error: errMsg });
+      return;
+    }
 
     const fromVer = rec.version;
     rec.version = ver.version;
@@ -2449,5 +2575,36 @@ export function mountPackageRegistryRoutes(
     'GET /api/studio/projects/:id/packages/npmrc',
   ];
 
-  return { routes, baseDataDir, registryDir, artifactsDir, projectsDataDir };
+  const purgeProjectData = (projectId: string): boolean => {
+    const safeProj = safeId(projectId);
+    if (!safeProj) return false;
+    let changed = false;
+    if (Object.prototype.hasOwnProperty.call(state.repositories, safeProj)) {
+      delete state.repositories[safeProj];
+      changed = true;
+    }
+    if (Object.prototype.hasOwnProperty.call(state.projectPackages, safeProj)) {
+      delete state.projectPackages[safeProj];
+      changed = true;
+    }
+    if (Object.prototype.hasOwnProperty.call(state.projectHistory, safeProj)) {
+      delete state.projectHistory[safeProj];
+      changed = true;
+    }
+    const projDir = assertContained(projectsDataDir, path.join(projectsDataDir, safeProj));
+    if (fs.existsSync(projDir)) {
+      try {
+        fs.rmSync(projDir, { recursive: true, force: true });
+        changed = true;
+      } catch {
+        // ignore fs cleanup error
+      }
+    }
+    if (changed) {
+      persistNow();
+    }
+    return changed;
+  };
+
+  return { routes, baseDataDir, registryDir, artifactsDir, projectsDataDir, purgeProjectData };
 }

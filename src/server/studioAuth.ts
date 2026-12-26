@@ -305,6 +305,7 @@ export function createStudioAuthService(options: StudioAuthOptions = {}) {
   const revokedUsers = loaded.revokedUsers;
   const revokedTokenIds = new Map<string, number>();
   const failedAttemptsByIp = new Map<string, { count: number; windowStart: number }>();
+  const accountDeletedHooks: Array<(userId: string) => void> = [];
 
   const persistStore = () => {
     if (!persistencePath) return;
@@ -838,6 +839,16 @@ export function createStudioAuthService(options: StudioAuthOptions = {}) {
       revokedUsers.set(userId, { revokedAt: Date.now(), lastVersion: existing.tokenVersion });
       memberAccounts = memberAccounts.filter((m) => m.userId !== userId);
       persistStore();
+      for (const hook of accountDeletedHooks) {
+        try {
+          hook(userId);
+        } catch (err) {
+          options.logger?.warn('Account deletion cleanup hook failed', {
+            userId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
       res.json({ ok: true, deletedUserId: userId });
     });
 
@@ -859,6 +870,13 @@ export function createStudioAuthService(options: StudioAuthOptions = {}) {
     issueSessionForUser,
     revokeToken,
     listMemberAccounts,
+    onAccountDeleted: (handler: (userId: string) => void): (() => void) => {
+      accountDeletedHooks.push(handler);
+      return () => {
+        const idx = accountDeletedHooks.indexOf(handler);
+        if (idx >= 0) accountDeletedHooks.splice(idx, 1);
+      };
+    },
     mountRoutes,
   };
 }

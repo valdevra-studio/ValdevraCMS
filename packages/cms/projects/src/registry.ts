@@ -276,7 +276,7 @@ export function createProjectRecord(
   const now = new Date().toISOString();
   const projectId = `project-${slugCheck.slug}`;
   const finalId = existingProjects.some((p) => p.id === projectId)
-    ? `${projectId}-${Date.now().toString(36)}`
+    ? `${projectId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
     : projectId;
 
   const domainRecord: ValdevraProjectDomain = {
@@ -305,6 +305,7 @@ export function createProjectRecord(
     status: 'active',
     ownerId: input.ownerId,
     isRootProject: false,
+    ...(input.isAccountDefault === true ? { isAccountDefault: true } : {}),
     protectedRoot: false,
     domainStrategy: strategy,
     primaryDomain: strategy === 'path' ? `${rootDomain}/${slugCheck.slug}` : hostname,

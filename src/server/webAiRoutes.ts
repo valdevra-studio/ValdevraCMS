@@ -130,7 +130,10 @@ function discoverServerHardware(): HardwareDeviceInfo[] {
   });
 }
 
-export function mountWebAiRoutes(app: Express, options: WebAiRoutesOptions): { routes: string[] } {
+export function mountWebAiRoutes(
+  app: Express,
+  options: WebAiRoutesOptions
+): { routes: string[]; purgeProjectData: (projectId: string) => boolean } {
   const rootDir = options.dataDir ?? path.resolve(process.cwd(), '.valdevra-data', 'web-ai');
   const projectsDir = path.join(rootDir, 'projects');
   const jsonParser = express.json({ limit: '1mb' });
@@ -283,6 +286,7 @@ export function mountWebAiRoutes(app: Express, options: WebAiRoutesOptions): { r
       try {
         const resp = await fetchImpl(targetUrl.toString(), {
           method: 'GET',
+          redirect: 'error',
           signal: controller.signal,
         });
         res.status(200).json({
@@ -434,13 +438,28 @@ export function mountWebAiRoutes(app: Express, options: WebAiRoutesOptions): { r
       res.status(400).json({ code: 'INVALID_ARTIFACT', error: 'Valid "id", "name", and non-empty "files" are required.' });
       return;
     }
-    const sanitizedFiles = body.files
+    const rawFiles = body.files
       .slice(0, 20)
-      .filter((f): f is { path: string; content: string } => Boolean(f && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string' && typeof (f as { content?: unknown }).content === 'string'))
-      .map((f) => ({
-        path: f.path.trim().slice(0, 180).replace(/\.\./g, ''),
-        content: redactSecrets(f.content.slice(0, 64_000)).text,
-      }));
+      .filter((f): f is { path: string; content: string } => Boolean(f && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string' && typeof (f as { content?: unknown }).content === 'string'));
+    const hasUnsafePath = rawFiles.some((f) => {
+      const p = f.path.trim();
+      return (
+        !p ||
+        p.includes('\0') ||
+        p.includes('\\') ||
+        p.startsWith('/') ||
+        /^[a-zA-Z]:/.test(p) ||
+        p.split('/').includes('..')
+      );
+    });
+    if (hasUnsafePath) {
+      res.status(400).json({ code: 'INVALID_FILE_PATH', error: 'Artifact file paths must be relative without traversal or backslashes.' });
+      return;
+    }
+    const sanitizedFiles = rawFiles.map((f) => ({
+      path: f.path.trim().slice(0, 180),
+      content: redactSecrets(f.content.slice(0, 64_000)).text,
+    }));
     if (sanitizedFiles.length === 0) {
       res.status(400).json({ code: 'INVALID_FILES', error: 'No valid artifact files provided.' });
       return;
@@ -536,6 +555,17 @@ export function mountWebAiRoutes(app: Express, options: WebAiRoutesOptions): { r
     res.status(200).json({ ok: true, recommendation });
   });
 
+  const purgeProjectData = (projectId: string): boolean => {
+    const filePath = resolveProjectFile(projectId);
+    if (!filePath || !fs.existsSync(filePath)) return false;
+    try {
+      fs.unlinkSync(filePath);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   return {
     routes: [
       'GET /api/studio/web-ai/hardware',
@@ -552,5 +582,6 @@ export function mountWebAiRoutes(app: Express, options: WebAiRoutesOptions): { r
       'POST /api/studio/projects/:projectId/web-ai/scan',
       'POST /api/studio/projects/:projectId/web-ai/reuse',
     ],
+    purgeProjectData,
   };
 }
