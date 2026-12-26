@@ -182,8 +182,21 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
     );
   };
 
+  const projectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
+  const effectiveActiveThemeId = activeProjectId
+    ? (projectBucket?.activeThemeId ?? '')
+    : snapshot.activeThemeId;
+  const effectiveActiveDashThemeId = activeProjectId
+    ? (projectBucket?.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID)
+    : (snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID);
+  const effectivePrevDashThemeId = activeProjectId
+    ? (projectBucket?.previousDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID)
+    : (snapshot.previousDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID);
+
   const handleActivateTheme = async (themeId: string) => {
-    await activateThemeWithDependencies(kernel, themeId);
+    await activateThemeWithDependencies(kernel, themeId, {
+      projectId: activeProjectId ?? undefined,
+    });
   };
 
   const activeScopeProject = activeProjectId
@@ -360,19 +373,25 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
 
       {activeTab === 'dashboard' ? (() => {
         const installedDashIds = kernel.getUserDashboardThemeIds();
-        const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
-        const prevDashId = snapshot.previousDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+        const activeDashId = effectiveActiveDashThemeId;
+        const prevDashId = effectivePrevDashThemeId;
         const canRollback = prevDashId !== activeDashId && Boolean(kernel.getDashboardThemeById(prevDashId));
         const installedDashThemes = installedDashIds
           .map((id) => kernel.getDashboardThemeById(id))
           .filter((t): t is NonNullable<typeof t> => Boolean(t));
         const activeDashTheme = installedDashThemes.find((t) => t.manifest.id === activeDashId);
         const inactiveDashThemes = installedDashThemes.filter((t) => t.manifest.id !== activeDashId);
-        const activeDashLinkedCount = activeDashTheme
-          ? kernel
-              .getDashboardThemeLinkedPlugins(activeDashTheme.manifest.id)
-              .filter((pid) => snapshot.enabledPlugins.includes(pid)).length
-          : 0;
+        const scopedEnabledPlugins = projectBucket
+          ? projectBucket.enabledPlugins
+          : snapshot.enabledPlugins;
+        const activeDashLinkedIds = activeDashTheme
+          ? projectBucket
+            ? (projectBucket.dashboardThemeLinkedPlugins?.[activeDashTheme.manifest.id] ?? [])
+            : kernel.getDashboardThemeLinkedPlugins(activeDashTheme.manifest.id)
+          : [];
+        const activeDashLinkedCount = activeDashLinkedIds.filter((pid) =>
+          scopedEnabledPlugins.includes(pid)
+        ).length;
         const activeDashPendingDepsCount = activeDashTheme
           ? activeDashTheme.manifest.dependencies.filter((dep) => {
               const exists = Boolean(
@@ -380,9 +399,9 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                   kernel.getCatalogPluginEntry(dep.pluginId)?.plugin
               );
               if (!exists) return false;
-              const tLinked = kernel.getDashboardThemeLinkedPlugins(activeDashTheme.manifest.id);
               return !(
-                tLinked.includes(dep.pluginId) && snapshot.enabledPlugins.includes(dep.pluginId)
+                activeDashLinkedIds.includes(dep.pluginId) &&
+                scopedEnabledPlugins.includes(dep.pluginId)
               );
             }).length
           : 0;
@@ -529,7 +548,11 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                     <button
                       type="button"
                       disabled={!canManage}
-                      onClick={() => void kernel.rollbackDashboardTheme()}
+                      onClick={() =>
+                        void (activeProjectId
+                          ? kernel.rollbackDashboardThemeInProject(activeProjectId)
+                          : kernel.rollbackDashboardTheme())
+                      }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 whitespace-nowrap cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -594,10 +617,16 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                     const dashSnapRec = snapshots[buildSnapshotKey('dashboard-theme', dt.manifest.id)];
                     const isFallback = Boolean(dt.manifest.isCoreFallback || dt.manifest.id === DEFAULT_DASHBOARD_THEME_ID);
                     const isPreviewing = previewDashboardThemeId === dt.manifest.id;
-                    const linkedCount = kernel
-                      .getDashboardThemeLinkedPlugins(dt.manifest.id)
-                      .filter((pid) => snapshot.enabledPlugins.includes(pid)).length;
-                    const dashDeps = resolveDashboardThemeDependencies(kernel, dt.manifest.id);
+                    const linkedCount = (
+                      projectBucket
+                        ? (projectBucket.dashboardThemeLinkedPlugins?.[dt.manifest.id] ?? [])
+                        : kernel.getDashboardThemeLinkedPlugins(dt.manifest.id)
+                    ).filter((pid) => scopedEnabledPlugins.includes(pid)).length;
+                    const dashDeps = resolveDashboardThemeDependencies(
+                      kernel,
+                      dt.manifest.id,
+                      activeProjectId ? { projectId: activeProjectId } : undefined
+                    );
                     const pendingRequiredCount = dashDeps.missingRequiredIds.length;
                     const pendingOptionalCount = dashDeps.missingOptionalIds.length;
                     const pendingDepsCount = pendingRequiredCount + pendingOptionalCount;
@@ -664,7 +693,9 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
                                   return;
                                 }
                                 setPreviewDashboardThemeId(null);
-                                await activateDashboardThemeWithDependencies(kernel, dt.manifest.id);
+                                await activateDashboardThemeWithDependencies(kernel, dt.manifest.id, {
+                                  projectId: activeProjectId ?? undefined,
+                                });
                               }}
                               className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                             >
@@ -770,19 +801,21 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
 
       <div className="space-y-6">
         {(() => {
-          const activeTheme = userThemes.find((t) => t.manifest.id === snapshot.activeThemeId);
+          const activeTheme = userThemes.find((t) => t.manifest.id === effectiveActiveThemeId);
           if (!activeTheme) return null;
           const activeMeta = kernel.getCatalogThemeEntry(activeTheme.manifest.id);
           const activePresets = getThemePresets(activeTheme.manifest.id);
+          const scopedEnabledList = projectBucket ? projectBucket.enabledPlugins : snapshot.enabledPlugins;
+          const scopedThemeLinks = projectBucket
+            ? (projectBucket.themeLinkedPlugins?.[activeTheme.manifest.id] ?? [])
+            : (snapshot.themeLinkedPlugins?.[activeTheme.manifest.id] ?? []);
           const activeDeps = resolveThemeDependencyStatus(
             activeTheme.manifest.id,
-            snapshot.enabledPlugins,
-            snapshot.themeLinkedPlugins?.[activeTheme.manifest.id] ?? []
+            scopedEnabledList,
+            scopedThemeLinks
           );
-          const enabledSet = new Set(snapshot.enabledPlugins);
-          const activeLinkedPlugins = (snapshot.themeLinkedPlugins?.[activeTheme.manifest.id] ?? []).filter(
-            (id) => enabledSet.has(id)
-          );
+          const enabledSet = new Set(scopedEnabledList);
+          const activeLinkedPlugins = scopedThemeLinks.filter((id) => enabledSet.has(id));
           const activeSnapInput = themeToSnapshotInput(activeTheme, {
             category: activeMeta?.category,
             tags: activeMeta?.tags,
@@ -955,7 +988,7 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
         })()}
 
         {(() => {
-          const inactiveThemes = userThemes.filter((t) => t.manifest.id !== snapshot.activeThemeId);
+          const inactiveThemes = userThemes.filter((t) => t.manifest.id !== effectiveActiveThemeId);
           return (
             <div className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
@@ -1214,6 +1247,7 @@ export function ThemesManagerView({ initialTab = 'website' }: ThemesManagerViewP
       {dashApprovalModal ? (
         <DashboardPluginApprovalModal
           theme={dashApprovalModal.theme}
+          projectId={activeProjectId ?? undefined}
           mode={dashApprovalModal.mode}
           onClose={() => setDashApprovalModal(null)}
         />

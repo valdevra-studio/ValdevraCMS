@@ -355,6 +355,10 @@ export interface ValdevraProjectContentState<
   pluginStorage?: Record<string, ValdevraProjectPluginStorageBucket>;
   themeCustomizers: Record<string, Record<string, unknown>>;
   themeLinkedPlugins: Record<string, string[]>;
+  activeDashboardThemeId?: string;
+  previousDashboardThemeId?: string;
+  dashboardThemeConfigs?: Record<string, Record<string, unknown>>;
+  dashboardThemeLinkedPlugins?: Record<string, string[]>;
 }
 
 export interface ValdevraApplicationBlueprint {

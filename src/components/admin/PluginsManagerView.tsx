@@ -164,9 +164,17 @@ export function PluginsManagerView() {
   if (!kernel || !snapshot) return null;
 
   const canManage = kernel.can('settings:write');
-  const userPluginIds = kernel.getUserPluginIds();
+  const projectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
+  const userPluginIds =
+    activeProjectId && projectBucket
+      ? Array.from(
+          new Set([...(projectBucket.installedPlugins ?? []), ...(projectBucket.enabledPlugins ?? [])])
+        )
+      : kernel.getUserPluginIds();
   const hiddenPluginIds = kernel.getUserHiddenPluginIds();
-  const enabledPluginSet = new Set(snapshot.enabledPlugins);
+  const enabledPluginSet = new Set(
+    activeProjectId && projectBucket ? projectBucket.enabledPlugins : snapshot.enabledPlugins
+  );
   const externalPluginSet = new Set(snapshot.externalPluginPackageIds ?? []);
 
   const handleExportExternalPlugin = (pluginId: string) => {
@@ -717,7 +725,11 @@ export function PluginsManagerView() {
                                   type="button"
                                   disabled={!canManage}
                                   aria-label={`Deactivate ${plugin.manifest.name}`}
-                                  onClick={() => void kernel.deactivatePlugin(id)}
+                                  onClick={() =>
+                                    void (activeProjectId
+                                      ? kernel.deactivatePluginInProject(activeProjectId, id)
+                                      : kernel.deactivatePlugin(id))
+                                  }
                                   className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-200/80 bg-white px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                                 >
                                   <Power className="h-3.5 w-3.5" aria-hidden="true" />
@@ -929,7 +941,9 @@ export function PluginsManagerView() {
                                   setConsentTarget(plugin);
                                   return;
                                 }
-                                void kernel.activatePlugin(id);
+                                void (activeProjectId
+                                  ? kernel.activatePluginInProject(activeProjectId, id)
+                                  : kernel.activatePlugin(id));
                               }}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap disabled:opacity-40 cursor-pointer"
                             >
@@ -1034,7 +1048,9 @@ export function PluginsManagerView() {
                 onClick={() => {
                   const targetId = consentTarget.manifest.id;
                   setConsentTarget(null);
-                  void kernel.activatePlugin(targetId);
+                  void (activeProjectId
+                    ? kernel.activatePluginInProject(activeProjectId, targetId)
+                    : kernel.activatePlugin(targetId));
                 }}
                 className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
               >

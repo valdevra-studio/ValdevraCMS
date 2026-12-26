@@ -251,6 +251,188 @@ describe('Strict Project Isolation & Project-Owned Extensions (Kernel)', () => {
     expect(await cacheB.get('profile')).toEqual({ owner: 'B' });
   });
 
+  it('isolates both website themes and dashboard themes independently per project across switches and rapid concurrent transitions', async () => {
+    const { DASHBOARD_THEME_CATALOG_DATABASE } = await import('../../catalog/dashboardThemesCatalog');
+    const kernel = new ValdevraKernel({ adapter: new MemoryDataAdapter(), disableBroadcast: true });
+    for (const entry of DASHBOARD_THEME_CATALOG_DATABASE) {
+      kernel.registerCatalogDashboardTheme(entry);
+    }
+    await kernel.boot();
+    kernel.registerTheme(makeTestTheme('theme-alpha'));
+    kernel.registerTheme(makeTestTheme('theme-beta'));
+
+    const resA = await kernel.createProject({ name: 'Site A', slug: 'site-a-iso', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    const resB = await kernel.createProject({ name: 'Site B', slug: 'site-b-iso', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    expect(resA.ok && resB.ok).toBe(true);
+    if (!resA.ok || !resB.ok) return;
+
+    const projA = resA.project.id;
+    const projB = resB.project.id;
+
+    // Activate different frontend + dashboard themes inside Project A
+    await kernel.switchProjectContext(projA);
+    await kernel.switchTheme('theme-alpha');
+    await kernel.switchDashboardTheme('dashboard-control-center');
+    expect(kernel.getProjectState(projA)!.activeThemeId).toBe('theme-alpha');
+    expect(kernel.getProjectState(projA)!.activeDashboardThemeId).toBe('dashboard-control-center');
+
+    // Switch to Project B -> MUST NOT inherit Project A's frontend OR dashboard theme
+    await kernel.switchProjectContext(projB);
+    expect(kernel.getSnapshot().activeThemeId).not.toBe('theme-alpha');
+    expect(kernel.getSnapshot().activeDashboardThemeId).not.toBe('dashboard-control-center');
+
+    await kernel.switchTheme('theme-beta');
+    await kernel.switchDashboardTheme('dashboard-editorial-studio');
+
+    // Rapid concurrent project switches stay serialized and preserve each project's own themes
+    await Promise.all([
+      kernel.switchProjectContext(projA),
+      kernel.switchProjectContext(projB),
+      kernel.switchProjectContext(projA),
+    ]);
+    expect(kernel.getSnapshot().activeProjectContextId).toBe(projA);
+    expect(kernel.getSnapshot().activeThemeId).toBe('theme-alpha');
+    expect(kernel.getSnapshot().activeDashboardThemeId).toBe('dashboard-control-center');
+    expect(kernel.getProjectState(projA)!.activeThemeId).toBe('theme-alpha');
+    expect(kernel.getProjectState(projA)!.activeDashboardThemeId).toBe('dashboard-control-center');
+    expect(kernel.getProjectState(projB)!.activeThemeId).toBe('theme-beta');
+    expect(kernel.getProjectState(projB)!.activeDashboardThemeId).toBe('dashboard-editorial-studio');
+
+    // Updating Project B via updateProjectTheme also registers it inside installedThemes without affecting Project A
+    await kernel.updateProjectTheme(projB, 'theme-alpha');
+    expect(kernel.getProjectState(projB)!.activeThemeId).toBe('theme-alpha');
+    expect(kernel.getProjectState(projB)!.installedThemes).toContain('theme-alpha');
+    expect(kernel.getProjectState(projA)!.activeThemeId).toBe('theme-alpha');
+    expect(kernel.getProjectState(projA)!.activeDashboardThemeId).toBe('dashboard-control-center');
+    expect(kernel.getProjectState(projB)!.activeDashboardThemeId).toBe('dashboard-editorial-studio');
+
+    // Simulate full browser reload while Project B's working state was last persisted
+    const sharedAdapter = new MemoryDataAdapter();
+    const k1 = new ValdevraKernel({ adapter: sharedAdapter, disableBroadcast: true });
+    await k1.boot();
+    k1.registerTheme(makeTestTheme('theme-alpha'));
+    k1.registerTheme(makeTestTheme('theme-beta'));
+    const rootId = k1.getSnapshot().rootProjectId;
+    const rootInitialTheme = k1.getProjectState(rootId)!.activeThemeId;
+    const second = await k1.createProject({ name: 'Reload B', slug: 'reload-b', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    await k1.switchProjectContext(second.project.id);
+    await k1.switchTheme('theme-beta');
+
+    // Fresh kernel simulates reloading /admin/projects/project-default/themes
+    const k2 = new ValdevraKernel({ adapter: sharedAdapter, disableBroadcast: true });
+    await k2.boot();
+    k2.registerTheme(makeTestTheme('theme-alpha'));
+    k2.registerTheme(makeTestTheme('theme-beta'));
+    // Even BEFORE switchProjectContext, Studio boot must NOT show Project B's theme
+    expect(k2.getSnapshot().activeThemeId).toBe(rootInitialTheme);
+    // Creating Project C in Studio (activeProjectContextId === null) must NOT overwrite root project's theme
+    const third = await k2.createProject({ name: 'Studio C', slug: 'studio-c', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    expect(third.ok).toBe(true);
+    expect(k2.getProjectState(rootId)!.activeThemeId).toBe(rootInitialTheme);
+    await k2.switchProjectContext(rootId);
+    expect(k2.getProjectState(rootId)!.activeThemeId).toBe(rootInitialTheme);
+    expect(k2.getSnapshot().activeThemeId).toBe(rootInitialTheme);
+    expect(k2.getProjectState(second.project.id)!.activeThemeId).toBe('theme-beta');
+  });
+
+  it('prevents cross-project leaks during out-of-context activations, dashboard theme switches, and cross-tab sync', async () => {
+    const { DASHBOARD_THEME_CATALOG_DATABASE } = await import('../../catalog/dashboardThemesCatalog');
+    const { activateThemeWithDependencies, activateDashboardThemeWithDependencies } = await import('../themeActivation');
+    const sharedAdapter = new MemoryDataAdapter();
+
+    const coreStub: ValdevraPlugin = {
+      manifest: {
+        id: 'valdevra-core-pro',
+        name: 'Valdevra Core Pro',
+        version: '1.0.0',
+        apiVersion: API_VERSION,
+        author: 'Valdevra',
+        description: 'Core runtime module stub',
+        isCoreModule: true,
+        permissions: [],
+      },
+      onActivate: () => {},
+    };
+
+    const tabA = new ValdevraKernel({ adapter: sharedAdapter, disableBroadcast: true });
+    tabA.registerPlugin(coreStub);
+    for (const entry of DASHBOARD_THEME_CATALOG_DATABASE) {
+      tabA.registerCatalogDashboardTheme(entry);
+    }
+    await tabA.boot();
+    tabA.registerTheme(makeTestTheme('theme-alpha'));
+    tabA.registerTheme(makeTestTheme('theme-beta'));
+    tabA.registerPlugin(makeTestPlugin('link-a-ext'));
+    tabA.registerPlugin(makeTestPlugin('link-b-ext'));
+
+    const pA = await tabA.createProject({ name: 'Tab A', slug: 'tab-a-iso', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    const pB = await tabA.createProject({ name: 'Tab B', slug: 'tab-b-iso', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    expect(pA.ok && pB.ok).toBe(true);
+    if (!pA.ok || !pB.ok) return;
+
+    const projA = pA.project.id;
+    const projB = pB.project.id;
+
+    // Tab A is explicitly inside Project A
+    await tabA.switchProjectContext(projA);
+    await activateThemeWithDependencies(tabA, 'theme-alpha', { projectId: projA });
+    await activateDashboardThemeWithDependencies(tabA, 'dashboard-control-center', { projectId: projA });
+    await tabA.configureDashboardThemeInProject(projA, 'dashboard-control-center', { accentColor: '#ff1122' });
+    expect(await tabA.activatePluginFromThemeInProject(projA, 'theme-alpha', 'link-a-ext')).toBe(true);
+
+    // Out-of-context mutation targeting Project B while Tab A is STILL inside Project A (simulates SPA mid-switch race)
+    await activateThemeWithDependencies(tabA, 'theme-beta', { projectId: projB });
+    await activateDashboardThemeWithDependencies(tabA, 'dashboard-editorial-studio', { projectId: projB });
+    await tabA.configureDashboardThemeInProject(projB, 'dashboard-editorial-studio', { accentColor: '#11aa55' });
+    expect(await tabA.activatePluginFromThemeInProject(projB, 'theme-beta', 'link-b-ext')).toBe(true);
+
+    // Tab A's active working state AND Project A's bucket remain untouched!
+    expect(tabA.getSnapshot().activeProjectContextId).toBe(projA);
+    expect(tabA.getSnapshot().activeThemeId).toBe('theme-alpha');
+    expect(tabA.getSnapshot().activeDashboardThemeId).toBe('dashboard-control-center');
+    expect(tabA.getProjectState(projA)!.activeThemeId).toBe('theme-alpha');
+    expect(tabA.getProjectState(projA)!.activeDashboardThemeId).toBe('dashboard-control-center');
+    expect(tabA.getProjectDashboardThemeConfig(projA, 'dashboard-control-center').accentColor).toBe('#ff1122');
+    expect(tabA.getProjectState(projA)!.themeLinkedPlugins?.['theme-alpha']).toContain('link-a-ext');
+    expect(tabA.getProjectState(projA)!.themeLinkedPlugins?.['theme-beta']).toBeUndefined();
+
+    // Project B has its own independent themes, config, and links
+    expect(tabA.getProjectState(projB)!.activeThemeId).toBe('theme-beta');
+    expect(tabA.getProjectState(projB)!.activeDashboardThemeId).toBe('dashboard-editorial-studio');
+    expect(tabA.getProjectDashboardThemeConfig(projB, 'dashboard-editorial-studio').accentColor).toBe('#11aa55');
+    expect(tabA.getProjectState(projB)!.themeLinkedPlugins?.['theme-beta']).toContain('link-b-ext');
+    expect(tabA.getProjectState(projB)!.themeLinkedPlugins?.['theme-alpha']).toBeUndefined();
+
+    // Simulate missing theme rejected cleanly without mutating bucket
+    expect(await tabA.updateProjectTheme(projB, 'does-not-exist-theme')).toBe(false);
+    expect(tabA.getProjectState(projB)!.activeThemeId).toBe('theme-beta');
+
+    // Rollback inside Project B only rolls back Project B, never Project A
+    await tabA.rollbackDashboardThemeInProject(projB);
+    expect(tabA.getProjectState(projB)!.activeDashboardThemeId).not.toBe('dashboard-editorial-studio');
+    expect(tabA.getProjectState(projA)!.activeDashboardThemeId).toBe('dashboard-control-center');
+
+    // Simulate cross-tab sync: Tab B boots into Project B, then Tab A updates Project A and persists
+    const tabB = new ValdevraKernel({ adapter: sharedAdapter, disableBroadcast: true });
+    for (const entry of DASHBOARD_THEME_CATALOG_DATABASE) {
+      tabB.registerCatalogDashboardTheme(entry);
+    }
+    await tabB.boot();
+    tabB.registerTheme(makeTestTheme('theme-alpha'));
+    tabB.registerTheme(makeTestTheme('theme-beta'));
+    await tabB.switchProjectContext(projB);
+    expect(tabB.getSnapshot().activeThemeId).toBe('theme-beta');
+
+    // Tab A switches Project A to theme-alpha -> persists global working state = theme-alpha
+    await tabA.switchTheme('theme-alpha');
+    // Tab B reloads from shared adapter (simulating BroadcastChannel event) -> MUST stay on theme-beta!
+    await (tabB as unknown as { reloadFromAdapter: () => Promise<void> }).reloadFromAdapter();
+    expect(tabB.getSnapshot().activeThemeId).toBe('theme-beta');
+    expect(tabB.getProjectState(projB)!.activeThemeId).toBe('theme-beta');
+  });
+
   it('scopes project plugin routes away from Studio, disposes on switch/disable, and survives plugin failure', async () => {
     const kernel = new ValdevraKernel({ adapter: new MemoryDataAdapter(), disableBroadcast: true });
     kernel.registerPlugin({
@@ -521,5 +703,174 @@ describe('Server-Side Project Extension & Secret Isolation (/api/studio/projects
         'view=settings'
       )
     ).toBe('/admin/ai-platform?view=settings');
+  });
+
+  it('keeps Studio untouched when mutating root project out of context and cleans dangling links & failed installs across 3 projects', async () => {
+    const adapter = new MemoryDataAdapter();
+    const kernel = new ValdevraKernel({ adapter, disableBroadcast: true });
+    const coreStub: ValdevraPlugin = {
+      manifest: {
+        id: 'valdevra-core-pro',
+        name: 'Valdevra Core Pro',
+        version: '1.0.0',
+        apiVersion: API_VERSION,
+        author: 'Valdevra',
+        description: 'Core runtime module stub',
+        isCoreModule: true,
+        permissions: [],
+      },
+      onActivate: () => {},
+    };
+    kernel.registerPlugin(coreStub);
+    kernel.registerPlugin(makeTestPlugin('iso-shared-plugin'));
+    kernel.registerPlugin(makeTestPlugin('iso-alpha-only'));
+    const failingPlugin: ValdevraPlugin = {
+      manifest: {
+        id: 'iso-fail-plugin',
+        name: 'Iso Fail Plugin',
+        version: '1.0.0',
+        apiVersion: API_VERSION,
+        author: 'QA',
+        description: 'Always throws on activation',
+        permissions: [],
+      },
+      onActivate: () => {
+        throw new Error('boom during activation');
+      },
+    };
+    kernel.registerPlugin(failingPlugin);
+    kernel.registerTheme(makeTestTheme('iso-theme-a'));
+    kernel.registerTheme(makeTestTheme('iso-theme-b'));
+    kernel.registerTheme(makeTestTheme('iso-theme-c'));
+    await kernel.boot();
+
+    const rootId = kernel.getSnapshot().rootProjectId;
+    const pA = await kernel.createProject({ name: 'Iso A', slug: 'iso-a', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    const pB = await kernel.createProject({ name: 'Iso B', slug: 'iso-b', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    const pC = await kernel.createProject({ name: 'Iso C', slug: 'iso-c', blueprintId: 'corporate-website', domainStrategy: 'path' });
+    expect(pA.ok && pB.ok && pC.ok).toBe(true);
+    if (!pA.ok || !pB.ok || !pC.ok) return;
+    const projA = pA.project.id;
+    const projB = pB.project.id;
+    const projC = pC.project.id;
+
+    // 1. Out-of-context root mutations from Studio (activeProjectContextId === null) must NOT mutate Studio working state
+    const studioBeforePlugins = [...kernel.getSnapshot().enabledPlugins];
+    const studioBeforeThemeCfg = structuredClone(kernel.getSnapshot().themeCustomizers['iso-theme-a'] ?? null);
+    await kernel.activatePluginInProject(rootId, 'iso-alpha-only');
+    await kernel.configurePluginInProject(rootId, 'iso-alpha-only', { endpoint: 'https://root.example' });
+    await kernel.configureThemeInProject(rootId, 'iso-theme-a', { accent: '#112233' });
+    expect(kernel.getSnapshot().activeProjectContextId).toBeNull();
+    expect(kernel.getSnapshot().enabledPlugins).toEqual(studioBeforePlugins);
+    expect(kernel.getSnapshot().pluginSettings['iso-alpha-only']).toBeUndefined();
+    expect(kernel.getSnapshot().themeCustomizers['iso-theme-a'] ?? null).toEqual(studioBeforeThemeCfg);
+    expect(kernel.getProjectState(rootId)!.enabledPlugins).toContain('iso-alpha-only');
+    expect(kernel.getProjectPluginConfig(rootId, 'iso-alpha-only')).toEqual({ endpoint: 'https://root.example' });
+    expect(kernel.getProjectThemeConfig(rootId, 'iso-theme-a')).toEqual({ accent: '#112233' });
+
+    // 2. Transactional rollback on failed plugin activation removes newly-added plugin from installedPlugins too
+    await kernel.switchProjectContext(projA);
+    const failedRes = await kernel.activatePluginInProject(projA, 'iso-fail-plugin');
+    expect(failedRes).toBe(false);
+    expect(kernel.getProjectState(projA)!.enabledPlugins).not.toContain('iso-fail-plugin');
+    expect(kernel.getProjectState(projA)!.installedPlugins).not.toContain('iso-fail-plugin');
+
+    // 3. Configure independent themes, plugins, links, and demo config across A, B, and C
+    await kernel.activateThemeInProject(projA, 'iso-theme-a');
+    await kernel.activateThemeInProject(projB, 'iso-theme-b');
+    await kernel.activateThemeInProject(projC, 'iso-theme-c');
+    await kernel.activatePluginFromThemeInProject(projA, 'iso-theme-a', 'iso-shared-plugin');
+    await kernel.activatePluginFromDashboardThemeInProject(projA, 'dashboard-classic-cms', 'iso-shared-plugin');
+    await kernel.activatePluginFromThemeInProject(projB, 'iso-theme-b', 'iso-shared-plugin');
+    await kernel.applyThemeDemoConfigInProject(
+      projA,
+      'iso-theme-a',
+      { mode: 'alpha' },
+      { 'iso-shared-plugin': { endpoint: 'https://alpha.example' } }
+    );
+    await kernel.applyThemeDemoConfigInProject(
+      projB,
+      'iso-theme-b',
+      { mode: 'beta' },
+      { 'iso-shared-plugin': { endpoint: 'https://beta.example' } }
+    );
+
+    expect(kernel.getProjectThemeConfig(projA, 'iso-theme-a')).toMatchObject({ mode: 'alpha' });
+    expect(kernel.getProjectThemeConfig(projB, 'iso-theme-b')).toMatchObject({ mode: 'beta' });
+    expect(kernel.getProjectPluginConfig(projA, 'iso-shared-plugin')).toEqual({ endpoint: 'https://alpha.example' });
+    expect(kernel.getProjectPluginConfig(projB, 'iso-shared-plugin')).toEqual({ endpoint: 'https://beta.example' });
+    expect(kernel.getProjectState(projC)!.enabledPlugins).not.toContain('iso-shared-plugin');
+
+    // 4. Uninstalling plugin from A strips dangling theme/dashboard links in A only; B & C untouched
+    await kernel.uninstallPluginFromProject(projA, 'iso-shared-plugin', { purgeData: true });
+    expect(kernel.getProjectState(projA)!.themeLinkedPlugins?.['iso-theme-a'] ?? []).toEqual([]);
+    expect(kernel.getProjectState(projA)!.dashboardThemeLinkedPlugins?.['dashboard-classic-cms'] ?? []).toEqual([]);
+    expect(kernel.getProjectState(projB)!.enabledPlugins).toContain('iso-shared-plugin');
+    expect(kernel.getProjectState(projB)!.themeLinkedPlugins?.['iso-theme-b']).toContain('iso-shared-plugin');
+    expect(kernel.getProjectPluginConfig(projB, 'iso-shared-plugin')).toEqual({ endpoint: 'https://beta.example' });
+
+    // 5. Uninstalling inactive theme from A cleans its config & links without touching active theme or B/C
+    await kernel.installThemeInProject(projA, 'iso-theme-c');
+    await kernel.activatePluginFromThemeInProject(projA, 'iso-theme-c', 'iso-alpha-only');
+    await kernel.configureThemeInProject(projA, 'iso-theme-c', { temp: true });
+    expect(await kernel.uninstallThemeFromProject(projA, 'iso-theme-a')).toBe(false); // active theme protected
+    expect(await kernel.uninstallThemeFromProject(projA, 'iso-theme-c')).toBe(true);
+    expect(kernel.getProjectThemeConfig(projA, 'iso-theme-c')).toEqual({});
+    expect(kernel.getProjectState(projA)!.themeLinkedPlugins?.['iso-theme-c']).toBeUndefined();
+    expect(kernel.getProjectState(projC)!.activeThemeId).toBe('iso-theme-c');
+  });
+
+  it('enforces auth-before-404, cross-project RBAC, and active-theme protection on server theme config/delete endpoints', async () => {
+    const app = express();
+    const authService = createStudioAuthService({ persistencePath: null });
+    const store = mountStudioProjectRoutes(app, {
+      primaryRootDomain: 'domain.com',
+      persistencePath: null,
+      authService,
+    });
+    const superSession = authService.issueSessionForUser('user-superadmin', 'superadmin');
+    const devASession = authService.issueSessionForUser('user-dev-a', 'member');
+    const superHeaders = { authorization: `Bearer ${superSession.token}` };
+    const devAHeaders = { authorization: `Bearer ${devASession.token}` };
+
+    // Unauthenticated GET config & DELETE theme return 401 before 404
+    expect((await invokeExpress(app, 'GET', '/api/studio/projects/missing/themes/t1/config')).status).toBe(401);
+    expect((await invokeExpress(app, 'DELETE', '/api/studio/projects/missing/themes/t1')).status).toBe(401);
+
+    const createA = await invokeExpress(app, 'POST', '/api/studio/projects', { name: 'Srv A', slug: 'srv-a', blueprintId: 'corporate-website', domainStrategy: 'path' }, superHeaders);
+    const createB = await invokeExpress(app, 'POST', '/api/studio/projects', { name: 'Srv B', slug: 'srv-b', blueprintId: 'corporate-website', domainStrategy: 'path' }, superHeaders);
+    const projA = (createA.json.project as { id: string }).id;
+    const projB = (createB.json.project as { id: string }).id;
+    expect(store.getProjects().length).toBeGreaterThanOrEqual(3);
+
+    // Grant developer access ONLY to Project A
+    await invokeExpress(app, 'POST', `/api/studio/projects/${projA}/members`, { userId: 'user-dev-a', roleId: 'developer' }, superHeaders);
+
+    // Cross-project RBAC: dev A cannot read/write/delete Project B themes
+    expect((await invokeExpress(app, 'GET', `/api/studio/projects/${projB}/themes/theme-shared/config`, undefined, devAHeaders)).status).toBe(403);
+    expect((await invokeExpress(app, 'PUT', `/api/studio/projects/${projB}/themes/theme-shared/config`, { brand: 'Hack' }, devAHeaders)).status).toBe(403);
+    expect((await invokeExpress(app, 'DELETE', `/api/studio/projects/${projB}/themes/theme-shared`, undefined, devAHeaders)).status).toBe(403);
+
+    // Save independent configs for same themeId across A & B
+    await invokeExpress(app, 'PUT', `/api/studio/projects/${projA}/themes/theme-shared/config`, { brand: 'Alpha' }, devAHeaders);
+    await invokeExpress(app, 'PUT', `/api/studio/projects/${projB}/themes/theme-shared/config`, { brand: 'Beta' }, superHeaders);
+
+    const cfgA = await invokeExpress(app, 'GET', `/api/studio/projects/${projA}/themes/theme-shared/config`, undefined, devAHeaders);
+    const cfgB = await invokeExpress(app, 'GET', `/api/studio/projects/${projB}/themes/theme-shared/config`, undefined, superHeaders);
+    expect(cfgA.json.config).toEqual({ brand: 'Alpha' });
+    expect(cfgB.json.config).toEqual({ brand: 'Beta' });
+
+    // Active theme deletion blocked with 409
+    await invokeExpress(app, 'PUT', `/api/studio/projects/${projA}/themes/theme-shared/activate`, {}, devAHeaders);
+    const delActive = await invokeExpress(app, 'DELETE', `/api/studio/projects/${projA}/themes/theme-shared`, undefined, devAHeaders);
+    expect(delActive.status).toBe(409);
+
+    // Inactive theme deletion in B leaves A unchanged
+    const delInactiveB = await invokeExpress(app, 'DELETE', `/api/studio/projects/${projB}/themes/theme-shared`, undefined, superHeaders);
+    expect(delInactiveB.status).toBe(200);
+    const cfgAAfter = await invokeExpress(app, 'GET', `/api/studio/projects/${projA}/themes/theme-shared/config`, undefined, devAHeaders);
+    const cfgBAfter = await invokeExpress(app, 'GET', `/api/studio/projects/${projB}/themes/theme-shared/config`, undefined, superHeaders);
+    expect(cfgAAfter.json.config).toEqual({ brand: 'Alpha' });
+    expect(cfgBAfter.json.config).toEqual({});
   });
 });

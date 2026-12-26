@@ -292,12 +292,20 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
 
   // Resolve effective Dashboard Theme (Safe Mode ALWAYS forces Classic CMS fallback)
   const isPreviewingDashboard = Boolean(!snapshot.safeMode && previewDashboardThemeId);
+  const routeProjectDashThemeId = routeProjectId
+    ? snapshot.projectData?.[routeProjectId]?.activeDashboardThemeId
+    : undefined;
   const effectiveDashThemeId = snapshot.safeMode
     ? DEFAULT_DASHBOARD_THEME_ID
-    : (previewDashboardThemeId ?? snapshot.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID);
+    : (previewDashboardThemeId ??
+      routeProjectDashThemeId ??
+      (routeProjectId ? DEFAULT_DASHBOARD_THEME_ID : snapshot.activeDashboardThemeId) ??
+      DEFAULT_DASHBOARD_THEME_ID);
   const effectiveDashTheme =
     kernel.getDashboardThemeById(effectiveDashThemeId) ?? kernel.getActiveDashboardTheme();
-  const dashConfig = kernel.getDashboardThemeConfig(effectiveDashTheme.manifest.id);
+  const dashConfig = routeProjectId
+    ? kernel.getProjectDashboardThemeConfig(routeProjectId, effectiveDashTheme.manifest.id)
+    : kernel.getDashboardThemeConfig(effectiveDashTheme.manifest.id);
 
   const effectiveAppearance =
     snapshot.safeMode
@@ -1379,7 +1387,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                 type="button"
                 disabled={!canManageSettings}
                 onClick={async () => {
-                  await activateDashboardThemeWithDependencies(kernel, effectiveDashTheme.manifest.id);
+                  await activateDashboardThemeWithDependencies(kernel, effectiveDashTheme.manifest.id, {
+                    projectId: routeProjectId ?? undefined,
+                  });
                   setPreviewDashboardThemeId(null);
                 }}
                 className="rounded bg-slate-900 px-2.5 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
@@ -1605,7 +1615,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
                             setActiveHeaderMenu(null);
                             if (canManageSettings) {
                               setPreviewDashboardThemeId(null);
-                              await activateDashboardThemeWithDependencies(kernel, t.manifest.id);
+                              await activateDashboardThemeWithDependencies(kernel, t.manifest.id, {
+                                projectId: routeProjectId ?? undefined,
+                              });
                             } else {
                               setPreviewDashboardThemeId(t.manifest.id);
                             }

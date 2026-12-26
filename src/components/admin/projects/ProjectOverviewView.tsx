@@ -25,6 +25,7 @@ import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes, resolveProjectPreviewHref } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
 import { AI_WEB_BUILDER_PRO_THEME_ID } from '@/src/catalog/dashboard-themes/ai-web-builder-pro/manifest';
+import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { Code2, Sparkles } from '@/src/valdevra/iconsReact';
 
 interface ProjectOverviewViewProps {
@@ -106,7 +107,8 @@ export function ProjectOverviewView({ projectId }: ProjectOverviewViewProps) {
 
   const isolationReport = kernel.getProjectIsolationReport(project.id);
   const isAwbpActive =
-    !snapshot.safeMode && snapshot.activeDashboardThemeId === AI_WEB_BUILDER_PRO_THEME_ID;
+    !snapshot.safeMode &&
+    (bucket?.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID) === AI_WEB_BUILDER_PRO_THEME_ID;
 
   return (
     <div className="space-y-6">

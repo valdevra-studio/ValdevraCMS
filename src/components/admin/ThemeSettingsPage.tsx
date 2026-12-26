@@ -119,7 +119,10 @@ export function ThemeSettingsPage({
 
   const canManage = kernel.can('settings:write');
   const projectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
-  const inAccount = kernel.getUserThemeIds().includes(theme.manifest.id);
+  const inAccount =
+    activeProjectId && projectBucket
+      ? (projectBucket.installedThemes ?? [projectBucket.activeThemeId]).includes(theme.manifest.id)
+      : kernel.getUserThemeIds().includes(theme.manifest.id);
   const isActive = activeProjectId
     ? projectBucket?.activeThemeId === theme.manifest.id
     : snapshot.activeThemeId === theme.manifest.id;
@@ -147,7 +150,13 @@ export function ThemeSettingsPage({
     if (ids.length === 0) return;
     setRecipeBusy('install');
     try {
-      await kernel.installRecommendedPluginsForTheme(theme.manifest.id, ids);
+      if (activeProjectId) {
+        for (const pid of ids) {
+          await kernel.activatePluginFromThemeInProject(activeProjectId, theme.manifest.id, pid);
+        }
+      } else {
+        await kernel.installRecommendedPluginsForTheme(theme.manifest.id, ids);
+      }
     } finally {
       setRecipeBusy(null);
     }
@@ -156,7 +165,11 @@ export function ThemeSettingsPage({
   const handleInstallSingleDependency = async (pluginId: string) => {
     setBusyPluginId(pluginId);
     try {
-      await kernel.activatePluginFromTheme(theme.manifest.id, pluginId);
+      if (activeProjectId) {
+        await kernel.activatePluginFromThemeInProject(activeProjectId, theme.manifest.id, pluginId);
+      } else {
+        await kernel.activatePluginFromTheme(theme.manifest.id, pluginId);
+      }
     } finally {
       setBusyPluginId(null);
     }
@@ -167,16 +180,31 @@ export function ThemeSettingsPage({
     setRecipeBusy('demo');
     try {
       if (depStatus.missingRequiredIds.length > 0) {
-        await kernel.installRecommendedPluginsForTheme(
+        if (activeProjectId) {
+          for (const pid of depStatus.missingRequiredIds) {
+            await kernel.activatePluginFromThemeInProject(activeProjectId, theme.manifest.id, pid);
+          }
+        } else {
+          await kernel.installRecommendedPluginsForTheme(
+            theme.manifest.id,
+            depStatus.missingRequiredIds
+          );
+        }
+      }
+      if (activeProjectId) {
+        await kernel.applyThemeDemoConfigInProject(
+          activeProjectId,
           theme.manifest.id,
-          depStatus.missingRequiredIds
+          recipe.demoThemeCustomizer,
+          recipe.demoPluginSettings
+        );
+      } else {
+        await kernel.applyThemeDemoConfig(
+          theme.manifest.id,
+          recipe.demoThemeCustomizer,
+          recipe.demoPluginSettings
         );
       }
-      await kernel.applyThemeDemoConfig(
-        theme.manifest.id,
-        recipe.demoThemeCustomizer,
-        recipe.demoPluginSettings
-      );
     } finally {
       setRecipeBusy(null);
     }

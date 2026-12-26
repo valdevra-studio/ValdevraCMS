@@ -249,7 +249,13 @@ export function AdminRouter() {
         <ValdevraErrorBoundary
           sourceLabel={`Plugin Route "${pluginRoute.path}"`}
           pluginId={pluginRoute.registeredBy}
-          onDisablePlugin={(id) => kernel.deactivatePlugin(id)}
+          onDisablePlugin={async (id) => {
+            if (activeRouteProjectId) {
+              await kernel.deactivatePluginInProject(activeRouteProjectId, id);
+            } else {
+              await kernel.deactivatePlugin(id);
+            }
+          }}
           onError={(err) => {
             kernel.metrics.increment('cms.ui.errors');
             const src = pluginRoute.registeredBy ?? `plugin-route:${pluginRoute.path}`;

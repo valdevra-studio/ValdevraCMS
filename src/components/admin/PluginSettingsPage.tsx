@@ -18,6 +18,7 @@ import {
   cmsRoutes,
   resolveProjectBackTarget,
   resolveProjectPluginRoute,
+  resolveProjectPreviewHref,
   type RouteOriginKey,
 } from '@/src/core/routes';
 import {
@@ -65,6 +66,12 @@ export function PluginSettingsPage({
       : { label: 'My Plugins', href: cmsRoutes.plugins() };
   const backTarget = resolveProjectBackTarget(query.from, activeProjectId, fallbackBack);
   const originKey = query.from as RouteOriginKey | undefined;
+  const activeProject = activeProjectId
+    ? (snapshot.projects ?? []).find((p) => p.id === activeProjectId)
+    : undefined;
+  const projectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
+  const scopedEnabledPlugins =
+    activeProjectId && projectBucket ? projectBucket.enabledPlugins : snapshot.enabledPlugins;
 
   if (!plugin) {
     return (
@@ -155,7 +162,7 @@ export function PluginSettingsPage({
 
   // Social Network Master plugin has its own dedicated orchestration console
   if (plugin.manifest.id === SOCIAL_MASTER_PLUGIN_ID) {
-    const socialActive = snapshot.enabledPlugins.includes(SOCIAL_MASTER_PLUGIN_ID);
+    const socialActive = scopedEnabledPlugins.includes(SOCIAL_MASTER_PLUGIN_ID);
     const canToggleSocial = kernel.can('settings:write');
     return (
       <div className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 space-y-4">
@@ -197,7 +204,10 @@ export function PluginSettingsPage({
                 type="button"
                 disabled={!canToggleSocial}
                 onClick={() => {
-                  void kernel.activatePlugin(SOCIAL_MASTER_PLUGIN_ID).then((ok) => {
+                  const activate = activeProjectId
+                    ? kernel.activatePluginInProject(activeProjectId, SOCIAL_MASTER_PLUGIN_ID)
+                    : kernel.activatePlugin(SOCIAL_MASTER_PLUGIN_ID);
+                  void activate.then((ok) => {
                     if (ok) {
                       navigateWithValdevra(
                         resolveProjectPluginRoute(
@@ -217,7 +227,17 @@ export function PluginSettingsPage({
             )}
             <button
               type="button"
-              onClick={() => navigateWithValdevra('/?previewTheme=valdevra-social-network')}
+              onClick={() =>
+                navigateWithValdevra(
+                  activeProjectId
+                    ? resolveProjectPreviewHref(activeProject, {
+                        previewTheme: 'valdevra-social-network',
+                        from: 'plugins',
+                        fromProjectId: activeProjectId,
+                      })
+                    : '/?previewTheme=valdevra-social-network'
+                )
+              }
               className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               Preview Social Theme
@@ -230,7 +250,7 @@ export function PluginSettingsPage({
 
   // AI Platform master plugin has its own dedicated multi-module workspace & settings console
   if (plugin.manifest.id === AI_PLATFORM_PLUGIN_ID) {
-    const aiActive = snapshot.enabledPlugins.includes(AI_PLATFORM_PLUGIN_ID);
+    const aiActive = scopedEnabledPlugins.includes(AI_PLATFORM_PLUGIN_ID);
     const canToggleAi = kernel.can('settings:write');
     return (
       <div className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 space-y-4">
@@ -276,7 +296,10 @@ export function PluginSettingsPage({
                 type="button"
                 disabled={!canToggleAi}
                 onClick={() => {
-                  void kernel.activatePlugin(AI_PLATFORM_PLUGIN_ID).then((ok) => {
+                  const activate = activeProjectId
+                    ? kernel.activatePluginInProject(activeProjectId, AI_PLATFORM_PLUGIN_ID)
+                    : kernel.activatePlugin(AI_PLATFORM_PLUGIN_ID);
+                  void activate.then((ok) => {
                     if (ok) {
                       navigateWithValdevra(
                         resolveProjectPluginRoute(
@@ -315,13 +338,22 @@ export function PluginSettingsPage({
   }
 
   const canManage = kernel.can('settings:write');
-  const inAccount = kernel.getUserPluginIds().includes(plugin.manifest.id);
+  const inAccount =
+    activeProjectId && projectBucket
+      ? projectBucket.installedPlugins.includes(plugin.manifest.id) ||
+        projectBucket.enabledPlugins.includes(plugin.manifest.id)
+      : kernel.getUserPluginIds().includes(plugin.manifest.id);
   const catalogMeta = kernel.getCatalogPluginEntry(plugin.manifest.id);
   const isCore = Boolean(plugin.manifest.isCoreModule || catalogMeta?.isCore);
-  const isActive = isCore || snapshot.enabledPlugins.includes(plugin.manifest.id);
+  const isActive = isCore || scopedEnabledPlugins.includes(plugin.manifest.id);
   const isHidden = kernel.getUserHiddenPluginIds().includes(plugin.manifest.id);
   const settingsConfig = kernel.getPluginSettingsConfig(plugin.manifest.id);
-  const pluginValues = kernel.getPluginSettingsValues(plugin.manifest.id) ?? {};
+  const pluginValues =
+    activeProjectId && projectBucket
+      ? (projectBucket.pluginSettings?.[plugin.manifest.id] ??
+          (settingsConfig?.defaults as Record<string, unknown> | undefined) ??
+          {})
+      : (kernel.getPluginSettingsValues(plugin.manifest.id) ?? {});
 
   const handleSectionChange = (nextSectionId: string) => {
     const nextUrl = activeProjectId
@@ -414,13 +446,19 @@ export function PluginSettingsPage({
                 <button
                   type="button"
                   disabled={!canManage}
-                  onClick={async () => {
+                onClick={async () => {
+                  if (activeProjectId) {
                     if (isActive) {
-                      await kernel.deactivatePlugin(plugin.manifest.id);
+                      await kernel.deactivatePluginInProject(activeProjectId, plugin.manifest.id);
                     } else {
-                      await kernel.activatePlugin(plugin.manifest.id);
+                      await kernel.activatePluginInProject(activeProjectId, plugin.manifest.id);
                     }
-                  }}
+                  } else if (isActive) {
+                    await kernel.deactivatePlugin(plugin.manifest.id);
+                  } else {
+                    await kernel.activatePlugin(plugin.manifest.id);
+                  }
+                }}
                   className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap disabled:opacity-40 cursor-pointer ${
                     isActive
                       ? 'border border-red-300 bg-red-50 text-red-800 hover:bg-red-100'
@@ -542,7 +580,11 @@ export function PluginSettingsPage({
         onSave={
           settingsConfig
             ? async (next) => {
-                await kernel.updatePluginSettings(settingsConfig.id, next);
+                if (activeProjectId) {
+                  await kernel.configurePluginInProject(activeProjectId, settingsConfig.id, next);
+                } else {
+                  await kernel.updatePluginSettings(settingsConfig.id, next);
+                }
                 kernel.notify({ title: `${plugin.manifest.name} settings saved`, variant: 'success' });
               }
             : undefined

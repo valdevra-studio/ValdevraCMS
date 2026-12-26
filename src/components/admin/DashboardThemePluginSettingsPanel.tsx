@@ -29,10 +29,18 @@ export function DashboardThemePluginSettingsPanel({
   const settingsCfg = kernel?.getPluginSettingsConfig(pluginId) ?? null;
   const meta = getDashboardPluginMeta(pluginId);
 
+  const projectBucket = activeProjectId ? snapshot?.projectData?.[activeProjectId] : undefined;
   const currentValues = useMemo(
-    () => (kernel ? kernel.getPluginSettingsValues(pluginId) : {}),
+    () =>
+      !kernel
+        ? {}
+        : activeProjectId && projectBucket
+          ? (projectBucket.pluginSettings?.[pluginId] ??
+              (settingsCfg?.defaults as Record<string, unknown> | undefined) ??
+              {})
+          : kernel.getPluginSettingsValues(pluginId),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kernel, pluginId, snapshot?.pluginSettings, snapshot?.revision]
+    [kernel, pluginId, activeProjectId, projectBucket?.pluginSettings, snapshot?.pluginSettings, snapshot?.revision]
   );
 
   if (!kernel || !snapshot || !plugin) {
@@ -43,13 +51,22 @@ export function DashboardThemePluginSettingsPanel({
     );
   }
 
-  const isEnabled = snapshot.enabledPlugins.includes(pluginId);
+  const isEnabled =
+    activeProjectId && projectBucket
+      ? projectBucket.enabledPlugins.includes(pluginId)
+      : snapshot.enabledPlugins.includes(pluginId);
   const handleSave = async (nextValues: Record<string, unknown>) => {
     if (!settingsCfg) return;
-    await kernel.updatePluginSettings(settingsCfg.id, nextValues);
+    if (activeProjectId) {
+      await kernel.configurePluginInProject(activeProjectId, settingsCfg.id, nextValues);
+    } else {
+      await kernel.updatePluginSettings(settingsCfg.id, nextValues);
+    }
     kernel.notify({
       title: `${plugin.manifest.name} settings saved`,
-      description: 'Synced across this dashboard theme and the standalone plugin settings page.',
+      description: activeProjectId
+        ? 'Saved strictly inside this project.'
+        : 'Synced across this dashboard theme and the standalone plugin settings page.',
       variant: 'success',
     });
   };
@@ -57,7 +74,11 @@ export function DashboardThemePluginSettingsPanel({
   const handleReset = async () => {
     if (!settingsCfg) return;
     const defs = (settingsCfg.defaults ?? {}) as Record<string, unknown>;
-    await kernel.updatePluginSettings(settingsCfg.id, { ...defs });
+    if (activeProjectId) {
+      await kernel.configurePluginInProject(activeProjectId, settingsCfg.id, { ...defs });
+    } else {
+      await kernel.updatePluginSettings(settingsCfg.id, { ...defs });
+    }
     kernel.notify({
       title: `${plugin.manifest.name} reset`,
       description: 'Restored default plugin settings.',
@@ -66,7 +87,16 @@ export function DashboardThemePluginSettingsPanel({
   };
 
   const handleDeactivate = async () => {
-    await kernel.unlinkPluginFromDashboardTheme(dashboardThemeId, pluginId, { deactivate: true });
+    if (activeProjectId) {
+      await kernel.unlinkPluginFromDashboardThemeInProject(
+        activeProjectId,
+        dashboardThemeId,
+        pluginId,
+        { deactivate: true }
+      );
+    } else {
+      await kernel.unlinkPluginFromDashboardTheme(dashboardThemeId, pluginId, { deactivate: true });
+    }
     onUnlinked?.();
   };
 

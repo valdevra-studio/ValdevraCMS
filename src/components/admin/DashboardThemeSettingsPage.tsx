@@ -101,7 +101,10 @@ export function DashboardThemeSettingsPage({
   if (!kernel || !snapshot) return null;
 
   const canManage = kernel.can('settings:write');
-  const activeId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+  const activeProjectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
+  const activeId = activeProjectId
+    ? (activeProjectBucket?.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID)
+    : (snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID);
   const targetId = themeId || activeId;
   const targetTheme = kernel.getDashboardThemeById(targetId) ?? kernel.getActiveDashboardTheme();
   const resolvedId = targetTheme.manifest.id;
@@ -109,8 +112,14 @@ export function DashboardThemeSettingsPage({
   const isInstalled = kernel.getUserDashboardThemeIds().includes(resolvedId);
   const isPreviewingThis = previewDashboardThemeId === resolvedId;
 
-  const linkedPluginIds = new Set(kernel.getDashboardThemeLinkedPlugins(resolvedId));
-  const enabledPluginSet = new Set(snapshot.enabledPlugins);
+  const linkedPluginIds = new Set(
+    activeProjectBucket
+      ? (activeProjectBucket.dashboardThemeLinkedPlugins?.[resolvedId] ?? [])
+      : kernel.getDashboardThemeLinkedPlugins(resolvedId)
+  );
+  const enabledPluginSet = new Set(
+    activeProjectBucket ? activeProjectBucket.enabledPlugins : snapshot.enabledPlugins
+  );
 
   const linkedPluginTabs = Array.from(linkedPluginIds)
     .filter((pid) => enabledPluginSet.has(pid))
@@ -169,7 +178,11 @@ export function DashboardThemeSettingsPage({
   };
 
   const getPendingDepsForTheme = (themeObj: ValdevraDashboardTheme) => {
-    const tLinked = new Set(kernel.getDashboardThemeLinkedPlugins(themeObj.manifest.id));
+    const tLinked = new Set(
+      activeProjectBucket
+        ? (activeProjectBucket.dashboardThemeLinkedPlugins?.[themeObj.manifest.id] ?? [])
+        : kernel.getDashboardThemeLinkedPlugins(themeObj.manifest.id)
+    );
     return themeObj.manifest.dependencies.filter((dep) => {
       const exists = Boolean(
         kernel.getPluginById(dep.pluginId) ?? kernel.getCatalogPluginEntry(dep.pluginId)?.plugin
@@ -180,7 +193,11 @@ export function DashboardThemeSettingsPage({
   };
 
   const requestThemeActivation = async (themeObj: ValdevraDashboardTheme, redirectToActive?: boolean) => {
-    const resolvedDeps = resolveDashboardThemeDependencies(kernel, themeObj.manifest.id);
+    const resolvedDeps = resolveDashboardThemeDependencies(
+      kernel,
+      themeObj.manifest.id,
+      activeProjectId ? { projectId: activeProjectId } : undefined
+    );
     const pending = getPendingDepsForTheme(themeObj);
     if (
       resolvedDeps.missingRequiredIds.length > 0 ||
@@ -191,7 +208,9 @@ export function DashboardThemeSettingsPage({
       return;
     }
     setPreviewDashboardThemeId(null);
-    await activateDashboardThemeWithDependencies(kernel, themeObj.manifest.id);
+    await activateDashboardThemeWithDependencies(kernel, themeObj.manifest.id, {
+      projectId: activeProjectId ?? undefined,
+    });
     if (redirectToActive) {
       navigateWithValdevra(
         activeProjectId
@@ -203,15 +222,24 @@ export function DashboardThemeSettingsPage({
 
   const pendingDepsForTarget = getPendingDepsForTheme(targetTheme);
 
-  const cfg = kernel.getDashboardThemeConfig(resolvedId);
+  const cfg = activeProjectId
+    ? kernel.getProjectDashboardThemeConfig(activeProjectId, resolvedId)
+    : kernel.getDashboardThemeConfig(resolvedId);
   const prefs = kernel.getDashboardPreferences(resolvedId);
   const allThemes = kernel.getAllDashboardThemes();
-  const previousTheme = kernel.getDashboardThemeById(snapshot.previousDashboardThemeId);
+  const prevDashId = activeProjectId
+    ? (activeProjectBucket?.previousDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID)
+    : snapshot.previousDashboardThemeId;
+  const previousTheme = kernel.getDashboardThemeById(prevDashId);
 
   const patchConfig = async (patch: Partial<ValdevraDashboardThemeConfig>) => {
     setConfigError(null);
     try {
-      await kernel.updateDashboardThemeConfig(resolvedId, patch);
+      if (activeProjectId) {
+        await kernel.configureDashboardThemeInProject(activeProjectId, resolvedId, patch);
+      } else {
+        await kernel.updateDashboardThemeConfig(resolvedId, patch);
+      }
     } catch (err) {
       setConfigError(err instanceof Error ? err.message : 'Unable to save dashboard theme settings.');
     }
@@ -1017,7 +1045,11 @@ export function DashboardThemeSettingsPage({
               <button
                 type="button"
                 disabled={!canManage || previousTheme?.manifest.id === activeId}
-                onClick={() => void kernel.rollbackDashboardTheme()}
+                onClick={() =>
+                  void (activeProjectId
+                    ? kernel.rollbackDashboardThemeInProject(activeProjectId)
+                    : kernel.rollbackDashboardTheme())
+                }
                 className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
               >
                 Roll back to {previousTheme?.manifest.name ?? 'Previous'}
@@ -1025,7 +1057,11 @@ export function DashboardThemeSettingsPage({
               <button
                 type="button"
                 disabled={!canManage || activeId === DEFAULT_DASHBOARD_THEME_ID}
-                onClick={() => void kernel.switchDashboardTheme(DEFAULT_DASHBOARD_THEME_ID)}
+                onClick={() =>
+                  void (activeProjectId
+                    ? kernel.switchDashboardThemeInProject(activeProjectId, DEFAULT_DASHBOARD_THEME_ID)
+                    : kernel.switchDashboardTheme(DEFAULT_DASHBOARD_THEME_ID))
+                }
                 className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
               >
                 Reset to Classic CMS Fallback
@@ -1053,6 +1089,7 @@ export function DashboardThemeSettingsPage({
       {approvalModal ? (
         <DashboardPluginApprovalModal
           theme={approvalModal.theme}
+          projectId={activeProjectId ?? undefined}
           mode={approvalModal.mode}
           onClose={() => setApprovalModal(null)}
           onCompleted={({ activatedTheme }) => {

@@ -42,7 +42,7 @@ export function ThemePluginHubPanel({
   canManage,
   onJumpToSection,
 }: ThemePluginHubPanelProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [statusFilter, setStatusFilter] = useState<HubStatusFilter>('all');
@@ -72,9 +72,19 @@ export function ThemePluginHubPanel({
   }
 
   const themeId = theme.manifest.id;
-  const enabledSet = new Set(snapshot.enabledPlugins);
-  const userPluginSet = new Set(kernel.getUserPluginIds());
-  const linkedIds = snapshot.themeLinkedPlugins?.[themeId] ?? [];
+  const projectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
+  const enabledSet = new Set(
+    activeProjectId && projectBucket ? projectBucket.enabledPlugins : snapshot.enabledPlugins
+  );
+  const userPluginSet = new Set(
+    activeProjectId && projectBucket
+      ? [...(projectBucket.installedPlugins ?? []), ...(projectBucket.enabledPlugins ?? [])]
+      : kernel.getUserPluginIds()
+  );
+  const linkedIds =
+    (activeProjectId && projectBucket
+      ? projectBucket.themeLinkedPlugins?.[themeId]
+      : snapshot.themeLinkedPlugins?.[themeId]) ?? [];
   const linkedSet = new Set(linkedIds.filter((id) => enabledSet.has(id)));
   const globalOnlyCount = installableCatalog.filter(
     (entry) => enabledSet.has(entry.id) && !linkedSet.has(entry.id)
@@ -108,7 +118,11 @@ export function ThemePluginHubPanel({
     if (!canManage) return;
     setBusyId(pluginId);
     try {
-      await kernel.activatePluginFromTheme(themeId, pluginId);
+      if (activeProjectId) {
+        await kernel.activatePluginFromThemeInProject(activeProjectId, themeId, pluginId);
+      } else {
+        await kernel.activatePluginFromTheme(themeId, pluginId);
+      }
     } finally {
       setBusyId(null);
     }
@@ -118,7 +132,13 @@ export function ThemePluginHubPanel({
     if (!canManage) return;
     setBusyId(pluginId);
     try {
-      await kernel.unlinkPluginFromTheme(themeId, pluginId, { deactivate });
+      if (activeProjectId) {
+        await kernel.unlinkPluginFromThemeInProject(activeProjectId, themeId, pluginId, {
+          deactivate,
+        });
+      } else {
+        await kernel.unlinkPluginFromTheme(themeId, pluginId, { deactivate });
+      }
     } finally {
       setBusyId(null);
     }
@@ -130,7 +150,13 @@ export function ThemePluginHubPanel({
     try {
       const targetIds =
         requiredIds.length > 0 ? requiredIds : recipe.plugins.map((p) => p.id);
-      await kernel.installRecommendedPluginsForTheme(themeId, targetIds);
+      if (activeProjectId) {
+        for (const pid of targetIds) {
+          await kernel.activatePluginFromThemeInProject(activeProjectId, themeId, pid);
+        }
+      } else {
+        await kernel.installRecommendedPluginsForTheme(themeId, targetIds);
+      }
     } finally {
       setBulkBusy(null);
     }
@@ -142,7 +168,13 @@ export function ThemePluginHubPanel({
     try {
       const targetIds = pluginIds.filter((id) => !linkedSet.has(id));
       if (targetIds.length > 0) {
-        await kernel.installRecommendedPluginsForTheme(themeId, targetIds);
+        if (activeProjectId) {
+          for (const pid of targetIds) {
+            await kernel.activatePluginFromThemeInProject(activeProjectId, themeId, pid);
+          }
+        } else {
+          await kernel.installRecommendedPluginsForTheme(themeId, targetIds);
+        }
       }
     } finally {
       setBulkBusy(null);
@@ -154,13 +186,28 @@ export function ThemePluginHubPanel({
     setBulkBusy('demo');
     try {
       if (missingRequiredIds.length > 0) {
-        await kernel.installRecommendedPluginsForTheme(themeId, missingRequiredIds);
+        if (activeProjectId) {
+          for (const pid of missingRequiredIds) {
+            await kernel.activatePluginFromThemeInProject(activeProjectId, themeId, pid);
+          }
+        } else {
+          await kernel.installRecommendedPluginsForTheme(themeId, missingRequiredIds);
+        }
       }
-      await kernel.applyThemeDemoConfig(
-        themeId,
-        recipe.demoThemeCustomizer,
-        recipe.demoPluginSettings
-      );
+      if (activeProjectId) {
+        await kernel.applyThemeDemoConfigInProject(
+          activeProjectId,
+          themeId,
+          recipe.demoThemeCustomizer,
+          recipe.demoPluginSettings
+        );
+      } else {
+        await kernel.applyThemeDemoConfig(
+          themeId,
+          recipe.demoThemeCustomizer,
+          recipe.demoPluginSettings
+        );
+      }
     } finally {
       setBulkBusy(null);
     }
@@ -539,7 +586,7 @@ export function LinkedPluginSettingsPanel({
   onJumpToHub,
   onJumpToSection,
 }: LinkedPluginSettingsPanelProps) {
-  const { kernel, snapshot } = useValdevraStore();
+  const { kernel, snapshot, activeProjectId } = useValdevraStore();
   const [activeSubTab, setActiveSubTab] = useState<string>('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
@@ -548,10 +595,18 @@ export function LinkedPluginSettingsPanel({
 
   const plugin = kernel?.getPluginById(pluginId) ?? kernel?.getCatalogPluginEntry(pluginId)?.plugin;
   const settingsCfg = kernel?.getPluginSettingsConfig(pluginId) ?? null;
+  const projectBucket = activeProjectId ? snapshot?.projectData?.[activeProjectId] : undefined;
   const currentValues = useMemo(
-    () => (kernel ? kernel.getPluginSettingsValues(pluginId) : {}),
+    () =>
+      !kernel
+        ? {}
+        : activeProjectId && projectBucket
+          ? (projectBucket.pluginSettings?.[pluginId] ??
+              (settingsCfg?.defaults as Record<string, unknown> | undefined) ??
+              {})
+          : kernel.getPluginSettingsValues(pluginId),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kernel, pluginId, snapshot?.pluginSettings, snapshot?.revision]
+    [kernel, pluginId, activeProjectId, projectBucket?.pluginSettings, snapshot?.pluginSettings, snapshot?.revision]
   );
 
   const serialized = JSON.stringify(currentValues);
@@ -632,7 +687,15 @@ export function LinkedPluginSettingsPanel({
     setErrorMsg(null);
     setSaving(true);
     try {
-      await kernel.updatePluginSettings(settingsCfg.id, parsed.data as Record<string, unknown>);
+      if (activeProjectId) {
+        await kernel.configurePluginInProject(
+          activeProjectId,
+          settingsCfg.id,
+          parsed.data as Record<string, unknown>
+        );
+      } else {
+        await kernel.updatePluginSettings(settingsCfg.id, parsed.data as Record<string, unknown>);
+      }
       kernel.notify({
         title: `${plugin.manifest.name} updated`,
         description: `Synced plugin settings from inside ${theme.manifest.name}.`,
@@ -651,7 +714,11 @@ export function LinkedPluginSettingsPanel({
     setDraft(defs);
     setSaving(true);
     try {
-      await kernel.updatePluginSettings(settingsCfg.id, defs);
+      if (activeProjectId) {
+        await kernel.configurePluginInProject(activeProjectId, settingsCfg.id, defs);
+      } else {
+        await kernel.updatePluginSettings(settingsCfg.id, defs);
+      }
       kernel.notify({
         title: `${plugin.manifest.name} reset`,
         description: 'Restored default plugin configuration.',
@@ -664,7 +731,13 @@ export function LinkedPluginSettingsPanel({
 
   const handleUnlink = async (deactivate: boolean) => {
     if (!canManage) return;
-    await kernel.unlinkPluginFromTheme(theme.manifest.id, pluginId, { deactivate });
+    if (activeProjectId) {
+      await kernel.unlinkPluginFromThemeInProject(activeProjectId, theme.manifest.id, pluginId, {
+        deactivate,
+      });
+    } else {
+      await kernel.unlinkPluginFromTheme(theme.manifest.id, pluginId, { deactivate });
+    }
     onJumpToHub();
   };
 
@@ -688,7 +761,10 @@ export function LinkedPluginSettingsPanel({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          {(snapshot.themeLinkedPlugins?.[theme.manifest.id] ?? []).includes(pluginId) ? (
+          {((activeProjectId && projectBucket
+            ? projectBucket.themeLinkedPlugins?.[theme.manifest.id]
+            : snapshot.themeLinkedPlugins?.[theme.manifest.id]) ?? []
+          ).includes(pluginId) ? (
             <button
               type="button"
               disabled={!canManage}

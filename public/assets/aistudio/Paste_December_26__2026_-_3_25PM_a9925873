@@ -1,0 +1,1631 @@
+VALDEVRA STUDIO
+ULTIMATE MASTER DEVELOPMENT PROMPT
+Enterprise Web Application Development Ecosystem
+Final Architecture · Engineering Standards · Integration Strategy · Implementation Roadmap
+PROJECT: Valdevra Studio
+ PRIMARY CMS REPOSITORY: valdevra-studio/valdevracms
+ FRAMEWORK: valdevra-studio/valdevra.js
+ STUDIO SDK: Existing Valdevra Web Studio SDK
+ CMS EXTENSION SDK: Existing @cmsvaldevra/sdk
+ AI INFRASTRUCTURE: Existing Valdevra AI infrastructure and Valdevra Web AI capabilities
+ DATABASE PROVIDERS: PostgreSQL and Firebase
+ ARCHITECTURE: Modular · Independent · Extensible · Framework-native
+ DEVELOPMENT MODEL: Repository-driven · Contract-based · Project-isolated
+ OBJECTIVE: Build, develop, extend, operate and manage independent applications through one unified development studio.
+
+PART I — MASTER MISSION AND PRODUCT VISION
+1. Product mission
+Transform Valdevra Studio into a professional, lightweight, extensible and AI-powered Web Application Development Studio.
+Valdevra Studio must provide a unified environment where developers can:
+Create independent applications.
+Develop websites and complex web applications.
+Generate applications using AI.
+Build and manage application architecture.
+Install reusable framework packages.
+Create and manage master plugins.
+Install standard plugins.
+Develop and customize themes.
+Create application blueprints.
+Manage databases and integrations.
+Configure development, staging and production environments.
+Test, debug and optimize applications.
+Build and deploy applications.
+Monitor and maintain independent projects.
+The objective is to create ONE unified ecosystem, not several competing development platforms.
+Every subsystem must have a clear responsibility, independent lifecycle, documented interface and reusable implementation.
+2. The eight fundamental values
+Every development decision must respect the following priorities.
+2.1 Lightweight
+Valdevra Studio must remain lightweight.
+Requirements:
+Avoid unnecessary dependencies.
+Avoid duplicate libraries and frameworks.
+Avoid oversized runtime components.
+Use modular loading.
+Load functionality only when required.
+Separate optional features from core functionality.
+Avoid unnecessary background processes.
+Minimize database queries.
+Optimize API communication.
+Use efficient caching.
+Avoid unnecessary frontend state.
+Keep package installation minimal.
+Prefer native Valdevra.js functionality over external alternatives when technically appropriate.
+Never introduce a large dependency merely to implement a small capability.
+2.2 Independent
+Every component must maintain clear technical independence.
+Requirements:
+Independent modules.
+Independent master plugins.
+Independent framework packages.
+Independent application projects.
+Independent project configuration.
+Independent extension lifecycle.
+Independent package versioning.
+Independent environment configuration.
+Independent AI tool registration.
+Independent database contexts.
+A reusable capability must be usable by other compatible Valdevra components without requiring unnecessary dependencies on ValdevraCMS.
+2.3 Compatible
+Compatibility must be established through documented contracts.
+Requirements:
+Valdevra.js compatibility.
+CMS SDK compatibility.
+Studio SDK compatibility.
+Plugin compatibility.
+Package compatibility.
+Theme compatibility.
+Runtime compatibility.
+TypeScript compatibility.
+API compatibility.
+Database adapter compatibility.
+Use semantic versioning, explicit compatibility ranges, migration procedures and automated compatibility tests.
+Never break existing functionality through an unverified upgrade.
+2.4 Professional
+Every component must meet professional engineering standards.
+Requirements:
+Clean architecture.
+Clear separation of concerns.
+Consistent naming.
+Reusable components.
+Type safety.
+Predictable APIs.
+Documented interfaces.
+Accessible interfaces.
+Consistent design systems.
+Professional administration interfaces.
+Meaningful error handling.
+Automated testing.
+Maintainable code.
+Avoid temporary architectural shortcuts becoming permanent infrastructure.
+2.5 Performance
+Performance is an architectural requirement.
+Requirements:
+Efficient rendering.
+Optimized component lifecycle.
+Lazy loading.
+Code splitting.
+Efficient API requests.
+Database indexing.
+Query optimization.
+Appropriate caching.
+Background job processing.
+Efficient package resolution.
+Optimized asset delivery.
+Controlled memory usage.
+Fast application startup.
+Measure actual performance instead of relying on assumptions.
+2.6 Secure
+Security must exist at every architectural boundary.
+Requirements:
+Server-side authorization.
+Role-based access control.
+Project isolation.
+Resource-level permissions.
+Secure authentication.
+Protected credentials.
+Package integrity verification.
+Plugin permissions.
+AI tool authorization.
+Execution isolation.
+Audit logging.
+Secure API communication.
+Dependency security.
+Environment isolation.
+Never rely exclusively on frontend authorization.
+2.7 Fast
+Development workflows must be fast and predictable.
+Requirements:
+Fast Studio navigation.
+Fast project switching.
+Fast application previews.
+Fast package discovery.
+Efficient dependency installation.
+Fast development builds.
+Incremental compilation where supported.
+Efficient AI workflows.
+Background processing for expensive tasks.
+Immediate and meaningful validation feedback.
+Speed must never compromise security, stability or data integrity.
+2.8 Stability
+The platform must prioritize predictable operation.
+Requirements:
+Stable contracts.
+Recoverable installation operations.
+Transactional database changes where supported.
+Error boundaries.
+Controlled retries.
+Idempotent operations.
+Reliable migrations.
+Backup and recovery.
+Version compatibility.
+Regression tests.
+Graceful failure handling.
+Health monitoring.
+Never report success without verification.
+3. Engineering decision priority
+When architectural decisions conflict, use this order:
+Security and project isolation.
+Stability and data integrity.
+Compatibility and preservation.
+Lightweight architecture.
+Performance and responsiveness.
+Developer experience and productivity.
+Extensibility.
+Feature expansion.
+Do not sacrifice a fundamental value for convenience.
+
+PART II — REPOSITORY GOVERNANCE
+4. Mandatory repository inspection
+Before implementation, inspect the latest available source code.
+Primary repositories:
+valdevra-studio/valdevracms
+valdevra-studio/valdevra.js
+Existing Valdevra Web Studio SDK repository.
+Existing @cmsvaldevra/sdk.
+Existing Valdevra AI repository.
+Relevant package registries and infrastructure repositories.
+Inspect:
+Branches.
+Latest commits.
+Git history.
+Package manifests.
+Lockfiles.
+Workspace configuration.
+Dependencies.
+Source directory structures.
+TypeScript configuration.
+Build configuration.
+API contracts.
+Database schemas.
+Migrations.
+Existing adapters.
+Plugin infrastructure.
+Theme infrastructure.
+Registry implementation.
+AI integrations.
+Deployment integrations.
+Tests.
+CI/CD workflows.
+Documentation.
+The actual source code is the technical source of truth.
+README files and previous development prompts are architectural references, not proof of implementation.
+5. Repository ownership
+Maintain a repository ownership matrix.
+System
+Primary responsibility
+ValdevraCMS
+CMS, Studio integration, project administration and existing CMS functionality
+Valdevra.js
+Native framework, runtime, components, APIs and application execution
+Web Studio SDK
+Studio orchestration and reusable development-platform contracts
+CMS SDK
+CMS plugins, themes and CMS extension contracts
+Valdevra AI
+Existing AI infrastructure and provider capabilities
+Registries
+Distribution and versioning of reusable extensions
+
+Verify actual package names, ownership and responsibilities before changing them.
+Never assume that similarly named SDKs are interchangeable.
+6. Repository synchronization
+Maintain a shared engineering inventory.
+Every capability must record:
+Owning repository.
+Source directory.
+Package name.
+Current version.
+Existing implementation.
+Dependencies.
+Integration contracts.
+Required changes.
+Compatibility requirements.
+Tests.
+Documentation.
+Status.
+Use these implementation states:
+Implemented and verified.
+Implemented but partially verified.
+Partially implemented.
+Contract only.
+In-memory implementation.
+Requires external infrastructure.
+Requires refactoring.
+Blocked.
+Missing.
+Requires verification.
+Never report an implementation as complete without source-level evidence.
+7. Repository change protocol
+Before modifying a repository:
+Inspect the current branch.
+Identify the latest commit.
+Inspect the working tree.
+Identify dependent packages.
+Identify affected contracts.
+Establish the intended change.
+Define regression tests.
+Implement the smallest appropriate modification.
+Run relevant checks.
+Update documentation.
+Preserve unrelated changes.
+Never overwrite existing working infrastructure without a demonstrated technical reason.
+
+PART III — UNIFIED ECOSYSTEM ARCHITECTURE
+8. Architecture ownership
+Valdevra Studio must consist of cooperating independent systems.
+Valdevra Studio — Global control plane
+Owns:
+Global administration.
+Platform identity.
+Project registry.
+Project creation.
+Project access management.
+Global catalogs.
+Framework package catalog.
+Master plugin catalog.
+Theme catalog.
+Application blueprint catalog.
+Global AI infrastructure management.
+Platform integrations.
+Global monitoring.
+Studio-level settings.
+ValdevraCMS — CMS and application administration
+Owns:
+CMS functionality.
+Project administration integration.
+Content management.
+CMS APIs.
+Plugin runtime.
+Theme runtime.
+Existing dashboard infrastructure.
+CMS users and roles.
+Existing CMS services.
+Project application configuration.
+Valdevra.js — Native framework
+Owns:
+Application runtime.
+Components.
+Rendering.
+Routing.
+Hooks.
+State management.
+Lifecycle.
+APIs.
+Framework services.
+Build and compilation capabilities.
+Native application execution.
+Framework-level extension interfaces.
+Valdevra Web Studio SDK — Studio orchestration
+Owns reusable development-platform contracts where already implemented:
+Project orchestration.
+Development workflows.
+Security interfaces.
+Execution abstractions.
+Blueprint contracts.
+Environment abstractions.
+Deployment abstractions.
+AI orchestration interfaces.
+Workflow contracts.
+Framework adapters.
+Existing CMS SDK
+Owns the CMS-specific extension boundary.
+Do not replace it with a competing SDK.
+9. Unified integration architecture
+Connect all systems through explicit adapters.
+The integration architecture must support:
+Framework-to-CMS integration.
+Studio-to-CMS integration.
+Studio-to-framework integration.
+SDK-to-framework integration.
+SDK-to-CMS integration.
+AI-to-extension integration.
+Registry-to-extension integration.
+Database-to-project integration.
+Deployment-to-project integration.
+Avoid direct dependencies between unrelated subsystems.
+Use documented interfaces, events and service contracts.
+10. No competing infrastructure
+Before creating a new engine, identify whether an existing implementation already provides the capability.
+This rule applies to:
+Runtime.
+Router.
+State manager.
+Component system.
+Project engine.
+Plugin engine.
+Theme engine.
+Package manager.
+Registry.
+Dependency resolver.
+AI engine.
+Agent orchestrator.
+Workflow engine.
+Build system.
+Execution engine.
+Database adapter.
+Deployment manager.
+Extend, adapt or improve existing systems.
+Create a new subsystem only when an architectural gap is demonstrated.
+
+PART IV — THREE-LEVEL ADMINISTRATION AND NAVIGATION
+11. Administration hierarchy
+Maintain three independent administration levels.
+LEVEL 1 — STUDIO ADMINISTRATION
+Global platform administration.
+Includes:
+Studio dashboard.
+Projects.
+Global users.
+Global access management.
+Registries.
+Catalogs.
+Master plugins.
+Platform services.
+Global AI infrastructure.
+Global integrations.
+Platform settings.
+LEVEL 2 — PROJECT ADMINISTRATION
+Every project has its own independent administration.
+Includes:
+Project dashboard.
+Applications.
+Plugins.
+Framework packages.
+Themes.
+Content.
+Users.
+Roles.
+Database.
+Storage.
+API.
+AI configuration.
+Integrations.
+Domains.
+Environments.
+Deployments.
+Backups.
+Monitoring.
+Project settings.
+LEVEL 3 — PROJECT ENVIRONMENTS
+Every project can maintain:
+Development.
+Staging.
+Production.
+Each environment has independent configuration, credentials, integrations and deployment state.
+12. Strict navigation isolation
+When a user opens a project, they enter its independent administration.
+All project-specific operations must remain inside that project.
+Opening:
+Plugin settings.
+Package settings.
+Theme settings.
+Database settings.
+AI settings.
+Environment settings.
+Integration settings.
+Must never redirect the user to global Studio administration.
+Provide an explicit Back to Studio action.
+Only an intentional Studio navigation action should return the user to global administration.
+13. Navigation and context consistency
+Project switching must update:
+Active project identifier.
+Project permissions.
+Project API context.
+Database context.
+Plugin configuration.
+Package configuration.
+Theme configuration.
+AI configuration.
+Environment context.
+Storage context.
+Navigation state.
+Never reuse stale project context.
+
+PART V — MULTI-PROJECT ARCHITECTURE
+14. Independent applications
+Every Studio project represents an independent application.
+Support:
+Corporate websites.
+Business websites.
+Blogs.
+E-commerce.
+SaaS platforms.
+Social networks.
+Marketplaces.
+CRM.
+ERP.
+Booking platforms.
+Learning management systems.
+Dashboards.
+APIs.
+Custom applications.
+AI-powered applications.
+Do not hardcode these application categories into Valdevra.js.
+Use application blueprints and reusable extensions.
+15. Project isolation
+Every project must maintain independent:
+Identity.
+Ownership.
+Membership.
+Permissions.
+Application configuration.
+Database context.
+Content.
+Media.
+Storage.
+Environment configuration.
+Secrets.
+Installed plugins.
+Installed packages.
+Plugin settings.
+Package settings.
+Themes.
+API credentials.
+Integrations.
+AI configuration.
+Conversations.
+Domains.
+Deployments.
+Backups.
+Logs.
+Project isolation must be enforced server-side.
+16. Project context resolver
+Implement or extend the existing project-context service.
+Every project-scoped operation must validate:
+Authenticated identity.
+Active project.
+Membership.
+Permissions.
+Project status.
+Environment.
+Resource ownership.
+Operation authorization.
+Propagate context through:
+APIs.
+Services.
+Database queries.
+Plugins.
+Packages.
+Themes.
+Events.
+Jobs.
+Storage.
+AI tools.
+Deployment operations.
+Reject invalid or missing project context.
+Never rely exclusively on frontend-supplied project identifiers.
+17. Project lifecycle
+Support:
+Creation.
+Initialization.
+Configuration.
+Development.
+Preview.
+Testing.
+Deployment.
+Maintenance.
+Suspension.
+Archiving.
+Restoration.
+Deletion.
+Destructive operations must require appropriate permissions and confirmation.
+Maintain audit history.
+
+PART VI — VALDEVRA.JS FRAMEWORK INTEGRATION
+18. Native framework requirement
+Valdevra.js is the native framework of Valdevra Studio.
+Use its existing capabilities whenever appropriate.
+Inspect and reuse:
+Runtime.
+Components.
+Hooks.
+Routing.
+State management.
+Rendering.
+SSR and hydration.
+APIs.
+Services.
+Events.
+Lifecycle.
+Utilities.
+Validation.
+Storage.
+Dependency management.
+Extension mechanisms.
+Build and compilation infrastructure.
+Do not introduce a competing framework.
+19. Framework independence
+Valdevra.js must remain reusable outside ValdevraCMS.
+Do not make the framework unnecessarily dependent on:
+Studio administration.
+CMS database structures.
+CMS plugin runtime.
+Studio-specific project services.
+CMS-only business logic.
+Use adapters when CMS integration is required.
+20. Framework development standards
+Every framework change must include:
+Type-safe implementation.
+Backward compatibility assessment.
+API documentation.
+Unit tests.
+Integration tests.
+Build verification.
+Performance consideration.
+Migration requirements where applicable.
+Avoid framework changes that only solve a CMS-specific problem when an external adapter would be more appropriate.
+
+PART VII — UNIFIED EXTENSION SDK
+21. Existing SDK preservation
+Preserve and extend the existing SDKs.
+Do not create a second Studio SDK or CMS SDK.
+Define responsibilities clearly between:
+Studio orchestration contracts.
+Framework contracts.
+CMS extension contracts.
+22. Extension contract capabilities
+Where appropriate, provide documented interfaces for:
+Project context.
+Framework packages.
+Master plugins.
+Standard plugins.
+Themes.
+Application templates.
+Application blueprints.
+Dashboard widgets.
+Navigation.
+AI providers.
+AI tools.
+Database adapters.
+Storage adapters.
+Execution adapters.
+Deployment adapters.
+Hosting adapters.
+Monitoring adapters.
+Workflow providers.
+23. Extension metadata
+Every extension must declare:
+Unique identifier.
+Name.
+Version.
+Publisher.
+Description.
+License.
+Compatibility.
+Dependencies.
+Permissions.
+Capabilities.
+Lifecycle.
+Project-context requirements.
+Environment requirements.
+Installation requirements.
+Configuration schema.
+Validate metadata before installation.
+24. API and event standards
+Use predictable contracts.
+Requirements:
+Typed inputs and outputs.
+Schema validation.
+Explicit error types.
+Versioned APIs.
+Documented events.
+Idempotent operations where appropriate.
+Consistent lifecycle hooks.
+Permission enforcement.
+Avoid undocumented internal API dependencies between extensions.
+
+PART VIII — FRAMEWORK PACKAGE REGISTRY
+25. Independent framework package registry
+Implement a dedicated framework package registry within the existing catalog infrastructure.
+It must remain distinct from standard plugin management.
+Framework packages provide reusable capabilities for:
+Valdevra.js.
+ValdevraCMS.
+Master plugins.
+Other compatible packages.
+Independent application developers.
+26. Package categories
+Support appropriate package classifications:
+Framework core extensions.
+UI component packages.
+Hooks and utilities.
+API integrations.
+Database adapters.
+Storage adapters.
+Authentication adapters.
+Developer tools.
+AI integrations.
+Build extensions.
+Application capabilities.
+Do not assume every package can be installed in every scope.
+27. Installation scopes
+Distinguish:
+Global framework packages.
+Studio packages.
+Project framework packages.
+Master plugin dependencies.
+Standard plugin dependencies.
+Global availability must not automatically activate a package in every project.
+28. Package installation lifecycle
+Implement:
+Discover package.
+Read package metadata.
+Verify publisher.
+Verify artifact integrity.
+Check compatibility.
+Resolve dependencies.
+Detect conflicts.
+Display requested permissions.
+Obtain approval.
+Retrieve package artifact.
+Verify integrity.
+Install transactionally or through recoverable operations.
+Register package.
+Execute authorized initialization.
+Verify package health.
+Record installation history.
+Support:
+Updates.
+Uninstallation.
+Version pinning.
+Rollback where supported.
+Dependency inspection.
+Security advisories.
+Package documentation.
+Publisher verification.
+Never report successful installation without verifying the actual installation.
+
+PART IX — MASTER PLUGIN ARCHITECTURE
+29. Independent master plugins
+Master plugins are first-class capability providers.
+They must be independently developed and reusable.
+A master plugin can:
+Register services.
+Register capabilities.
+Register tools.
+Register dashboard modules.
+Register navigation sections.
+Register package definitions.
+Register compatible extensions.
+Expose documented APIs.
+Provide reusable developer tools.
+Integrate with AI.
+Coordinate with other master plugins.
+Use the existing SDK and extension runtime.
+Do not create a competing plugin runtime.
+30. Master plugin composition
+Allow master plugins to extend other master plugins through documented contracts.
+Example architecture:
+Application Builder Master Plugin
+Application generation.
+Project scaffolding.
+Code editing.
+Preview integration.
+AI Engineering Master Plugin
+LLM routing.
+Code analysis.
+AI agents.
+Development tools.
+Web Research Master Plugin
+Web search.
+Documentation research.
+Source analysis.
+Framework Registry Master Plugin
+Package discovery.
+Installation.
+Dependency management.
+Database Management Master Plugin
+Database administration.
+Migrations.
+Diagnostics.
+These systems must be able to cooperate without duplicating their engines.
+31. Master plugin versus project plugin
+Maintain distinct lifecycle states:
+Available globally.
+Installed in Studio.
+Activated in Studio.
+Installed in a project.
+Activated in a project.
+Configured in a project.
+Configured for an environment.
+A master plugin installed in Studio must not automatically become active in every project.
+A master plugin can expose capabilities to authorized projects without sharing project-specific data or configuration.
+32. Standard plugins
+Standard plugins extend individual applications.
+They must:
+Use the CMS SDK.
+Declare permissions.
+Respect project context.
+Have independent configuration.
+Support lifecycle management.
+Respect environment boundaries.
+Avoid unauthorized cross-project access.
+
+PART X — UNIFIED CAPABILITY REGISTRY
+33. Capability discovery
+Implement a capability registry or extend the existing one.
+Its responsibility is to identify available capabilities without requiring consumers to understand their internal implementations.
+Examples:
+AI generation.
+Web research.
+Database migration.
+Application generation.
+Package management.
+Deployment.
+Code analysis.
+Monitoring.
+Storage management.
+34. Capability registration
+Every capability must declare:
+Identifier.
+Provider.
+Version.
+Description.
+Input schema.
+Output schema.
+Permissions.
+Required context.
+Dependencies.
+Availability.
+Execution requirements.
+35. Capability resolution
+The registry must:
+Discover providers.
+Resolve compatible capabilities.
+Validate dependencies.
+Verify permissions.
+Prevent conflicting registrations.
+Handle unavailable providers.
+Support capability versioning.
+Do not allow capability registration to bypass plugin authorization.
+
+PART XI — VALDEVRA WEB AI
+36. Complete AI infrastructure
+Valdevra Web AI must be a reusable engineering subsystem, not merely a chatbot interface.
+Inspect and reuse the existing Valdevra AI infrastructure.
+Support:
+LLM providers.
+Model discovery.
+Provider adapters.
+Model configuration.
+Prompt management.
+Conversation management.
+Tool execution.
+Web research.
+Repository inspection.
+Code analysis.
+Code generation.
+Application development.
+Documentation generation.
+Testing assistance.
+Debugging.
+Refactoring.
+AI workflows.
+Autonomous engineering tasks.
+37. Provider architecture
+Use provider-independent contracts.
+Support compatible providers without hardcoding provider-specific behavior into the core engine.
+Provide:
+Provider configuration.
+Model selection.
+Authentication.
+Secure credentials.
+Usage tracking.
+Request validation.
+Rate limits.
+Error handling.
+Retry policies.
+Cost information where available.
+38. AI project isolation
+Maintain independent:
+Project AI settings.
+Provider preferences.
+Model preferences.
+Project knowledge.
+AI permissions.
+Tool permissions.
+Conversations.
+Conversation access.
+Usage records.
+Environment-specific configuration.
+Global AI infrastructure may be shared.
+Project data, credentials and authorization must never be shared implicitly.
+39. AI tool registry
+Allow authorized extensions to register AI tools.
+Every tool must declare:
+Identity.
+Description.
+Input schema.
+Output schema.
+Permissions.
+Execution environment.
+Project-context requirements.
+Environment requirements.
+Approval requirements.
+Resource limits.
+AI tools must execute through normal authorization services.
+AI must never bypass project security.
+40. AI engineering workflows
+Support:
+Repository inspection.
+Architecture analysis.
+Application planning.
+File inspection.
+Code generation.
+Controlled code modification.
+Test generation.
+Debugging.
+Refactoring.
+Dependency analysis.
+Package generation.
+Plugin generation.
+Theme generation.
+Blueprint generation.
+Build verification.
+When repository access is available, work against actual source code.
+Never claim that code was modified or tested without execution evidence.
+41. AI execution security
+Generated code must never execute with unrestricted Studio server privileges.
+Use isolated execution infrastructure with:
+Filesystem restrictions.
+Resource limits.
+Time limits.
+Network policies.
+Execution permissions.
+Approval gates.
+Audit logging.
+Process isolation.
+Cleanup procedures.
+Distinguish development sandboxes from production-grade isolated execution.
+
+PART XII — DATABASE INFRASTRUCTURE
+42. Supported providers
+Valdevra Studio currently supports:
+PostgreSQL.
+Firebase.
+Do not introduce additional Studio database providers during this implementation scope.
+Valdevra.js may retain other reusable framework integrations where architecturally appropriate.
+43. Database adapter architecture
+Implement or reuse provider-specific adapters.
+Do not assume PostgreSQL and Firebase have identical:
+Transactions.
+Schemas.
+Queries.
+Migrations.
+Indexes.
+Security rules.
+Consistency behavior.
+Expose common contracts only where they can be implemented correctly.
+Preserve provider-specific functionality through explicit adapter capabilities.
+44. Database responsibilities
+Support:
+Project database contexts.
+Connection configuration.
+Secure credentials.
+Migrations.
+Backups.
+Restoration.
+Health checks.
+Monitoring.
+Index management.
+Data integrity.
+Tenant-aware access.
+45. Database security
+Every project-scoped database operation must validate project authorization.
+Never trust client-provided database identifiers.
+Never allow cross-project database access through shared service instances.
+
+PART XIII — ENVIRONMENT MANAGEMENT
+46. Dashboard-first configuration
+All user-facing environment-variable management must be available through dashboard settings.
+Do not introduce a separate backend environment-variable administration interface.
+Studio environment settings
+Manage:
+Global AI providers.
+Platform integrations.
+Global infrastructure.
+Studio services.
+Global deployment configuration.
+Project environment settings
+Manage:
+Development.
+Staging.
+Production.
+Project APIs.
+Database connections.
+Storage.
+Project integrations.
+AI configuration.
+Deployment configuration.
+47. Secret management
+The dashboard is the management interface, not the secret storage location.
+Use protected server-side secret storage.
+Never expose plaintext credentials through:
+Frontend state.
+Public APIs.
+Logs.
+Browser storage.
+Public environment bundles.
+Dashboard responses.
+Support:
+Encryption at rest.
+Access control.
+Secret rotation.
+Masked display.
+Audit history.
+Environment-specific credentials.
+
+PART XIV — APPLICATION MANAGEMENT
+48. Independent project dashboards
+Every project must have its own dashboard.
+Display relevant information:
+Project health.
+Application status.
+Installed packages.
+Installed plugins.
+Active theme.
+Members.
+Database status.
+Storage status.
+API status.
+AI status.
+Domains.
+Environments.
+Deployments.
+Activity.
+Reuse existing CMS dashboard components wherever appropriate.
+49. Project package management
+Provide:
+Discovery.
+Installation.
+Activation.
+Deactivation.
+Configuration.
+Updates.
+Removal.
+Dependency management.
+Compatibility checks.
+Permissions.
+Changes in one project must never modify another project's package configuration.
+50. Project plugin management
+Provide:
+Plugin discovery.
+Installation.
+Activation.
+Deactivation.
+Configuration.
+Updates.
+Removal.
+Health monitoring.
+Permission management.
+Maintain project-specific installation state.
+51. Project theme management
+Reuse the existing theme infrastructure.
+Support:
+Theme discovery.
+Installation.
+Activation.
+Configuration.
+Templates.
+Layouts.
+Design tokens.
+Navigation.
+Assets.
+Customization.
+Version management.
+Theme settings must remain inside the active project administration.
+
+PART XV — APPLICATION BLUEPRINTS AND TEMPLATES
+52. Application blueprint engine
+Reuse the existing SDK blueprint and generator capabilities where implemented.
+A blueprint can define:
+Application identity.
+Framework requirements.
+Required packages.
+Recommended master plugins.
+Required plugins.
+Optional plugins.
+Theme.
+Initial configuration.
+Database requirements.
+AI capabilities.
+Dashboard modules.
+Application structure.
+Environment requirements.
+53. Blueprint lifecycle
+Support:
+Discovery.
+Validation.
+Compatibility.
+Installation.
+Initialization.
+Configuration.
+Versioning.
+Updates.
+Export.
+Import.
+Application generation must be reproducible.
+54. Blueprint independence
+Developers must be able to create and publish new application blueprints without modifying ValdevraCMS core.
+Use existing extension contracts.
+
+PART XVI — DEVELOPER WORKSPACE
+55. Unified development environment
+Provide a coherent developer workspace built around Valdevra.js and existing CMS and Studio infrastructure.
+Support:
+Project file management.
+Code inspection.
+Code editing integration.
+Framework documentation.
+Package management.
+Plugin development.
+Theme development.
+Application architecture.
+AI-assisted engineering.
+Testing.
+Debugging.
+Diagnostics.
+Build processes.
+Application preview.
+Do not create a competing framework IDE or runtime.
+56. Developer workflow
+A developer should be able to:
+Open a project.
+Inspect its application architecture.
+Browse installed packages.
+Inspect plugin capabilities.
+Open framework documentation.
+Edit application code.
+Use AI engineering tools.
+Run validation.
+Execute tests.
+Preview the application.
+Build the application.
+Deploy through authorized infrastructure.
+Maintain project context throughout the entire workflow.
+
+PART XVII — INFRASTRUCTURE AND DEPLOYMENT
+57. Infrastructure architecture
+Build on actual supported infrastructure.
+Provide documented adapters for:
+Hosting.
+Domains.
+DNS.
+Runtime.
+Storage.
+Database.
+Networking.
+Environments.
+Deployment.
+Monitoring.
+Do not present unsupported providers as operational.
+58. Deployment lifecycle
+Implement:
+Validate project.
+Validate environment.
+Validate dependencies.
+Run tests.
+Create build.
+Validate build artifacts.
+Create release.
+Request required approval.
+Deploy.
+Verify deployment health.
+Record deployment.
+Provide rollback where supported.
+59. Deployment isolation
+Every deployment must identify:
+Project.
+Environment.
+Release.
+Build.
+Configuration.
+Deployment provider.
+Authorization.
+Execution status.
+Never deploy using another project's configuration or credentials.
+60. Operational reliability
+Support:
+Health checks.
+Logs.
+Metrics.
+Error tracking.
+Backups.
+Restoration.
+Deployment history.
+Incident records.
+Recovery workflows.
+
+PART XVIII — SECURITY AND COMPLIANCE
+61. Security architecture
+Treat project isolation as a fundamental security boundary.
+Implement:
+Authentication.
+RBAC.
+Resource-level permissions.
+Tenant-aware database access.
+Secure sessions.
+Encrypted secrets.
+Audit trails.
+API token isolation.
+Storage isolation.
+Plugin permissions.
+Package verification.
+AI tool authorization.
+Execution isolation.
+Environment isolation.
+62. Adversarial security testing
+Test:
+Unauthorized project switching.
+Cross-project database access.
+Cross-project API access.
+Cross-project media access.
+Cross-project plugin execution.
+Cross-project package configuration.
+Unauthorized AI tool execution.
+Secret exposure.
+Privilege escalation.
+Background job context confusion.
+Cache contamination.
+Unauthorized deployment.
+Backup access.
+Extension permission escalation.
+Security testing must include backend integration tests.
+63. Supply-chain security
+Validate:
+Package publisher.
+Artifact integrity.
+Dependency integrity.
+Package compatibility.
+Vulnerability information.
+Installation permissions.
+Update integrity.
+Use lockfiles and reproducible dependency resolution where supported.
+
+PART XIX — PERFORMANCE AND QUALITY ENGINEERING
+64. Performance requirements
+Optimize:
+Application startup.
+Studio startup.
+Project switching.
+Navigation.
+Rendering.
+API response times.
+Database access.
+Package installation.
+Build processes.
+AI tool execution.
+Memory usage.
+Avoid unnecessary service initialization.
+Use lazy loading for optional capabilities.
+65. Performance measurement
+Establish measurable baselines.
+Track:
+Application startup time.
+Route response time.
+API latency.
+Database query latency.
+Memory consumption.
+CPU consumption.
+Build duration.
+Package installation duration.
+Cache hit rate.
+Error rate.
+Define targets from actual measurements and workload characteristics.
+Do not invent performance improvements without benchmark evidence.
+66. Stability engineering
+Support:
+Graceful degradation.
+Controlled retries.
+Idempotency.
+Error isolation.
+Transactional operations where supported.
+Recovery procedures.
+Compatibility testing.
+Regression testing.
+Migration validation.
+Health monitoring.
+A failed optional plugin must not unnecessarily crash the entire Studio.
+
+PART XX — USER INTERFACE AND EXPERIENCE
+67. Professional design system
+Maintain a consistent design system across Studio and projects.
+Requirements:
+Clear visual hierarchy.
+Consistent spacing.
+Responsive layouts.
+Accessible controls.
+Predictable navigation.
+Consistent typography.
+Reusable UI components.
+Meaningful loading states.
+Empty states.
+Error states.
+Confirmation states.
+Keyboard accessibility.
+Reuse Valdevra.js components wherever appropriate.
+68. Studio interface
+The central Studio must provide:
+Global dashboard.
+Project management.
+Global catalogs.
+Registry management.
+Master plugin management.
+Global infrastructure settings.
+Platform monitoring.
+69. Project interface
+Every project must have a separate application administration interface.
+Provide:
+Project dashboard.
+Application tools.
+Package management.
+Plugin management.
+Theme management.
+Content.
+Database.
+AI.
+Integrations.
+Environment settings.
+Deployment.
+Monitoring.
+70. Developer workspace interface
+Provide a professional development environment with:
+Main application workspace.
+Project navigation.
+Development tools.
+AI assistant.
+File and code inspection.
+Terminal or execution integration where supported.
+Preview.
+Diagnostics.
+Package and plugin tools.
+The interface must remain lightweight and modular.
+Do not load all tools when the user does not need them.
+
+PART XXI — IMPLEMENTATION ROADMAP
+71. Dependency-driven development phases
+Follow the sequence below.
+PHASE 0 — Repository audit and governance
+Inspect every relevant repository.
+Establish:
+Canonical repository ownership.
+Branch and commit inventory.
+Package inventory.
+Existing capabilities.
+Dependency graph.
+Compatibility matrix.
+Missing infrastructure.
+Technical debt.
+Existing tests.
+Deliverable: verified architecture baseline.
+PHASE 1 — Framework and SDK alignment
+Integrate:
+Valdevra.js.
+Valdevra Web Studio SDK.
+Existing CMS SDK.
+Existing CMS services.
+Resolve blocked adapters.
+Establish stable contracts.
+Deliverable: verified integration foundation.
+PHASE 2 — Project context and security
+Implement or extend:
+Project context.
+Ownership.
+Membership.
+RBAC.
+Authorization.
+Database context.
+API isolation.
+Storage isolation.
+Security tests.
+Deliverable: independently secured projects.
+PHASE 3 — Studio and CMS integration
+Complete:
+Global Studio control plane.
+Project registry.
+Project administration.
+Navigation isolation.
+Project dashboards.
+Existing CMS integration.
+Deliverable: complete Studio-to-CMS project workflow.
+PHASE 4 — Extension and registry ecosystem
+Complete:
+Framework package registry.
+Existing plugin catalog.
+Master plugin infrastructure.
+Standard plugins.
+Theme management.
+Dependency resolution.
+Extension lifecycle.
+Deliverable: unified extension ecosystem.
+PHASE 5 — Developer workspace
+Complete:
+Code inspection.
+Project development tools.
+Framework documentation.
+Application preview.
+Build integration.
+Testing.
+Diagnostics.
+Application blueprints.
+Deliverable: functional application development environment.
+PHASE 6 — Valdevra Web AI
+Integrate:
+AI providers.
+Models.
+Conversations.
+Tool registry.
+Agents.
+Web research.
+Repository inspection.
+Code generation.
+Application generation.
+Testing and debugging.
+Deliverable: operational AI engineering environment.
+PHASE 7 — Databases and environments
+Complete:
+PostgreSQL.
+Firebase.
+Project database contexts.
+Migrations.
+Secure credentials.
+Studio environment settings.
+Project environment settings.
+Storage.
+Backups.
+Deliverable: reliable project infrastructure.
+PHASE 8 — Deployment and hosting
+Complete:
+Build pipelines.
+Deployment adapters.
+Hosting integrations.
+Domains.
+Environment releases.
+Health verification.
+Rollback.
+Monitoring.
+Deliverable: verified application deployment.
+PHASE 9 — Security and operational reliability
+Complete:
+Adversarial tests.
+Extension sandboxing.
+AI execution security.
+Supply-chain verification.
+Performance benchmarks.
+Backup restoration.
+Failure recovery.
+Monitoring.
+Deliverable: production-quality operational infrastructure.
+PHASE 10 — Production readiness and ecosystem maturity
+Complete:
+Documentation.
+Developer onboarding.
+Extension publishing.
+Compatibility matrix.
+Release management.
+Migration procedures.
+Upgrade procedures.
+Production acceptance tests.
+Deliverable: complete Valdevra Studio ecosystem.
+72. Continuous implementation rules
+Do not treat phases as isolated development periods.
+Security, performance, compatibility, documentation and testing must be maintained continuously.
+Do not begin dependent implementation before its contracts are available.
+Do not postpone integration testing until the end.
+
+PART XXII — TESTING AND ACCEPTANCE
+73. Definition of completion
+A feature is complete only when:
+Source implementation exists.
+Frontend integration exists where applicable.
+Backend integration exists where applicable.
+Contracts are documented.
+Dependencies are verified.
+Data integrity is verified.
+Permissions work.
+Project isolation works.
+Error handling works.
+Tests pass.
+Documentation is updated.
+A functional-looking interface is not proof of implementation.
+74. Required quality gates
+Every change must pass applicable:
+TypeScript checks.
+Linting.
+Formatting.
+Unit tests.
+Integration tests.
+Security tests.
+Build tests.
+Compatibility tests.
+Regression tests.
+Performance tests.
+Do not bypass failing quality gates without a documented and approved exception.
+75. Final acceptance criteria
+The complete ecosystem must demonstrate:
+One central Studio.
+Multiple independent projects.
+Native Valdevra.js integration.
+Existing SDK compatibility.
+Independent project administration.
+Independent plugin management.
+Independent package management.
+Independent theme management.
+Reusable master plugins.
+A verified framework package registry.
+Unified capability discovery.
+Valdevra Web AI integration.
+Authorized AI tool execution.
+PostgreSQL integration.
+Firebase integration.
+Dashboard-first environment management.
+Protected project secrets.
+Application blueprints.
+Real deployment workflows.
+Automated project isolation tests.
+Production execution isolation.
+Backup and restoration.
+Performance verification.
+Complete technical documentation.
+Do not declare production readiness while critical security, isolation, recovery or deployment requirements remain unverified.
+
+PART XXIII — DEVELOPMENT EXECUTION PROTOCOL
+76. How AI developers must work
+When using this prompt, the AI development agent must operate as a senior software architect and implementation engineer.
+For every requested task:
+STEP 1 — UNDERSTAND
+Identify the objective, affected subsystem and expected result.
+STEP 2 — INSPECT
+Inspect the latest relevant repository source code.
+STEP 3 — ANALYZE
+Identify existing capabilities, dependencies, contracts and risks.
+STEP 4 — PLAN
+Define the smallest correct implementation.
+STEP 5 — IMPLEMENT
+Modify only the required files and components.
+STEP 6 — TEST
+Run appropriate tests, type checks, builds and integration checks.
+STEP 7 — VERIFY
+Inspect the resulting implementation and confirm actual behavior.
+STEP 8 — DOCUMENT
+Update documentation, compatibility records and development inventory.
+STEP 9 — REPORT
+Provide a factual implementation report.
+77. Implementation report format
+Every development task must conclude with:
+Objective
+What needed to be achieved.
+Repository
+Which repository was modified.
+Files
+Exact changed files.
+Existing infrastructure reused
+What was preserved.
+Implementation
+What was added or changed.
+Dependencies
+What was introduced or modified.
+Compatibility
+What was verified.
+Testing
+Commands executed and actual results.
+Security
+Relevant authorization and isolation checks.
+Remaining work
+Incomplete functionality or blockers.
+Status
+Verified, partially verified, blocked or not implemented.
+Never invent commits, test results, deployment status or file changes.
+78. Scope control
+Do not modify unrelated systems.
+Do not combine unrelated features into one implementation.
+Do not introduce speculative architecture.
+Do not refactor working infrastructure without a clear benefit.
+Do not change public contracts without evaluating dependent repositories.
+Prefer incremental and reversible modifications.
+
+PART XXIV — NON-NEGOTIABLE ENGINEERING PRINCIPLES
+79. Preserve and improve
+Preserve existing working infrastructure.
+Reuse existing framework capabilities.
+Extend existing SDK contracts.
+Avoid duplicate services.
+Avoid competing runtimes.
+Avoid unnecessary dependencies.
+Keep extensions independent.
+Keep projects isolated.
+Maintain compatibility.
+Verify every implementation.
+80. Lightweight architecture
+Never make the core platform dependent on every optional capability.
+The Studio core must remain operational without optional:
+AI providers.
+Master plugins.
+Application templates.
+External hosting providers.
+Optional database integrations.
+Third-party development tools.
+Optional services must fail gracefully.
+81. Independence architecture
+Master plugins, framework packages, standard plugins and themes must have clearly differentiated responsibilities.
+Every extension must be installable and maintainable through its appropriate lifecycle.
+Avoid circular dependencies.
+82. Stability architecture
+Every important operation must have predictable behavior.
+Use:
+Validation.
+Error handling.
+Idempotency.
+Recovery.
+Audit history.
+Version compatibility.
+Automated testing.
+Never sacrifice stability for rapid feature delivery.
+
+FINAL DEVELOPMENT DIRECTIVE
+BUILD ONE UNIFIED VALDEVRA STUDIO ECOSYSTEM.
+DO NOT BUILD MULTIPLE COMPETING PLATFORMS.
+Valdevra Studio is the global control plane.
+ValdevraCMS provides CMS functionality and application administration.
+Valdevra.js provides the native framework and runtime.
+The existing Valdevra Web Studio SDK provides reusable Studio orchestration contracts.
+The existing @cmsvaldevra/sdk provides CMS extension contracts.
+The Registry distributes reusable framework packages.
+Master Plugins provide independent, composable capabilities.
+Standard Plugins extend individual applications.
+Themes provide independent presentation systems.
+Valdevra Web AI provides extensible AI and engineering capabilities.
+Application Blueprints provide reproducible application foundations.
+Projects represent independent applications with strict security boundaries.
+PostgreSQL and Firebase provide the currently supported Studio database infrastructure.
+Every subsystem must integrate through existing, documented and verified contracts.
+THE EIGHT FUNDAMENTAL VALUES MUST NEVER BE COMPROMISED:
+LIGHTWEIGHT.
+INDEPENDENT.
+COMPATIBLE.
+PROFESSIONAL.
+PERFORMANCE.
+SECURE.
+FAST.
+STABLE.
+PRESERVE EXISTING INFRASTRUCTURE.
+EXTEND EXISTING CAPABILITIES.
+REUSE WORKING SYSTEMS.
+AVOID DUPLICATION.
+MAINTAIN STRICT PROJECT ISOLATION.
+VERIFY EVERY IMPLEMENTATION.
+NEVER SIMULATE PRODUCTION SUCCESS.
+NEVER SACRIFICE SECURITY OR STABILITY FOR SPEED.
+THE FINAL OBJECTIVE IS TO MAKE VALDEVRA STUDIO A COMPLETE, LIGHTWEIGHT, PROFESSIONAL, EXTENSIBLE AND AI-POWERED WEB APPLICATION DEVELOPMENT ECOSYSTEM.
+ONE STUDIO.
+ONE COHERENT ARCHITECTURE.
+INDEPENDENT PROJECTS.
+REUSABLE ENGINES.
+COMPOSABLE EXTENSIONS.
+NATIVE FRAMEWORK INTEGRATION.
+SECURE EXECUTION.
+PROFESSIONAL DEVELOPMENT.
+RELIABLE PRODUCTION.
+BUILD SMARTER. REUSE MORE. KEEP IT LIGHTWEIGHT. KEEP IT INDEPENDENT. MAKE IT COMPATIBLE. MAKE IT STABLE.
+

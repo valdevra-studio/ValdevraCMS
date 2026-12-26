@@ -10,6 +10,8 @@ import {
 
 interface DashboardPluginApprovalModalProps {
   theme: ValdevraDashboardTheme;
+  /** Optional target project ID when activating inside an isolated project workspace. */
+  projectId?: string;
   /** 'activate' switches the dashboard theme first; 'install-only' keeps the current theme active. */
   mode?: 'activate' | 'install-only';
   onClose: () => void;
@@ -18,6 +20,7 @@ interface DashboardPluginApprovalModalProps {
 
 export function DashboardPluginApprovalModal({
   theme,
+  projectId,
   mode = 'activate',
   onClose,
   onCompleted,
@@ -27,13 +30,22 @@ export function DashboardPluginApprovalModal({
 
   const depResolution = useMemo(() => {
     if (!kernel || !snapshot) return null;
-    return resolveDashboardThemeDependencies(kernel, theme.manifest.id);
-  }, [kernel, snapshot, theme]);
+    return resolveDashboardThemeDependencies(
+      kernel,
+      theme.manifest.id,
+      projectId ? { projectId } : undefined
+    );
+  }, [kernel, snapshot, theme, projectId]);
 
   const pendingDependencies = useMemo(() => {
     if (!kernel || !snapshot || !depResolution) return [];
-    const enabledSet = new Set(snapshot.enabledPlugins);
-    const linkedSet = new Set(kernel.getDashboardThemeLinkedPlugins(theme.manifest.id));
+    const projectBucket = projectId ? snapshot.projectData?.[projectId] : undefined;
+    const enabledSet = new Set(projectBucket ? projectBucket.enabledPlugins : snapshot.enabledPlugins);
+    const linkedSet = new Set(
+      projectBucket
+        ? (projectBucket.dashboardThemeLinkedPlugins?.[theme.manifest.id] ?? [])
+        : kernel.getDashboardThemeLinkedPlugins(theme.manifest.id)
+    );
     const declaredById = new Map(theme.manifest.dependencies.map((d) => [d.pluginId, d]));
     const masterSet = new Set(depResolution.masterPluginIds);
 
@@ -68,7 +80,7 @@ export function DashboardPluginApprovalModal({
         };
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
-  }, [kernel, snapshot, theme, depResolution]);
+  }, [kernel, snapshot, theme, depResolution, projectId]);
 
   const requiredIds = useMemo(
     () => pendingDependencies.filter((item) => item.dep.required).map((item) => item.dep.pluginId),
@@ -128,23 +140,37 @@ export function DashboardPluginApprovalModal({
         setPreviewDashboardThemeId(null);
         if (installSelected || hasRequiredPending) {
           const res = await activateDashboardThemeWithDependencies(kernel, theme.manifest.id, {
+            projectId,
             extraPluginIds: effectiveExtras,
           });
           activatedTheme = res.switched;
           installedPlugins = [...res.autoActivated, ...res.alreadyActiveLinked];
         } else {
-          activatedTheme = await kernel.switchDashboardTheme(theme.manifest.id);
+          activatedTheme = projectId
+            ? await kernel.switchDashboardThemeInProject(projectId, theme.manifest.id)
+            : await kernel.switchDashboardTheme(theme.manifest.id);
         }
       } else {
         const toInstall = installSelected
           ? Array.from(new Set([...requiredIds, ...selectedIds]))
           : [];
         if (toInstall.length > 0) {
-          const res = await kernel.installRecommendedPluginsForDashboardTheme(
-            theme.manifest.id,
-            toInstall
-          );
-          installedPlugins = [...res.activated, ...res.alreadyActiveLinked];
+          if (projectId) {
+            for (const pid of toInstall) {
+              const ok = await kernel.activatePluginFromDashboardThemeInProject(
+                projectId,
+                theme.manifest.id,
+                pid
+              );
+              if (ok) installedPlugins.push(pid);
+            }
+          } else {
+            const res = await kernel.installRecommendedPluginsForDashboardTheme(
+              theme.manifest.id,
+              toInstall
+            );
+            installedPlugins = [...res.activated, ...res.alreadyActiveLinked];
+          }
         }
       }
 

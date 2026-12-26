@@ -1166,6 +1166,8 @@ export interface ValdevraPersistedState {
   externalApis?: ValdevraExternalApiConfig[];
   primaryRootDomain?: string;
   rootProjectId?: string;
+  /** Tracks which project last wrote top-level working state (null = Studio / root). */
+  workingContextProjectId?: string | null;
   studioRootContentMigrated?: boolean;
   projects?: ValdevraProject[];
   projectData?: Record<

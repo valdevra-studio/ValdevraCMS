@@ -2074,6 +2074,23 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
     res.json({ ok: true, projectId: id, activeThemeId: themeId });
   };
 
+  const getProjectThemeConfigHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const themeId = safeId(req.params.themeId);
+    if (!id || !themeId) {
+      res.status(400).json({ error: 'Invalid project or theme identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    if (!authorizeProject(req, res, id, 'projects:settings:read').ok) return;
+    const meta = ensureProjectMeta(id);
+    res.json({ projectId: id, themeId, config: meta.themeCustomizers?.[themeId] ?? {} });
+  };
+
   const putProjectThemeConfigHandler = (req: Request, res: Response) => {
     const id = safeId(req.params.id);
     const themeId = safeId(req.params.themeId);
@@ -2097,8 +2114,54 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       ...(meta.themeCustomizers ?? {}),
       [themeId]: req.body,
     };
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Updated configuration for theme "${themeId}" strictly in project "${id}".`,
+      })
+    );
     persistNow();
     res.json({ ok: true, projectId: id, themeId, config: req.body });
+  };
+
+  const uninstallProjectThemeHandler = (req: Request, res: Response) => {
+    const id = safeId(req.params.id);
+    const themeId = safeId(req.params.themeId);
+    if (!id || !themeId) {
+      res.status(400).json({ error: 'Invalid project or theme identifier.' });
+      return;
+    }
+    if (!requireAuthenticatedActor(req, res)) return;
+    if (!projects.some((p) => p.id === id)) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    const auth = authorizeProject(req, res, id, 'projects:themes:manage');
+    if (!auth.ok) return;
+    const meta = ensureProjectMeta(id);
+    if (meta.activeThemeId === themeId) {
+      res.status(409).json({
+        code: 'ACTIVE_THEME_PROTECTED',
+        error: 'Cannot uninstall the active theme. Activate another theme in this project first.',
+      });
+      return;
+    }
+    meta.installedThemes = (meta.installedThemes ?? []).filter((t) => t !== themeId);
+    if (meta.themeCustomizers) {
+      delete meta.themeCustomizers[themeId];
+    }
+    pushAudit(
+      createProjectAuditEvent({
+        action: 'project-extension-updated',
+        projectId: id,
+        actorId: auth.actorId,
+        summary: `Uninstalled theme "${themeId}" from project "${id}". Shared catalog unchanged.`,
+      })
+    );
+    persistNow();
+    res.json({ ok: true, projectId: id, themeId, installed: false });
   };
 
   const putProjectEnvHandler = (req: Request, res: Response) => {
@@ -2316,7 +2379,9 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   app.put('/api/studio/projects/:id/plugins/:pluginId/config', jsonBody, putProjectPluginConfigHandler);
   app.post('/api/studio/projects/:id/themes/:themeId/install', installProjectThemeHandler);
   app.put('/api/studio/projects/:id/themes/:themeId/activate', activateProjectThemeHandler);
+  app.get('/api/studio/projects/:id/themes/:themeId/config', getProjectThemeConfigHandler);
   app.put('/api/studio/projects/:id/themes/:themeId/config', jsonBody, putProjectThemeConfigHandler);
+  app.delete('/api/studio/projects/:id/themes/:themeId', uninstallProjectThemeHandler);
   app.put('/api/studio/projects/:id/env/:envName', jsonBody, putProjectEnvHandler);
   app.get('/api/studio/projects/:id/secrets/:envName', listProjectSecretsHandler);
   app.put('/api/studio/projects/:id/secrets/:envName/:key', jsonBody, putProjectSecretHandler);
@@ -2361,7 +2426,9 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       'PUT /api/studio/projects/:id/plugins/:pluginId/config',
       'POST /api/studio/projects/:id/themes/:themeId/install',
       'PUT /api/studio/projects/:id/themes/:themeId/activate',
+      'GET /api/studio/projects/:id/themes/:themeId/config',
       'PUT /api/studio/projects/:id/themes/:themeId/config',
+      'DELETE /api/studio/projects/:id/themes/:themeId',
       'PUT /api/studio/projects/:id/env/:envName',
       'GET /api/studio/projects/:id/secrets/:envName',
       'PUT /api/studio/projects/:id/secrets/:envName/:key',

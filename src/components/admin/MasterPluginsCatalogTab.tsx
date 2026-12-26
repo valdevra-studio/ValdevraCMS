@@ -1,7 +1,6 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
   Boxes,
   CheckCircle2,
   ChevronDown,
@@ -120,9 +119,7 @@ export function MasterPluginsCatalogTab({
   canManage,
   embedded = false,
 }: MasterPluginsCatalogTabProps) {
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
-    embedded ? new Set<string>() : new Set<string>([MASTER_PLUGIN_CATALOG[0]?.id ?? ''])
-  );
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set<string>());
   const [busyMasterId, setBusyMasterId] = useState<string | null>(null);
   const [busyPluginKey, setBusyPluginKey] = useState<string | null>(null);
   const [feedbackByMaster, setFeedbackByMaster] = useState<Record<string, MasterActionFeedback>>({});
@@ -438,7 +435,7 @@ export function MasterPluginsCatalogTab({
           kernel={kernel}
           isActive={socialMasterActive}
           canManage={canManage}
-          defaultExpanded={!embedded}
+          defaultExpanded={false}
         />
       ) : null}
       {showAiPlatformCard && aiPlatformEntry ? (
@@ -447,28 +444,10 @@ export function MasterPluginsCatalogTab({
           kernel={kernel}
           isActive={aiPlatformActive}
           canManage={canManage}
-          defaultExpanded={!embedded}
+          defaultExpanded={false}
         />
       ) : null}
-      {embedded ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Boxes className="h-4 w-4 text-slate-700" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-900">Master Plugins</h2>
-            <span className="text-xs text-slate-500">
-              Bundled suites — activate together or toggle each plugin inside
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigateWithValdevra(cmsRoutes.catalog('master-plugins'))}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
-          >
-            <span>Open Master Plugins Tab</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      ) : (
+      {!embedded ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
             <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
@@ -506,7 +485,7 @@ export function MasterPluginsCatalogTab({
             </p>
           </div>
         </div>
-      )}
+      ) : null}
 
       <div className={embedded ? 'grid grid-cols-1 gap-4 xl:grid-cols-2' : 'space-y-4'}>
         {filteredMasters.map((master, idx) => {

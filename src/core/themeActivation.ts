@@ -46,7 +46,7 @@ export async function activateThemeWithDependencies(
   const includeOptional = Boolean(options?.includeOptional);
   const rootProjectId = kernel.getSnapshot().rootProjectId;
 
-  if (projectId && projectId !== rootProjectId) {
+  if (projectId) {
     const switched = await kernel.updateProjectTheme(projectId, themeId);
     if (!switched) return buildEmptyResult(false);
 
@@ -55,7 +55,8 @@ export async function activateThemeWithDependencies(
     const freshSnapshot = kernel.getSnapshot();
     const projectBucket = freshSnapshot.projectData?.[projectId];
     const projectEnabled = projectBucket?.enabledPlugins ?? [];
-    const deps = resolveThemeDependencyStatus(themeId, projectEnabled, projectEnabled);
+    const projectLinked = projectBucket?.themeLinkedPlugins?.[themeId] ?? [];
+    const deps = resolveThemeDependencyStatus(themeId, projectEnabled, projectLinked);
 
     const orderedTargets: string[] = [];
     const seen = new Set<string>();
@@ -81,6 +82,7 @@ export async function activateThemeWithDependencies(
     }
 
     const enabledSet = new Set(projectEnabled);
+    const linkedSet = new Set(projectLinked);
     const masterSet = new Set(deps.expandedMasterPluginIds);
     const autoActivated: string[] = [];
     const autoActivatedMasters: string[] = [];
@@ -88,15 +90,20 @@ export async function activateThemeWithDependencies(
     const failed: string[] = [];
 
     for (const pluginId of orderedTargets) {
-      if (enabledSet.has(pluginId)) {
+      if (enabledSet.has(pluginId) && linkedSet.has(pluginId)) {
         alreadyActiveLinked.push(pluginId);
         continue;
       }
-      const ok = await kernel.toggleProjectPlugin(projectId, pluginId, true);
+      const wasEnabled = enabledSet.has(pluginId);
+      const ok = await kernel.activatePluginFromThemeInProject(projectId, themeId, pluginId);
       if (ok) {
-        autoActivated.push(pluginId);
-        if (masterSet.has(pluginId)) {
-          autoActivatedMasters.push(pluginId);
+        if (wasEnabled) {
+          alreadyActiveLinked.push(pluginId);
+        } else {
+          autoActivated.push(pluginId);
+          if (masterSet.has(pluginId)) {
+            autoActivatedMasters.push(pluginId);
+          }
         }
       } else {
         failed.push(pluginId);
@@ -122,6 +129,8 @@ export async function activateThemeWithDependencies(
       failed,
     };
   }
+
+  void rootProjectId;
 
   const switched = await kernel.switchTheme(themeId);
   if (!switched) return buildEmptyResult(false);
@@ -227,7 +236,7 @@ export interface DashboardThemeDependencyResolution {
 export function resolveDashboardThemeDependencies(
   kernel: ValdevraKernel,
   themeId: string,
-  options?: { projectScope?: boolean }
+  options?: { projectScope?: boolean; projectId?: string }
 ): DashboardThemeDependencyResolution {
   const theme =
     kernel.getDashboardThemeById(themeId) ??
@@ -246,9 +255,14 @@ export function resolveDashboardThemeDependencies(
   }
 
   const snap = kernel.getSnapshot();
-  const enabledSet = new Set(snap.enabledPlugins);
-  const linkedSet = new Set(kernel.getDashboardThemeLinkedPlugins(themeId));
-  const inProjectScope = Boolean(options?.projectScope ?? snap.activeProjectContextId);
+  const projectBucket = options?.projectId ? snap.projectData?.[options.projectId] : undefined;
+  const enabledSet = new Set(projectBucket ? projectBucket.enabledPlugins : snap.enabledPlugins);
+  const linkedSet = new Set(
+    projectBucket
+      ? (projectBucket.dashboardThemeLinkedPlugins?.[themeId] ?? [])
+      : kernel.getDashboardThemeLinkedPlugins(themeId)
+  );
+  const inProjectScope = Boolean(options?.projectScope ?? options?.projectId ?? snap.activeProjectContextId);
 
   const isProjectOnly = (id: string) =>
     id === 'valdevra-multi-database' || id.startsWith('valdevra-db-');
@@ -351,8 +365,9 @@ function isMasterPluginOrEngine(pluginId: string): boolean {
 export async function activateDashboardThemeWithDependencies(
   kernel: ValdevraKernel,
   themeId: string,
-  options?: { includeOptional?: boolean; extraPluginIds?: readonly string[] }
+  options?: { projectId?: string; includeOptional?: boolean; extraPluginIds?: readonly string[] }
 ): Promise<ActivateThemeWithDependenciesResult> {
+  const projectId = options?.projectId;
   if (!kernel.getUserDashboardThemeIds().includes(themeId)) {
     const added = await kernel.addDashboardThemeToAccount(themeId);
     if (!added && !kernel.getUserDashboardThemeIds().includes(themeId)) {
@@ -360,12 +375,14 @@ export async function activateDashboardThemeWithDependencies(
     }
   }
 
-  const switched = await kernel.switchDashboardTheme(themeId);
+  const switched = projectId
+    ? await kernel.switchDashboardThemeInProject(projectId, themeId)
+    : await kernel.switchDashboardTheme(themeId);
   if (!switched) return buildEmptyResult(false);
 
   if (!kernel.can('settings:write')) return buildEmptyResult(true);
 
-  const deps = resolveDashboardThemeDependencies(kernel, themeId);
+  const deps = resolveDashboardThemeDependencies(kernel, themeId, projectId ? { projectId } : undefined);
   const masterSet = new Set(deps.masterPluginIds);
 
   const orderedTargets: string[] = [];
@@ -395,9 +412,31 @@ export async function activateDashboardThemeWithDependencies(
     return buildEmptyResult(true);
   }
 
-  const res = await kernel.installRecommendedPluginsForDashboardTheme(themeId, orderedTargets, {
-    silent: true,
-  });
+  let res: { activated: string[]; alreadyActiveLinked: string[]; failed: string[] };
+  if (projectId) {
+    const snap = kernel.getSnapshot();
+    const bucket = snap.projectData?.[projectId];
+    const enabledSet = new Set(bucket?.enabledPlugins ?? []);
+    const activated: string[] = [];
+    const alreadyActiveLinked: string[] = [];
+    const failed: string[] = [];
+    for (const pid of orderedTargets) {
+      const wasActive = enabledSet.has(pid);
+      const ok = await kernel.activatePluginFromDashboardThemeInProject(projectId, themeId, pid);
+      if (!ok) {
+        failed.push(pid);
+      } else if (wasActive) {
+        alreadyActiveLinked.push(pid);
+      } else {
+        activated.push(pid);
+      }
+    }
+    res = { activated, alreadyActiveLinked, failed };
+  } else {
+    res = await kernel.installRecommendedPluginsForDashboardTheme(themeId, orderedTargets, {
+      silent: true,
+    });
+  }
   const autoActivatedMasters = res.activated.filter((id) => masterSet.has(id));
 
   if (res.activated.length > 0 || res.alreadyActiveLinked.length > 0 || res.failed.length > 0) {

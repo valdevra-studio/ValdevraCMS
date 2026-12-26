@@ -234,10 +234,17 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const siteAppPluginPool = allStandardPlugins.filter((entry) => !isDashboardPluginId(entry.id));
   const dashboardPluginPool = pluginCatalog.filter((entry) => isDashboardPluginId(entry.id));
 
-  const safeEnabledPluginSet = new Set(snapshot?.enabledPlugins ?? []);
+  const safeProjectBucket = activeProjectId ? snapshot?.projectData?.[activeProjectId] : undefined;
+  const safeEnabledPluginSet = new Set(
+    safeProjectBucket ? safeProjectBucket.enabledPlugins : (snapshot?.enabledPlugins ?? [])
+  );
   const safeEnabledCoreSet = new Set(snapshot?.enabledCorePlugins ?? []);
-  const safeActiveThemeId = snapshot?.activeThemeId ?? '';
-  const safeActiveDashThemeId = snapshot?.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+  const safeActiveThemeId = activeProjectId
+    ? (safeProjectBucket?.activeThemeId ?? '')
+    : (snapshot?.activeThemeId ?? '');
+  const safeActiveDashThemeId = activeProjectId
+    ? (safeProjectBucket?.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID)
+    : (snapshot?.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID);
   const safeDashWidgetMap = new Map(
     (kernel && snapshot
       ? kernel.getDashboardPreferences(safeActiveDashThemeId).widgetOrder
@@ -595,25 +602,36 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const userPluginIds = kernel.getUserPluginIds();
   const hiddenPluginIds = kernel.getUserHiddenPluginIds();
   const userThemeIds = kernel.getUserThemeIds();
-  const enabledPluginSet = new Set(snapshot.enabledPlugins);
+  const activeProjectBucket = activeProjectId ? snapshot.projectData?.[activeProjectId] : undefined;
+  const enabledPluginSet = new Set(
+    activeProjectBucket ? activeProjectBucket.enabledPlugins : snapshot.enabledPlugins
+  );
   const enabledCoreSet = new Set(snapshot.enabledCorePlugins ?? []);
   const dockedCoreSet = new Set(
     (snapshot.coreLinkedModules ?? []).filter((pid) => enabledCoreSet.has(pid))
   );
-  const activeThemeId = snapshot.activeThemeId;
+  const activeThemeId = activeProjectId
+    ? (activeProjectBucket?.activeThemeId ?? '')
+    : snapshot.activeThemeId;
   const activeThemeObj =
     kernel.getThemeById(activeThemeId) ?? kernel.getCatalogThemeEntry(activeThemeId)?.theme;
   const activeThemeName = activeThemeObj?.manifest.name ?? activeThemeId;
   const activeThemeLinkedSet = new Set(
-    (snapshot.themeLinkedPlugins?.[activeThemeId] ?? []).filter((pid) => enabledPluginSet.has(pid))
+    (activeProjectBucket
+      ? (activeProjectBucket.themeLinkedPlugins?.[activeThemeId] ?? [])
+      : (snapshot.themeLinkedPlugins?.[activeThemeId] ?? [])
+    ).filter((pid) => enabledPluginSet.has(pid))
   );
-  const activeDashboardThemeId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+  const activeDashboardThemeId = activeProjectId
+    ? (activeProjectBucket?.activeDashboardThemeId ?? DEFAULT_DASHBOARD_THEME_ID)
+    : (snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID);
   const activeDashboardThemeName =
     kernel.getDashboardThemeById(activeDashboardThemeId)?.manifest.name ?? activeDashboardThemeId;
   const activeDashboardLinkedSet = new Set(
-    kernel
-      .getDashboardThemeLinkedPlugins(activeDashboardThemeId)
-      .filter((pid) => enabledPluginSet.has(pid))
+    (activeProjectBucket
+      ? (activeProjectBucket.dashboardThemeLinkedPlugins?.[activeDashboardThemeId] ?? [])
+      : kernel.getDashboardThemeLinkedPlugins(activeDashboardThemeId)
+    ).filter((pid) => enabledPluginSet.has(pid))
   );
 
   const categories =
@@ -960,7 +978,9 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   };
 
   const handleActivateTheme = async (themeId: string) => {
-    await activateThemeWithDependencies(kernel, themeId);
+    await activateThemeWithDependencies(kernel, themeId, {
+      projectId: activeProjectId ?? undefined,
+    });
     const themeEntry = kernel.getCatalogThemeEntry(themeId);
     if (themeEntry) {
       void autoCaptureComponentFeaturedImage(kernel, buildThemeInput(themeEntry), { quiet: true, isAutoTrigger: true });
@@ -1217,7 +1237,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               role="tab"
               aria-selected={primarySection === id}
               onClick={() => switchTab(target)}
-              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 primarySection === id
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1253,7 +1273,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 role="tab"
                 aria-selected={allFilter === opt.id}
                 onClick={() => switchSurface(opt.id)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   allFilter === opt.id
                     ? 'border-slate-900 bg-slate-900 text-white'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1285,7 +1305,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 role="tab"
                 aria-selected={themeSurface === opt.id}
                 onClick={() => switchSurface(opt.id)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   themeSurface === opt.id
                     ? 'border-slate-900 bg-slate-900 text-white'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1316,7 +1336,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 role="tab"
                 aria-selected={pluginSurface === opt.id}
                 onClick={() => switchSurface(opt.id)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   pluginSurface === opt.id
                     ? 'border-slate-900 bg-slate-900 text-white'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1347,7 +1367,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 role="tab"
                 aria-selected={widgetSurface === opt.id}
                 onClick={() => switchSurface(opt.id)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   widgetSurface === opt.id
                     ? 'border-slate-900 bg-slate-900 text-white'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1475,8 +1495,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
         {/* Status Filter, Sort Mode & Clear Filters Row */}
         {!effectiveShowFrameworkPackages ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-          <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+          <div className="valdevra-scroll-strip flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
             {(
               [
                 { id: 'all', label: 'All Status' },
@@ -1493,7 +1513,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                   setVisibleCount(PAGE_SIZE);
                 }}
                 aria-pressed={statusFilter === opt.id}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   statusFilter === opt.id
                     ? 'bg-slate-900 text-white'
                     : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -1504,7 +1524,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-nowrap items-center gap-2">
             {hasActiveFilters ? (
               <button
                 type="button"
@@ -2090,22 +2110,6 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             items={filteredPlugins.map((e) => buildPluginInput(e, 'plugin'))}
             snapshots={snapshots}
           />
-          {categoryFilter === 'All' && !activeTag && statusFilter === 'all' ? (
-            <MasterPluginsCatalogTab
-              search={search}
-              categoryFilter="All"
-              activeTag={activeTag}
-              sortMode={sortMode}
-              statusFilter={statusFilter}
-              suggestedTags={suggestedTags}
-              onSelectTag={handleSelectTag}
-              onEditItem={canManage ? setOrganizerTarget : undefined}
-              kernel={kernel}
-              snapshot={snapshot}
-              canManage={canManage}
-              embedded
-            />
-          ) : null}
           {visiblePlugins.length === 0 ? (
           <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
             No plugins match your search or category filter.
@@ -2260,21 +2264,22 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 pt-3 border-t border-slate-100">
+                    <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
                       {!inAccount ? (
                         <button
                           type="button"
                           disabled={!canManage}
                           aria-label={`Add ${plugin.manifest.name} to My Account`}
+                          title={`Add ${plugin.manifest.name} to My Account`}
                           onClick={async () => {
                             await kernel.addPluginToAccount(id);
                             void autoCaptureComponentFeaturedImage(kernel, snapshotInput, { quiet: true, isAutoTrigger: true });
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          Add to My Account
+                          <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Add
                         </button>
                       ) : !entry.isCore ? (
                         <button
@@ -2282,19 +2287,23 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           disabled={!canManage}
                           aria-label={`${isActive ? 'Deactivate' : 'Activate'} ${plugin.manifest.name}`}
                           onClick={() =>
-                            void (isActive ? kernel.deactivatePlugin(id) : kernel.activatePlugin(id))
+                            void (activeProjectId
+                              ? kernel.toggleProjectPlugin(activeProjectId, id, !isActive)
+                              : isActive
+                                ? kernel.deactivatePlugin(id)
+                                : kernel.activatePlugin(id))
                           }
-                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap disabled:opacity-40 ${
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap disabled:opacity-40 cursor-pointer ${
                             isActive
                               ? 'border border-red-300 bg-red-50 text-red-800 hover:bg-red-100'
                               : 'bg-slate-900 text-white hover:bg-slate-800'
                           }`}
                         >
-                          <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Power className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {isActive ? 'Deactivate' : 'Activate'}
                         </button>
                       ) : (
-                        <span className="text-xs font-medium text-slate-500">Required Core</span>
+                        <span className="shrink-0 text-[11px] font-medium text-slate-500 whitespace-nowrap">Core</span>
                       )}
 
                       {!entry.isCore ? (
@@ -2309,39 +2318,50 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                                     : cmsRoutes.dashboardTheme(`plugin:${id}`)
                                 )
                               }
+                              aria-label={`Open ${plugin.manifest.name} settings inside ${activeDashboardThemeName}`}
                               title={`Open ${plugin.manifest.name} settings inside ${activeDashboardThemeName}`}
-                              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                             >
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              In Active Dashboard
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              In Dashboard
                             </button>
                           ) : (
                             <button
                               type="button"
                               disabled={!canManage}
+                              aria-label={`Install ${plugin.manifest.name} in ${activeDashboardThemeName}`}
                               title={`Install, activate, and show settings inside ${activeDashboardThemeName}`}
                               onClick={async () => {
-                                await kernel.activatePluginFromDashboardTheme(
-                                  activeDashboardThemeId,
-                                  id
-                                );
+                                if (activeProjectId) {
+                                  await kernel.activatePluginFromDashboardThemeInProject(
+                                    activeProjectId,
+                                    activeDashboardThemeId,
+                                    id
+                                  );
+                                } else {
+                                  await kernel.activatePluginFromDashboardTheme(
+                                    activeDashboardThemeId,
+                                    id
+                                  );
+                                }
                                 void autoCaptureComponentFeaturedImage(kernel, snapshotInput, { quiet: true, isAutoTrigger: true });
                               }}
-                              className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-40 whitespace-nowrap"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2 py-1.5 text-[11px] font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                             >
-                              <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
-                              {isActive ? 'Link in Dashboard' : 'Install in Dashboard'}
+                              <LayoutDashboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              Dashboard
                             </button>
                           )
                         ) : isLinkedToActiveTheme ? (
                           <button
                             type="button"
                             onClick={() => openThemeDrawer(activeThemeId)}
+                            aria-label={`Open ${activeThemeName} settings for ${plugin.manifest.name}`}
                             title={`Open ${activeThemeName} settings to manage this linked plugin`}
-                            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            In Active Theme
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            In Theme
                           </button>
                         ) : (
                           <button
@@ -2350,60 +2370,69 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                             aria-label={`Install ${plugin.manifest.name} in ${activeThemeName}`}
                             title={`Install, activate, and show settings inside ${activeThemeName}`}
                             onClick={async () => {
-                              await kernel.activatePluginFromTheme(activeThemeId, id);
+                              if (activeProjectId) {
+                                await kernel.activatePluginFromThemeInProject(
+                                  activeProjectId,
+                                  activeThemeId,
+                                  id
+                                );
+                              } else {
+                                await kernel.activatePluginFromTheme(activeThemeId, id);
+                              }
                               void autoCaptureComponentFeaturedImage(kernel, snapshotInput, { quiet: true, isAutoTrigger: true });
                             }}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 whitespace-nowrap"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                           >
-                            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            {isActive ? 'Link in Theme' : 'Install in Theme'}
+                            <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            Theme
                           </button>
                         )
                       ) : null}
+                    </div>
 
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         aria-label={`Settings for ${plugin.manifest.name}`}
                         title={`Configure ${plugin.manifest.name} settings`}
                         onClick={() => openPluginInspector(id, 'catalog-plugins')}
-                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                       >
-                        <Settings className="h-4 w-4" aria-hidden="true" />
+                        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
+                      {inAccount && !entry.isCore ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!canManage}
+                            aria-label={`${isHidden ? 'Show' : 'Hide'} ${plugin.manifest.name}`}
+                            onClick={() =>
+                              void (isHidden
+                                ? kernel.unhidePluginForUser(id)
+                                : kernel.hidePluginForUser(id))
+                            }
+                            className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                            title={isHidden ? 'Show in My Plugins' : 'Hide from My Plugins'}
+                          >
+                            {isHidden ? (
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canManage}
+                            aria-label={`Remove ${plugin.manifest.name} from account`}
+                            title={`Remove ${plugin.manifest.name} from account`}
+                            onClick={() => void kernel.removePluginFromAccount(id)}
+                            className="inline-flex items-center justify-center rounded-md border border-red-200 bg-white p-1.5 text-red-700 hover:bg-red-50 disabled:opacity-40 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : null}
                     </div>
-
-                    {inAccount && !entry.isCore ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={!canManage}
-                          aria-label={`${isHidden ? 'Show' : 'Hide'} ${plugin.manifest.name}`}
-                          onClick={() =>
-                            void (isHidden
-                              ? kernel.unhidePluginForUser(id)
-                              : kernel.hidePluginForUser(id))
-                          }
-                          className="rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                          title={isHidden ? 'Show in My Plugins' : 'Hide from My Plugins'}
-                        >
-                          {isHidden ? (
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          ) : (
-                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!canManage}
-                          aria-label={`Remove ${plugin.manifest.name} from account`}
-                          onClick={() => void kernel.removePluginFromAccount(id)}
-                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Remove
-                        </button>
-                      </div>
-                    ) : null}
                     </div>
                   </div>
                 </div>
@@ -2442,7 +2471,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               const effSurface = getEffectiveFrontendThemeSurface(entry);
               const isPinned = resolveItemPinned(orgState, 'theme', entry.id);
               const inAccount = userThemeIds.includes(entry.id);
-              const isActive = snapshot.activeThemeId === entry.id;
+              const isActive = activeThemeId === entry.id;
               const themeSnapInput = buildThemeInput(entry);
               const openEditor = () =>
                 setOrganizerTarget({
@@ -2585,8 +2614,10 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         const presets = getThemePresets(entry.id);
                         const deps = resolveThemeDependencyStatus(
                           entry.id,
-                          snapshot.enabledPlugins,
-                          snapshot.themeLinkedPlugins?.[entry.id] ?? []
+                          activeProjectBucket ? activeProjectBucket.enabledPlugins : snapshot.enabledPlugins,
+                          activeProjectBucket
+                            ? (activeProjectBucket.themeLinkedPlugins?.[entry.id] ?? [])
+                            : (snapshot.themeLinkedPlugins?.[entry.id] ?? [])
                         );
                         const parts: string[] = [];
                         if (presets.length > 0) {
@@ -2613,21 +2644,22 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 pt-3 border-t border-slate-100">
+                    <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
                       {!inAccount ? (
                         <button
                           type="button"
                           disabled={!canManage}
                           aria-label={`Add ${theme.manifest.name} to My Account`}
+                          title={`Add ${theme.manifest.name} to My Account`}
                           onClick={async () => {
                             await kernel.addThemeToAccount(entry.id);
                             void autoCaptureComponentFeaturedImage(kernel, themeSnapInput, { quiet: true, isAutoTrigger: true });
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          Add to My Account
+                          <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Add
                         </button>
                       ) : !isActive ? (
                         <button
@@ -2635,9 +2667,9 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           disabled={!canManage}
                           aria-label={`Activate ${theme.manifest.name}`}
                           onClick={() => void handleActivateTheme(entry.id)}
-                          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                         >
-                          Activate Theme
+                          Activate
                         </button>
                       ) : (
                         <button
@@ -2657,13 +2689,15 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                                 : cmsRoutes.previewTheme(entry.id, { from: 'catalog-themes' })
                             );
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                         >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          Preview Live
+                          <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Preview
                         </button>
                       )}
+                    </div>
 
+                    <div className="flex shrink-0 items-center gap-1">
                       {!isActive ? (
                         <button
                           type="button"
@@ -2685,7 +2719,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           }}
                           className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                         >
-                          <Eye className="h-4 w-4" aria-hidden="true" />
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       ) : null}
 
@@ -2694,24 +2728,24 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                         aria-label={`Settings for ${theme.manifest.name}`}
                         title={`Configure ${theme.manifest.name} settings`}
                         onClick={() => openThemeDrawer(entry.id)}
-                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                       >
-                        <Settings className="h-4 w-4" aria-hidden="true" />
+                        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
-                    </div>
 
-                    {inAccount && !entry.isCore && !isActive ? (
-                      <button
-                        type="button"
-                        disabled={!canManage}
-                        aria-label={`Remove ${theme.manifest.name} from account`}
-                        onClick={() => void kernel.removeThemeFromAccount(entry.id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Remove
-                      </button>
-                    ) : null}
+                      {inAccount && !entry.isCore && !isActive ? (
+                        <button
+                          type="button"
+                          disabled={!canManage}
+                          aria-label={`Remove ${theme.manifest.name} from account`}
+                          title={`Remove ${theme.manifest.name} from account`}
+                          onClick={() => void kernel.removeThemeFromAccount(entry.id)}
+                          className="inline-flex items-center justify-center rounded-md border border-red-200 bg-white p-1.5 text-red-700 hover:bg-red-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
                     </div>
                   </div>
                 </div>
@@ -2726,7 +2760,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       {/* Tab 2b: Dashboard Themes Catalog */}
       {effectiveShowDashboardThemes ? (() => {
         const installedDashIds = kernel.getUserDashboardThemeIds();
-        const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+        const activeDashId = activeDashboardThemeId;
         return (
           <div className="space-y-4">
             <CatalogSnapshotBar
@@ -2757,7 +2791,11 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               const isDashActive = activeDashId === entry.id;
               const isPreviewing = previewDashboardThemeId === entry.id;
               const dashSnapInput = buildDashboardThemeInput(entry);
-              const dashDeps = resolveDashboardThemeDependencies(kernel, entry.id);
+              const dashDeps = resolveDashboardThemeDependencies(
+                kernel,
+                entry.id,
+                activeProjectId ? { projectId: activeProjectId } : undefined
+              );
               const hasPendingDeps =
                 dashDeps.missingRequiredIds.length > 0 || dashDeps.missingOptionalIds.length > 0;
               const requiredCount = dashDeps.orderedRequiredIds.length;
@@ -2917,12 +2955,13 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 pt-3 border-t border-slate-100">
+                    <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
                       {!isInstalled ? (
                         <button
                           type="button"
                           disabled={!canManage}
+                          title={requiredCount > 0 ? 'Install & Setup' : 'Install Theme'}
                           onClick={async () => {
                             await kernel.addDashboardThemeToAccount(entry.id);
                             void autoCaptureComponentFeaturedImage(kernel, dashSnapInput, { quiet: true, isAutoTrigger: true });
@@ -2930,10 +2969,10 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                               setDashApprovalModal({ theme: dt, mode: 'activate' });
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          {requiredCount > 0 ? 'Install & Setup' : 'Install Theme'}
+                          <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Install
                         </button>
                       ) : !isDashActive ? (
                         <button
@@ -2945,32 +2984,35 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                               return;
                             }
                             setPreviewDashboardThemeId(null);
-                            await activateDashboardThemeWithDependencies(kernel, entry.id);
+                            await activateDashboardThemeWithDependencies(kernel, entry.id, {
+                              projectId: activeProjectId ?? undefined,
+                            });
                           }}
-                          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                          className="inline-flex shrink-0 items-center rounded-md bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                         >
                           Activate
                         </button>
                       ) : (
-                        <span className="text-xs font-semibold text-emerald-700 px-1">Active</span>
+                        <span className="shrink-0 text-[11px] font-semibold text-emerald-700 px-1 whitespace-nowrap">Active</span>
                       )}
 
                       <button
                         type="button"
                         onClick={() => setPreviewDashboardThemeId(isPreviewing ? null : entry.id)}
-                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap ${
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] font-medium whitespace-nowrap cursor-pointer ${
                           isPreviewing
                             ? 'border-amber-300 bg-amber-50 text-amber-900'
                             : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                         }`}
                       >
-                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         {isPreviewing ? 'Exit' : 'Preview'}
                       </button>
 
                       <button
                         type="button"
                         aria-label={`Configure ${dt.manifest.name}`}
+                        title={`Configure ${dt.manifest.name}`}
                         onClick={() =>
                           navigateAdmin(
                             activeProjectId
@@ -2980,9 +3022,9 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                                 })
                           )
                         }
-                        className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+                        className="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 cursor-pointer"
                       >
-                        <Settings className="h-4 w-4" aria-hidden="true" />
+                        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
 
                       {isInstalled && !isDashActive && !dt.manifest.isCoreFallback && entry.id !== DEFAULT_DASHBOARD_THEME_ID ? (
@@ -2990,18 +3032,18 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           type="button"
                           disabled={!canManage}
                           aria-label={`Remove ${dt.manifest.name} from account`}
+                          title={`Remove ${dt.manifest.name} from account`}
                           onClick={() => void kernel.removeDashboardThemeFromAccount(entry.id)}
-                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
+                          className="inline-flex shrink-0 items-center justify-center rounded-md border border-red-200 bg-white p-1.5 text-red-700 hover:bg-red-50 disabled:opacity-40 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Remove
                         </button>
                       ) : null}
                     </div>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap tabular-nums">
                       {requiredCount > 0
-                        ? `${dashDeps.activeLinkedIds.length}/${requiredCount} required${optionalCount > 0 ? ` · ${optionalCount} opt` : ''}`
-                        : `${optionalCount} optional plugin${optionalCount === 1 ? '' : 's'}`}
+                        ? `${dashDeps.activeLinkedIds.length}/${requiredCount} req`
+                        : `${optionalCount} opt`}
                     </span>
                   </div>
                 </div>
@@ -3016,7 +3058,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
       {/* Tab 2c: Dashboard Plugins Catalog */}
       {effectiveShowDashboardPlugins && pluginSurface === 'dashboard' ? (() => {
-        const activeDashId = snapshot.activeDashboardThemeId || DEFAULT_DASHBOARD_THEME_ID;
+        const activeDashId = activeDashboardThemeId;
         const activeDashTheme = kernel.getDashboardThemeById(activeDashId);
         const linkedDashSet = new Set(
           kernel.getDashboardThemeLinkedPlugins(activeDashId).filter((pid) => enabledPluginSet.has(pid))
@@ -3194,8 +3236,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       ) : null}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 pt-3 border-t border-slate-100">
+                      <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
                         {isLinked ? (
                           <>
                             <button
@@ -3207,9 +3249,10 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                                     : cmsRoutes.dashboardTheme(`plugin:${id}`)
                                 )
                               }
-                              className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                              title="Open inside Dashboard Theme Settings"
+                              className="inline-flex shrink-0 items-center rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                             >
-                              Theme Settings
+                              Settings
                             </button>
                             <button
                               type="button"
@@ -3219,7 +3262,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                                   deactivate: true,
                                 })
                               }
-                              className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40 whitespace-nowrap"
+                              className="inline-flex shrink-0 items-center rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                             >
                               Deactivate
                             </button>
@@ -3228,33 +3271,37 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           <button
                             type="button"
                             disabled={!canManage}
+                            title={isActive ? 'Link to Dashboard' : inAccount ? 'Activate & Link' : 'Install & Link'}
                             onClick={async () => {
                               await kernel.activatePluginFromDashboardTheme(activeDashId, id);
                               void autoCaptureComponentFeaturedImage(kernel, dashPluginSnapInput, { quiet: true, isAutoTrigger: true });
                             }}
-                            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                            className="inline-flex shrink-0 items-center rounded-md bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                           >
-                            {isActive ? 'Link to Dashboard' : inAccount ? 'Activate & Link' : 'Install & Link'}
+                            {isActive ? 'Link' : inAccount ? 'Activate & Link' : 'Install & Link'}
                           </button>
                         )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
                           aria-label={`Settings for ${plugin.manifest.name}`}
+                          title={`Configure ${plugin.manifest.name} settings`}
                           onClick={() => openPluginInspector(id, 'catalog-dashboard-plugins')}
-                          className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+                          className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 cursor-pointer"
                         >
-                          <Settings className="h-4 w-4" aria-hidden="true" />
+                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         {inAccount && !isLinked && !isActive && !entry.isCore ? (
                           <button
                             type="button"
                             disabled={!canManage}
                             aria-label={`Remove ${plugin.manifest.name} from account`}
+                            title={`Remove ${plugin.manifest.name} from account`}
                             onClick={() => void kernel.removePluginFromAccount(id)}
-                            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 whitespace-nowrap"
+                            className="inline-flex items-center justify-center rounded-md border border-red-200 bg-white p-1.5 text-red-700 hover:bg-red-50 disabled:opacity-40 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Remove
                           </button>
                         ) : null}
                       </div>
@@ -3508,8 +3555,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 pt-3 border-t border-slate-100">
+                      <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
                         <button
                           type="button"
                           disabled={!canManage}
@@ -3522,14 +3569,14 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                               void autoCaptureComponentFeaturedImage(kernel, coreSnapInput, { quiet: true, isAutoTrigger: true });
                             }
                           }}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap disabled:opacity-40 cursor-pointer ${
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap disabled:opacity-40 cursor-pointer ${
                             isActive
                               ? 'border border-red-300 bg-red-50 text-red-800 hover:bg-red-100'
                               : 'bg-slate-900 text-white hover:bg-slate-800'
                           }`}
                         >
-                          <Power className="h-3.5 w-3.5" aria-hidden="true" />
-                          {isActive ? 'Deactivate from Core' : 'Activate in Core SDK'}
+                          <Power className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          {isActive ? 'Deactivate' : 'Activate'}
                         </button>
 
                         {isDocked ? (
@@ -3542,12 +3589,12 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                                   : cmsRoutes.core(id, { from: 'catalog-core' })
                               )
                             }
+                            aria-label={`Open ${plugin.manifest.name} inside ValdevraCMS Core Pro`}
                             title="Open this docked module inside ValdevraCMS Core Pro"
-                            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>In Core Pro</span>
-                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Core Pro</span>
                           </button>
                         ) : (
                           <button
@@ -3559,13 +3606,15 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                               await kernel.activateModuleFromCorePro(id);
                               void autoCaptureComponentFeaturedImage(kernel, coreSnapInput, { quiet: true, isAutoTrigger: true });
                             }}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                           >
-                            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{isActive ? 'Link in Core Pro' : 'Install in Core Pro'}</span>
+                            <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Core Pro</span>
                           </button>
                         )}
+                      </div>
 
+                      <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
                           disabled={checkingCoreId === id}
@@ -3577,10 +3626,10 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                               .previewCoreModuleActivation(id, { linkToCorePro: false })
                               .finally(() => setCheckingCoreId(null));
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                         >
-                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{checkingCoreId === id ? 'Checking...' : 'Check'}</span>
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{checkingCoreId === id ? '...' : 'Check'}</span>
                         </button>
 
                         <button
@@ -3590,7 +3639,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                           onClick={() => openPluginInspector(id, 'catalog-core')}
                           className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                         >
-                          <Settings className="h-4 w-4" aria-hidden="true" />
+                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
 
@@ -3712,6 +3761,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       {dashApprovalModal ? (
         <DashboardPluginApprovalModal
           theme={dashApprovalModal.theme}
+          projectId={activeProjectId ?? undefined}
           mode={dashApprovalModal.mode}
           onClose={() => setDashApprovalModal(null)}
         />

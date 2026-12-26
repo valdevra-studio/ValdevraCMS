@@ -1,0 +1,828 @@
+VALDEVRACMS — ULTIMATE MASTER IMPLEMENTATION PROMPT
+Strict Multi-Project Isolation, Project-Owned Themes and Plugins, Independent Application Environments, and Project-Contained Administration
+PRIMARY MISSION
+Transform the existing ValdevraCMS / Valdevra Studio architecture into a professionally managed multi-project development platform in which every project operates as an independent application.
+The fundamental architecture is:
+ONE VALDEVRA STUDIO → MULTIPLE INDEPENDENT PROJECTS → EACH PROJECT OWNS ITS COMPLETE APPLICATION ENVIRONMENT.
+Valdevra Studio is exclusively the parent management platform for projects.
+Each project owns and controls its own:
+Administration environment.
+Application configuration.
+Themes and active theme.
+Installed and activated plugins.
+Plugin settings and data.
+Theme settings and assets.
+Environment variables.
+API keys, tokens and credentials.
+Database connections and project data.
+Application routes and services.
+Files and media.
+Users, memberships and project permissions.
+Jobs, events and background workers.
+Cache, sessions and application state.
+Deployment configuration.
+Logs, monitoring and backups.
+AI integrations and project-specific tools.
+No project-specific resource may accidentally become a global Studio resource or be shared with another project.
+Do not replace ValdevraCMS. Extend its existing architecture and preserve its working capabilities.
+
+PART I — REPOSITORY-FIRST ENGINEERING
+1. Mandatory repository inspection
+Before changing any code, inspect the latest available versions of:
+https://github.com/valdevra-studio/valdevracms
+https://github.com/valdevra-studio/valdevra.js
+Inspect the current branch, latest commits, package manifests, source files, tests, documentation and existing architecture.
+For ValdevraCMS, specifically investigate:
+packages/cms/*
+src/sdk/*
+src/core/*
+src/server/*
+src/modules/*
+src/core-plugins/*
+src/plugins/*
+src/themes/*
+src/components/*
+Existing project management and administration components.
+Existing configuration and environment-variable management.
+Existing plugin registry, activation, permissions and lifecycle.
+Existing theme installation, activation and rendering.
+Existing database, storage, caching and scheduler implementations.
+For Valdevra.js, specifically inspect:
+@valdevra/types
+@valdevra/core
+@valdevra/server
+@valdevra/react
+@valdevra/cli
+Existing configuration and secret-management APIs.
+Existing dependency injection and execution scopes.
+Existing multi-tenancy and tenant-resolution APIs.
+Existing database registries, SQL repositories and transaction facilities.
+Existing routing, middleware, authentication and authorization.
+Existing testing and security utilities.
+Inspect the actual implementation, not just README descriptions.
+Repository verification report
+Before implementation, create a verified architecture report containing:
+Area
+Required finding
+Project model
+Existing project entities, ownership and lifecycle
+Admin interface
+Existing Studio and project administration surfaces
+Plugin SDK
+Actual extension contracts and permissions
+Plugin lifecycle
+Actual installation, activation and removal
+Theme system
+Actual installation, rendering and activation
+Configuration
+Existing global and project configuration
+Secrets
+Existing secure storage and access controls
+Database
+Existing connection and isolation mechanisms
+Storage
+Existing project file ownership
+Routing
+Actual route registration and authorization
+Services
+Existing dependency injection and scopes
+Jobs
+Existing scheduler and worker isolation
+Navigation
+Actual project entry and Studio return flow
+Tests
+Existing isolation and regression coverage
+
+For every feature classify it as:
+Implemented and verified.
+Implemented but not verified.
+Partially implemented.
+Missing.
+Incompatible or requiring correction.
+Never invent source paths, routes, APIs or method signatures.
+If a repository change has occurred since the previous audit, use the latest implementation as the source of truth.
+2. Preserve the existing architecture
+Mandatory:
+Keep the existing ValdevraCMS monorepo architecture.
+Keep the 19 existing @valdevra-cms/* package boundaries unless a verified architectural reason requires a change.
+Preserve the frozen @cmsvaldevra/sdk extension boundary.
+Preserve the capability-based plugin API.
+Preserve transactional plugin activation rollback.
+Preserve the existing theme lifecycle and mandatory ValdevraSlot zones.
+Preserve the separate Admin and Frontend surfaces.
+Reuse the existing permissions, storage, cache, scheduler, configuration and security systems.
+Reuse Valdevra.js native routing, configuration, dependency injection, database and multi-tenancy capabilities where appropriate.
+Do not create a second plugin SDK, theme engine, CMS kernel, routing system, configuration engine, permissions engine or multi-tenancy framework.
+Extend existing public contracts carefully and preserve backward compatibility.
+
+PART II — OWNERSHIP AND ISOLATION MODEL
+3. Establish three distinct ownership scopes
+The architecture must distinguish:
+A. Valdevra Studio scope
+Valdevra Studio owns:
+Global account identity and platform authentication.
+Studio administrators and authorized management permissions.
+Project creation and registration.
+Project catalog and project lifecycle.
+Global theme and plugin package catalogs.
+Package distribution and version metadata.
+Project provisioning and authorized management operations.
+Platform-wide monitoring and infrastructure health.
+Studio must not automatically own or execute individual project application extensions.
+B. Project scope
+Each project owns:
+Its installed extension records.
+Its active theme.
+Its active plugins.
+Its application settings.
+Its environment profiles.
+Its secrets.
+Its database resources.
+Its application data.
+Its runtime registrations.
+Its files and assets.
+Its application users and permissions.
+Its deployment and backup configuration.
+C. Extension package scope
+A reusable theme or plugin package may be available in the global catalog.
+However, package availability is not project installation.
+A package must not acquire project runtime access merely because it exists in the Studio catalog.
+A package version may be reused across multiple projects, but every installation must have independent project ownership and state.
+4. Project identity
+Establish or reuse a stable project identity.
+Every project must have:
+Immutable internal project ID.
+Project name and slug.
+Owner.
+Authorized memberships.
+Project status.
+Project configuration.
+Project resource ownership.
+Installation and activation records.
+Project environment profiles.
+Use the actual existing project model if one exists.
+Do not create a second project entity if the existing model can be extended.
+Every project-owned record must be associated with the verified project ownership mechanism.
+Where the existing system distinguishes projects, tenants, workspaces, sites or organizations, preserve those meanings. Do not automatically equate them.
+Use Valdevra.js tenancy facilities where compatible, but introduce a clear mapping between a ValdevraCMS project and its execution or data-isolation context.
+5. Server-enforced ownership
+Every request must establish its authenticated identity and authorized active project context before executing project operations.
+Validate:
+User authentication.
+Project membership.
+Project status.
+Required role.
+Required permission.
+Resource ownership.
+Plugin or theme ownership.
+Requested operation.
+Environment authorization.
+Never trust a project identifier, plugin identifier, theme identifier or resource identifier simply because the browser submitted it.
+Every project operation must verify that the resource belongs to the active project.
+Reject unauthorized cross-project requests.
+Do not use UI visibility as a substitute for backend security.
+
+PART III — PROJECT-CONTAINED ADMINISTRATION
+6. Entering a project
+When a user opens a project from Valdevra Studio, enter that project's administration environment.
+The project interface must become the active administrative context.
+All project-specific operations must remain inside this environment.
+This includes:
+Project dashboard.
+Plugin catalog and management.
+Plugin installation.
+Plugin settings.
+Theme catalog and management.
+Theme installation.
+Theme settings.
+Project environment variables.
+API credentials.
+Database settings.
+Storage settings.
+Project users and permissions.
+Application settings.
+Deployment settings.
+Project logs.
+Monitoring.
+Project-specific development tools.
+AI engineering tools.
+Generated application management.
+Do not redirect users to a global Studio settings page to perform normal project administration.
+7. Project-specific navigation
+Build on the actual existing ValdevraCMS Admin navigation.
+Provide a project-aware administration shell with:
+Project identity and name.
+Project navigation.
+Project dashboard.
+Project-specific breadcrumbs.
+Project settings.
+Extension navigation.
+Theme navigation.
+Notifications.
+Loading and error states.
+Responsive layout.
+Explicit Studio return action.
+Reuse existing CMS components and design conventions.
+Do not build an unrelated second admin framework.
+The project administration shell must remain stable when a Frontend theme changes.
+A project theme controls the application's intended Frontend appearance and rendering. It must not unexpectedly replace the project administration interface or global Studio interface.
+8. Plugin settings remain inside their project
+When the user opens a project plugin and selects:
+Settings.
+Configure.
+Manage.
+Permissions.
+Integration.
+Logs.
+Advanced settings.
+Open the appropriate page inside the current project administration environment.
+The plugin settings page must:
+Preserve the active project context.
+Validate plugin ownership.
+Load only the current project's configuration.
+Respect project permissions.
+Save configuration only to the current project.
+Display project-specific status and health.
+Keep the user inside the project after saving.
+This applies to:
+Existing CMS catalog plugins.
+Core SDK Pro modules where project-configurable.
+External plugins.
+Plugin Master generated plugins.
+Engineering Master plugins.
+Web Application Packages Registry packages.
+Future compatible plugins.
+A plugin must not redirect to global Studio settings merely because it was originally distributed by Studio.
+9. Theme settings remain inside their project
+Each project must independently manage its themes.
+Support:
+Browse available themes.
+Install a theme.
+Configure a theme.
+Preview a theme.
+Activate a theme.
+Deactivate or replace a theme.
+Update a theme.
+Roll back a theme.
+Uninstall a theme.
+Theme configuration and active-theme state must belong to the owning project.
+Activating a theme in Project A must not modify:
+Valdevra Studio.
+Project B.
+Any other project.
+Another project's theme settings or assets.
+Respect the existing theme API, six mandatory ValdevraSlot zones and current rendering architecture.
+Do not create a second theme engine.
+10. Explicit Back to Valdevra Studio action
+Provide a persistent and clearly identifiable action:
+Back to Valdevra Studio
+Place it in the project navigation header or project menu.
+This action must:
+Return the user to the Studio project-management dashboard.
+Preserve completed project changes.
+Avoid losing unsaved changes without warning.
+Preserve authentication.
+Respect Studio permissions.
+Avoid exposing project secrets.
+Avoid accidentally changing project configuration.
+Normal navigation between project pages must remain project-local.
+The Back to Valdevra Studio action is the explicit route from the project environment to the parent Studio.
+Do not force users through Studio when moving between project settings pages.
+
+PART IV — PROJECT-SCOPED PLUGINS
+11. Independent plugin installations
+Use the existing plugin registry and @cmsvaldevra/sdk.
+Every plugin installation must have a clear ownership scope.
+At minimum, distinguish:
+Studio extension installation.
+Project extension installation.
+A plugin installed in a project must register only in that project's extension context.
+Example:
+Project A:
+Plugin Alpha: installed and activated.
+Plugin Beta: installed but inactive.
+Project B:
+Plugin Alpha: not installed.
+Plugin Beta: installed and activated.
+Studio:
+Neither project plugin is activated as a Studio extension.
+Do not make a project plugin globally active because it appears in the global catalog.
+12. Independent plugin configuration
+Each plugin must have independent configuration for each project.
+Example:
+Plugin Alpha:
+Project A: API endpoint A, credentials A, configuration A.
+Project B: API endpoint B, credentials B, configuration B.
+Project C: plugin not installed.
+Never use one global mutable configuration object for multiple project installations.
+Use project-scoped configuration storage and the existing schema-validation mechanisms.
+13. Plugin lifecycle
+Implement or extend the existing lifecycle:
+Available in catalog.
+Selected for a project.
+Installed in that project.
+Configured in that project.
+Compatibility and permission validation.
+Activated in that project.
+Running in that project.
+Disabled in that project.
+Uninstalled from that project.
+Enforce the following:
+Available does not mean installed.
+Installed does not mean activated.
+Disabled does not mean deleted.
+Uninstalling from Project A must not uninstall from Project B.
+A failed installation must roll back only the affected project installation.
+A failed activation must use the existing transactional rollback mechanism.
+An inactive plugin must not register active routes, listeners, jobs or services.
+Uninstallation must not remove unrelated project data.
+Use the existing capability system and require least-privilege permissions.
+14. Plugin execution isolation
+Project plugins must execute with the active project's authorized context.
+Scope:
+Services.
+Route registrations.
+Middleware.
+Events.
+Listeners.
+Jobs.
+Scheduled tasks.
+Cache.
+Sessions.
+Database access.
+Storage.
+Configuration.
+Secrets.
+Telemetry.
+Prevent project-specific mutable state from leaking through global singletons.
+Use the existing Valdevra.js dependency injection and execution facilities where appropriate.
+A plugin that executes untrusted or high-risk code must not be treated as secure merely because it has a project ID. Use an appropriate sandbox, worker or process/container boundary according to its risk and deployment requirements.
+Do not claim stronger isolation than the implementation actually provides.
+
+PART V — PROJECT-SCOPED THEMES
+15. Independent theme installations
+Every project's theme installation must be independent.
+The same theme package may be used in several projects, but each project owns:
+Its installation record.
+Its selected version.
+Its active-theme setting.
+Its theme configuration.
+Its assets and customizations.
+Its compatibility state.
+Its update and rollback history.
+Do not share mutable theme configuration between projects.
+16. Theme activation and rendering
+The Frontend renderer must resolve the active theme using the current authorized project context.
+Validate the theme installation and compatibility before rendering.
+A project's theme must not:
+Modify Studio styles.
+Modify another project's styles.
+Register global routes.
+Change another project's design tokens.
+Override the project administration shell.
+Access another project's theme configuration.
+Preserve the existing CMS rendering pipeline and mandatory theme slots.
+
+PART VI — ENVIRONMENT VARIABLES, SECRETS AND CONFIGURATION
+17. Environment settings belong to projects
+Respect the existing project decision that project-specific environment variables are managed through the relevant project settings.
+Provide separate settings for:
+Development.
+Staging.
+Production.
+Each project's environments must be independent.
+Do not move project secrets into a single global backend environment shared by every project.
+Valdevra Studio may provide authorized project provisioning and secret-management operations, but each project's values must remain stored and accessible within that project's security boundary.
+18. Secret management
+Use existing Valdevra.js secret-management facilities where compatible.
+Requirements:
+Encryption at rest.
+Secure secret retrieval.
+Access-control enforcement.
+Project ownership validation.
+Environment separation.
+Rotation support where appropriate.
+Audit trails.
+Redaction in logs.
+No secret exposure in browser bundles.
+No secret exposure through ordinary project listings.
+A project plugin must receive only the credentials explicitly authorized for that plugin and project.
+No plugin may read another project's API keys or environment variables.
+19. Configuration precedence
+Define and document the configuration precedence using existing framework and CMS contracts.
+A configuration value must resolve within its correct ownership scope.
+Global immutable defaults may be shared.
+Mutable project settings must not be global.
+Plugin defaults may be supplied by the package, but overrides belong to each installation.
+Environment-specific values must not silently overwrite another environment's settings.
+
+PART VII — DATABASE, STORAGE AND DATA ISOLATION
+20. Database ownership
+Preserve the agreed supported database targets:
+PostgreSQL.
+Firebase.
+Do not add another database provider without explicit approval.
+First inspect the actual CMS storage adapters and Valdevra.js database registry.
+Implement project-level database ownership using the existing architecture.
+Possible isolation strategies include:
+Dedicated database per project.
+Dedicated schema per project.
+Strict row-level isolation where appropriate and securely enforced.
+Select the strategy based on actual CMS compatibility, deployment needs and security requirements.
+Do not assume that merely including a project ID in application code is sufficient isolation.
+21. Database security
+For every project database operation:
+Resolve the authorized project context.
+Validate the selected project connection.
+Restrict access to the project's database resources.
+Validate ownership for every operation.
+Use transactions for multi-step changes.
+Prevent cross-project queries.
+Audit privileged operations.
+Test direct access attempts.
+Where PostgreSQL Row Level Security is used, ensure the runtime role cannot bypass the policies.
+Do not rely exclusively on frontend checks or manually supplied query filters.
+For Firebase, enforce project-specific ownership through the actual supported security rules and backend access architecture.
+22. Storage and files
+Each project owns its:
+Uploads.
+Media.
+Documents.
+Generated assets.
+Plugin files.
+Theme customizations.
+Backups.
+Export files.
+Use project-specific storage namespaces or isolated storage locations.
+Validate ownership on upload, download, preview, modification and deletion.
+Do not permit path traversal or manipulated project identifiers to bypass ownership checks.
+
+PART VIII — RUNTIME, JOBS AND RESOURCE ISOLATION
+23. Project runtime context
+Every project execution must receive a validated project context.
+The context must be available to authorized:
+Routes.
+Controllers.
+Services.
+Plugins.
+Themes.
+Background jobs.
+Scheduled tasks.
+Events.
+Storage operations.
+Database operations.
+Use existing Valdevra.js execution context and dependency injection capabilities.
+Avoid introducing competing context propagation mechanisms.
+24. Cache and session isolation
+Use project-specific namespaces and ownership checks.
+Prevent collisions between:
+Project caches.
+Sessions.
+Authentication context.
+Plugin state.
+Theme state.
+Build artifacts.
+Runtime metadata.
+Never use a globally shared mutable cache key for project-specific settings.
+25. Background work
+Jobs and scheduled tasks must store their project ownership.
+Before execution, verify:
+Project still exists.
+Project is active.
+Plugin remains installed and authorized.
+Required permissions remain valid.
+Environment is correct.
+Credentials are available within the authorized scope.
+Disabling or uninstalling a plugin must cancel or deactivate its project-specific scheduled work.
+A job from Project A must never run using Project B's database connection, secrets or runtime context.
+26. Failure isolation
+A project plugin or theme failure must not unnecessarily interrupt:
+Valdevra Studio.
+Other projects.
+Other unrelated plugins.
+Other project runtimes.
+Use existing error boundaries, transactional rollback, health checks and safe-mode capabilities.
+Where required, introduce worker or process isolation for stronger fault containment.
+Provide recovery, diagnostics and rollback.
+Do not claim complete fault isolation unless the deployment architecture actually guarantees it.
+
+PART IX — MASTER PLUGINS, THE 150-PACKAGE REGISTRY AND AI ENGINEERING
+27. Plugin Master and Engineering Builder
+The Plugin Master and Engineering Builder are development and distribution tools.
+They must respect project ownership.
+When used inside Project A:
+Generated plugins belong to Project A unless explicitly exported to a reusable catalog.
+Generated themes belong to Project A unless explicitly exported.
+Generated configuration belongs to Project A.
+Generated application data belongs to Project A.
+Generated routes and services are project-scoped.
+Build artifacts belong to the project.
+Generating or activating an extension in one project must not install it in Studio or another project.
+28. Web Application Packages Registry
+The 150-package Registry is a reusable internal package catalog and development ecosystem.
+It is not a global application runtime.
+Its responsibilities are:
+Store and distribute approved package definitions.
+Manage versions and compatibility.
+Validate dependencies.
+Provide documentation.
+Support package installation into a selected project.
+Support project-scoped updates and rollback.
+Preserve package provenance and security information.
+Each package installation must be independently owned by its target project.
+Do not make the registry itself a reason to share mutable runtime configuration across projects.
+29. AI-powered engineering projects
+The AI-Powered Software Engineering experience must be available inside the intended project as its own project-level theme and supporting extensions.
+It must not transform the global Valdevra Studio dashboard into an AI engineering workspace.
+Use the existing Valdevra AI Agent Development Platform and its public contracts.
+Do not duplicate:
+Model registry.
+Agent runtime.
+Agent sessions.
+Memory.
+Orchestration.
+MCP and A2A protocols.
+Evaluations.
+Observability.
+AI configuration, provider credentials, agents, workflows, memory and generated artifacts must respect project ownership and permissions.
+
+PART X — PROJECT LIFECYCLE AND DISPOSABILITY
+30. Independent project lifecycle
+Support project-level:
+Creation.
+Provisioning.
+Activation.
+Suspension.
+Backup.
+Restore.
+Export.
+Import.
+Archiving.
+Deletion.
+Each lifecycle operation must affect only the selected project.
+Project deletion must follow explicit data retention and confirmation rules.
+31. Disposable themes and plugins
+Every project must be able to independently:
+Disable a plugin.
+Uninstall a plugin.
+Remove its configuration.
+Remove its registrations.
+Cancel its jobs.
+Remove its project-owned assets.
+Uninstall or replace a theme.
+Remove theme configuration.
+Roll back where supported.
+Do not delete the shared catalog package when uninstalling one project's copy.
+Do not delete data belonging to other plugins or projects.
+Use safe migration, cleanup, backup and rollback procedures.
+
+PART XI — STUDIO MANAGEMENT INTERFACE
+32. Studio responsibilities
+Valdevra Studio must provide a professional project management dashboard.
+It may display:
+Project name and ID.
+Project status.
+Project health.
+Installed theme and version.
+Installed plugins and versions.
+Environment status.
+Deployment status.
+Resource usage.
+Backup status.
+Update availability.
+Errors and warnings.
+Studio must use authorized project-management APIs.
+It must not secretly load every project's plugin runtime or merge all project settings into one global configuration.
+33. Project administration interface
+Inside each project, provide:
+Dashboard.
+Plugins.
+Themes.
+Settings.
+Environment.
+Database.
+Storage.
+Users and permissions.
+Deployment.
+Logs.
+Monitoring.
+Backups.
+Project-specific tools.
+The project interface must operate independently of Studio navigation.
+Studio may display project status and perform authorized management actions, but actual project-specific settings must open inside the owning project.
+
+PART XII — AUTOMATED SECURITY AND ISOLATION TESTS
+34. Mandatory cross-project tests
+Create automated integration and security tests using the existing test architecture.
+Use at least three test projects:
+Project A.
+Project B.
+Project C.
+Give them different themes, plugins, configuration, environment variables and data.
+Verify all of the following:
+Project ownership
+A user without membership cannot access a project.
+A project ID cannot be manipulated to access another project.
+Project resource ownership is verified on every protected operation.
+Project suspension prevents unauthorized application execution.
+Studio administrators can perform only explicitly authorized management actions.
+Plugin isolation
+Installing a plugin in A does not install it in B or C.
+Activating a plugin in A does not activate it in B or C.
+Plugin configuration in A cannot be read from B or C.
+Plugin secrets cannot cross project boundaries.
+Plugin routes cannot be registered in another project.
+Plugin jobs cannot execute using another project's context.
+Uninstalling a plugin in A leaves B and C unchanged.
+A failed plugin activation does not damage another project.
+Disabled plugins have no active registrations.
+Theme isolation
+Activating a theme in A does not change B, C or Studio.
+Theme settings in A cannot be read from B.
+Theme assets cannot cross project boundaries.
+Theme preview uses the correct project context.
+Theme rollback affects only the selected project.
+A broken theme does not unnecessarily interrupt other projects.
+Environment and database isolation
+Environment variables in A cannot be accessed by B.
+Production credentials cannot be exposed to development.
+Project A cannot query Project B's database resources.
+Direct API requests cannot bypass project database ownership.
+Firebase security rules prevent unauthorized cross-project access.
+Storage uploads and downloads validate project ownership.
+Cache and session namespaces do not collide.
+Navigation
+Opening plugin settings stays inside the project.
+Saving plugin settings stays inside the project.
+Opening theme settings stays inside the project.
+Saving theme settings stays inside the project.
+Installing a plugin stays inside the project.
+Activating or disabling a plugin stays inside the project.
+Activating or previewing a theme stays inside the project.
+Environment settings remain inside the project.
+Refreshing a settings route preserves the project context.
+Direct route access checks ownership and permissions.
+Browser back and forward navigation works.
+The explicit Back to Valdevra Studio action returns to Studio.
+No project settings action unexpectedly redirects to global Studio settings.
+Runtime and lifecycle
+Project A jobs execute with Project A's context.
+Project deletion does not delete another project's resources.
+Plugin failure does not unnecessarily interrupt Studio.
+Theme failure does not unnecessarily interrupt other projects.
+Uninstalling extensions cleans up their owned resources.
+Backup and restore preserve project boundaries.
+Project export does not include unrelated project secrets or data.
+Project restore does not overwrite another project.
+All tests must execute against real integration boundaries where possible, not only mocked UI behavior.
+
+PART XIII — IMPLEMENTATION PHASES
+35. Implement in controlled phases
+Do not attempt a superficial all-at-once rewrite.
+Phase 1 — Architecture audit
+Inspect current repositories.
+Map project ownership.
+Map current global and project resources.
+Identify missing isolation.
+Document risks and migration requirements.
+Phase 2 — Project identity and authorization
+Reuse or extend the project model.
+Establish project context resolution.
+Enforce membership and resource ownership.
+Add cross-project authorization tests.
+Phase 3 — Project-contained navigation
+Build project navigation on the existing Admin interface.
+Add the explicit Back to Valdevra Studio action.
+Keep project settings routes inside the project.
+Test direct URL access and navigation.
+Phase 4 — Project-scoped plugins
+Extend the existing plugin registry.
+Implement independent installation records.
+Scope plugin configuration.
+Scope activation and runtime registration.
+Scope plugin data, jobs and permissions.
+Add isolation tests.
+Phase 5 — Project-scoped themes
+Extend the existing theme system.
+Implement project-specific installation and activation.
+Scope theme settings and assets.
+Preserve the existing six mandatory slots.
+Add isolation tests.
+Phase 6 — Environment and secrets
+Move project environment management into the appropriate project settings.
+Scope development, staging and production.
+Integrate existing secret-management facilities.
+Add credential isolation tests.
+Phase 7 — Database and storage isolation
+Integrate existing PostgreSQL and Firebase capabilities.
+Enforce project database ownership.
+Scope storage and media.
+Add direct-access and cross-project tests.
+Phase 8 — Runtime isolation
+Scope services, routes, jobs, events, caches and sessions.
+Correct global mutable state.
+Add fault containment and cleanup.
+Phase 9 — Master plugins and Registry integration
+Integrate Engineering Builder.
+Integrate the 150-package Registry.
+Enforce project ownership for generated and installed extensions.
+Verify generated projects.
+Phase 10 — Complete verification
+Build all relevant packages.
+Run type checking.
+Run linting.
+Run unit tests.
+Run integration tests.
+Run security tests.
+Run project isolation tests.
+Run compatibility tests.
+Verify production build.
+Document all remaining limitations.
+
+PART XIV — MIGRATION AND BACKWARD COMPATIBILITY
+36. Existing installation migration
+Before changing existing data structures, inspect the actual database schema and current extension records.
+Create a safe migration plan.
+For existing global plugin and theme records:
+Determine whether each is a Studio extension, catalog package or project installation.
+Preserve package identity and version.
+Create project ownership only where the actual project relationship is known.
+Never arbitrarily assign existing installations to a project.
+Preserve valid configuration.
+Detect ambiguous ownership.
+Require explicit resolution where necessary.
+Provide rollback and backups.
+Do not silently migrate global secrets into project environments.
+Do not delete existing data merely to make the new ownership model easier.
+
+PART XV — FINAL ACCEPTANCE CRITERIA
+37. The final architecture must behave as follows
+Valdevra Studio
+Manages all projects.
+Maintains the global package catalog.
+Manages project lifecycle.
+Provides authorized project monitoring.
+Does not execute individual project extensions as Studio extensions.
+Project A
+Has its own administration environment.
+Has its own theme and active-theme state.
+Has its own plugins and plugin settings.
+Has its own environment variables and secrets.
+Has its own database resources and application data.
+Has its own routes, services, jobs, files and runtime.
+Can install, configure, activate, disable and remove extensions independently.
+Project B
+Has completely independent configuration and resources.
+Can use the same package versions without sharing mutable installation state.
+Cannot access Project A's secrets, files, database records or runtime registrations.
+Is unaffected by Project A's extension changes.
+Project C and future projects
+Follow the same ownership and isolation guarantees.
+Can be managed centrally without becoming globally coupled.
+38. Final navigation rule
+When the user opens a project:
+Every project-specific setting opens inside that project.
+Every plugin setting opens inside that project.
+Every theme setting opens inside that project.
+Every project environment setting opens inside that project.
+Saving changes keeps the user inside the project.
+Refreshing pages preserves project context.
+The explicit Back to Valdevra Studio action returns to the parent Studio.
+Never require Studio as an intermediate destination for normal project administration.
+39. Final engineering rule
+Do not mark this work complete because the interface looks correct.
+Completion requires:
+Correct repository implementation.
+Correct database ownership.
+Correct backend authorization.
+Correct extension lifecycle.
+Correct theme lifecycle.
+Correct configuration and secret isolation.
+Correct runtime scoping.
+Correct navigation.
+Passing automated cross-project tests.
+Successful production build.
+Documented migration and rollback procedures.
+Provide a final implementation report listing:
+Files changed.
+Existing functionality reused.
+New functionality implemented.
+Database migrations.
+API and SDK changes.
+Tests executed and actual results.
+Security findings.
+Remaining limitations.
+Deployment and migration instructions.
+Never report a test as passing unless it was actually executed and passed.
+
+FINAL NON-NEGOTIABLE PRINCIPLE
+VALDEVRA STUDIO IS THE MANAGER OF PROJECTS. EACH PROJECT IS THE OWNER OF ITS OWN APPLICATION.
+A project is not an extension of Studio.
+A project plugin is not a global Studio plugin.
+A project theme is not a Studio theme.
+A project's settings are not global settings.
+A project's environment variables and credentials are not shared backend configuration.
+A project's database, files, jobs, services and runtime are not accessible to another project.
+Reusable packages may be distributed centrally, but their installations, configurations, activation states and execution must remain project-owned.
+ONE STUDIO. MULTIPLE INDEPENDENT PROJECTS. SHARED PACKAGE DISTRIBUTION. STRICT RESOURCE OWNERSHIP. NO ACCIDENTAL CROSS-PROJECT LEAKAGE.
+
