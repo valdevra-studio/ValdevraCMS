@@ -167,7 +167,6 @@ export function IntegrationsView({
 
   const ecosystemAdapters = snap.globalRegistry.filter((r) =>
     [
-      'valdevra-packages-registry',
       'valdevra-ai-software-engineering',
       'valdevra-ai-agent-development-platform',
       'valdevra-multi-database',

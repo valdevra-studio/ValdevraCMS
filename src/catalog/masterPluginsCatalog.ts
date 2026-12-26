@@ -206,7 +206,6 @@ export const MASTER_PLUGIN_CATALOG: readonly ValdevraMasterPlugin[] = Object.fre
     tags: ['web-ai', 'compute-engine', 'cpu-native', 'registry', 'reuse', 'component-generator', 'master-plugin'],
     members: Object.freeze([
       { pluginId: 'valdevra-web-ai', role: 'Web AI orchestrator, AI engine & CPU compute runtime', defaultEnabled: true },
-      { pluginId: 'valdevra-packages-registry', role: 'Global 150-package registry & dependency resolution', defaultEnabled: true },
       { pluginId: 'valdevra-ai-software-engineering', role: 'Engineering runtime & code analysis (public API)', defaultEnabled: true },
       { pluginId: 'valdevra-ai-agent-development-platform', role: 'Shared AI agents, RAG, MCP & guardrails', defaultEnabled: true },
       { pluginId: 'valdevra-multi-database', role: 'Project-scoped PostgreSQL & Firestore orchestration', defaultEnabled: false },

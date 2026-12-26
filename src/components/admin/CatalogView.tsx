@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Link2,
   Loader2,
+  Package,
   Palette,
   Plus,
   Power,
@@ -66,6 +67,8 @@ import { DashboardThemePreviewMini } from './DashboardThemePreviewMini';
 import { DashboardPluginApprovalModal } from './DashboardPluginApprovalModal';
 import { CatalogWidgetsTab } from './widgets/CatalogWidgetsTab';
 import { MasterPluginsCatalogTab } from './MasterPluginsCatalogTab';
+import { FrameworkPackagesCatalogTab } from './FrameworkPackagesCatalogTab';
+import { FRAMEWORK_PACKAGES_CATALOG } from '@/src/catalog/frameworkPackagesCatalog';
 import {
   getMasterPluginCategories,
   MASTER_PLUGIN_CATALOG,
@@ -121,6 +124,7 @@ type CatalogTab =
   | 'all'
   | 'plugins'
   | 'master-plugins'
+  | 'framework-packages'
   | 'themes'
   | 'dashboard-themes'
   | 'dashboard-plugins'
@@ -429,6 +433,18 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
   const isMasterTab = primarySection === 'master-plugins';
   const isAllOverview = primarySection === 'all' && allFilter === 'all';
 
+  const filteredFrameworkPackagesCount = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return FRAMEWORK_PACKAGES_CATALOG.length;
+    return FRAMEWORK_PACKAGES_CATALOG.filter(
+      (pkg) =>
+        pkg.name.toLowerCase().includes(q) ||
+        pkg.description.toLowerCase().includes(q) ||
+        pkg.category.toLowerCase().includes(q) ||
+        pkg.tags.some((t) => t.toLowerCase().includes(q))
+    ).length;
+  }, [search]);
+
   const effectiveShowPlugins =
     (primarySection === 'plugins' && pluginSurface !== 'dashboard') ||
     (primarySection === 'all' && allFilter === 'plugins');
@@ -442,6 +458,9 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
     (primarySection === 'all' && allFilter === 'themes');
   const effectiveShowMaster =
     primarySection === 'master-plugins' || (primarySection === 'all' && allFilter === 'master');
+  const effectiveShowFrameworkPackages =
+    primarySection === 'framework-packages' ||
+    (primarySection === 'all' && allFilter === 'framework-packages');
   const effectiveShowWebsiteWidgets =
     (primarySection === 'widgets' && widgetSurface !== 'dashboard') ||
     (primarySection === 'all' && allFilter === 'widgets');
@@ -457,25 +476,33 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         filteredThemes.length +
         filteredDashboardThemes.length +
         filteredMasters.length +
+        filteredFrameworkPackagesCount +
         filteredWebsiteWidgets.length +
         filteredDashboardWidgets.length +
         filteredCorePlugins.length
-      : effectiveShowPlugins && !effectiveShowDashboardPlugins
-        ? filteredPlugins.length
-        : effectiveShowDashboardPlugins && !effectiveShowPlugins
-          ? filteredDashboardPlugins.length
-          : effectiveShowPlugins && effectiveShowDashboardPlugins
-            ? filteredPlugins.length + filteredDashboardPlugins.length
-            : effectiveShowFrontendThemes && !effectiveShowDashboardThemes
-              ? filteredThemes.length
-              : effectiveShowDashboardThemes && !effectiveShowFrontendThemes
-                ? filteredDashboardThemes.length
-                : effectiveShowFrontendThemes && effectiveShowDashboardThemes
-                  ? filteredThemes.length + filteredDashboardThemes.length
-                  : effectiveShowCore
-                    ? filteredCorePlugins.length
-                    : 0;
-  const hasMore = !isAllOverview && !isWidgetTab && !isMasterTab && visibleCount < totalCount;
+      : effectiveShowFrameworkPackages
+        ? filteredFrameworkPackagesCount
+        : effectiveShowPlugins && !effectiveShowDashboardPlugins
+          ? filteredPlugins.length
+          : effectiveShowDashboardPlugins && !effectiveShowPlugins
+            ? filteredDashboardPlugins.length
+            : effectiveShowPlugins && effectiveShowDashboardPlugins
+              ? filteredPlugins.length + filteredDashboardPlugins.length
+              : effectiveShowFrontendThemes && !effectiveShowDashboardThemes
+                ? filteredThemes.length
+                : effectiveShowDashboardThemes && !effectiveShowFrontendThemes
+                  ? filteredDashboardThemes.length
+                  : effectiveShowFrontendThemes && effectiveShowDashboardThemes
+                    ? filteredThemes.length + filteredDashboardThemes.length
+                    : effectiveShowCore
+                      ? filteredCorePlugins.length
+                      : 0;
+  const hasMore =
+    !isAllOverview &&
+    !isWidgetTab &&
+    !isMasterTab &&
+    !effectiveShowFrameworkPackages &&
+    visibleCount < totalCount;
 
   const updateCatalogQuery = (next: {
     category?: string;
@@ -1032,7 +1059,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">Catalog</h1>
             </div>
             <p className="mt-1 text-sm text-slate-600">
-              Unified catalog for plugins, themes, master suites, widgets, and Core SDK Pro modules. Organize tags, categories, and order manually.
+              Unified catalog for plugins, themes, master suites, framework packages, widgets, and Core SDK Pro modules. Organize tags, categories, and order manually.
             </p>
           </div>
           {canManage ? (
@@ -1143,6 +1170,12 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
                 Icon: Boxes,
               },
               {
+                id: 'framework-packages' as const,
+                target: 'framework-packages' as CatalogTab,
+                label: 'Framework Packages',
+                Icon: Package,
+              },
+              {
                 id: 'widgets' as const,
                 target: 'widgets' as CatalogTab,
                 label: 'Widgets',
@@ -1183,10 +1216,11 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
           >
             {(
               [
-                { id: 'all', label: `All (${allStandardPlugins.length + themeCatalog.length + dashboardThemeCatalog.length + MASTER_PLUGIN_CATALOG.length + WEBSITE_WIDGET_CATALOG.length + DASHBOARD_WIDGET_CATALOG.length + coreCatalog.length})` },
+                { id: 'all', label: `All (${allStandardPlugins.length + themeCatalog.length + dashboardThemeCatalog.length + MASTER_PLUGIN_CATALOG.length + FRAMEWORK_PACKAGES_CATALOG.length + WEBSITE_WIDGET_CATALOG.length + DASHBOARD_WIDGET_CATALOG.length + coreCatalog.length})` },
                 { id: 'plugins', label: `Plugins (${allStandardPlugins.length})` },
                 { id: 'themes', label: `Themes (${themeCatalog.length + dashboardThemeCatalog.length})` },
                 { id: 'master', label: `Master (${MASTER_PLUGIN_CATALOG.length})` },
+                { id: 'framework-packages', label: `Packages (${FRAMEWORK_PACKAGES_CATALOG.length})` },
                 { id: 'widgets', label: `Widgets (${WEBSITE_WIDGET_CATALOG.length + DASHBOARD_WIDGET_CATALOG.length})` },
                 { id: 'core', label: `Core (${coreCatalog.length})` },
               ] as const
@@ -1348,8 +1382,8 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
 
       {/* Filter, Tag, Status, Sort & Search Bar */}
       <div className="rounded-lg border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3 min-w-0">
-        <div className={`flex flex-col gap-3 lg:flex-row lg:items-start ${categories.length > 1 ? 'lg:justify-between' : 'lg:justify-end'} min-w-0`}>
-          {categories.length > 1 ? (
+        <div className={`flex flex-col gap-3 lg:flex-row lg:items-start ${!effectiveShowFrameworkPackages && categories.length > 1 ? 'lg:justify-between' : 'lg:justify-end'} min-w-0`}>
+          {!effectiveShowFrameworkPackages && categories.length > 1 ? (
             <div className="valdevra-scroll-strip flex min-w-0 flex-1 flex-nowrap sm:flex-wrap items-center gap-1.5">
               {categories.map((cat) => {
                 const catCount =
@@ -1385,7 +1419,9 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             </div>
           ) : (
             <p className="hidden lg:block flex-1 self-center text-xs text-slate-500">
-              Showing {totalCount} catalog items across Plugins, Themes, Master, Widgets, and Core.
+              {effectiveShowFrameworkPackages
+                ? `Showing ${filteredFrameworkPackagesCount} inert framework package metadata entries (zero Studio runtime impact).`
+                : `Showing ${totalCount} catalog items across Plugins, Themes, Master, Framework Packages, Widgets, and Core.`}
             </p>
           )}
 
@@ -1393,13 +1429,13 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <input
               type="search"
-              aria-label={`Search ${primarySection === 'master-plugins' ? 'master' : primarySection} catalog`}
+              aria-label={`Search ${primarySection === 'master-plugins' ? 'master' : primarySection === 'framework-packages' ? 'framework packages' : primarySection} catalog`}
               value={search}
               onChange={(e) => {
                 updateCatalogQuery({ q: e.target.value });
                 setVisibleCount(PAGE_SIZE);
               }}
-              placeholder={`Search ${primarySection === 'all' ? 'entire' : primarySection === 'master-plugins' ? 'master' : primarySection} catalog...`}
+              placeholder={`Search ${primarySection === 'all' ? 'entire' : primarySection === 'master-plugins' ? 'master' : primarySection === 'framework-packages' ? 'packages' : primarySection} catalog...`}
               className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-900"
             />
             {search ? (
@@ -1416,6 +1452,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         </div>
 
         {/* Status Filter, Sort Mode & Clear Filters Row */}
+        {!effectiveShowFrameworkPackages ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
           <div className="flex flex-wrap items-center gap-1">
             {(
@@ -1478,9 +1515,10 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
             </label>
           </div>
         </div>
+        ) : null}
 
         {/* Clickable Tag Filter Strip */}
-        {sectionTags.length > 0 ? (
+        {!effectiveShowFrameworkPackages && sectionTags.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-1">
               <Tag className="h-3 w-3" aria-hidden="true" />
@@ -1528,12 +1566,13 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       {/* Tab 0: Unified All Catalog Overview */}
       {isAllOverview ? (
         <div className="space-y-8">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {(
               [
                 { label: 'Plugins', count: filteredPlugins.length, tab: 'plugins' as CatalogTab, Icon: Puzzle },
                 { label: 'Themes', count: filteredThemes.length + filteredDashboardThemes.length, tab: 'themes' as CatalogTab, Icon: Palette },
                 { label: 'Master', count: filteredMasters.length, tab: 'master-plugins' as CatalogTab, Icon: Boxes },
+                { label: 'Packages', count: filteredFrameworkPackagesCount, tab: 'framework-packages' as CatalogTab, Icon: Package },
                 { label: 'Widgets', count: filteredWebsiteWidgets.length + filteredDashboardWidgets.length, tab: 'widgets' as CatalogTab, Icon: Layers },
                 { label: 'Core', count: filteredCorePlugins.length, tab: 'core' as CatalogTab, Icon: Cpu },
               ] as const
@@ -3563,6 +3602,14 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
         />
       ) : null}
 
+      {/* Tab: Framework Packages (Inert Metadata Discovery & Account Repository) */}
+      {effectiveShowFrameworkPackages ? (
+        <FrameworkPackagesCatalogTab
+          search={search}
+          activeProjectId={activeProjectId}
+        />
+      ) : null}
+
       {/* Tabs: Website & Dashboard Widgets */}
       {effectiveShowWebsiteWidgets &&
       (widgetSurface !== 'all' || filteredWebsiteWidgets.length > 0 || filteredDashboardWidgets.length === 0) ? (
@@ -3602,7 +3649,7 @@ export function CatalogView({ initialTab = 'plugins' }: CatalogViewProps) {
       ) : null}
 
       {/* Infinite Scroll Sentinel & Batch Status */}
-      {!isAllOverview && !isWidgetTab && !isMasterTab && totalCount > 0 ? (
+      {!isAllOverview && !isWidgetTab && !isMasterTab && !effectiveShowFrameworkPackages && totalCount > 0 ? (
         <div
           ref={sentinelRef}
           data-testid="catalog-infinite-sentinel"

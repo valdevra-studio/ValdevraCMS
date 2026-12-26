@@ -1,0 +1,943 @@
+VALDEVRA STUDIO
+
+MASTER ENGINEERING PROMPT
+
+CLOSED PACKAGE ECOSYSTEM · CATALOG REGISTRY MIGRATION · PROJECT ISOLATION · STUDIO PROTECTION
+
+Project: Valdevra Studio
+Repositories:
+
+- https://github.com/valdevra-studio/valdevracms
+- https://github.com/valdevra-studio/valdevra.js
+
+Implementation approach: Repository-first, backward-compatible, modular, security-first, independently testable.
+
+---
+
+1. PRIMARY OBJECTIVE
+
+Transform the existing Framework Package Registry architecture into a professional, account-owned, npm-compatible package ecosystem integrated into the Studio Catalog.
+
+The complete architecture must guarantee:
+
+1. Framework Packages Registry is managed through the Studio Catalog.
+2. Valdevra owns its package repository, metadata, versions and distribution artifacts.
+3. Packages can be uploaded, published, downloaded and managed through the account.
+4. Every project can independently connect to the internal repository.
+5. Every project manages its own dependencies, installations, updates and package configurations.
+6. Projects cannot modify Studio dependencies, configuration, runtime or global services.
+7. One project's failures cannot propagate to other projects.
+8. The Master Plugin Registry remains independent.
+9. Existing projects and existing functionality remain intact.
+10. The entire package ecosystem can operate without mandatory external package registry dependencies.
+
+The most important rule: NOTHING performed inside an individual project may unintentionally affect Valdevra Studio or another project.
+
+This rule applies to every possible operation, not just package installation.
+
+---
+
+2. MANDATORY REPOSITORY VERIFICATION
+
+Before changing code, inspect both repositories in their current state.
+
+Repositories:
+
+- "valdevra-studio/valdevracms"
+- "valdevra-studio/valdevra.js"
+
+Inspect:
+
+- Existing application architecture.
+- Directory and module structure.
+- Package management.
+- Registry implementation.
+- Master Plugin Registry.
+- Studio Catalog.
+- Plugin and theme systems.
+- Project management and project context.
+- Project creation and storage.
+- Dependency resolution.
+- Framework runtime.
+- Database architecture.
+- Authentication and authorization.
+- API boundaries.
+- Existing migrations.
+- Existing tests.
+- Current integration contracts.
+
+Do not assume that proposed architecture already exists.
+
+For every implementation decision:
+
+- Identify the actual source files.
+- Identify existing APIs and services.
+- Reuse existing functionality where appropriate.
+- Preserve established framework conventions.
+- Avoid duplicated systems.
+- Avoid unnecessary dependencies.
+- Verify compatibility with the actual Valdevra.js implementation.
+
+If a repository cannot be accessed, report the limitation and request the necessary source access. Never claim that uninspected functionality has been verified.
+
+Before implementation, produce an architecture compatibility report with:
+
+- Existing implementation.
+- Required changes.
+- Files and modules affected.
+- Dependencies between changes.
+- Migration risks.
+- Studio isolation risks.
+- Project isolation risks.
+- Backward compatibility requirements.
+
+---
+
+3. TARGET ARCHITECTURE
+
+Implement the following responsibility separation.
+
+Component| Responsibility
+Valdevra Studio| Global administration and control plane
+Studio Catalog| Discovery and management interface
+Account Package Repository| Account-owned packages and publishing
+Internal npm Registry| Package metadata, versions and distribution
+Artifact Storage| Package archives and immutable artifacts
+Project Package Manager| Independent project dependency management
+Valdevra.js| Framework runtime and integration
+Master Plugin Registry| Independent master plugin ecosystem
+Projects| Independent application environments
+
+These components must communicate through defined APIs and service contracts.
+
+Do not merge their responsibilities into one global package manager or one shared runtime.
+
+3.1 Studio as control plane
+
+Studio manages:
+
+- Accounts.
+- Projects.
+- Global Catalog.
+- Account package repositories.
+- Global administrative permissions.
+- Repository administration.
+- Project provisioning.
+- Platform-level monitoring.
+
+Studio must not become the execution environment for individual project packages.
+
+3.2 Catalog as discovery center
+
+The Catalog must provide separate categories for:
+
+- Plugins.
+- Master Plugins.
+- Themes.
+- Framework Packages.
+- Other supported extensions.
+
+Framework Packages must have a dedicated category and the tag:
+
+"framework-package"
+
+The Catalog can display package metadata, versions, descriptions, compatibility, dependencies and download information.
+
+Catalog browsing must never execute package code.
+
+3.3 Internal package infrastructure
+
+The account repository, npm-compatible registry and artifact storage must remain independent services or modules with clearly defined interfaces.
+
+A Catalog entry is not itself an installed package.
+
+A repository registration is not itself an installed package.
+
+A downloaded package is not automatically an active package.
+
+An installed package is not automatically imported or initialized.
+
+---
+
+4. MOVE FRAMEWORK PACKAGE REGISTRY INTO THE CATALOG
+
+Migrate the existing Framework Package Registry from its current Master Plugin Registry location into the dedicated Catalog category.
+
+Requirements:
+
+- Preserve package identifiers.
+- Preserve package metadata.
+- Preserve existing versions.
+- Preserve download information.
+- Preserve compatibility information.
+- Preserve ownership.
+- Preserve repository references.
+- Preserve existing permissions.
+- Preserve package relationships.
+
+Move or adapt the management interface without breaking existing package records or APIs.
+
+Do not merge Framework Packages with:
+
+- Standard Plugins.
+- Master Plugins.
+- Themes.
+
+The Master Plugin Registry must remain independent and fully functional.
+
+Do not remove or rewrite its existing functionality as part of this migration.
+
+4.1 Migration rules
+
+Perform a controlled metadata migration.
+
+- Preserve original records.
+- Use stable identifiers.
+- Prevent duplicate entries.
+- Maintain backward-compatible API responses where necessary.
+- Provide rollback capability.
+- Log every migration.
+- Verify migrated package counts and identifiers.
+- Do not automatically install packages into projects.
+- Do not modify Studio dependencies.
+- Do not change existing project configurations.
+
+The migration must not introduce unexpected changes to existing projects.
+
+---
+
+5. ACCOUNT-OWNED CLOSED PACKAGE ECOSYSTEM
+
+Valdevra must own its package distribution infrastructure.
+
+Implement:
+
+- Account Package Repository.
+- Internal npm-compatible Registry.
+- Internal Artifact Storage.
+- Package Publishing.
+- Package Upload.
+- Package Download.
+- Version Management.
+- Distribution Tags.
+- Package Permissions.
+- Package Integrity.
+- Package Backups.
+- Package Restoration.
+
+The account owner must be able to upload and publish packages and download packages already stored in the account.
+
+Support standard npm package archives and npm-compatible metadata.
+
+Use a standard npm-compatible registry implementation or an existing suitable implementation if it fits the verified repository architecture. Do not invent a proprietary package protocol.
+
+5.1 npm compatibility
+
+Support the relevant npm conventions:
+
+- "package.json"
+- "package-lock.json"
+- Scoped package names.
+- Semantic versioning.
+- Dependencies.
+- Peer dependencies.
+- Optional dependencies.
+- Distribution tags.
+- Package tarballs.
+- Registry authentication.
+- Package integrity.
+- Publishing.
+- Installation.
+- Updating.
+- Uninstalling.
+
+Use project-scoped ".npmrc" configuration where appropriate.
+
+Example:
+
+"@valdevra:registry=https://YOUR-INTERNAL-REGISTRY/"
+
+This is an illustrative configuration, not an existing verified endpoint.
+
+Preserve the default npm registry for unrelated public packages only when external access is explicitly allowed.
+
+Test actual npm CLI compatibility before describing the registry as fully npm-compatible.
+
+5.2 Package import
+
+Allow the account owner to import an external package and store it internally.
+
+After import:
+
+- Preserve package metadata.
+- Preserve the original version.
+- Preserve its dependency declarations.
+- Store the package archive internally.
+- Verify integrity.
+- Record its original source.
+- Make the internal version available to authorized projects.
+
+External sources are optional import channels, not mandatory runtime dependencies.
+
+5.3 Dependency closure
+
+Before marking a package as internally distributable, verify the availability of its required dependency graph.
+
+Include:
+
+- Direct dependencies.
+- Transitive dependencies.
+- Exact resolved versions.
+- Optional dependencies.
+- Peer dependencies.
+- Integrity hashes.
+- Artifact locations.
+
+An offline installation must never silently retrieve a missing dependency from an external registry.
+
+Report missing dependencies clearly.
+
+---
+
+6. PROJECT-SCOPED REPOSITORY CONFIGURATION
+
+Every project must independently connect to the account-owned repository.
+
+Implement project-level settings for:
+
+- Registered package repositories.
+- Registry URL.
+- Package scopes.
+- Authentication.
+- Access permissions.
+- Repository status.
+- Internal package availability.
+
+Adding a repository to Project A must not add it to Project B.
+
+Adding a repository to a project must not install any package.
+
+Repository credentials must be scoped to the appropriate project or authorized account context.
+
+Do not expose secrets to frontend code.
+
+---
+
+7. INDEPENDENT PROJECT PACKAGE MANAGEMENT
+
+Every project must own its own dependency environment.
+
+Use npm-compatible conventions wherever appropriate:
+
+- Project "package.json".
+- Project "package-lock.json".
+- Project ".npmrc".
+- Project-local dependency storage.
+- Project-local installation records.
+- Project-local package configuration.
+- Project-local package lifecycle.
+
+The exact directory structure must follow the actual Valdevra.js runtime architecture.
+
+Each project must independently control:
+
+- Installing packages.
+- Removing packages.
+- Updating packages.
+- Downloading packages.
+- Importing packages.
+- Registering framework integrations.
+- Enabling or disabling framework-specific integrations.
+- Inspecting dependency trees.
+- Viewing installed versions.
+- Restoring previous versions.
+
+Never share mutable project dependency directories.
+
+A project installation must not modify the global Studio dependency tree.
+
+A project update must not modify another project's package versions.
+
+7.1 Installation semantics
+
+Keep the following states separate:
+
+1. Available in Catalog.
+2. Available in account repository.
+3. Repository connected to project.
+4. Package downloaded.
+5. Package installed.
+6. Package imported by application code.
+7. Framework integration registered.
+8. Framework integration enabled.
+
+Do not invent automatic activation behavior.
+
+Ordinary npm packages must follow normal import semantics.
+
+Framework-specific packages may use explicit project-level registration through a documented Valdevra.js integration API.
+
+---
+
+8. ABSOLUTE PROJECT ISOLATION
+
+This is a non-negotiable architecture requirement.
+
+Every project must be treated as an independent execution and administration environment.
+
+No project operation may unintentionally modify, execute inside, corrupt, expose, or interrupt Studio or another project.
+
+Isolation must be enforced by backend architecture, filesystem boundaries, database access, authorization, execution controls and deployment design.
+
+Do not rely only on frontend navigation or UI permissions.
+
+8.1 Isolation boundaries
+
+Every project must have independent:
+
+- Configuration.
+- Environment variables.
+- Secrets.
+- Package repositories.
+- Package credentials.
+- Dependencies.
+- Package versions.
+- Runtime configuration.
+- Application code.
+- Database access.
+- Cache namespaces.
+- File storage.
+- Uploads.
+- Logs.
+- Background jobs.
+- Scheduled tasks.
+- Build artifacts.
+- Deployment configuration.
+- Plugin settings.
+- Theme settings.
+- Framework integrations.
+
+Where infrastructure is shared, enforce strict tenant and project boundaries.
+
+8.2 Project filesystem isolation
+
+Enforce controlled filesystem boundaries.
+
+A project must not be able to:
+
+- Write to Studio source files.
+- Modify Studio configuration.
+- Modify Studio dependencies.
+- Access another project's private files.
+- Replace global executable files.
+- Write outside authorized directories.
+- Modify another project's package storage.
+
+Validate paths and prevent traversal attacks.
+
+Use least-privilege filesystem permissions.
+
+Use isolated temporary directories and build workspaces.
+
+8.3 Database isolation
+
+Every database operation must be scoped to the correct project.
+
+Enforce project ownership at the backend service layer.
+
+Use appropriate database isolation mechanisms, such as:
+
+- Separate databases.
+- Separate schemas.
+- Tenant-scoped records.
+- Row-level security.
+- Strict repository-layer authorization.
+
+Choose the strongest practical approach supported by the actual architecture.
+
+Never trust project identifiers supplied by the frontend without validating the authenticated user's permissions.
+
+A database failure or migration in one project must not automatically modify another project's data.
+
+Global Studio data and project data must have separate ownership and migration boundaries.
+
+8.4 Runtime isolation
+
+Project code must not execute inside the privileged Studio runtime.
+
+Where project execution is supported, use isolated processes or containers according to the actual deployment architecture.
+
+Apply:
+
+- Resource limits.
+- CPU limits.
+- Memory limits.
+- Execution timeouts.
+- Filesystem restrictions.
+- Network policies.
+- Process permissions.
+- Separate runtime identities.
+
+A project runtime crash must not crash the Studio control plane or another project's runtime.
+
+8.5 Package lifecycle isolation
+
+Treat package installation as a potentially executable operation.
+
+npm lifecycle scripts may execute code during installation.
+
+Therefore:
+
+- Disable untrusted lifecycle scripts by default or require explicit approval.
+- Execute approved scripts in isolated build environments.
+- Restrict filesystem access.
+- Restrict network access.
+- Apply resource limits.
+- Record execution logs.
+- Prevent access to Studio secrets.
+- Prevent access to other project credentials.
+- Prevent writes outside the project workspace.
+
+Do not execute package code during Catalog browsing or package metadata retrieval.
+
+---
+
+9. STUDIO PROTECTION — ZERO PROJECT IMPACT
+
+Studio must remain protected from all project-specific operations.
+
+The following operations must be isolated:
+
+- Installing packages.
+- Updating packages.
+- Removing packages.
+- Installing plugins.
+- Updating plugins.
+- Changing themes.
+- Running builds.
+- Executing scripts.
+- Running migrations.
+- Changing environment variables.
+- Changing project settings.
+- Running background jobs.
+- Deploying applications.
+- Starting or stopping project services.
+- Importing project code.
+- Restoring project backups.
+- Handling project errors.
+
+These operations must not modify Studio's:
+
+- Source code.
+- Package dependencies.
+- Runtime.
+- Environment configuration.
+- Database configuration.
+- Global services.
+- Authentication.
+- Global Catalog.
+- Master Plugin Registry.
+- Account repository configuration.
+
+Studio may provide authorized APIs and shared infrastructure, but project operations must not gain privileged write access to global resources.
+
+Zero project impact means no unintended dependency, configuration, execution, data or availability impact on Studio.
+
+Normal authorized platform operations, such as updating a project's status in Studio, are permitted through explicit and validated control-plane APIs.
+
+---
+
+10. PROJECT-TO-PROJECT ISOLATION
+
+Project A must not be able to modify Project B.
+
+Apply the same protection to every pair of projects.
+
+Examples:
+
+- Package installation in Project A cannot modify Project B.
+- A package conflict in Project A cannot break Project B.
+- A corrupted dependency in Project A cannot corrupt Project B.
+- A project database migration cannot change Project B's database.
+- Project A's environment variables cannot overwrite Project B's.
+- Project A's deployment cannot restart Project B's runtime.
+- Project A's background job cannot access Project B's private data.
+- Project A's credentials cannot authorize access to Project B.
+- Project A's package scripts cannot access Project B's files.
+
+Shared infrastructure must enforce strict resource ownership and isolation.
+
+---
+
+11. FAILURE CONTAINMENT AND RECOVERY
+
+Design the system to contain failures at the smallest possible scope.
+
+Every operation must have an explicit failure boundary:
+
+- Package operation failure: affects only that package operation.
+- Project installation failure: affects only that project installation.
+- Project build failure: affects only that project's build.
+- Project runtime failure: affects only that project's runtime.
+- Project database migration failure: affects only the migration transaction and affected project.
+- Project deployment failure: affects only that project's deployment.
+- Project storage failure: must not expose or corrupt other projects' data.
+- Account repository failure: must not corrupt project dependencies already installed.
+- Catalog failure: must not stop project runtime execution.
+- Project failure: must not take down Studio.
+
+Implement:
+
+- Transactional operations.
+- Atomic package installation where practical.
+- Versioned backups.
+- Rollback mechanisms.
+- Idempotent operations.
+- Recovery procedures.
+- Operation audit logs.
+- Health monitoring.
+- Resource quotas.
+- Failure isolation.
+- Clear error reporting.
+
+Never perform a destructive global operation to recover an individual project.
+
+Do not automatically roll back unrelated projects or Studio when one project fails.
+
+---
+
+12. ENVIRONMENT AND SECRET ISOLATION
+
+Environment configuration belongs in the appropriate dashboard:
+
+- Studio environment settings belong to Studio.
+- Project environment settings belong to that project.
+
+Do not introduce a global backend environment-variable editor as a substitute for project-specific settings.
+
+Secrets must:
+
+- Be stored securely.
+- Be encrypted at rest where supported.
+- Be masked in interfaces.
+- Never be exposed to unrelated projects.
+- Never be injected into untrusted build scripts.
+- Be accessible only through authorized backend services.
+
+Changing a project's API token must not change Studio's token or another project's token.
+
+---
+
+13. MASTER PLUGIN REGISTRY PRESERVATION
+
+The Master Plugin Registry remains a separate extension system.
+
+Do not:
+
+- Merge master plugins with framework packages.
+- Make the package registry dependent on a master plugin.
+- Make package installation dependent on master plugin activation.
+- Remove existing master plugin management.
+- Break existing master plugin APIs.
+- Share package activation state with master plugins.
+
+A master plugin may optionally publish or use framework packages through the official package API.
+
+However, package ownership, storage, versioning and installation must remain the responsibility of the package ecosystem.
+
+Master plugins must continue functioning independently.
+
+---
+
+14. PROJECT ADMINISTRATION NAVIGATION
+
+Preserve the established project administration model.
+
+When a user opens a project, all project-specific management remains inside that project's environment.
+
+This includes:
+
+- Package management.
+- Plugin management.
+- Theme management.
+- Project settings.
+- Environment variables.
+- Database configuration.
+- Runtime settings.
+- Deployment.
+- Logs.
+- Project integrations.
+
+Never redirect project-specific configuration pages to global Studio settings.
+
+Only an explicit Back to Studio action should return the user to the global Studio environment.
+
+The Catalog may be accessible through authorized Studio navigation, but installing or configuring a package for a project must establish and preserve that project's context.
+
+---
+
+15. BACKWARD COMPATIBILITY
+
+Do not break existing functionality.
+
+Preserve:
+
+- Existing projects.
+- Existing package records.
+- Existing plugin installations.
+- Existing master plugins.
+- Existing themes.
+- Existing database records.
+- Existing project configurations.
+- Existing APIs where practical.
+- Existing deployment workflows.
+
+Use controlled migrations.
+
+Do not automatically:
+
+- Install newly registered packages.
+- Update existing package versions.
+- Activate framework integrations.
+- Change project registries.
+- Replace existing dependencies.
+- Rewrite project configurations.
+
+All potentially disruptive migrations must be reversible.
+
+---
+
+16. SECURITY AND SUPPLY-CHAIN PROTECTION
+
+Implement:
+
+- Package integrity verification.
+- Immutable published versions.
+- Package provenance.
+- Authentication.
+- Authorization.
+- Scoped credentials.
+- Audit trails.
+- Dependency vulnerability checks.
+- Package archive validation.
+- Safe extraction.
+- Path traversal prevention.
+- Lifecycle script controls.
+- Resource limits.
+- Access revocation.
+
+Validate every uploaded package before publishing it.
+
+Do not trust package metadata, package scripts, archives or registry responses.
+
+Do not allow a package to obtain privileges simply because it is listed in the Catalog.
+
+---
+
+17. TESTING — ISOLATION IS A RELEASE REQUIREMENT
+
+Build automated tests that actively attempt to violate isolation boundaries.
+
+17.1 Studio protection tests
+
+Create a test project and attempt to:
+
+- Install a package.
+- Update dependencies.
+- Run a lifecycle script.
+- Modify environment variables.
+- Write outside the project directory.
+- Execute a build.
+- Run a database migration.
+- Crash the project runtime.
+
+Verify that Studio's files, dependencies, configuration, database and services remain unaffected.
+
+17.2 Cross-project tests
+
+Create Projects A and B.
+
+Attempt to:
+
+- Access Project B files from Project A.
+- Modify Project B configuration from Project A.
+- Use Project A credentials in Project B.
+- Change Project B dependencies from Project A.
+- Access Project B database records.
+- Execute Project B jobs from Project A.
+- Corrupt shared cache or storage namespaces.
+
+All unauthorized attempts must be rejected.
+
+17.3 Failure simulation
+
+Simulate:
+
+- Package download interruption.
+- Corrupted archives.
+- Invalid package manifests.
+- Dependency conflicts.
+- Missing transitive dependencies.
+- Failed lifecycle scripts.
+- Disk exhaustion.
+- Memory exhaustion.
+- Database connection failure.
+- Build timeout.
+- Runtime crash.
+- Failed deployment.
+- Repository unavailability.
+- Interrupted migration.
+
+Verify that failures remain contained and that recovery works.
+
+17.4 npm compatibility tests
+
+Test supported npm CLI operations:
+
+- "npm view"
+- "npm install"
+- "npm ci"
+- "npm publish"
+- "npm dist-tag"
+- Scoped package installation.
+- Private registry authentication.
+- Package integrity verification.
+
+Test both online-import and fully internal installation workflows.
+
+17.5 Regression tests
+
+Verify:
+
+- Studio functions normally.
+- Catalog works.
+- Framework Packages are available in Catalog.
+- Master Plugin Registry remains functional.
+- Existing projects still work.
+- Existing plugins still work.
+- Existing themes still work.
+- Project package installations remain independent.
+- Studio dependency manifests have not been modified by project operations.
+
+---
+
+18. IMPLEMENTATION PHASES
+
+Implement in controlled phases.
+
+Phase 1 — Repository audit
+
+Verify current architecture and identify exact files, services and migration requirements.
+
+Phase 2 — Isolation foundation
+
+Establish project identity, authorization, storage boundaries, database boundaries and runtime protection before enabling package installation.
+
+Phase 3 — Catalog migration
+
+Move Framework Package Registry management into Catalog while preserving Master Plugin Registry.
+
+Phase 4 — Account repository
+
+Implement account-owned package upload, publishing, storage, downloads and version management.
+
+Phase 5 — Internal npm registry
+
+Implement npm-compatible metadata, authentication, tarballs, version resolution and integrity.
+
+Phase 6 — Project package manager
+
+Implement independent repository registration, installation, lockfiles, updates and removal.
+
+Phase 7 — Dependency closure
+
+Implement internal dependency availability, reproducible installations and offline operation.
+
+Phase 8 — Failure containment
+
+Implement isolated lifecycle execution, rollback, recovery and resource limits.
+
+Phase 9 — Integration
+
+Connect Catalog, account repository, internal registry, project package manager and Valdevra.js through stable contracts.
+
+Phase 10 — Verification
+
+Run npm compatibility, security, isolation, recovery and regression tests.
+
+Do not enable a phase in production until its required tests pass.
+
+---
+
+19. NON-NEGOTIABLE ENGINEERING RULES
+
+1. Never assume repository structure.
+2. Verify both repositories before implementation.
+3. Preserve existing functionality.
+4. Reuse existing architecture when appropriate.
+5. Avoid duplicated package managers.
+6. Keep the Master Plugin Registry independent.
+7. Keep framework packages separate from plugins and themes.
+8. Use npm-compatible standards.
+9. Keep package ownership and storage inside Valdevra.
+10. Make external registry access optional.
+11. Keep every project's dependencies independent.
+12. Keep every project's configuration independent.
+13. Keep every project's runtime independent.
+14. Never execute untrusted packages inside privileged Studio processes.
+15. Never expose Studio secrets to projects.
+16. Never allow cross-project access without explicit authorization.
+17. Never let a project migration modify global Studio data.
+18. Never make project installation modify Studio dependencies.
+19. Never automatically install or activate packages.
+20. Provide rollback for destructive operations.
+21. Test failure containment, not just successful operations.
+22. Do not claim compatibility or isolation without test evidence.
+23. Document any infrastructure limitations honestly.
+
+---
+
+20. FINAL DEFINITION OF DONE
+
+The work is complete only when all of the following are demonstrated:
+
+- Framework Package Registry is accessible through its dedicated Catalog category.
+- Master Plugin Registry remains independent.
+- Account owners can upload, publish and download packages.
+- Valdevra has its own npm-compatible internal package distribution.
+- External package registries are not mandatory.
+- Internal packages can be installed without external registry access.
+- Dependency closure is verified.
+- Each project independently configures its repositories.
+- Each project independently installs and updates packages.
+- Package installation does not automatically activate framework integrations.
+- Project dependencies never modify Studio dependencies.
+- Project A cannot modify Project B.
+- Project failures do not interrupt Studio.
+- Studio remains functional during project installation, builds and runtime failures.
+- Project-specific configuration remains inside the project.
+- Existing projects and extensions continue working.
+- Migration and recovery procedures have been tested.
+- Security and isolation tests pass.
+- npm compatibility claims match actual tested operations.
+- All changes are documented with source files, migrations, tests and results.
+
+FINAL PRINCIPLE
+
+VALDEVRA STUDIO IS THE CONTROL PLANE.
+
+THE CATALOG IS THE DISCOVERY CENTER.
+
+THE ACCOUNT REPOSITORY OWNS THE PACKAGE ECOSYSTEM.
+
+THE INTERNAL REGISTRY DISTRIBUTES PACKAGES.
+
+VALDEVRA.JS PROVIDES THE FRAMEWORK.
+
+EVERY PROJECT IS AN INDEPENDENT ENVIRONMENT.
+
+NO PROJECT OPERATION MAY UNINTENTIONALLY AFFECT STUDIO OR ANOTHER PROJECT.
+
+This isolation principle applies to normal operations, failures, malicious code, installation scripts, migrations, updates, deployments and recovery procedures.
+
+The objective is a modular, professional, secure and self-owned Valdevra ecosystem with independent projects and a protected Studio control plane.

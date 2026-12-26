@@ -302,11 +302,16 @@ export function resolveEffectiveDashboardSettings(
   });
 
   if (pluginConfig?.enforceTopRight) {
-    // When global enforcement is active and theme did not explicitly opt out with overrides,
-    // guarantee the button stays enabled in top-right (or both if the theme chose both).
+    // Global enforcement guarantees every theme displays the compact top-right
+    // Return to Dashboard button — themes cannot hide it while enforcement is active.
     if (!allowOverrides) {
       return { ...resolved, enabled: true, placement: 'top-right' };
     }
+    return {
+      ...resolved,
+      enabled: true,
+      placement: resolved.placement === 'header' ? 'both' : resolved.placement,
+    };
   }
   return resolved;
 }

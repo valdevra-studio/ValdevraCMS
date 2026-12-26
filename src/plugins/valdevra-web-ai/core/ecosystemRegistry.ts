@@ -19,21 +19,6 @@ export const VERIFIED_ECOSYSTEM_PLUGINS: readonly Omit<
   'scope' | 'ownership' | 'updatedAt'
 >[] = Object.freeze([
   {
-    id: 'valdevra-packages-registry',
-    name: 'Valdevra Packages Registry',
-    version: '1.0.0',
-    kind: 'plugin',
-    ownerId: 'Studio Valdevra',
-    category: 'Infrastructure',
-    description: '150 application-feature packages across 14 categories, DAG dependency resolution, Package Factory, and project-scoped install/rollback.',
-    dependencies: [],
-    permissions: ['routes:admin', 'services:register', 'services:consume', 'storage:read', 'storage:write'],
-    publicApi: 'packages-registry:core',
-    validationStatus: 'verified',
-    publicationStatus: 'published',
-    compatibleWithValdevraApi: API_VERSION,
-  },
-  {
     id: 'valdevra-ai-software-engineering',
     name: 'AI Software Engineering Master',
     version: '1.0.0',
@@ -362,7 +347,6 @@ export class EcosystemRegistryManager {
       ...this.globalRecords
         .filter((g) =>
           [
-            'valdevra-packages-registry',
             'valdevra-ai-software-engineering',
             'valdevra-ai-agent-development-platform',
             'valdevra-multi-database',

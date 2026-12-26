@@ -1,0 +1,1223 @@
+VALDEVRA STUDIO
+
+MASTER ENGINEERING PROMPT
+
+CATALOG REGISTRY · CLOSED PACKAGE ECOSYSTEM · @VALDEVRA ORGANIZATION · FRAMEWORK PACKAGE REGISTRY
+
+Project: Valdevra Studio
+
+Repositories:
+
+- https://github.com/valdevra-studio/valdevracms
+- https://github.com/valdevra-studio/valdevra.js
+
+Implementation approach: Repository-first, modular, backward-compatible, npm-compatible, security-first and independently testable.
+
+---
+
+1. PRIMARY OBJECTIVE
+
+Transform and integrate the existing Framework Package Registry into a professional, account-owned package ecosystem managed through the Valdevra Studio Catalog.
+
+The Catalog must become the central discovery and management interface for Valdevra packages and supported extensions.
+
+The package ecosystem must provide:
+
+1. A dedicated Framework Packages category inside Catalog.
+2. A mandatory "@valdevra" organization scope for all first-party Valdevra packages.
+3. An account-owned internal package repository.
+4. An npm-compatible package distribution registry.
+5. Internal artifact storage for package archives and versions.
+6. Package upload, publishing, importing, downloading and version management.
+7. Package discovery, metadata, search, categories and filters.
+8. Project-scoped registry configuration.
+9. Compatibility with the actual Valdevra.js framework.
+10. Preservation of the independent Master Plugin Registry.
+11. Backward compatibility with existing packages and projects.
+12. The ability to distribute internally stored packages without mandatory external registry dependencies.
+
+The central objective is to create an official, self-owned Valdevra package ecosystem, organized through Catalog and using "@valdevra" as the canonical identity of first-party packages.
+
+This prompt is specifically for Catalog Registry and its package ecosystem. Do not use it as authorization to redesign unrelated Studio or CMS functionality.
+
+---
+
+2. MANDATORY REPOSITORY VERIFICATION
+
+Before implementation, inspect both repositories in their current state.
+
+Repositories:
+
+- "valdevra-studio/valdevracms"
+- "valdevra-studio/valdevra.js"
+
+Inspect the actual implementation of:
+
+- Studio Catalog.
+- Existing Framework Package Registry.
+- Master Plugin Registry.
+- Package metadata and storage.
+- Package installation and distribution.
+- Package version management.
+- Package upload and download.
+- Existing package manifests.
+- Package dependency resolution.
+- Authentication and authorization.
+- Account ownership.
+- Project registry configuration.
+- Valdevra.js package integration.
+- Existing APIs and service contracts.
+- Existing migrations and tests.
+
+For every implementation decision:
+
+- Identify the actual source files.
+- Identify existing services and APIs.
+- Reuse existing functionality where appropriate.
+- Follow the established architecture.
+- Avoid duplicate registries and package managers.
+- Avoid unnecessary dependencies.
+- Verify compatibility with Valdevra.js.
+- Preserve existing working functionality.
+
+Never assume a feature exists simply because it appears in this specification.
+
+If repository access is unavailable, report the limitation. Never claim to have inspected or verified code that was not accessible.
+
+2.1 Required audit report
+
+Before changing code, provide:
+
+1. Current Catalog architecture.
+2. Current Framework Package Registry implementation.
+3. Current Master Plugin Registry implementation.
+4. Existing package formats and metadata.
+5. Existing package storage and distribution mechanisms.
+6. Existing package management APIs.
+7. Current integration with Valdevra.js.
+8. Required architecture changes.
+9. Exact files and modules affected.
+10. Migration and compatibility risks.
+11. Implementation sequence.
+12. Required tests.
+
+Do not begin destructive migration before understanding the existing package inventory and relationships.
+
+---
+
+3. CATALOG REGISTRY ARCHITECTURE
+
+Implement a clear separation of responsibilities.
+
+Component| Responsibility
+Valdevra Studio| Global administration
+Studio Catalog| Package discovery and management interface
+Framework Packages| Dedicated Catalog category
+Account Package Repository| Ownership and package publishing
+Internal npm Registry| Package metadata and distribution API
+Artifact Storage| Package archives and immutable versions
+Registry Client| Communication with package registries
+Project Registry Configuration| Project-specific registry access
+Valdevra.js| Framework compatibility and integration
+Master Plugin Registry| Independent master plugin ecosystem
+
+These components must communicate through defined APIs and service contracts.
+
+Do not merge their responsibilities into a single global package manager.
+
+3.1 Catalog is the discovery and management interface
+
+Catalog is responsible for:
+
+- Displaying available packages.
+- Organizing package categories.
+- Searching and filtering.
+- Displaying package information.
+- Displaying available versions.
+- Displaying compatibility information.
+- Showing package dependencies.
+- Showing package ownership and organization.
+- Managing authorized package actions.
+- Connecting package discovery to the account repository.
+
+Catalog must not become the package execution environment.
+
+Catalog browsing must never execute package code.
+
+3.2 Registry is the distribution service
+
+The npm-compatible registry is responsible for:
+
+- Package metadata.
+- Version metadata.
+- Package tarballs.
+- Version resolution.
+- Distribution tags.
+- Registry authentication.
+- Publishing endpoints.
+- Download endpoints.
+- Integrity information.
+
+The registry must expose standard npm-compatible behavior where supported.
+
+3.3 Account repository is the ownership layer
+
+The account repository owns and manages:
+
+- First-party packages.
+- Imported packages.
+- Package metadata.
+- Published versions.
+- Package permissions.
+- Publishing history.
+- Package provenance.
+- Artifact references.
+- Package backups and restoration.
+
+3.4 Artifact storage is the distribution storage layer
+
+Store package archives and immutable version artifacts separately from Catalog presentation data.
+
+Implement:
+
+- Secure archive storage.
+- Version-based organization.
+- Integrity verification.
+- Upload validation.
+- Download access control.
+- Artifact retention.
+- Backup and restoration.
+
+Do not treat a Catalog record as a package archive.
+
+---
+
+4. OFFICIAL VALDEVRA ORGANIZATION — @VALDEVRA
+
+This is a mandatory package naming and ownership standard.
+
+Every first-party package developed, maintained or officially published by Valdevra must use the npm organization scope "@valdevra".
+
+This requirement applies regardless of where the package is stored or distributed.
+
+Examples:
+
+- Internally stored packages.
+- Packages published to the Valdevra internal registry.
+- Packages distributed through an approved external npm-compatible registry.
+- Packages uploaded directly through the account.
+- Packages published by Valdevra development tools.
+- Packages created by authorized Valdevra master plugins.
+
+The canonical organization scope is:
+
+"@valdevra"
+
+Do not create competing first-party scopes such as:
+
+- "@valdevra-studio"
+- "@valdevrajs"
+- "@valdevracms"
+
+These must not be used as alternative official organization scopes.
+
+4.1 Package naming standard
+
+Examples of possible first-party package identities:
+
+- "@valdevra/core"
+- "@valdevra/runtime"
+- "@valdevra/ui"
+- "@valdevra/components"
+- "@valdevra/router"
+- "@valdevra/database"
+- "@valdevra/auth"
+- "@valdevra/security"
+- "@valdevra/ai"
+- "@valdevra/ai-engine"
+- "@valdevra/web-builder"
+- "@valdevra/developer-tools"
+- "@valdevra/package-manager"
+- "@valdevra/registry-client"
+- "@valdevra/plugin-sdk"
+- "@valdevra/theme-sdk"
+
+These names are illustrative. Inspect the real package inventory before introducing or renaming packages.
+
+Do not create duplicate packages simply because an example appears in this prompt.
+
+4.2 Canonical package identity
+
+A package must keep the same canonical identity across different registries.
+
+For example:
+
+"@valdevra/core"
+
+must remain "@valdevra/core" whether it is stored in the internal registry or distributed through another approved registry.
+
+Changing the storage location must never silently change its package name.
+
+The registry location and package identity are separate concepts.
+
+4.3 Third-party package naming
+
+Do not rename third-party packages into "@valdevra".
+
+Preserve their original:
+
+- Package names.
+- Organization scopes.
+- Authors.
+- Licenses.
+- Version numbers.
+- Dependency declarations.
+- Original source information.
+
+The "@valdevra" scope is reserved for official first-party Valdevra packages.
+
+4.4 Organization validation
+
+Before publishing a first-party package, validate:
+
+- The package uses the "@valdevra" scope.
+- The package name is valid.
+- The package identity is unique.
+- The account has publishing authorization.
+- The package manifest is valid.
+- The version follows semantic versioning.
+- The package ownership is correct.
+- The artifact passes integrity checks.
+
+Prevent unauthorized users or imported third-party packages from claiming official Valdevra ownership.
+
+4.5 Catalog organization display
+
+Catalog must support organization-based discovery.
+
+Provide:
+
+- Organization: Valdevra.
+- Scope: "@valdevra".
+- First-party package identification.
+- Package ownership.
+- Maintainer information.
+- Version information.
+- Publication status.
+- Compatibility information.
+
+Users must be able to filter Catalog to display official Valdevra packages.
+
+---
+
+5. CATALOG CATEGORIES AND PACKAGE CLASSIFICATION
+
+Catalog must maintain independent extension categories.
+
+Required categories:
+
+1. Plugins.
+2. Master Plugins.
+3. Themes.
+4. Framework Packages.
+5. Other supported extension types.
+
+Framework Packages must have a dedicated category and the classification tag:
+
+"framework-package"
+
+Do not merge Framework Packages with Plugins, Master Plugins or Themes.
+
+5.1 Framework Packages category
+
+The Framework Packages category must support:
+
+- Package name.
+- Organization scope.
+- Description.
+- Icon or package image.
+- Current version.
+- Available versions.
+- Author and maintainers.
+- Package ownership.
+- License.
+- Keywords.
+- Tags.
+- Dependencies.
+- Peer dependencies.
+- Optional dependencies.
+- Framework compatibility.
+- Runtime compatibility.
+- Registry source.
+- Download information.
+- Integrity information.
+- Publication status.
+
+5.2 Package discovery
+
+Implement:
+
+- Search by name.
+- Search by description.
+- Search by organization.
+- Search by scope.
+- Search by keyword.
+- Search by tag.
+- Search by category.
+- Search by compatibility.
+- Filter by first-party or third-party origin.
+- Filter by version and publication status.
+
+Provide sorting options such as:
+
+- Recently updated.
+- Recently published.
+- Package name.
+- Organization.
+- Version.
+
+Use pagination or efficient incremental loading.
+
+Avoid loading every package archive or complete metadata record just to display Catalog listings.
+
+5.3 Package details
+
+Every package should have a dedicated details view.
+
+Display:
+
+- Package identity.
+- Organization.
+- Description.
+- Maintainers.
+- Latest version.
+- Version history.
+- Release notes.
+- Dependencies.
+- Compatibility.
+- License.
+- Provenance.
+- Installation instructions.
+- Registry source.
+- Integrity status.
+
+Only display fields that are available and verified.
+
+---
+
+6. MIGRATE FRAMEWORK PACKAGE REGISTRY INTO CATALOG
+
+Move the existing Framework Package Registry management experience into the dedicated Catalog category.
+
+The migration must preserve:
+
+- Existing package identifiers.
+- Package metadata.
+- Existing versions.
+- Download information.
+- Compatibility data.
+- Ownership.
+- Permissions.
+- Repository references.
+- Existing package relationships.
+- Existing API compatibility where practical.
+
+The migration must not turn Framework Packages into Master Plugins.
+
+6.1 Master Plugin Registry preservation
+
+The Master Plugin Registry must remain independent.
+
+Do not:
+
+- Merge Master Plugins with Framework Packages.
+- Replace the Master Plugin Registry with the package registry.
+- Make package publishing dependent on a master plugin.
+- Make package installation dependent on master plugin activation.
+- Remove existing master plugin functionality.
+- Break existing master plugin APIs.
+
+A master plugin may optionally publish or consume framework packages through the official package API.
+
+However, package ownership, storage, versions and distribution remain the responsibility of the package ecosystem.
+
+6.2 Migration rules
+
+Perform a controlled metadata migration.
+
+- Preserve original records.
+- Use stable identifiers.
+- Prevent duplicate entries.
+- Preserve package relationships.
+- Maintain backward-compatible API responses where necessary.
+- Record migration activity.
+- Verify migrated package counts.
+- Verify migrated package identifiers.
+- Provide rollback capability.
+- Preserve existing project configurations.
+- Do not automatically install packages into projects.
+
+Do not delete the original data until the migration is verified and recoverable.
+
+---
+
+7. ACCOUNT-OWNED CLOSED PACKAGE ECOSYSTEM
+
+Valdevra must own its first-party package distribution infrastructure.
+
+Implement or integrate the following capabilities:
+
+- Account Package Repository.
+- Internal npm-compatible Registry.
+- Internal Artifact Storage.
+- Package Upload.
+- Package Publishing.
+- Package Download.
+- Package Import.
+- Version Management.
+- Distribution Tags.
+- Package Permissions.
+- Package Integrity.
+- Package Provenance.
+- Package Backups.
+- Package Restoration.
+
+The account owner must be able to upload, publish and download packages through the account.
+
+The internal repository must remain usable without requiring an external registry for packages and dependencies that are fully available internally.
+
+7.1 Existing registry implementation first
+
+Before choosing or introducing a registry implementation:
+
+1. Inspect the current repositories.
+2. Identify existing registry capabilities.
+3. Identify existing package storage.
+4. Evaluate compatibility with npm.
+5. Reuse an existing suitable implementation if available.
+6. Introduce a new dependency only when justified.
+
+A standard npm-compatible implementation is preferred over a proprietary package protocol.
+
+Do not assume that Verdaccio or another registry product is already installed.
+
+Do not introduce a second registry if the existing implementation can be extended safely.
+
+---
+
+8. NPM COMPATIBILITY
+
+Support the relevant npm conventions:
+
+- "package.json"
+- "package-lock.json"
+- Scoped package names.
+- Semantic versioning.
+- Dependencies.
+- Peer dependencies.
+- Optional dependencies.
+- Distribution tags.
+- Package tarballs.
+- Registry authentication.
+- Package integrity.
+- Package publishing.
+- Package installation.
+- Package updating.
+- Package removal.
+
+8.1 Registry endpoints
+
+Use the actual registry endpoint discovered or implemented in the repositories.
+
+Do not invent a production URL.
+
+Example only:
+
+@valdevra:registry=https://YOUR-INTERNAL-REGISTRY/
+
+This is illustrative and must be replaced with the verified endpoint.
+
+Support scope-specific registry configuration so that:
+
+- "@valdevra" packages can resolve through the internal registry.
+- Third-party scopes retain their original identities.
+- Public npm access remains available only when permitted.
+- Internal package resolution does not require public npm availability.
+
+8.2 npm CLI compatibility
+
+Test actual npm CLI operations before claiming full compatibility.
+
+Required operations where supported:
+
+npm view @valdevra/core
+npm install @valdevra/core
+npm ci
+npm publish
+npm dist-tag
+npm uninstall @valdevra/core
+
+Also test:
+
+- Private registry authentication.
+- Scoped package resolution.
+- Version selection.
+- Package integrity.
+- Lockfile generation.
+- Reproducible installation.
+- Package downloads.
+- Distribution tags.
+
+Document unsupported npm features honestly.
+
+---
+
+9. PACKAGE UPLOAD, PUBLISHING AND VERSION MANAGEMENT
+
+Provide a complete package management workflow.
+
+9.1 Upload
+
+Authorized account users must be able to:
+
+- Upload a package archive.
+- Upload a package from a local development workflow where supported.
+- Validate the package manifest.
+- Inspect package contents.
+- Preview package metadata.
+- Check package naming and scope.
+- Validate the version.
+- Check dependencies.
+- Review integrity information.
+- Publish or cancel the upload.
+
+9.2 Publish
+
+Before publishing:
+
+- Validate package identity.
+- Validate "@valdevra" ownership for first-party packages.
+- Validate semantic versioning.
+- Check package metadata.
+- Verify archive integrity.
+- Check package permissions.
+- Record provenance.
+- Detect duplicate or immutable version conflicts.
+
+Published versions should be immutable.
+
+A new release must create a new version instead of silently replacing an existing published artifact.
+
+9.3 Version management
+
+Support semantic versioning and distribution tags.
+
+Examples:
+
+- "latest"
+- "stable"
+- "beta"
+- "next"
+- "canary"
+
+Support:
+
+- Version history.
+- Version comparison.
+- Release notes.
+- Version downloads.
+- Version deprecation.
+- Distribution tag changes.
+- Access revocation where appropriate.
+
+Do not silently rewrite version history.
+
+9.4 Removal and unpublishing
+
+Provide controlled package removal policies.
+
+Distinguish between:
+
+- Removing a Catalog listing.
+- Deprecating a version.
+- Revoking access.
+- Unpublishing a package.
+- Deleting an artifact.
+
+Use explicit permissions and confirmation for destructive actions.
+
+Preserve audit history and dependency information where possible.
+
+---
+
+10. EXTERNAL PACKAGE IMPORT
+
+Allow authorized account users to import external npm-compatible packages into the internal repository.
+
+The import workflow must:
+
+1. Identify the original package.
+2. Resolve the requested version.
+3. Retrieve the package metadata.
+4. Retrieve the package archive.
+5. Validate its manifest.
+6. Verify archive integrity.
+7. Record the original registry.
+8. Preserve authorship and license information.
+9. Record the import date and source.
+10. Store the archive internally.
+11. Make the imported package available through the internal registry.
+
+Third-party package names and scopes must remain unchanged.
+
+Imported packages must not be presented as first-party Valdevra packages.
+
+External sources are optional import channels, not mandatory runtime dependencies.
+
+Check licensing and package redistribution permissions before making imported packages available to other users.
+
+---
+
+11. INTERNAL DEPENDENCY CLOSURE
+
+The internal ecosystem must support reproducible installations.
+
+Before marking a package as fully internally distributable, inspect its dependency graph.
+
+Include:
+
+- Direct dependencies.
+- Transitive dependencies.
+- Exact resolved versions.
+- Optional dependencies.
+- Peer dependencies.
+- Integrity hashes.
+- Artifact locations.
+- Dependency provenance.
+
+Distinguish between:
+
+1. Package imported internally.
+2. Package available internally.
+3. Package with dependencies available internally.
+4. Package with a complete verified internal dependency graph.
+
+Do not claim offline readiness when required dependencies are missing.
+
+An offline installation must never silently retrieve a missing dependency from an external registry.
+
+Report missing dependencies clearly.
+
+Allow authorized users to import or resolve missing dependencies before declaring the package internally reproducible.
+
+---
+
+12. PROJECT REGISTRY CONNECTION
+
+Catalog and the account repository must support authorized project-level registry connections.
+
+This section covers registry configuration and package distribution access, not a redesign of the entire project runtime or administration architecture.
+
+Each project must be able to independently configure:
+
+- Registered package repositories.
+- Registry URL.
+- Package scopes.
+- Authentication.
+- Access permissions.
+- Repository status.
+- Internal package availability.
+
+Adding a registry to Project A must not automatically add it to Project B.
+
+Adding a registry must not install a package.
+
+12.1 Add Registry to Project
+
+Provide an explicit action:
+
+Add Registry to Project
+
+The action must:
+
+- Identify the selected project.
+- Validate the user's project permissions.
+- Register the appropriate registry configuration.
+- Configure the relevant package scope.
+- Store credentials securely.
+- Confirm successful connection.
+- Display registry status.
+
+It must not:
+
+- Automatically install packages.
+- Automatically update dependencies.
+- Automatically activate integrations.
+- Modify Studio dependencies.
+- Modify another project's registry configuration.
+
+Use the project's existing configuration architecture.
+
+Do not invent a new project directory structure without verifying Valdevra.js.
+
+12.2 Credentials
+
+Registry credentials must be protected.
+
+- Never expose authentication tokens in frontend responses.
+- Never store credentials in public package metadata.
+- Use secure server-side storage.
+- Apply least-privilege permissions.
+- Support token revocation.
+- Keep project and account authorization distinct.
+
+---
+
+13. PACKAGE AND REGISTRY SECURITY
+
+Implement security throughout the package lifecycle.
+
+Required protections:
+
+- Authentication.
+- Authorization.
+- Scoped permissions.
+- Package ownership validation.
+- "@valdevra" organization validation.
+- Archive validation.
+- Safe extraction.
+- Path traversal prevention.
+- Integrity verification.
+- Package provenance.
+- Immutable published versions.
+- Audit logs.
+- Access revocation.
+- Dependency vulnerability checks.
+- Rate limiting where appropriate.
+
+Treat uploaded archives, manifests and registry responses as untrusted input.
+
+Do not execute package code during:
+
+- Catalog browsing.
+- Package search.
+- Metadata retrieval.
+- Package preview.
+- Package upload validation.
+
+Package installation and lifecycle execution belong to the relevant project execution environment and must follow its existing security boundaries.
+
+Do not give a package elevated privileges simply because it belongs to "@valdevra" or appears in Catalog.
+
+Official organization ownership does not replace security validation.
+
+---
+
+14. CATALOG USER EXPERIENCE
+
+Build a professional and consistent Catalog experience that fits the existing Valdevra Studio design system.
+
+The Catalog should include:
+
+14.1 Main Catalog
+
+- Search bar.
+- Category navigation.
+- Organization filters.
+- Package cards or list view.
+- Version information.
+- Compatibility indicators.
+- Package origin.
+- Publication status.
+- Sorting and pagination.
+
+14.2 Framework Packages
+
+Provide a dedicated Framework Packages view.
+
+Include:
+
+- Official Valdevra packages.
+- Imported third-party packages.
+- Package discovery.
+- Version selection.
+- Package details.
+- Dependency information.
+- Compatibility information.
+- Download and project connection actions.
+
+Clearly distinguish official "@valdevra" packages from imported third-party packages.
+
+14.3 Account Repository
+
+Provide a dedicated repository management interface with:
+
+- My Packages.
+- Published Packages.
+- Imported Packages.
+- Upload Package.
+- Publish Package.
+- Version Management.
+- Distribution Tags.
+- Package Permissions.
+- Storage Usage.
+- Import History.
+- Publishing History.
+
+14.4 Package details and actions
+
+Provide contextual actions according to permissions:
+
+- View Details.
+- Download.
+- Upload New Version.
+- Publish.
+- Import.
+- Deprecate.
+- Manage Versions.
+- Add Registry to Project.
+
+Do not display actions that the current user is not authorized to perform.
+
+Keep Catalog discovery separate from installation and activation.
+
+---
+
+15. BACKWARD COMPATIBILITY AND DATA MIGRATION
+
+Preserve existing functionality.
+
+Protect:
+
+- Existing package records.
+- Existing package identifiers.
+- Existing versions.
+- Existing Master Plugins.
+- Existing Plugins.
+- Existing Themes.
+- Existing projects.
+- Existing project configurations.
+- Existing package integrations.
+- Existing APIs where practical.
+
+Use controlled migrations.
+
+Do not automatically:
+
+- Rename packages without an explicit migration plan.
+- Change package versions.
+- Install packages.
+- Activate framework integrations.
+- Replace existing dependencies.
+- Change project registry configuration.
+- Delete old package records.
+
+15.1 Existing first-party packages without @valdevra scope
+
+Audit all existing first-party package names.
+
+If packages are unscoped or use an inconsistent scope:
+
+1. Identify all references.
+2. Identify dependencies and imports.
+3. Identify existing consumers.
+4. Plan the canonical "@valdevra" identity.
+5. Provide an explicit migration.
+6. Preserve compatibility aliases or redirects where technically possible.
+7. Update manifests and documentation.
+8. Test all affected integrations.
+
+Never silently rename an existing package.
+
+The objective is to establish "@valdevra" as the canonical organization without breaking existing applications.
+
+15.2 Migration recovery
+
+Provide:
+
+- Migration logs.
+- Stable identifiers.
+- Duplicate detection.
+- Pre-migration backups.
+- Rollback capability.
+- Post-migration verification.
+
+Do not remove the original registry data until the migration has passed verification.
+
+---
+
+16. TESTING AND VERIFICATION
+
+Build automated tests for the entire Catalog Registry lifecycle.
+
+16.1 Catalog tests
+
+Verify:
+
+- All categories load correctly.
+- Framework Packages have a dedicated category.
+- Package search works.
+- Organization filtering works.
+- "@valdevra" packages are correctly identified.
+- Third-party packages retain their original identity.
+- Package details display correct metadata.
+- Permissions control available actions.
+
+16.2 Organization tests
+
+Verify:
+
+- First-party publishing requires "@valdevra".
+- Invalid first-party scopes are rejected.
+- Third-party imports retain original scopes.
+- Duplicate package identities are rejected.
+- Unauthorized users cannot publish official packages.
+- Package ownership is validated.
+- Registry location does not change canonical package identity.
+
+16.3 Registry tests
+
+Test supported npm CLI operations:
+
+- "npm view"
+- "npm install"
+- "npm ci"
+- "npm publish"
+- "npm dist-tag"
+- Scoped package installation.
+- Private registry authentication.
+- Package integrity verification.
+
+Verify actual compatibility instead of relying on metadata-only tests.
+
+16.4 Package lifecycle tests
+
+Test:
+
+- Package upload.
+- Manifest validation.
+- Archive validation.
+- Publishing.
+- Downloading.
+- Importing external packages.
+- Version creation.
+- Version immutability.
+- Distribution tag updates.
+- Deprecation.
+- Permission changes.
+- Access revocation.
+
+16.5 Dependency tests
+
+Test:
+
+- Direct dependencies.
+- Transitive dependencies.
+- Missing dependencies.
+- Peer dependencies.
+- Optional dependencies.
+- Integrity failures.
+- Offline installation.
+- Reproducible installation.
+
+Verify that missing internal dependencies are reported instead of silently retrieved externally.
+
+16.6 Project registry tests
+
+Create two test projects.
+
+Verify:
+
+- Registry configuration is project-specific.
+- Adding a registry to one project does not configure another.
+- Credentials are protected.
+- Project installation does not automatically occur when connecting a registry.
+- Registry failure does not corrupt stored package artifacts.
+- Existing project configurations remain intact.
+
+16.7 Master Plugin Registry regression tests
+
+Verify:
+
+- Master Plugin Registry remains independent.
+- Existing master plugin records remain intact.
+- Existing management actions still work.
+- Existing APIs remain compatible.
+- Framework Package migration does not damage master plugin functionality.
+
+---
+
+17. IMPLEMENTATION PHASES
+
+Implement in controlled, verifiable phases.
+
+Phase 1 — Repository Audit
+
+Inspect both repositories and document the actual implementation.
+
+Phase 2 — Catalog Architecture
+
+Establish the Catalog categories, package classification, metadata contracts and discovery interface.
+
+Phase 3 — @valdevra Organization
+
+Audit package names and establish the official first-party organization standard.
+
+Phase 4 — Framework Package Migration
+
+Move Framework Package Registry management into Catalog while preserving the Master Plugin Registry.
+
+Phase 5 — Account Package Repository
+
+Implement account-owned package management, upload, publishing and version management.
+
+Phase 6 — Internal npm Registry
+
+Implement or integrate npm-compatible package metadata, authentication, tarballs, distribution tags and integrity.
+
+Phase 7 — Artifact Storage
+
+Implement secure package archive storage, version retention, integrity verification and recovery.
+
+Phase 8 — External Package Import
+
+Implement controlled package importing, provenance and internal storage.
+
+Phase 9 — Project Registry Connection
+
+Implement explicit project-scoped registry registration and authentication without automatic installation.
+
+Phase 10 — Dependency Closure
+
+Implement internal dependency availability and reproducible offline installation where the complete dependency graph is stored internally.
+
+Phase 11 — Security and Testing
+
+Run security, migration, npm compatibility, dependency, permissions and regression tests.
+
+Phase 12 — Documentation and Release
+
+Document architecture, APIs, registry configuration, publishing workflows, migration results and verified compatibility.
+
+Do not enable incomplete functionality in production.
+
+---
+
+18. NON-NEGOTIABLE ENGINEERING RULES
+
+1. Verify both repositories before implementation.
+2. Never assume repository structure.
+3. Keep this task focused on Catalog Registry.
+4. Use "@valdevra" as the mandatory first-party package organization.
+5. Preserve third-party package identities.
+6. Keep Catalog separate from package distribution.
+7. Keep account repository ownership separate from Catalog presentation.
+8. Keep artifact storage separate from metadata.
+9. Keep Framework Packages separate from Plugins, Master Plugins and Themes.
+10. Keep Master Plugin Registry independent.
+11. Use npm-compatible standards instead of inventing a proprietary package protocol.
+12. Reuse existing architecture when appropriate.
+13. Avoid duplicated package managers and registries.
+14. Make external package sources optional.
+15. Verify dependency closure before claiming offline readiness.
+16. Never automatically install packages when connecting a registry.
+17. Never execute package code during Catalog browsing.
+18. Never publish an official first-party package outside the "@valdevra" naming standard.
+19. Never silently rename existing packages.
+20. Preserve existing package metadata and versions.
+21. Use controlled, reversible migrations.
+22. Protect registry credentials and publishing permissions.
+23. Test actual npm CLI compatibility.
+24. Preserve existing Master Plugin Registry functionality.
+25. Document unsupported features and infrastructure limitations honestly.
+26. Do not claim completion without implementation and test evidence.
+
+---
+
+19. FINAL DEFINITION OF DONE
+
+The project is complete only when all applicable requirements are demonstrated.
+
+Catalog
+
+- Framework Packages are available through a dedicated Catalog category.
+- Plugins, Master Plugins, Themes and Framework Packages remain separate.
+- Catalog supports search, filtering, organization and package details.
+- Catalog correctly displays package metadata and versions.
+
+Valdevra Organization
+
+- "@valdevra" is the canonical first-party organization scope.
+- All first-party packages follow the naming standard.
+- Internal and external registry locations do not change package identity.
+- Third-party packages retain their original names and scopes.
+- Unauthorized publishing under the official organization is prevented.
+
+Account Repository
+
+- Account owners can upload packages.
+- Account owners can publish packages.
+- Account owners can download stored packages.
+- Package metadata and versions are preserved.
+- Published versions are immutable.
+- Package permissions and provenance are recorded.
+
+Internal Registry
+
+- The internal registry supports verified npm-compatible operations.
+- Package archives are stored internally.
+- Registry authentication works.
+- Package integrity is verified.
+- External registry access is not mandatory for internally available packages.
+- Dependency closure is accurately reported.
+
+Project Connection
+
+- Projects can independently connect to the account repository.
+- Registry configuration is project-scoped.
+- Connecting a registry does not automatically install packages.
+- Credentials are protected.
+- Existing project configurations remain intact.
+
+Compatibility
+
+- Framework Package migration is verified.
+- Master Plugin Registry remains independent.
+- Existing packages and integrations remain functional.
+- Existing APIs remain compatible where required.
+- Migration and recovery procedures have been tested.
+
+Verification
+
+- Automated tests pass.
+- npm compatibility claims match actual tests.
+- Security and authorization tests pass.
+- Package migration is verified.
+- No unsupported implementation claims remain.
+- All changes are documented with source files, migrations, tests and results.
+
+---
+
+FINAL ARCHITECTURE PRINCIPLE
+
+VALDEVRA STUDIO PROVIDES THE PLATFORM.
+
+THE CATALOG ORGANIZES AND DISCOVERS PACKAGES.
+
+@VALDEVRA IS THE OFFICIAL FIRST-PARTY PACKAGE ORGANIZATION.
+
+THE ACCOUNT REPOSITORY OWNS AND MANAGES THE PACKAGE ECOSYSTEM.
+
+THE INTERNAL NPM REGISTRY DISTRIBUTES PACKAGES.
+
+ARTIFACT STORAGE PRESERVES PACKAGE ARCHIVES AND VERSIONS.
+
+VALDEVRA.JS PROVIDES FRAMEWORK COMPATIBILITY.
+
+THE MASTER PLUGIN REGISTRY REMAINS INDEPENDENT.
+
+PROJECTS CONNECT TO REGISTRIES EXPLICITLY AND INDEPENDENTLY.
+
+The final result must be a professional, modular, secure and maintainable Valdevra Catalog Registry ecosystem, with a canonical "@valdevra" organization and account-owned package distribution.
+
+Implement according to the verified repositories, not assumptions. Preserve existing functionality and demonstrate every important compatibility claim through tests.

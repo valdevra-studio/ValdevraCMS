@@ -1,13 +1,104 @@
 import { API_VERSION } from '@cmsvaldevra/sdk';
-import type {
-  AuditClassification,
-  PackageCategoryId,
-  PackageCategoryMeta,
-  PackageConfigField,
-  PackageDevStatus,
-  PackageVerificationTask,
-  RegistryPackageSpec,
-} from '../core/types';
+
+export type PackageCategoryId =
+  | 'foundation'
+  | 'ui'
+  | 'content'
+  | 'identity'
+  | 'data'
+  | 'api'
+  | 'communication'
+  | 'ecommerce'
+  | 'business'
+  | 'media'
+  | 'search-seo'
+  | 'security'
+  | 'analytics'
+  | 'i18n';
+
+export interface PackageCategoryMeta {
+  id: PackageCategoryId;
+  code: string;
+  name: string;
+  description: string;
+  icon: string;
+}
+
+export type PackageDevStatus =
+  | 'NOT_STARTED'
+  | 'AUDITING'
+  | 'SPECIFICATION_READY'
+  | 'DEVELOPMENT'
+  | 'TESTING'
+  | 'VALIDATION_FAILED'
+  | 'VALIDATED'
+  | 'READY_FOR_RELEASE'
+  | 'RELEASED'
+  | 'MAINTENANCE'
+  | 'DEPRECATED';
+
+export type AuditClassification =
+  | 'reusable-exists'
+  | 'partial-extend'
+  | 'missing-build'
+  | 'native-framework';
+
+export interface PackageConfigField {
+  key: string;
+  label: string;
+  type: 'string' | 'boolean' | 'number' | 'select' | 'secret';
+  defaultValue: string | boolean | number;
+  required?: boolean;
+  options?: readonly string[];
+  description: string;
+}
+
+export interface PackageVerificationTask {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface PackageChangelogEntry {
+  version: string;
+  date: string;
+  summary: string;
+}
+
+export interface RegistryPackageSpec {
+  ordinal: number;
+  id: string;
+  name: string;
+  category: PackageCategoryId;
+  description: string;
+  version: string;
+  publisher: string;
+  license: string;
+  icon: string;
+  devStatus: PackageDevStatus;
+  auditClassification: AuditClassification;
+  existingOverlapNote?: string;
+  frameworkRange: string;
+  sdkApiVersion: string;
+  requiredDeps: readonly string[];
+  optionalDeps: readonly string[];
+  permissions: readonly string[];
+  capabilities: readonly string[];
+  services: readonly string[];
+  events: readonly string[];
+  routes: readonly string[];
+  features: readonly string[];
+  configFields: readonly PackageConfigField[];
+  requiresApprovalOnInstall?: boolean;
+  requiresApprovalReason?: string;
+  documentationSummary: string;
+  changelog: readonly PackageChangelogEntry[];
+  tasks: readonly PackageVerificationTask[];
+  hasExecutableRuntime: boolean;
+  checksum: string;
+  signatureVerified: boolean;
+  updatedAt: string;
+}
 
 export const PACKAGE_CATEGORIES: readonly PackageCategoryMeta[] = [
   { id: 'foundation', code: 'A', name: 'Application Foundation', description: 'Core services, config, modules, lifecycle, feature flags, events, health, permissions, and profiles.', icon: 'Layers' },
@@ -366,7 +457,7 @@ export const PACKAGES_150_CATALOG: readonly RegistryPackageSpec[] = Object.freez
         category,
         description,
         version,
-        publisher: 'Studio Valdevra',
+        publisher: 'Valdevra (@valdevra)',
         license: 'MIT',
         icon: CATEGORY_ICON_MAP.get(category) ?? 'Package',
         devStatus,
@@ -380,7 +471,7 @@ export const PACKAGES_150_CATALOG: readonly RegistryPackageSpec[] = Object.freez
         capabilities: [category, ...features.slice(0, 2).map((f) => f.toLowerCase().replace(/[^a-z0-9]+/g, '-'))],
         services: [`pkg:${id}`],
         events: [`${id}:activated`, `${id}:deactivated`],
-        routes: hasExecutableRuntime ? [`/admin/packages-registry/${id}`] : [],
+        routes: [],
         features,
         configFields: buildDefaultConfigFields(id, name),
         ...(requiresApprovalOnInstall
@@ -391,8 +482,8 @@ export const PACKAGES_150_CATALOG: readonly RegistryPackageSpec[] = Object.freez
             }
           : {}),
         documentationSummary: hasExecutableRuntime
-          ? `${name} provides an active reference runtime module inside Valdevra Packages Registry. Inactive by default until installed and activated for a specific project.`
-          : `${name} specification (${String(ordinal).padStart(3, '0')}/150). ${existingOverlapNote ? `Audit note: ${existingOverlapNote}. ` : ''}Inactive by default and tracked individually until full implementation and validation pass.`,
+          ? `${name} — Verified @valdevra framework package catalog entry. Inert metadata only until a project explicitly adds the repository and installs it.`
+          : `${name} specification (${String(ordinal).padStart(3, '0')}/150). ${existingOverlapNote ? `Audit note: ${existingOverlapNote}. ` : ''}Inactive by default and tracked inside Catalog → Framework Packages.`,
         changelog: [
           {
             version,

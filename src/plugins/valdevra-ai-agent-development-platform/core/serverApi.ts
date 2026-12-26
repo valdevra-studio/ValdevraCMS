@@ -1,3 +1,5 @@
+import { getStudioAuthHeaders } from '@/src/valdevra/authBridge';
+
 export type ServerProviderKind = 'openai' | 'gemini' | 'anthropic' | 'ollama';
 
 export interface ServerProviderAvailability {
@@ -75,6 +77,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<ServerAp
       ...init,
       headers: {
         Accept: 'application/json',
+        ...getStudioAuthHeaders(),
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init?.headers ?? {}),
       },
@@ -157,6 +160,7 @@ export async function streamServerAiTurn(
       headers: {
         Accept: 'text/event-stream',
         'Content-Type': 'application/json',
+        ...getStudioAuthHeaders(),
       },
       body: JSON.stringify(input),
       signal,

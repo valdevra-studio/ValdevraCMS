@@ -288,13 +288,36 @@ export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer 
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">{navList}</div>
+            <div className={`p-3 border-t ${palette.sidebar} text-[11px] ${palette.subtleText} space-y-2`}>
+              <p className="font-mono">{snap.capabilities.filter((c) => c.available).length}/{snap.capabilities.length} modules live</p>
+              <ProjectDashboardButton
+                compact
+                fullWidth
+                onClickBeforeNavigate={() => setMobileNavOpen(false)}
+              />
+            </div>
           </aside>
         </div>
       )}
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className={`h-14 px-4 sm:px-6 border-b ${palette.sidebar} flex items-center justify-between gap-4`}>
+        <header
+          style={
+            projectCtx.canAccessDashboard &&
+            projectCtx.enforceTopRightOverlay &&
+            projectCtx.settings.placement !== 'header'
+              ? ({ '--rtp-right': `${projectCtx.settings.offsetRightPx}px` } as React.CSSProperties)
+              : undefined
+          }
+          className={`h-14 pl-4 sm:pl-6 border-b ${palette.sidebar} flex items-center justify-between gap-3 ${
+            projectCtx.canAccessDashboard &&
+            projectCtx.enforceTopRightOverlay &&
+            projectCtx.settings.placement !== 'header'
+              ? 'eng-header-rtp-clearance'
+              : 'pr-4 sm:pr-6'
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -310,13 +333,14 @@ export function EngineeringStudioApp({ config }: { config: AiEngThemeCustomizer 
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <ProjectDashboardButton compact className="hidden sm:inline-flex" />
             <button
               type="button"
               onClick={() => {
                 service.runTestsAndScan();
                 setNotice('Validated workspace tests and security scan.');
               }}
-              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 whitespace-nowrap shrink-0 cursor-pointer"
+              className="rounded-lg bg-indigo-600 px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Run Checks
             </button>

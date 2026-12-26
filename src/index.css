@@ -432,6 +432,14 @@ body {
   .rtp-floating-btn {
     right: max(64px, var(--rtp-right, 12px));
   }
+  /* Engineering Studio keeps its mobile hamburger on the left, so anchor Dashboard cleanly at top-right. */
+  [data-valdevra-surface="frontend"]:has([data-valdevra-theme="valdevra-ai-software-engineering-theme"]) .rtp-floating-btn {
+    right: var(--rtp-right, 12px);
+  }
+}
+
+.eng-header-rtp-clearance {
+  padding-right: calc(var(--rtp-right, 12px) + 120px);
 }
 
 [data-valdevra-surface="admin"][data-dashboard-theme="ai-web-builder-pro"] aside nav :is(a, button) {

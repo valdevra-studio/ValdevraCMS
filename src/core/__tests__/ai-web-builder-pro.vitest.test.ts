@@ -384,7 +384,7 @@ describe('AI Web Builder Pro Dashboard Theme', () => {
     expect(files[2].code).toContain('/admin/projects/project-default/apis');
   });
 
-  it('auto-activates and links all 5 required Master Engines with zero failures when activated through themeActivation', async () => {
+  it('auto-activates and links all 4 required Master Engines with zero failures when activated through themeActivation', async () => {
     const kernel = await createTestKernel(false);
     for (const entry of PLUGIN_CATALOG_DATABASE) {
       kernel.registerCatalogPlugin(entry);
@@ -395,7 +395,6 @@ describe('AI Web Builder Pro Dashboard Theme', () => {
       'valdevra-ai-agent-development-platform',
       'valdevra-web-ai',
       'valdevra-ai-software-engineering',
-      'valdevra-packages-registry',
       'valdevra-ai-software-engineering-builder',
     ];
     for (const id of expectedEngines) {
@@ -425,7 +424,6 @@ describe('AI Web Builder Pro Dashboard Theme', () => {
     expect(kernel.getRegisteredService('web-ai:engine')).toBeDefined();
     expect(kernel.getRegisteredService('web-ai:compute')).toBeDefined();
     expect(kernel.getRegisteredService('ai-engineering:core')).toBeDefined();
-    expect(kernel.getRegisteredService('packages-registry:core')).toBeDefined();
     expect(kernel.getRegisteredService('ai-eng-builder:core')).toBeDefined();
   });
 });

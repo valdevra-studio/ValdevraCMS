@@ -21,6 +21,7 @@ import {
   Menu,
   Moon,
   Navigation,
+  Package,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -36,6 +37,7 @@ import {
 import { API_VERSION, ValdevraErrorBoundary, ValdevraLink, ValdevraSlot } from '@cmsvaldevra/sdk';
 import { DEFAULT_DASHBOARD_THEME_ID } from '@/src/catalog/dashboardThemesCatalog';
 import { DASHBOARD_WIDGET_CATALOG, WEBSITE_WIDGET_CATALOG } from '@/src/catalog/widgetsCatalog';
+import { FRAMEWORK_PACKAGES_CATALOG } from '@/src/catalog/frameworkPackagesCatalog';
 import { MASTER_PLUGIN_CATALOG } from '@/src/catalog/masterPluginsCatalog';
 import { AI_PLATFORM_PLUGIN_ID } from '@/src/plugins/valdevra-ai-agent-development-platform/manifest';
 import { SOCIAL_MASTER_PLUGIN_ID } from '@/src/plugins/valdevra-social-master/manifest';
@@ -130,7 +132,7 @@ function inferPrimaryMenu(pathname: string, extensionPaths: string[]): PrimaryMe
     if (!section) return 'dashboard';
     if (section === 'content' || section === 'media' || section === 'menus') return 'content';
     if (section === 'themes' || section === 'dashboard-themes' || section === 'dashboard-theme') return 'themes';
-    if (section === 'plugins' || section === 'ext' || section === 'core' || section === 'api') return 'plugins';
+    if (section === 'plugins' || section === 'packages' || section === 'ext' || section === 'core' || section === 'api') return 'plugins';
     if (section === 'catalog') return 'catalog';
     if (['domains', 'dns', 'deployments', 'environments', 'apis', 'backups', 'monitoring'].includes(section)) {
       return 'deploy';
@@ -500,6 +502,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
           title: 'Plugins',
           items: [
             { id: 'proj-plugins-list', label: 'Project Plugins', path: cmsRoutes.projectPlugins(routeProjectId), icon: Puzzle, badge: String(bucket?.enabledPlugins.length ?? 0) },
+            { id: 'proj-packages', label: 'Packages', path: cmsRoutes.projectPackages(routeProjectId), icon: Package },
             { id: 'proj-plugins-catalog', label: 'Plugin Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'plugins'), icon: Store },
             ...projectPluginSections,
           ],
@@ -512,6 +515,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             { id: 'proj-cat-plugins', label: 'Plugin Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'plugins'), icon: Puzzle },
             { id: 'proj-cat-themes', label: 'Theme Catalog', path: cmsRoutes.projectCatalog(routeProjectId, 'themes'), icon: Palette },
             { id: 'proj-cat-master', label: 'Master Plugins', path: cmsRoutes.projectCatalog(routeProjectId, 'master-plugins'), icon: Boxes },
+            { id: 'proj-cat-framework-packages', label: 'Framework Packages', path: cmsRoutes.projectCatalog(routeProjectId, 'framework-packages'), icon: Package },
           ],
         };
       }
@@ -601,6 +605,7 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
       const totalCatalogCount =
         pluginsCount +
         MASTER_PLUGIN_CATALOG.length +
+        FRAMEWORK_PACKAGES_CATALOG.length +
         totalThemesCount +
         totalWidgetsCount +
         snapshot.corePluginCatalogIds.length;
@@ -634,6 +639,13 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
             path: cmsRoutes.catalog('master-plugins'),
             icon: Boxes,
             badge: String(MASTER_PLUGIN_CATALOG.length),
+          },
+          {
+            id: 'catalog-framework-packages',
+            label: 'Packages',
+            path: cmsRoutes.catalog('framework-packages'),
+            icon: Package,
+            badge: String(FRAMEWORK_PACKAGES_CATALOG.length),
           },
           {
             id: 'catalog-widgets',
@@ -694,6 +706,9 @@ export function AdminShell({ pathname, breadcrumb, children }: AdminShellProps) 
     }
     if (itemPath === '/admin/catalog/master-plugins') {
       return pathname === '/admin/catalog/master-plugins';
+    }
+    if (itemPath === '/admin/catalog/framework-packages') {
+      return pathname === '/admin/catalog/framework-packages';
     }
     if (itemPath === '/admin/catalog/themes') {
       return (

@@ -50,11 +50,6 @@ export const aiWebBuilderProDashboardTheme: ValdevraDashboardTheme = {
         reason: 'Master Engineering Engine providing ai-engineering:core (24 capability modules) and automated build workflows.',
       },
       {
-        pluginId: 'valdevra-packages-registry',
-        required: true,
-        reason: 'Three-level Package Registry providing packages-registry:core and 150+ reusable modules inside Developer Workspace.',
-      },
-      {
         pluginId: 'valdevra-ai-software-engineering-builder',
         required: true,
         reason: 'Factory Builder completing the AI Software Engineering Master suite (contracts, validation, and release pipelines).',

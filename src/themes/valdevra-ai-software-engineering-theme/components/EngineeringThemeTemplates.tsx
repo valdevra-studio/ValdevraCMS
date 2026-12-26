@@ -10,6 +10,7 @@ import {
   EngineeringStudioApp,
   resolveEngThemeCustomizer,
 } from './EngineeringStudioApp';
+import { ProjectDashboardButton } from '../../shared/projectDashboard';
 
 function buildSlotContext(props: ValdevraThemeShellProps): ValdevraSlotContext {
   return {
@@ -94,13 +95,16 @@ export function EngineeringStudioNotFound(props: ValdevraThemeTemplateProps) {
     <div className="min-h-[60vh] flex flex-col items-center justify-center px-6 text-center space-y-4">
       <h1 className="text-2xl font-semibold">Studio Route Not Found</h1>
       <p className="text-sm text-slate-600">Return to the project engineering workspace.</p>
-      <button
-        type="button"
-        onClick={() => props.onNavigate('/')}
-        className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white cursor-pointer"
-      >
-        Return to Studio
-      </button>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => props.onNavigate('/')}
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white cursor-pointer"
+        >
+          Return to Studio
+        </button>
+        <ProjectDashboardButton compact forceVisible />
+      </div>
     </div>
   );
 }

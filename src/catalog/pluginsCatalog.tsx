@@ -61,7 +61,6 @@ import { valdevraDbFirestorePlugin } from '@/src/plugins/valdevra-db-firestore';
 import { valdevraSocialMasterPlugin } from '@/src/plugins/valdevra-social-master';
 import { valdevraAiEngBuilderPlugin } from '@/src/plugins/valdevra-ai-software-engineering-builder';
 import { valdevraAiEngMasterPlugin } from '@/src/plugins/valdevra-ai-software-engineering';
-import { valdevraPackagesRegistryPlugin } from '@/src/plugins/valdevra-packages-registry';
 import { valdevraWebAiPlugin } from '@/src/plugins/valdevra-web-ai';
 
 export {
@@ -122,7 +121,6 @@ export {
   valdevraSocialMasterPlugin,
   valdevraAiEngBuilderPlugin,
   valdevraAiEngMasterPlugin,
-  valdevraPackagesRegistryPlugin,
   valdevraWebAiPlugin,
 };
 
@@ -517,13 +515,6 @@ const CURATED_PLUGIN_CATALOG: ValdevraCatalogPluginEntry[] = [
     category: 'Infrastructure',
     tags: ['database-provider', 'firestore', 'document', 'gcp', 'project-only', 'server-only'],
     plugin: valdevraDbFirestorePlugin,
-  },
-  {
-    id: valdevraPackagesRegistryPlugin.manifest.id,
-    category: 'Infrastructure',
-    tags: ['master-plugin', 'packages-registry', 'package-factory', 'dependencies', 'project-isolation', 'native'],
-    settingsConfig: valdevraPackagesRegistryPlugin.settingsConfig,
-    plugin: valdevraPackagesRegistryPlugin,
   },
   {
     id: valdevraWebAiPlugin.manifest.id,

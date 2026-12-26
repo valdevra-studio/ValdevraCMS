@@ -7,6 +7,7 @@ import {
   type ValdevraSlotComponentProps,
 } from '@cmsvaldevra/sdk';
 import { analyzeSeo, type SeoService } from '../services';
+import { resolveScopedDashboardPath } from '@/src/valdevra/navigationScope';
 
 export function createSeoEditorSidebar(api: ValdevraPluginAPI) {
   return function SeoEditorSidebar({ context }: ValdevraSlotComponentProps) {
@@ -143,7 +144,7 @@ export function createSeoAdminRoute(api: ValdevraPluginAPI) {
                       <td className="px-4 py-3 font-medium text-slate-900">
                         <button
                           type="button"
-                          onClick={() => navigateValdevra(`/admin/content/${entry.id}`)}
+                          onClick={() => navigateValdevra(resolveScopedDashboardPath(`/content/${entry.id}`))}
                           className="text-left hover:underline"
                         >
                           {entry.title}

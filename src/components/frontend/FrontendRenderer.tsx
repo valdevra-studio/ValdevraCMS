@@ -246,6 +246,9 @@ export function FrontendRenderer() {
   const effectiveSiteSettings = scopedSiteSettings ?? snapshot.siteSettings;
 
   // Return to Project plugin enforcement & strict RBAC check
+  const returnToProjectInstalled =
+    snapshot.installedPlugins.includes('valdevra-return-to-project') ||
+    (projectBucket?.installedPlugins ?? []).includes('valdevra-return-to-project');
   const returnToProjectActive =
     snapshot.enabledPlugins.includes('valdevra-return-to-project') ||
     (projectBucket?.enabledPlugins ?? []).includes('valdevra-return-to-project');
@@ -268,8 +271,11 @@ export function FrontendRenderer() {
     projectMembers: snapshot.projectMembers ?? [],
     requireDashboardPermission: returnToProjectConfig?.requireDashboardPermission ?? true,
   });
+  // Enforce on every theme when active, or when migrating legacy sessions saved
+  // before valdevra-return-to-project shipped (unless explicitly installed & disabled).
   const enforceTopRightOverlay =
-    returnToProjectActive && returnToProjectConfig?.enforceTopRight !== false;
+    (returnToProjectActive || !returnToProjectInstalled) &&
+    returnToProjectConfig?.enforceTopRight !== false;
 
   if (effectiveSiteSettings.maintenanceMode) {
     return (

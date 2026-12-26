@@ -5,13 +5,21 @@ export type CatalogPrimarySection =
   | 'plugins'
   | 'themes'
   | 'master-plugins'
+  | 'framework-packages'
   | 'widgets'
   | 'core';
 
 export type CatalogThemeSurface = 'all' | 'website' | 'app' | 'dashboard';
 export type CatalogPluginSurface = 'all' | 'site-app' | 'dashboard';
 export type CatalogWidgetSurface = 'all' | 'website' | 'dashboard';
-export type CatalogAllFilter = 'all' | 'plugins' | 'themes' | 'master' | 'widgets' | 'core';
+export type CatalogAllFilter =
+  | 'all'
+  | 'plugins'
+  | 'themes'
+  | 'master'
+  | 'framework-packages'
+  | 'widgets'
+  | 'core';
 
 /**
  * Frontend themes that deliver full interactive application / workspace experiences
@@ -94,6 +102,13 @@ export function resolveCatalogPrimarySection(tab: CatalogTabId): {
         defaultPluginSurface: 'all',
         defaultWidgetSurface: 'all',
       };
+    case 'framework-packages':
+      return {
+        section: 'framework-packages',
+        defaultThemeSurface: 'all',
+        defaultPluginSurface: 'all',
+        defaultWidgetSurface: 'all',
+      };
     case 'website-widgets':
       return {
         section: 'widgets',
@@ -143,6 +158,7 @@ export function isValidAllFilter(val: string | undefined): val is CatalogAllFilt
     val === 'plugins' ||
     val === 'themes' ||
     val === 'master' ||
+    val === 'framework-packages' ||
     val === 'widgets' ||
     val === 'core'
   );

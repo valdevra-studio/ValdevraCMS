@@ -240,27 +240,40 @@ test('canUserAccessProjectDashboard strictly gates button visibility to authoriz
   );
 });
 
-test('resolveEffectiveDashboardSettings respects plugin defaults and override lock', () => {
+test('resolveEffectiveDashboardSettings respects plugin defaults and enforces top-right when enabled', () => {
   const customizer = {
     [PROJECT_DASHBOARD_SETTINGS_KEY]: {
+      enabled: false,
       label: 'Custom Back',
       placement: 'header',
       size: 'md',
     },
   };
 
-  // When overrides are allowed, per-theme settings win over plugin defaults
+  // When enforceTopRight is active and overrides are allowed, custom label/size apply
+  // BUT enabled is forced true and header-only placement is promoted to 'both'.
   const allowed = resolveEffectiveDashboardSettings(customizer, {
     enforceTopRight: true,
     allowThemeOverrides: true,
     defaultLabel: 'Plugin Back',
     defaultSize: 'xs',
   });
+  assert.equal(allowed.enabled, true);
   assert.equal(allowed.label, 'Custom Back');
-  assert.equal(allowed.placement, 'header');
+  assert.equal(allowed.placement, 'both');
   assert.equal(allowed.size, 'md');
 
-  // When overrides are locked, plugin defaults and top-right enforcement win
+  // When enforceTopRight is disabled, theme overrides including enabled: false are honored.
+  const unenforced = resolveEffectiveDashboardSettings(customizer, {
+    enforceTopRight: false,
+    allowThemeOverrides: true,
+    defaultLabel: 'Plugin Back',
+    defaultSize: 'xs',
+  });
+  assert.equal(unenforced.enabled, false);
+  assert.equal(unenforced.placement, 'header');
+
+  // When overrides are locked, plugin defaults and top-right enforcement win.
   const locked = resolveEffectiveDashboardSettings(customizer, {
     enforceTopRight: true,
     allowThemeOverrides: false,

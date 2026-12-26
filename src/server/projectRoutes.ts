@@ -550,6 +550,13 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
 
     const authActor = requireAuthenticatedActor(req, res);
     if (!authActor) return;
+    if (!authActor.isSuperAdmin) {
+      res.status(403).json({
+        code: 'FORBIDDEN',
+        error: 'Only Studio superadmins can create new projects.',
+      });
+      return;
+    }
     const actorId = authActor.actorId;
     const input: CreateProjectInput = {
       name,
@@ -1646,6 +1653,8 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
   };
 
   const resolveRouteHandler = (req: Request, res: Response) => {
+    const authActor = requireAuthenticatedActor(req, res);
+    if (!authActor) return;
     const rawPath = typeof req.query.path === 'string' ? req.query.path : '/';
     const activePrimaryDomain = getPrimaryRootDomain();
     const rawHost =
@@ -1661,9 +1670,26 @@ export function mountStudioProjectRoutes(app: Express, options: StudioProjectSto
       projects,
       rootProjectId,
     });
+    if (!authActor.isSuperAdmin && resolution.projectId) {
+      const isMember = projectMembers.some(
+        (m) => m.projectId === resolution.projectId && m.userId === authActor.actorId
+      );
+      if (!isMember) {
+        res.json({
+          primaryRootDomain: activePrimaryDomain,
+          resolution: {
+            matched: false,
+            strategy: 'unmatched',
+            statusCode: 403,
+            reason: 'Project access is restricted to assigned members.',
+          },
+        });
+        return;
+      }
+    }
     res.json({
       primaryRootDomain: activePrimaryDomain,
-      rootProjectId,
+      rootProjectId: authActor.isSuperAdmin ? rootProjectId : undefined,
       resolution,
     });
   };

@@ -138,6 +138,7 @@ export const CORE_PROTECTED_ADMIN_PATHS: ReadonlySet<string> = new Set([
   '/admin/catalog',
   '/admin/catalog/plugins',
   '/admin/catalog/master-plugins',
+  '/admin/catalog/framework-packages',
   '/admin/catalog/themes',
   '/admin/catalog/dashboard-themes',
   '/admin/catalog/dashboard-plugins',

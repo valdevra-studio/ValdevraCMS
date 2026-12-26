@@ -333,7 +333,6 @@ function isMasterPluginOrEngine(pluginId: string): boolean {
     pluginId === 'valdevra-web-ai' ||
     pluginId === 'valdevra-ai-software-engineering' ||
     pluginId === 'valdevra-ai-software-engineering-builder' ||
-    pluginId === 'valdevra-packages-registry' ||
     pluginId === 'valdevra-social-master' ||
     pluginId === 'valdevra-multi-database'
   ) {

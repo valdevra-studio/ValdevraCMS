@@ -7,6 +7,7 @@ export type CatalogItemKind =
   | 'master'
   | 'website-widget'
   | 'dashboard-widget'
+  | 'framework-package'
   | 'core';
 
 export type CatalogEditableThemeSurface = 'website' | 'app' | 'dashboard';

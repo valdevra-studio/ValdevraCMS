@@ -23,6 +23,7 @@ import {
 import { createTextMessage } from '../valdevra/ai/types.ts';
 import type { AiModelAdapter } from '../valdevra/ai/models.ts';
 import { resolveEffectiveStudioVar } from './runtimeEnvConfig.ts';
+import type { StudioAuthService, StudioAuthenticatedActor } from './studioAuth.ts';
 
 function readProviderEnvValue(envRef: string, env: NodeJS.ProcessEnv): string | undefined {
   if (envRef === 'OLLAMA_BASE_URL') {
@@ -61,6 +62,8 @@ export interface AiRoutesOptions {
   fetchImpl?: typeof fetch;
   env?: NodeJS.ProcessEnv;
   rateLimitPerMinute?: number;
+  /** Verified Studio session auth service. When wired (as in server.ts), Bearer auth is strictly enforced on /api/ai/*. */
+  authService?: StudioAuthService;
 }
 
 const KNOWN_PROVIDERS: readonly Omit<ProviderAvailability, 'configured'>[] = Object.freeze([
@@ -383,6 +386,41 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   const allowRate = createRateLimiter(options.rateLimitPerMinute ?? 60);
   const jsonParser = express.json({ limit: '512kb' });
 
+  const requireActor = (req: Request, res: Response): StudioAuthenticatedActor | null => {
+    if (!options.authService) {
+      return {
+        id: 'cms-operator',
+        displayName: 'Local Test Operator',
+        role: 'superadmin',
+        isSuperAdmin: true,
+        authSource: 'session-token',
+        tokenId: 'local-test',
+      };
+    }
+    const actor = options.authService.resolveRequestActor(req);
+    if (!actor) {
+      res.status(401).json({
+        code: 'AUTH_REQUIRED',
+        error: 'Studio authentication required for AI platform endpoints.',
+      });
+      return null;
+    }
+    return actor;
+  };
+
+  const requireSuperAdmin = (req: Request, res: Response): StudioAuthenticatedActor | null => {
+    const actor = requireActor(req, res);
+    if (!actor) return null;
+    if (!actor.isSuperAdmin && actor.role !== 'superadmin') {
+      res.status(403).json({
+        code: 'FORBIDDEN',
+        error: 'Studio superadmin role required for this AI platform operation.',
+      });
+      return null;
+    }
+    return actor;
+  };
+
   const checkRateLimit = (req: Request, res: Response): boolean => {
     const ip = req.ip || 'unknown';
     if (!allowRate(ip)) {
@@ -394,6 +432,7 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   };
 
   app.get('/api/ai/status', async (req: Request, res: Response) => {
+    if (!requireActor(req, res)) return;
     try {
       requestsServed += 1;
       const status = await platform.getStatus();
@@ -434,6 +473,8 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   const piiGuard = createPiiRedactionGuardrail();
 
   app.post('/api/ai/turn', jsonParser, async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
     if (!checkRateLimit(req, res)) return;
     try {
       const body = sanitizeJsonValue((req.body ?? {}) as Record<string, unknown>);
@@ -446,7 +487,9 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
         res.status(400).json({ error: 'Field "message" exceeds maximum length of 8000 characters.' });
         return;
       }
-      const userId = sanitizeIdentifier(body.userId, 'cms-operator');
+      const userId = options.authService
+        ? sanitizeIdentifier(actor.id, 'cms-operator')
+        : sanitizeIdentifier(body.userId, 'cms-operator');
       const sessionId =
         typeof body.sessionId === 'string' && body.sessionId.trim()
           ? sanitizeIdentifier(body.sessionId, `sess-${Date.now().toString(36)}`)
@@ -564,6 +607,8 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   });
 
   app.post('/api/ai/turn/stream', jsonParser, async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
     if (!checkRateLimit(req, res)) return;
     const body = sanitizeJsonValue((req.body ?? {}) as Record<string, unknown>);
     const message = typeof body.message === 'string' ? body.message.trim() : '';
@@ -576,7 +621,9 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
       return;
     }
 
-    const userId = sanitizeIdentifier(body.userId, 'cms-operator');
+    const userId = options.authService
+      ? sanitizeIdentifier(actor.id, 'cms-operator')
+      : sanitizeIdentifier(body.userId, 'cms-operator');
     const sessionId =
       typeof body.sessionId === 'string' && body.sessionId.trim()
         ? sanitizeIdentifier(body.sessionId, `sess-${Date.now().toString(36)}`)
@@ -804,6 +851,8 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   });
 
   app.post('/api/ai/approve', jsonParser, async (req: Request, res: Response) => {
+    const actor = requireSuperAdmin(req, res);
+    if (!actor) return;
     if (!checkRateLimit(req, res)) return;
     try {
       const body = sanitizeJsonValue((req.body ?? {}) as Record<string, unknown>);
@@ -821,8 +870,12 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
         res.status(400).json({ error: 'Field "approved" must be a boolean.' });
         return;
       }
-      const userId = sanitizeIdentifier(body.userId, 'cms-operator');
-      const reviewerId = sanitizeIdentifier(body.reviewerId, 'cms-reviewer');
+      const userId = options.authService
+        ? sanitizeIdentifier(actor.id, 'cms-operator')
+        : sanitizeIdentifier(body.userId, 'cms-operator');
+      const reviewerId = options.authService
+        ? sanitizeIdentifier(actor.id, 'cms-reviewer')
+        : sanitizeIdentifier(body.reviewerId, 'cms-reviewer');
       const note = typeof body.note === 'string' ? body.note.slice(0, 500) : undefined;
 
       const result = await platform.approveTurn({
@@ -848,11 +901,13 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   });
 
   app.post('/api/ai/mcp', jsonParser, async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
     if (!checkRateLimit(req, res)) return;
     try {
       const payload = sanitizeJsonValue(req.body ?? {});
       const rpcResponse = await platform.mcpServer.handleJsonRpc(payload, {
-        actorId: 'cms-mcp-client',
+        actorId: options.authService ? actor.id : 'cms-mcp-client',
         grantedPermissions: ['runtime:read'],
       });
       if (rpcResponse === null) {
@@ -880,12 +935,14 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   });
 
   app.post('/api/ai/a2a', jsonParser, async (req: Request, res: Response) => {
+    const actor = requireActor(req, res);
+    if (!actor) return;
     if (!checkRateLimit(req, res)) return;
     try {
       const payload = sanitizeJsonValue(req.body ?? {});
       const rpcResponse = await platform.a2aServer.handleJsonRpc(payload, {
-        userId: 'cms-a2a-peer',
-        actorId: 'cms-a2a-peer',
+        userId: options.authService ? actor.id : 'cms-a2a-peer',
+        actorId: options.authService ? actor.id : 'cms-a2a-peer',
         grantedPermissions: ['runtime:read'],
       });
       res.status(200).json(rpcResponse);
@@ -899,6 +956,7 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   });
 
   app.post('/api/ai/providers/test', jsonParser, async (req: Request, res: Response) => {
+    if (!requireSuperAdmin(req, res)) return;
     if (!checkRateLimit(req, res)) return;
     const body = sanitizeJsonValue((req.body ?? {}) as Record<string, unknown>);
     const providerType = body.providerType;
@@ -917,6 +975,7 @@ export function mountServerAiRoutes(app: Express, options: AiRoutesOptions = {})
   });
 
   app.get('/api/ai/audit', (req: Request, res: Response) => {
+    if (!requireSuperAdmin(req, res)) return;
     requestsServed += 1;
     const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 50;
     const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.floor(rawLimit))) : 50;

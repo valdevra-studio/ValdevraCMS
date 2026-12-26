@@ -41,6 +41,7 @@ export const CATALOG_TABS = [
   'widgets',
   'website-widgets',
   'dashboard-widgets',
+  'framework-packages',
   'core',
 ] as const;
 export type CatalogTabId = (typeof CATALOG_TABS)[number];
@@ -88,6 +89,7 @@ export type RouteOriginKey =
   | 'catalog-dashboard-widgets'
   | 'catalog-plugins'
   | 'catalog-master-plugins'
+  | 'catalog-framework-packages'
   | 'catalog-core'
   | 'core'
   | 'settings'
@@ -124,6 +126,10 @@ const ORIGIN_BACK_MAP: Record<RouteOriginKey, RouteBackTarget> = {
   },
   'catalog-plugins': { label: 'Plugin Catalog', href: '/admin/catalog/plugins' },
   'catalog-master-plugins': { label: 'Master Plugins', href: '/admin/catalog/master-plugins' },
+  'catalog-framework-packages': {
+    label: 'Framework Packages',
+    href: '/admin/catalog/framework-packages',
+  },
   'catalog-core': { label: 'Core Catalog', href: '/admin/catalog/core' },
   core: { label: 'Core Pro', href: '/admin/core' },
   settings: { label: 'Settings', href: '/admin/settings' },
@@ -207,6 +213,12 @@ export function resolveProjectBackTarget(
     return {
       label: 'Master Plugins',
       href: cmsRoutes.projectCatalog(projectId, 'master-plugins'),
+    };
+  }
+  if (fromParam === 'catalog-framework-packages') {
+    return {
+      label: 'Framework Packages',
+      href: cmsRoutes.projectCatalog(projectId, 'framework-packages'),
     };
   }
   if (fromParam === 'settings') {
@@ -444,6 +456,8 @@ export const cmsRoutes = {
     `/admin/projects/${encodeSeg(projectId)}/api/${tab}`,
   projectCatalog: (projectId: string, tab: CatalogTabId = 'plugins') =>
     `/admin/projects/${encodeSeg(projectId)}/catalog/${tab}`,
+  projectPackages: (projectId: string) =>
+    `/admin/projects/${encodeSeg(projectId)}/packages`,
   projectDatabases: (projectId: string) =>
     `/admin/projects/${encodeSeg(projectId)}/databases`,
   projectSection: (projectId: string, section: ProjectOpsSectionId) =>
@@ -653,6 +667,7 @@ export type ParsedAdminRoute =
   | { kind: 'project-core'; projectId: string; sectionId?: string }
   | { kind: 'project-api'; projectId: string; tab: DeveloperApiTabId }
   | { kind: 'project-catalog'; projectId: string; tab: CatalogTabId }
+  | { kind: 'project-packages'; projectId: string }
   | { kind: 'project-databases'; projectId: string }
   | { kind: 'project-section'; projectId: string; section: ProjectOpsSectionId }
   | { kind: 'project-ext'; projectId: string; pluginId: string; routeId: string }
@@ -772,6 +787,9 @@ export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
       const tab: CatalogTabId = isValidCatalogTab(rawTab) ? rawTab : 'plugins';
       return { kind: 'project-catalog', projectId, tab };
     }
+    if (third === 'packages' && segments.length === 3) {
+      return { kind: 'project-packages', projectId };
+    }
     if (third === 'databases' && segments.length === 3) {
       return { kind: 'project-databases', projectId };
     }
@@ -837,6 +855,9 @@ export function parseAdminRoute(rawPathname: string): ParsedAdminRoute {
     if (second === 'core' && segments.length === 2) return { kind: 'catalog', tab: 'core' };
     if (second === 'master-plugins' && segments.length === 2) {
       return { kind: 'catalog', tab: 'master-plugins' };
+    }
+    if (second === 'framework-packages' && segments.length === 2) {
+      return { kind: 'catalog', tab: 'framework-packages' };
     }
     if (second === 'dashboard-plugins' && segments.length === 2) {
       return { kind: 'catalog', tab: 'dashboard-plugins' };

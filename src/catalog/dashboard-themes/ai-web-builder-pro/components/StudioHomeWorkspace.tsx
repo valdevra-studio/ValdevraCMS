@@ -67,13 +67,11 @@ export function StudioHomeWorkspace() {
       href: cmsRoutes.catalog('plugins'),
     },
     {
-      label: 'Package Registry',
-      desc: 'Reusable modules and project registries',
+      label: 'Framework Packages',
+      desc: 'Official @valdevra catalog & internal registry',
       icon: Package,
       accent: '#f59e0b',
-      href: snapshot.enabledPlugins.includes('valdevra-packages-registry')
-        ? '/admin/packages-registry'
-        : cmsRoutes.catalog('plugins'),
+      href: cmsRoutes.catalog('framework-packages'),
     },
     {
       label: 'Dashboard Themes',

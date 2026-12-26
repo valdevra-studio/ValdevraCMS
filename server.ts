@@ -13,6 +13,7 @@ import { createStudioAuthService } from './src/server/studioAuth.ts';
 import { createRuntimeEnvConfigService, setActiveRuntimeEnvService } from './src/server/runtimeEnvConfig.ts';
 import { mountAiEngineeringRoutes } from './src/server/aiEngineeringRoutes.ts';
 import { mountWebAiRoutes } from './src/server/webAiRoutes.ts';
+import { mountPackageRegistryRoutes } from './src/server/packageRegistryRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -83,8 +84,15 @@ async function startServer() {
     authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
     logger: runtime.logger,
   });
+  const packageRegistryRoutes = mountPackageRegistryRoutes(app, {
+    authService: studioAuth,
+    projectExists: (projectId) => studioRoutes.getProjects().some((p) => p.id === projectId),
+    authorizeProjectPermission: studioRoutes.authorizeProjectPermission,
+    logger: runtime.logger,
+  });
   const aiRoutes = mountServerAiRoutes(app, {
     release: '1.1.0',
+    authService: studioAuth,
     getProjects: () =>
       studioRoutes.getProjects().map((proj) => ({
         id: proj.id,
@@ -270,7 +278,8 @@ async function startServer() {
           studioRoutes.routes.length +
           envConfigRoutes.length +
           aiEngRoutes.routes.length +
-          webAiRoutes.routes.length,
+          webAiRoutes.routes.length +
+          packageRegistryRoutes.routes.length,
         aiRoutes: aiRoutes.routes.length,
       }
     );

@@ -220,7 +220,7 @@ describe('Three-Level Registry, Reuse Engine & 12-Step Component Generator', () 
     expect(master.some((m) => m.ownership === 'external-reference')).toBe(true);
 
     // Cannot publish external reference plugins owned by someone else
-    expect(() => registry.requestGlobalPublication('valdevra-packages-registry')).toThrow(/external/i);
+    expect(() => registry.requestGlobalPublication('valdevra-ai-software-engineering')).toThrow(/external/i);
 
     // Project isolation
     registry.installIntoProject('proj-one', 'valdevra-seo-pro');

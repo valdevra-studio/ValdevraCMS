@@ -32,6 +32,9 @@ const ProjectOverviewView = lazy(() =>
 const ProjectOperationsView = lazy(() =>
   import('./projects/ProjectOperationsView').then((mod) => ({ default: mod.ProjectOperationsView }))
 );
+const ProjectPackagesView = lazy(() =>
+  import('./projects/ProjectPackagesView').then((mod) => ({ default: mod.ProjectPackagesView }))
+);
 const MultiDatabaseWorkspace = lazy(() =>
   import('@/src/plugins/valdevra-multi-database/components/MultiDatabaseWorkspace').then((mod) => ({
     default: mod.MultiDatabaseWorkspace,
@@ -162,6 +165,7 @@ export function AdminRouter() {
       case 'project-dashboard-theme':
       case 'project-dashboard-theme-settings':
       case 'project-plugins':
+      case 'project-packages':
       case 'project-plugins-install':
       case 'project-plugin-settings':
       case 'project-core':
@@ -360,6 +364,13 @@ export function AdminRouter() {
         breadcrumb = `${proj?.name ?? route.projectId} / Plugins`;
         boundaryKey = `/admin/projects/${route.projectId}/plugins`;
         content = <PluginsManagerView />;
+        break;
+      }
+      case 'project-packages': {
+        const proj = (snapshot?.projects ?? []).find((p) => p.id === route.projectId);
+        breadcrumb = `${proj?.name ?? route.projectId} / Packages`;
+        boundaryKey = `/admin/projects/${route.projectId}/packages`;
+        content = <ProjectPackagesView key={route.projectId} projectId={route.projectId} />;
         break;
       }
       case 'project-plugin-settings': {
@@ -580,7 +591,9 @@ export function AdminRouter() {
             ? 'Catalog / All'
             : route.tab === 'master-plugins'
               ? 'Catalog / Master'
-              : route.tab === 'themes'
+              : route.tab === 'framework-packages'
+                ? 'Catalog / Framework Packages'
+                : route.tab === 'themes'
                 ? 'Catalog / Themes'
                 : route.tab === 'dashboard-themes'
                   ? 'Catalog / Themes / Dashboard'

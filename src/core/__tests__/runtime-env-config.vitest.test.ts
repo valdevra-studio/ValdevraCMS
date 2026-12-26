@@ -229,8 +229,10 @@ describe('Runtime Environment Config Store & Studio/Project Scoping', () => {
       expect(getDnsAdapterStatuses('project-default').find((d) => d.id === 'cloudflare')?.configured).toBe(true);
       expect(getDnsAdapterStatuses('other-project').find((d) => d.id === 'cloudflare')?.configured).toBe(false);
 
-      // Verify dynamic root domain reflected by /api/studio/resolve
-      const resolved = (await (await fetch(`${running.baseUrl}/api/studio/resolve`)).json()) as {
+      // Verify dynamic root domain reflected by /api/studio/resolve (authenticated)
+      const resolved = (
+        await (await fetch(`${running.baseUrl}/api/studio/resolve`, { headers: adminHeaders })).json()
+      ) as {
         primaryRootDomain: string;
       };
       expect(resolved.primaryRootDomain).toBe('studio.acme.example');

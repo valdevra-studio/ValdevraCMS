@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Bot, Boxes, Cpu, Network, Package, Puzzle, Sparkles } from '@/src/valdevra/iconsReact';
+import { ArrowRight, Bot, Boxes, Cpu, Network, Puzzle, Sparkles } from '@/src/valdevra/iconsReact';
 import { useValdevraRouter } from '@/src/core/navigation';
 import { cmsRoutes, resolveProjectPluginRoute } from '@/src/core/routes';
 import { useValdevraStore } from '@/src/core/store';
@@ -39,15 +39,6 @@ export function AgentWorkflowStudio() {
       icon: Network,
       accent: '#10b981',
       kind: 'Master Engineering Engine',
-    },
-    {
-      id: 'valdevra-packages-registry',
-      title: 'Three-Level Package Registry',
-      description: 'Global Valdevra Registry, Master Plugin Registry, and isolated Project Registry.',
-      route: '/admin/packages-registry',
-      icon: Package,
-      accent: '#f59e0b',
-      kind: 'Registry Engine',
     },
     {
       id: 'valdevra-ai-software-engineering-builder',
